@@ -167,6 +167,9 @@ def _failure_stage(operation, error):
             "Window activation outcome is unknown": "application_activation",
             "Application identity changed after window raise": "target_revalidation",
         },
+        ("accessibility.action", "macos_element_changed"): {
+            "Secure or changed element cannot be mutated": "target_revalidation",
+        },
         ("keyboard.inspect", "keyboard_unsupported"): keyboard_focus_stages,
         ("keyboard.key", "keyboard_unsupported"): keyboard_key_stages,
         ("keyboard.chord", "keyboard_unsupported"): keyboard_key_stages,
@@ -245,6 +248,10 @@ def _failure_stage(operation, error):
             ),
             "Accessibility child belongs to a different application": "accessibility_owner_check",
             "Accessibility element owner cannot be confirmed": "accessibility_owner_check",
+            "WebKit accessibility guest could not be attested": "accessibility_webkit_attestation",
+            "WebKit accessibility connector parent or window did not match": (
+                "accessibility_webkit_connector"
+            ),
             "WebKit accessibility connector changed or crosses the target window": (
                 "accessibility_webkit_connector"
             ),
@@ -710,7 +717,14 @@ class SystemModules:
         await self.transport.close()
 
     async def execute(
-        self, operation, arguments, *, principal="", task_id="", automatic_only=False
+        self,
+        operation,
+        arguments,
+        *,
+        principal="",
+        task_id="",
+        automatic_only=False,
+        revalidate=None,
     ):
         if automatic_only and (operation not in READ_OPERATIONS or self.authorize is None):
             raise BridgeError("forbidden", "Automatic read requires a current authorization check")
@@ -727,15 +741,18 @@ class SystemModules:
                 raise BridgeError("system_context_required", "Notification requires its task owner")
             native["identifier"] = hashlib.sha256((principal + "\0" + task_id).encode()).hexdigest()
         options = {"principal": principal}
-        if self.authorize is not None:
+        if self.authorize is not None or revalidate is not None:
 
             def authorize_send():
-                decision = self.authorize(principal, operation)
-                if automatic_only and decision["approval_required"]:
-                    raise BridgeError(
-                        "approval_required",
-                        "Native read requires approval; submit the operation using task_request",
-                    )
+                if self.authorize is not None:
+                    decision = self.authorize(principal, operation)
+                    if automatic_only and decision["approval_required"]:
+                        raise BridgeError(
+                            "approval_required",
+                            "Native read requires approval; submit it using task_request",
+                        )
+                if revalidate is not None:
+                    revalidate()
 
             options["before_send"] = authorize_send
         result = await self.transport.request(operation, native, **options)

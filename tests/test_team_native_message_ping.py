@@ -1,8 +1,6 @@
 """Authenticated team-message pings into an already-active native Codex turn."""
 
 import asyncio
-import json
-import time
 
 import pytest
 from test_mcp import http_bridge as live_http_fixture
@@ -81,7 +79,7 @@ class RacingNativeHost(FakeNativeHost):
         self.prepared += 1
         if self.prepared == 2:
             self.both_prepared.set()
-        await self.both_prepared.wait()
+        await asyncio.wait_for(self.both_prepared.wait(), timeout=5)
         return result
 
 
@@ -276,21 +274,6 @@ def _record_pre_attempt_host_failure(bridge, message_id, **overrides):
     )
 
 
-def _make_latest_pre_attempt_retry_due(bridge, message_id):
-    row = bridge.store.db.execute(
-        "SELECT seq,metadata FROM team_events WHERE team_id='team-codex' AND object_id=? "
-        "AND kind='team.message_native_ping_pre_attempt_deferred' ORDER BY seq DESC LIMIT 1",
-        (message_id,),
-    ).fetchone()
-    assert row is not None
-    metadata = json.loads(row["metadata"])
-    metadata["retry_after"] = time.time() - 1
-    bridge.store.db.execute(
-        "UPDATE team_events SET metadata=? WHERE seq=?",
-        (json.dumps(metadata, sort_keys=True, separators=(",", ":")), row["seq"]),
-    )
-
-
 @pytest.mark.asyncio
 async def test_native_ping_restart_does_not_reissue_durable_submitting(
     http_bridge, config, monkeypatch, tmp_path
@@ -321,7 +304,7 @@ async def test_native_ping_restart_does_not_reissue_durable_submitting(
 
 
 @pytest.mark.asyncio
-async def test_restart_recovers_only_exact_durable_pre_attempt_host_failure(
+async def test_restart_never_reissues_pre_attempt_host_failure(
     http_bridge, config, monkeypatch, tmp_path
 ):
     bridge, _, clients = await _setup(http_bridge, config, monkeypatch, tmp_path)
@@ -355,10 +338,14 @@ async def test_restart_recovers_only_exact_durable_pre_attempt_host_failure(
 
 
 @pytest.mark.asyncio
-async def test_invalid_old_ping_does_not_starve_later_queued_ping(
+async def test_native_ping_host_unavailable_has_no_retry_even_when_host_recovers(
     http_bridge, config, monkeypatch, tmp_path
 ):
     bridge, _, clients = await _setup(http_bridge, config, monkeypatch, tmp_path)
+    dispatcher = bridge.team_dispatcher
+    host = PreAttemptUnavailableHost(config.visible_handoffs.native_codex)
+    dispatcher.codex_host = host
+    await dispatcher.start()
     try:
         old = await _send_codex_ping(clients, key="old-terminal")
         _record_pre_attempt_host_failure(bridge, old["id"])

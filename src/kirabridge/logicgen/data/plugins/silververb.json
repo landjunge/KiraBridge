@@ -1,0 +1,67 @@
+{
+ "plugin_id": "logic:silververb",
+ "name_en": "SilverVerb",
+ "name_de": "SilverVerb",
+ "kind": "audio_fx",
+ "category_en": "Reverb",
+ "category_de": "Reverb-Effekte",
+ "menu_path_en": "Audio FX > Reverb > SilverVerb",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 150,
+  "sub": 0
+ },
+ "presets_factory": 10,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef29693d1/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/SilverVerb/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/SilverVerb",
+   "DefaultPluginMapping.plist: EMAG|0150|0000 = 'SilverVerb'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/SilverVerb/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"mix","param_id":0,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"unknown","default":{"value":30.0,"source":"#default.pst"},"observed":{"min":23.0,"max":58.0,"presets":10,"distinct":[23.0,30.0,34.0,36.0,37.0,45.0,51.0,58.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","pst:10"]},"status":"ok"},
+  {"key":"pre_delay","param_id":1,"name_en":"Pre Delay","name_de":"Pre Delay","name_source":"CSParameterOrder","type":"knob","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":0.0,"max":160.0,"presets":10,"distinct":[0.0,11.0,17.0,20.0,160.0]},"quickhelp":{"key":"150_0_2","title_en":"Predelay knob and field","title_de":"Drehregler und Feld „Predelay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:150_0_2","pst:10"]},"status":"ok"},
+  {"key":"reflectivity","param_id":2,"name_en":"Reflectivity","name_de":"Reflectivity","name_source":"CSParameterOrder","type":"knob","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":10,"distinct":[0.0,20.0,31.0,34.0,56.0,100.0]},"quickhelp":{"key":"150_0_3","title_en":"Reflectivity knob and field","title_de":"Drehregler und Feld „Reflectivity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:150_0_3","pst:10"]},"status":"ok"},
+  {"key":"room_size","param_id":3,"name_en":"Room Size","name_de":"Room Size","name_source":"CSParameterOrder","type":"knob","default":{"value":70.0,"source":"#default.pst"},"observed":{"min":14.0,"max":72.0,"presets":10},"quickhelp":{"key":"150_0_4","title_en":"Size knob and field","title_de":"Drehregler und Feld „Size“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:150_0_4","pst:10"]},"status":"ok"},
+  {"key":"high_cut","param_id":4,"name_en":"High Cut","name_de":"High Cut","name_source":"CSParameterOrder","type":"slider","default":{"value":6000.0,"source":"#default.pst"},"observed":{"min":3900.0,"max":12000.0,"presets":10,"distinct":[3900.0,6000.0,6300.0,7500.0,9200.0,12000.0]},"quickhelp":{"key":"150_0_5","title_en":"High Cut slider and field","title_de":"Schieberegler und Feld „High Cut“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:150_0_5","pst:10"]},"status":"ok"},
+  {"key":"low_cut","param_id":5,"name_en":"Low Cut","name_de":"Low Cut","name_source":"CSParameterOrder","type":"slider","default":{"value":410.0,"source":"#default.pst"},"observed":{"min":97.0,"max":570.0,"presets":10,"distinct":[97.0,200.0,350.0,410.0,430.0,570.0]},"quickhelp":{"key":"150_0_6","title_en":"Low Cut slider and field","title_de":"Schieberegler und Feld „Low Cut“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:150_0_6","pst:10"]},"status":"ok"},
+  {"key":"density_time","param_id":6,"name_en":"Density/Time","name_de":"Density/Time","name_source":"CSParameterOrder","type":"knob","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":36.0,"max":100.0,"presets":10,"distinct":[36.0,100.0]},"quickhelp":{"key":"150_0_7","title_en":"Density/Time knob and field","title_de":"Schieberegler und Feld „Density/Time“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:150_0_7","pst:10"]},"status":"ok"},
+  {"key":"modulation_rate","param_id":7,"name_en":"Modulation Rate","name_de":"Modulation Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":0.65,"source":"#default.pst"},"observed":{"min":0.28,"max":0.98,"presets":10,"distinct":[0.28,0.3,0.65,0.98]},"quickhelp":{"key":"150_0_8","title_en":"Rate knob and field","title_de":"Drehregler und Feld „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:150_0_8","pst:10"]},"status":"ok"},
+  {"key":"modulation_int","param_id":8,"name_en":"Modulation Int","name_de":"Modulation Int","name_source":"CSParameterOrder","type":"slider","default":{"value":0.51,"source":"#default.pst"},"observed":{"min":0.0,"max":0.87,"presets":10,"distinct":[0.0,0.23,0.51,0.87]},"quickhelp":{"key":"150_0_9","title_en":"Intensity slider and field","title_de":"Schieberegler und Feld „Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:150_0_9","pst:10"]},"status":"ok"},
+  {"key":"modulation_phase","param_id":9,"name_en":"Modulation Phase","name_de":"Modulation Phase","name_source":"CSParameterOrder","type":"knob","default":{"value":60.0,"source":"#default.pst"},"observed":{"min":0.0,"max":180.0,"presets":10,"distinct":[0.0,60.0,180.0]},"quickhelp":{"key":"150_0_10","title_en":"Phase knob and field","title_de":"Drehregler und Feld „Phase“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:150_0_10","pst:10"]},"status":"ok"},
+  {"key":"dry_wet","param_id":10,"name_en":"Dry/Wet","name_de":"Dry/Wet","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"150_0_11","title_en":"Dry/Wet sliders and fields","title_de":"Schieberegler und Felder „Dry“ und „Wet“"},"installed":{"status":"ja","evidence":["QuickHelp:150_0_11"]},"status":"unverified"},
+  {"key":"dry_wet_11","param_id":11,"name_en":"Dry/Wet","name_de":"Dry/Wet","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"150_0_12","title_en":"Dry/Wet sliders and fields","title_de":"Schieberegler und Felder „Dry“ und „Wet“"},"installed":{"status":"ja","evidence":["QuickHelp:150_0_12"]},"status":"unverified"},
+  {"key":"modulation_on_off","param_id":12,"name_en":"Modulation On/Off","name_de":"Modulation On/Off","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"150_0_13","title_en":"Modulation On/Off button","title_de":"On/Off-Taste für die Modulation"},"installed":{"status":"ja","evidence":["QuickHelp:150_0_13"]},"status":"unverified"}
+ ]
+}

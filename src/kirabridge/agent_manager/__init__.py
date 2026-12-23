@@ -20,6 +20,7 @@ from kirabridge.agent_manager.codex_package import inspect_codex_package
 from kirabridge.agent_manager.copilot import CopilotCLIAdapter
 from kirabridge.agent_manager.gemini import GeminiAdapter
 from kirabridge.agent_manager.grok_structured import GrokStructuredAdapter
+from kirabridge.agent_manager.groq import GroqAdapter
 from kirabridge.agent_manager.opencode import OpenCodeAdapter
 from kirabridge.agent_manager.opencode_acp import OpenCodeACPAdapter
 from kirabridge.agent_manager.opencode_http import OpenCodeHTTPAdapter
@@ -727,6 +728,9 @@ class AgentManager:
             "opencode_acp": OpenCodeACPAdapter(terminal),
             "opencode_http": OpenCodeHTTPAdapter(),
             "opencode_http_v2": OpenCodeHTTPV2Adapter(),
+            "groq_api": GroqAdapter(
+                getattr(config, "workflow_control", None), self.tollgate_model_catalog
+            ),
             "openrouter_api": OpenRouterAdapter(
                 config,
                 model_catalog_reader=self.tollgate_model_catalog,
@@ -750,7 +754,9 @@ class AgentManager:
             )
         self.adapters[kind] = adapter
 
-    VISIBLE_EXCEPTIONS = frozenset({"openrouter_api", "opencode_http", "opencode_http_v2"})
+    VISIBLE_EXCEPTIONS = frozenset(
+        {"groq_api", "openrouter_api", "opencode_http", "opencode_http_v2"}
+    )
 
     @staticmethod
     def executable_runnable(profile):
@@ -794,6 +800,7 @@ class AgentManager:
                             "opencode",
                             "opencode_http",
                             "opencode_http_v2",
+                            "groq_api",
                             "openrouter_api",
                             "gemini_cli",
                             "claude_code",
@@ -948,9 +955,10 @@ class AgentManager:
         config = self.config.agents.get(args.agent)
         if config is None or config.kind not in self.adapters:
             raise BridgeError("agent_unavailable", "Agent adapter is not configured")
-        if args.model is not None and config.kind != "openrouter_api":
+        if args.model is not None and config.kind not in {"openrouter_api", "groq_api"}:
             raise BridgeError(
-                "agent_model_unsupported", "Only OpenRouter agents accept a model per request"
+                "agent_model_unsupported",
+                "Only OpenRouter and Groq agents accept a model per request",
             )
         if (
             self.config.visible_handoffs.enabled
@@ -1021,6 +1029,8 @@ class AgentManager:
                 "agent_resume_unsupported", "Owned workflow continuation requires Codex"
             )
         extra = {"owned_session_proof": qwen_proof} if qwen_proof else {}
+        if config.kind == "groq_api":
+            extra["budget_note"] = budget_note
         if owned_resume_session is not None or handoff_reply:
             extra.update(
                 {"owned_resume_session": owned_resume_session, "handoff_reply": handoff_reply}

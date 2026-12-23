@@ -26,6 +26,30 @@ def demo_for_test(tmp_path, config):
     return demo
 
 
+def event_cli(tmp_path, *, outcome):
+    """Emit fixed Codex events without starting a second Python interpreter."""
+    success = outcome == "completed"
+    marker = "invocations" if success else "error-invocations"
+    session = "explicit-test-session" if success else "explicit-error-test"
+    events = [{"type": "thread.started", "thread_id": session}, {"type": "turn.started"}]
+    if outcome != "timeout":
+        events.append({"type": f"turn.{outcome}"})
+    script = [
+        "#!/bin/sh",
+        "set -eu",
+        # Record invocation even if the deadline interrupts stdin delivery.
+        f"echo 1 >> {marker}",
+        "while IFS= read -r line; do :; done",
+        *(f"echo '{json.dumps(event)}'" for event in events),
+    ]
+    if outcome == "timeout":
+        script.append("exec /bin/sleep 30")
+    path = tmp_path / "agent"
+    path.write_text("\n".join(script) + "\n")
+    path.chmod(0o700)
+    return str(path)
+
+
 async def test_real_http_task_null_error_completion_and_idempotency(
     http_bridge,  # noqa: F811
     config,
@@ -36,21 +60,17 @@ async def test_real_http_task_null_error_completion_and_idempotency(
     demo = demo_for_test(tmp_path, config)
     monkeypatch.setenv("DEMO_TEST_TOKEN", "demo-test-" + "x" * 40)
     config.principals["codex"].token_env = "DEMO_TEST_TOKEN"
-    cli = fake_cli(
-        tmp_path,
-        """import json,sys
-sys.stdin.read()
-open('invocations','a').write('1\\n')
-for event in [{'type':'thread.started','thread_id':'explicit-test-session'},
-              {'type':'turn.started'}, {'type':'turn.completed'}]:
- print(json.dumps(event),flush=True)
-""",
-    )
+    cli = event_cli(tmp_path, outcome="completed")
     config.agents["codex"] = AgentConfig(kind="codex", executable=cli)
     async with MCPClientPool() as pool:
         await pool.connect(Peer("codex", url=endpoint, token="demo-test-" + "x" * 40))
         demo.pool = pool
-        first = await demo.turn("test-turn", "test double, no provider")
+        try:
+            first = await demo.turn("test-turn", "test double, no provider")
+        except RuntimeError as exc:
+            task = bridge.store.get("test-turn", "codex")
+            exc.add_note(f"Stored task error: {(task.get('error') or {}).get('code')}")
+            raise
         second = await demo.turn("test-turn", "test double, no provider")
         assert first["id"] == second["id"]
         assert (demo.site / "invocations").read_text() == "1\n"
@@ -130,24 +150,47 @@ async def test_failed_or_timed_out_turn_is_never_retried(
     demo.timeout = 0.5 if outcome == "timeout" else 2
     monkeypatch.setenv("DEMO_ERROR_TOKEN", "demo-error-" + "x" * 40)
     config.principals["codex"].token_env = "DEMO_ERROR_TOKEN"
-    body = """import json,sys,time
-sys.stdin.read()
-open('error-invocations','a').write('1\\n')
-print(json.dumps({'type':'thread.started','thread_id':'explicit-error-test'}),flush=True)
-print(json.dumps({'type':'turn.started'}),flush=True)
-"""
-    body += (
-        "time.sleep(30)"
-        if outcome == "timeout"
-        else "print(json.dumps({'type':'turn.failed'}),flush=True)"
-    )
-    config.agents["codex"] = AgentConfig(kind="codex", executable=fake_cli(tmp_path, body))
+    cli = event_cli(tmp_path, outcome=outcome)
+    config.agents["codex"] = AgentConfig(kind="codex", executable=cli)
     async with MCPClientPool() as pool:
         await pool.connect(Peer("codex", url=endpoint, token="demo-error-" + "x" * 40))
         demo.pool = pool
         with pytest.raises(RuntimeError, match="execution not confirmed"):
             await demo.turn("error-test", "explicit failing test double")
-        assert bridge.store.get("error-test", "codex")["state"] == expected
+        stored = bridge.store.get("error-test", "codex")
+        assert stored["state"] == expected
+        if outcome == "timeout":
+            assert stored["error"]["code"] == "agent_timeout"
+            events = demo.data["task_events"]["error-test"]["events"]
+            assert events[-1]["evidence"]["automatic_retry"] is False
+            assert events[-1]["evidence"]["safe_to_retry"] is False
         assert (demo.site / "error-invocations").read_text() == "1\n"
         assert bridge.store.db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 1
         assert not bridge.terminal.sessions
+
+
+def test_history_evidence_requires_exact_recipient_and_read_before_rework():
+    root = Path(__file__).resolve().parents[1] / "examples/review-demo/automatic-20261019-02"
+    data = json.loads((root / "evidence.json").read_text())
+    data["message_mode"] = "history_only"
+    data["events"] = []
+    for item in data["messages"]:
+        data["events"].append(
+            {
+                "phase": "history_read",
+                "message_id": item["id"],
+                "recipient": item["recipient"],
+                "at": item["acknowledged"],
+            }
+        )
+        item.update(delivered=None, receipt=None, acknowledged=None)
+    validate_evidence(root, data)
+    for change in (
+        {"recipient": "wrong"},
+        {"message_id": "wrong"},
+        {"at": data["tasks"][1]["created"] + 1},
+    ):
+        other = copy.deepcopy(data)
+        other["events"][2].update(change)
+        with pytest.raises(RuntimeError, match="correlation"):
+            validate_evidence(root, other)

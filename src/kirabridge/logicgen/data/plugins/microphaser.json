@@ -1,0 +1,58 @@
+{
+ "plugin_id": "logic:microphaser",
+ "name_en": "Microphaser",
+ "name_de": "Microphaser",
+ "kind": "audio_fx",
+ "category_en": "Modulation",
+ "category_de": "Modulationseffekte",
+ "menu_path_en": "Audio FX > Modulation > Microphaser",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 152,
+  "sub": 34
+ },
+ "presets_factory": 6,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef266dbd7/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Microphaser/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Microphaser",
+   "DefaultPluginMapping.plist: EMAG|0152|0034 = 'Microphaser'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Microphaser/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"lfo_rate","param_id":0,"name_en":"LFO Rate","name_de":"LFO Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":0.22,"source":"#default.pst"},"observed":{"min":0.08,"max":3.88,"presets":6,"distinct":[0.08,0.22,0.32,2.98,3.88]},"quickhelp":{"key":"152_34_1","title_en":"Rate knob and field","title_de":"Drehregler und Feld „Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:152_34_1","pst:6"]},"status":"ok"},
+  {"key":"feedback","param_id":3,"name_en":"Feedback","name_de":"Feedback","name_source":"CSParameterOrder","type":"knob","default":{"value":37.0,"source":"#default.pst"},"observed":{"min":22.0,"max":70.0,"presets":6,"distinct":[22.0,31.0,37.0,63.0,70.0]},"quickhelp":{"key":"152_34_4","title_en":"Feedback knob and field","title_de":"Drehregler und Feld „Feedback“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:152_34_4","pst:6"]},"status":"ok"},
+  {"key":"intensity","param_id":15,"name_en":"Intensity","name_de":"Intensity","name_source":"CSParameterOrder","type":"knob","default":{"value":41.0,"source":"#default.pst"},"observed":{"min":14.0,"max":93.0,"presets":6,"distinct":[14.0,39.0,41.0,63.0,71.0,93.0]},"quickhelp":{"key":"152_34_16","title_en":"Intensity knob and field","title_de":"Drehregler und Feld „Intensity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:152_34_16","pst:6"]},"status":"ok"},
+  {"key":"sync","param_id":18,"name_en":"Sync","name_de":"Sync","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"152_34_19","title_en":"Sync button","title_de":"Taste „Sync“"},"installed":{"status":"ja","evidence":["QuickHelp:152_34_19"]},"status":"unverified"}
+ ]
+}

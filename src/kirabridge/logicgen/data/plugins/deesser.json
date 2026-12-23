@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:deesser",
+ "name_en": "DeEsser",
+ "name_de": "DeEsser",
+ "kind": "audio_fx",
+ "category_en": "Legacy",
+ "category_de": "Ältere Effekte",
+ "menu_path_en": "Audio FX > Legacy > DeEsser",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 160,
+  "sub": 0
+ },
+ "presets_factory": 6,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcp2f99b473/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/DeEsser/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/DeEsser",
+   "DefaultPluginMapping.plist: EMAG|0160|0000 = 'DeEsser'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/DeEsser/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"supression","param_id":0,"name_en":"Supression","name_de":"Supression","name_source":"CSParameterOrder","type":"knob","default":{"value":-10.0,"source":"#default.pst"},"observed":{"min":-18.0,"max":-10.0,"presets":6,"distinct":[-18.0,-16.0,-15.0,-14.0,-10.0]},"quickhelp":{"key":"160_0_1","title_en":"Strength knob and field","title_de":"Drehregler und Feld „Strength“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:160_0_1","pst:6"]},"status":"ok"},
+  {"key":"sensivity","param_id":1,"name_en":"Sensivity","name_de":"Sensivity","name_source":"CSParameterOrder","type":"knob","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":50.0,"max":80.0,"presets":6,"distinct":[50.0,70.0,71.0,80.0]},"quickhelp":{"key":"160_0_2","title_en":"Sensitivity knob and field","title_de":"Drehregler und Feld „Sensitivity“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:160_0_2","pst:6"]},"status":"ok"},
+  {"key":"sup_frequency","param_id":2,"name_en":"Sup.-Frequency","name_de":"Sup.-Frequency","name_source":"CSParameterOrder","type":"knob","default":{"value":10000.0,"source":"#default.pst"},"observed":{"min":2200.0,"max":10300.0,"presets":6,"distinct":[2200.0,2300.0,8200.0,10000.0,10300.0]},"quickhelp":{"key":"160_0_3","title_en":"Frequency knob and field","title_de":"Drehregler und Feld „Frequency“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:160_0_3","pst:6"]},"status":"ok"},
+  {"key":"detector_frequency","param_id":3,"name_en":"Detector-Frequency","name_de":"Detector-Frequency","name_source":"CSParameterOrder","type":"knob","default":{"value":10000.0,"source":"#default.pst"},"observed":{"min":2100.0,"max":10000.0,"presets":6,"distinct":[2100.0,2300.0,8200.0,9500.0,10000.0]},"quickhelp":{"key":"160_0_4","title_en":"Frequency knob and field","title_de":"Drehregler und Feld „Frequency“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:160_0_4","pst:6"]},"status":"ok"},
+  {"key":"smoothing","param_id":4,"name_en":"Smoothing","name_de":"Smoothing","name_source":"CSParameterOrder","type":"slider","default":{"value":10.0,"source":"#default.pst"},"observed":{"min":9.0,"max":40.0,"presets":6,"distinct":[9.0,9.5,10.0,21.5,40.0]},"quickhelp":{"key":"160_0_5","title_en":"Smoothing slider and field","title_de":"Schieberegler und Feld „Smoothing“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:160_0_5","pst:6"]},"status":"ok"},
+  {"key":"monitor","param_id":5,"name_en":"Monitor","name_de":"Monitor","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":6,"distinct":[0.0]},"quickhelp":{"key":"160_0_6","title_en":"Monitor pop-up menu","title_de":"Einblendmenü „Monitor“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:160_0_6","pst:6"]},"status":"ok"}
+ ]
+}

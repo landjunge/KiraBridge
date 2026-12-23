@@ -1,0 +1,61 @@
+{
+ "plugin_id": "logic:enveloper",
+ "name_en": "Enveloper",
+ "name_de": "Enveloper",
+ "kind": "audio_fx",
+ "category_en": "Dynamics",
+ "category_de": "Dynamikprozessoren",
+ "menu_path_en": "Audio FX > Dynamics > Enveloper",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 157,
+  "sub": 0
+ },
+ "presets_factory": 8,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1bec322/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Enveloper/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Enveloper",
+   "DefaultPluginMapping.plist: EMAG|0157|0000 = 'Enveloper'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Enveloper/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"attack_time","param_id":0,"name_en":"Attack time","name_de":"Attack time","name_source":"CSParameterOrder","type":"knob","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":4.0,"max":185.0,"presets":8,"distinct":[4.0,9.0,14.5,15.0,20.0,185.0]},"quickhelp":{"key":"157_0_1","title_en":"(Attack) Time knob and field","title_de":"Drehregler und Feld „(Attack) Time“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:157_0_1","pst:8"]},"status":"ok"},
+  {"key":"attack_gain","param_id":1,"name_en":"Attack Gain","name_de":"Attack Gain","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-80.0,"max":92.0,"presets":8,"distinct":[-80.0,0.0,80.0,92.0]},"quickhelp":{"key":"157_0_2","title_en":"(Attack) Gain slider and field","title_de":"Schieberegler und Feld „(Attack) Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:157_0_2","pst:8"]},"status":"ok"},
+  {"key":"release_time","param_id":2,"name_en":"Release Time","name_de":"Release Time","name_source":"CSParameterOrder","type":"knob","default":{"value":200.0,"source":"#default.pst"},"observed":{"min":2.0,"max":2000.0,"presets":8,"distinct":[2.0,5.7,200.0,230.0,390.0,530.0,2000.0]},"quickhelp":{"key":"157_0_3","title_en":"(Release) Time knob and field","title_de":"Drehregler und Feld „(Release) Time“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:157_0_3","pst:8"]},"status":"ok"},
+  {"key":"release_gain","param_id":3,"name_en":"Release Gain","name_de":"Release Gain","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":100.0,"presets":8,"distinct":[-100.0,0.0,68.0,90.0,100.0]},"quickhelp":{"key":"157_0_4","title_en":"(Release) Gain slider and field","title_de":"Schieberegler und Feld „(Release) Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:157_0_4","pst:8"]},"status":"ok"},
+  {"key":"threshold","param_id":4,"name_en":"Threshold","name_de":"Threshold","name_source":"CSParameterOrder","type":"slider","default":{"value":-100.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":-68.0,"presets":8,"distinct":[-100.0,-68.0]},"quickhelp":{"key":"157_0_5","title_en":"Threshold slider and field","title_de":"Schieberegler und Feld „Threshold“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:157_0_5","pst:8"]},"status":"ok"},
+  {"key":"lookahead","param_id":5,"name_en":"Lookahead","name_de":"Lookahead","name_source":"CSParameterOrder","type":"slider","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":29.0,"presets":8,"distinct":[0.0,1.0,5.0,29.0]},"quickhelp":{"key":"157_0_6","title_en":"Lookahead slider and field","title_de":"Schieberegler und Feld „Lookahead“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:157_0_6","pst:8"]},"status":"ok"},
+  {"key":"out_level","param_id":6,"name_en":"Out Level","name_de":"Out Level","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-5.0,"max":0.0,"presets":8,"distinct":[-5.0,-3.0,0.0]},"quickhelp":{"key":"157_0_7","title_en":"Out Level slider and field","title_de":"Schieberegler und Feld „Out Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:157_0_7","pst:8"]},"status":"ok"}
+ ]
+}

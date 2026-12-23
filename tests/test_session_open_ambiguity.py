@@ -129,10 +129,14 @@ def controlled_open(tmp_path):
     return manager, native, authorization, selected, receipt, token, timeout
 
 
+@pytest.mark.parametrize("terminal_timeout", [False, True])
 async def test_controlled_open_recovers_from_one_read_only_timeout(
-    tmp_path, native_session_platform
+    tmp_path, native_session_platform, terminal_timeout
 ):
     manager, native, authorization, selected, receipt, token, timeout = controlled_open(tmp_path)
+    if terminal_timeout:
+        timeout = BridgeError("session_transport_unavailable", "Terminal read timed out")
+        timeout.provider_error = {"phase": "native_terminal_read", "reason": "timeout"}
     native.catalog.side_effect = [timeout, [selected]]
     on_created = AsyncMock()
 

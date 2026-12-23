@@ -114,6 +114,7 @@ final class FamilyWindowMagnet {
         "kiros": "de.netzwerkpunkt.kiros",
     ]
 
+    // Launch Services can point to an archive or a retired build with the same ID.
     static func installedURL(_ product: String) -> URL? {
         let names = ["kirabridge":"KiraBridge", "kiros":"KirOS", "agent-authority":"Agent Authority",
                      "threaddesk":"ThreadDesk", "tollgate":"TollGate", "4allpass":"4AllPass"]
@@ -176,20 +177,59 @@ final class FamilyWindowMagnet {
         runningBundles: [URL],
         installedBundle: URL?
     ) -> (bundle: URL?, createsNewInstance: Bool) {
-        if let preferredBundle {
-            let preferredPath = preferredBundle.standardizedFileURL
-            let alreadyRunning = runningBundles.contains {
-                $0.standardizedFileURL == preferredPath
-            }
-            let otherInstanceRunning = runningBundles.contains {
-                $0.standardizedFileURL != preferredPath
-            }
-            return (preferredBundle, !alreadyRunning && otherInstanceRunning)
+        guard runningBundles.count <= 1 else { return (nil, false) }
+        return (runningBundles.first ?? preferredBundle ?? installedBundle, false)
+    }
+
+    static func runningOwners(_ product: String) -> [NSRunningApplication] {
+        guard let id = bundleIDs[product] else { return [] }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id)
+            .filter { $0.processIdentifier != getpid() && !$0.isTerminated }
+    }
+
+    static func runningKirOS() -> [NSRunningApplication] { runningOwners("kiros") }
+
+    /// The release-independent descriptor is held until the AppKit process exits.
+    /// A snapshot has no live workspace and does not participate.
+    static func claimKirOS(directory: URL) throws -> Int32? {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let path = directory.appendingPathComponent("owner.lock").path
+        let fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        var keep = false
+        defer { if !keep { close(fd) } }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_uid == getuid(), info.st_mode & 0o077 == 0 else {
+            throw POSIXError(.EACCES)
         }
-        if runningBundles.count == 1 {
-            return (runningBundles[0], false)
+        while flock(fd, LOCK_EX | LOCK_NB) != 0 {
+            if errno == EWOULDBLOCK { return nil }
+            if errno != EINTR { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         }
-        return (installedBundle, false)
+        keep = true
+        return fd
+    }
+
+    static let kirOSReopen = Notification.Name("de.netzwerkpunkt.kiros.reopen")
+
+    static let bridgeReopen = Notification.Name("de.netzwerkpunkt.kirabridge.reopen")
+
+    static func reopenKirOS(_ application: NSRunningApplication, completion: @escaping (Bool) -> Void) {
+        guard !application.isTerminated else { completion(false); return }
+        if application.isHidden { _ = application.unhide() }
+        let pid = application.processIdentifier
+        DistributedNotificationCenter.default().postNotificationName(
+            application.bundleIdentifier == bundleIDs["kirabridge"] ? bridgeReopen : kirOSReopen, object: String(pid), userInfo: nil, deliverImmediately: true
+        )
+        guard application.isActive || application.activate(options: [.activateIgnoringOtherApps]) else {
+            completion(false)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            completion(!application.isTerminated && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
+        }
     }
 
     // An explicit release binding takes priority. Never choose an arbitrary
@@ -212,12 +252,21 @@ final class FamilyWindowMagnet {
         guard let id = bundleIDs[product] else { completion(false); return }
         let workspace = NSWorkspace.shared
         let instances = NSRunningApplication.runningApplications(withBundleIdentifier: id)
-            .filter { !$0.isTerminated }
-        let running = instances.compactMap(\.bundleURL)
-        guard running.count == instances.count,
-              let url = uniqueTarget(product, preferred: preferredBundle, running: running),
-              url.resolvingSymlinksInPath().path == url.path,
-              Bundle(url: url)?.bundleIdentifier == id else {
+            .filter { !$0.isTerminated && $0.bundleURL != nil }
+        if (product == "kiros" || product == "kirabridge"), !instances.isEmpty {
+            let peers = runningOwners(product)
+            if NSRunningApplication.current.bundleIdentifier == id {
+                completion(peers.isEmpty && NSRunningApplication.current.isActive)
+            } else if peers.count == 1, let peer = peers.first {
+                reopenKirOS(peer, completion: completion)
+            } else {
+                completion(false)
+            }
+            return
+        }
+        guard let url = uniqueTarget(product, preferred: preferredBundle,
+                                     running: instances.compactMap(\.bundleURL)),
+              instances.count <= 1, Bundle(url: url)?.bundleIdentifier == id else {
             completion(false)
             return
         }

@@ -284,13 +284,15 @@ class VisibleTerminal:
         if any("\x00" in item for item in argv):
             raise BridgeError("invalid_arguments", "NUL in command")
         unconfirmed_input, skipped, opened = None, None, None
-        async with bridge.sessions.lock:
-            if args.pane_id:
-                row = await bridge.sessions.selected(principal, args.pane_id, args.expected_pid)
+        if args.pane_id:
+            async with bridge.sessions.input_selection(
+                principal, args.pane_id, args.expected_pid, resolve_legacy=True
+            ) as row:
                 if not await self.suitable(principal, row):
                     code, message = _unsuitable_code(row)
                     raise BridgeError(code, message)
-            else:
+        else:
+            async with bridge.sessions.lock:
                 selection_generation = self.open_generation
                 sessions = await self._native_sessions(principal)
                 # The lowest pane id with fresh empty-shell evidence is used, so checking
@@ -310,12 +312,11 @@ class VisibleTerminal:
                             "visible_shell_missing", "No unique suitable visible shell"
                         )
                     # Do not acquire sessions.lock recursively; open has its own lock.
-            if row is not None:
-                reference = SessionReference(
-                    pane_id=row["pane_id"], expected_pid=row["expected_pid"]
-                )
-            else:
-                reference = None
+        reference = (
+            SessionReference(pane_id=row["pane_id"], expected_pid=row["expected_pid"])
+            if row is not None
+            else None
+        )
         if reference is None:
 
             async def window_created(receipt):
@@ -417,10 +418,9 @@ class VisibleTerminal:
             task_principal=task["principal"],
         )
         write_private(script_path, script)
-        async with bridge.sessions.lock:
-            current = await bridge.sessions.selected(
-                principal, reference.pane_id, reference.expected_pid
-            )
+        async with bridge.sessions.input_selection(
+            principal, reference.pane_id, reference.expected_pid
+        ) as current:
             if not _same_target(current, row) or not await self.suitable(
                 principal, current, read_screen=False
             ):

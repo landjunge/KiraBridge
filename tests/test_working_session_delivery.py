@@ -81,7 +81,7 @@ def message(key, *, kind="note", conversation="ongoing-guidance"):
         ("blocked", {"phase": "direct_admission"}, "failed_visible_admission"),
         ("unknown", {"phase": "direct_admission"}, "managed_receiver"),
         ("completed", {"phase": "direct_admission"}, "managed_receiver"),
-        ("queued", {"phase": "direct_admission"}, "pending_visible_terminal"),
+        ("queued", {"phase": "direct_admission"}, "history_only"),
         (
             "failed",
             {"phase": "direct_admission", "session_scope": "existing_visible_terminal"},
@@ -110,9 +110,7 @@ def test_route_annotation_uses_persisted_failure_without_changing_history(
     assert list(bridge.store.db.iterdump()) == before
 
 
-async def test_explicit_inbox_note_has_stable_receipt_until_recipient_ack(
-    working_channel, http_bridge
-):
+async def test_explicit_note_is_history_without_delivery_or_replay(working_channel, http_bridge):
     bridge, transport, admissions = working_channel
     _, endpoint = http_bridge
     request = message("new-checkpoint-guidance")

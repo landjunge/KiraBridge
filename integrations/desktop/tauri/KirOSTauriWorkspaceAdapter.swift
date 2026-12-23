@@ -114,7 +114,26 @@ final class KirOSTauriWorkspaceAdapter: NSObject, NSPopoverDelegate {
                 }, allowsInput: { [weak self, weak workspace] in
                     guard let self, let current = self.generation, self.permitsWork(current) else { return false }
                     return workspace?.permitsInput(in: pane.id) == true
+                }, allowsTerminalControl: { [weak workspace] in
+                    workspace?.permitsTerminalControl(in: pane.id) == true
+                }, allowsWorkerInbox: { [weak workspace] in
+                    workspace?.permitsWorkerInbox(in: pane.id, teamID: team.id,
+                                                  bridgeTeamID: team.bridgeTeamID) == true
                 }, trackUnknownPreparation: true)
+        }
+        controller.readTeamModels = { [weak self] query, done in
+            guard let self, let generation = self.generation, self.permitsWork(generation),
+                  let authority = KirOSTauriLauncherCheck.productAuthority() else { done(nil); return }
+            FamilyInstalledKirOS(authority: authority).readTeamModels(query) { options in
+                done(self.permitsWork(generation) ? options : nil)
+            }
+        }
+        controller.readOriginal = { [weak self] arguments, done in
+            guard let self, let generation = self.generation, self.permitsWork(generation),
+                  let authority = KirOSTauriLauncherCheck.productAuthority() else { done(nil); return }
+            FamilyInstalledKirOS(authority: authority).readOriginal(arguments) { [weak self] frame in
+                done(self?.permitsWork(generation) == true ? frame : nil)
+            }
         }
         controller.showsTeamMenuInCenter = true
         controller.onContextChanged = { [weak self] team, member in self?.updateResults(team: team, member: member) }

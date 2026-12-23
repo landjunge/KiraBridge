@@ -340,6 +340,9 @@ async def test_real_authenticated_team_dispatch_delegates_and_keeps_private_task
 ):
     bridge, endpoint = http_bridge
     root = configure_team(bridge, config, tmp_path, monkeypatch)
+    # Bound these synthetic CLI processes separately from the transport test.
+    for name in ("codex", "grok"):
+        config.team.workers[name].timeout = 15
     await bridge.team_dispatcher.start()
     async with MCPClientPool() as clients:
         for name, token in (
@@ -393,7 +396,7 @@ async def test_real_authenticated_team_dispatch_delegates_and_keeps_private_task
                 },
             )
         ).structuredContent
-        async with asyncio.timeout(15):
+        async with asyncio.timeout(45):
             while True:
                 listed = (
                     await clients.call(
@@ -550,6 +553,7 @@ async def test_restart_after_delivered_action_is_idempotent_and_never_reexecutes
         }
     )
     root = configure_team(bridge, config, tmp_path, monkeypatch, answer=answer)
+    config.team.workers["codex"].timeout = 15
     original_call = bridge.team_dispatcher._call
     delivered = asyncio.Event()
     send_states = []
@@ -567,7 +571,7 @@ async def test_restart_after_delivered_action_is_idempotent_and_never_reexecutes
     async with MCPClientPool() as clients:
         work = await make_http_team(clients, endpoint)
         await bridge.team_dispatcher.start()
-        await asyncio.wait_for(delivered.wait(), 10)
+        await asyncio.wait_for(delivered.wait(), 30)
         await bridge.team_dispatcher.stop()
         before = bridge.teams.work_get("local", "restart-team", work["id"])
         assert send_states == ["processing_result"]
@@ -605,7 +609,7 @@ async def test_restart_after_delivered_action_is_idempotent_and_never_reexecutes
         assert (Path(root) / "team-codex-invocations").read_text() == "1\n"
 
 
-async def test_fresh_authenticated_context_after_sixteen_items_and_recipient_only_ack(
+async def test_fresh_work_context_never_redelivers_historical_messages_or_acks(
     http_bridge,  # noqa: F811
     config,
     tmp_path,

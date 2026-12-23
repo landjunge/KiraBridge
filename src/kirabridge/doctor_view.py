@@ -18,6 +18,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
+from kirabridge.agent_manager.cli_versions import NON_CLI_ADAPTERS
+
 OK, WARN, FAIL, INFO = "ok", "warn", "fail", "info"
 
 # Long-running macOS services shown in the console, plus the console itself.
@@ -37,8 +39,8 @@ AGENT_NAMES = {
 }
 CONSOLE_START = "In der Konsole unter Prozesse auf „Start“ klicken"
 CONSOLE_RESTART = "In der Konsole bei „KiraBridge“ auf „Neustart“ klicken"
-RELAY_SUCCESS = re.compile(
-    r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+ INFO HTTP Request: \S+ \S+ \"HTTP/1\.1 200"
+RELAY_RESPONSE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+ INFO HTTP Request: \S+ \S+ \"HTTP/1\.1 (\d{3})"
 )
 
 
@@ -84,17 +86,30 @@ def launchd_services(runner=subprocess.run):
 
 def last_relay_success(log, *, tail=262144):
     """Timestamp of the newest successful server request in the relay log, if any."""
+    return _relay_observation(log, tail=tail)[0]
+
+
+def _relay_observation(log, *, tail=262144):
+    """Read the latest HTTP status and last success from the same bounded log tail."""
     try:
         with open(log, "rb") as stream:
             stream.seek(max(0, os.path.getsize(log) - tail))
             lines = stream.read().decode("utf-8", "replace").splitlines()
     except OSError:
-        return None
+        return None, None
+    status = None
     for line in reversed(lines):
-        match = RELAY_SUCCESS.match(line)
+        match = RELAY_RESPONSE.match(line)
         if match:
-            return datetime.strptime(match.group(1), "%Y-%m-%d %H:%M:%S").timestamp()
-    return None
+            status = status or match.group(2)
+            if match.group(2) == "200":
+                try:
+                    return datetime.strptime(
+                        match.group(1), "%Y-%m-%d %H:%M:%S"
+                    ).timestamp(), status
+                except ValueError:
+                    continue
+    return None, status
 
 
 def kirabridge_section(health, error, *, release, config_path, audit):
@@ -232,7 +247,7 @@ def threaddesk_section(config, catalog, catalog_error, *, services, relay_config
     pid, status = services.get(RELAY_LABEL, (None, None)) if services else (None, None)
     poll = relay.get("poll_seconds", 60)
     poll = poll if isinstance(poll, int) and poll > 0 else 60
-    last = last_relay_success(relay_log)
+    last, http_status = _relay_observation(relay_log)
     if services and RELAY_LABEL in services and not pid:
         items.append(
             item(
@@ -240,6 +255,15 @@ def threaddesk_section(config, catalog, catalog_error, *, services, relay_config
                 "Relay läuft nicht",
                 f"zuletzt Exit-Code {status}" if status else "",
                 f"launchctl kickstart -k gui/{os.getuid()}/{RELAY_LABEL}",
+            )
+        )
+    elif http_status in {"401", "403"}:
+        items.append(
+            item(
+                WARN,
+                "Server lehnt Relay-Zugriff ab",
+                f"HTTP {http_status}",
+                "Zugang und Projektberechtigung des Relays prüfen.",
             )
         )
     elif last is None:
@@ -267,7 +291,10 @@ def agents_section(config, inventory):
         name = row.get("id", "?")
         configured = config.agents.get(name)
         executable = getattr(configured, "executable", None) or ""
-        if getattr(configured, "kind", None) == "opencode_http":
+        kind = getattr(configured, "kind", None)
+        if kind in NON_CLI_ADAPTERS and kind.endswith("_api"):
+            items.append(item(INFO, AGENT_NAMES.get(name, name.capitalize()), "API konfiguriert"))
+        elif kind in NON_CLI_ADAPTERS:
             server = getattr(configured, "server_url", None) or "HTTP-Server"
             items.append(item(OK, AGENT_NAMES.get(name, name.capitalize()), server))
         elif row.get("executable_present") and row.get("executable_runnable"):

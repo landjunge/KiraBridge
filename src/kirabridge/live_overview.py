@@ -260,12 +260,24 @@ def find_overview(threads: list, title: str) -> dict | None:
     return None
 
 
-async def ensure_thread(bridge, principal: str, title: str) -> dict:
-    """Find the overview thread or create it as a top-level board, exactly once."""
+async def _threads(bridge, principal: str) -> list:
     from kirabridge import threaddesk_dynamic
 
     listing = await threaddesk_dynamic.read(bridge, principal, "list_threads", {})
-    found = find_overview(listing.get("value") or [], title)
+    rows = listing.get("value")
+    if not listing.get("success") or not isinstance(rows, list):
+        # A failed listing is not evidence that the overview is missing.
+        raise BridgeError("overview_thread_failed", "Thread list unavailable")
+    return rows
+
+
+async def ensure_thread(bridge, principal: str, title: str, *, threads=None) -> dict:
+    """Use only the current refresh's listing, never a cross-request cache."""
+    from kirabridge import threaddesk_dynamic
+
+    if threads is None:
+        threads = await _threads(bridge, principal)
+    found = find_overview(threads, title)
     if found:
         return {
             "thread_id": found["id"],
@@ -311,13 +323,14 @@ async def publish(
     resumes: dict[str, dict] | None = None,
     limits: dict | None = None,
     force: bool = False,
+    threads: list | None = None,
 ) -> dict:
     """Rewrite the overview in place, but only when the rendered document changed."""
     from kirabridge import threaddesk_dynamic
 
     document = render(snapshot, resumes=resumes, limits=limits)
     board = await ensure_thread(
-        bridge, principal, (limits or {}).get("title", "Live-Projektübersicht")
+        bridge, principal, (limits or {}).get("title", "Live-Projektübersicht"), threads=threads
     )
     if not force and await _already_stored(
         bridge, principal, board["thread_id"], document["sha256"]
@@ -447,15 +460,31 @@ async def ask_hausmeister(
     from kirabridge import threaddesk_dynamic
 
     order = hausmeister_order(document)
-    operation = f"overview-review-{document['sha256'][:16]}-{int(time.time() * 1000)}"
+    workspace = workspace_id(bridge)
+    # The reviewed ThreadDesk revision already identifies the published job input.
+    # A transport repeat keeps the exact order identity instead of minting another job.
+    operation = (
+        "overview-review-"
+        + hashlib.sha256(
+            signature(
+                {
+                    "workspace": workspace,
+                    "thread": thread_id,
+                    "revision": revision,
+                    "document": document["sha256"],
+                    "order": order,
+                }
+            ).encode()
+        ).hexdigest()
+    )
     try:
         result = await threaddesk_dynamic.call(
             bridge,
             principal,
             "td_hausmeister__enqueue",
             {
-                "workspace_id": workspace_id(bridge),
-                "arguments": {"thread_id": thread_id, "order": order},
+                "workspace_id": workspace,
+                "arguments": {"thread_id": thread_id, "order": order, "task_id": operation},
                 "operation_id": operation,
                 "expected_revision": revision,
             },
@@ -475,6 +504,19 @@ async def ask_hausmeister(
             "duplicate": False,
             "job_id": None,
             "error": (result.get("error") or {}).get("code") or "enqueue_failed",
+        }
+    if (
+        inner.get("ok") is False
+        and inner.get("error") == "kiros_handoff_unavailable"
+        and "job" in inner
+        and inner["job"] is None
+    ):
+        return {
+            "requested": False,
+            "duplicate": bool(value.get("duplicate")),
+            "job_id": None,
+            "error": "kiros_handoff_unavailable",
+            "handoff": {"order_id": operation, "order": order},
         }
     return {
         "requested": bool(inner.get("ok")),
@@ -510,7 +552,7 @@ def _board_index(threads: list, wanted: set[str]) -> dict[str, str]:
 
 async def refresh(bridge, principal: str, *, force: bool = False) -> dict:
     """Collect, judge, and publish once. The whole order runs through this call."""
-    from kirabridge import project_inventory, resume_points, threaddesk_dynamic
+    from kirabridge import project_inventory, resume_points
 
     config = bridge.config
     limits = config.live_overview
@@ -521,8 +563,7 @@ async def refresh(bridge, principal: str, *, force: bool = False) -> dict:
     projects = project_inventory.load_projects(config)[: limits.max_projects]
     snapshot = await project_inventory.collect(projects, stale_seconds=limits.stale_seconds)
     wanted = {spec.board_title for spec in projects if spec.board_title}
-    listing = await threaddesk_dynamic.read(bridge, principal, "list_threads", {})
-    threads = listing.get("value") or []
+    threads = await _threads(bridge, principal)
     boards = _board_index(threads, wanted)
     # Worker cwds widen the join: a team order may run in a worktree of the project.
     worker_cwds: dict[str, list[str]] = {}
@@ -562,7 +603,7 @@ async def refresh(bridge, principal: str, *, force: bool = False) -> dict:
         "title": limits.title,
     }
     published = await publish(
-        bridge, principal, snapshot, resumes=resumes, limits=settings, force=force
+        bridge, principal, snapshot, resumes=resumes, limits=settings, force=force, threads=threads
     )
     outcome = {"overview": published, "resumes": {}, "hausmeister": None}
     if published.get("written"):
@@ -671,8 +712,19 @@ class LiveOverview:
         """Timer floor so a project with no new events still ages visibly."""
         while True:
             await asyncio.sleep(self.bridge.config.live_overview.min_publish_seconds)
-            if self.bridge.config.live_overview.enabled:
-                await self.run_now("timer")
+            if not self.bridge.config.live_overview.enabled:
+                continue
+            if self.inflight is not None and not self.inflight.done():
+                continue
+            # A recently completed event refresh already covered this timer tick.
+            if time.time() - self.last_run < self.bridge.config.live_overview.min_publish_seconds:
+                continue
+            self.inflight = asyncio.create_task(self.run_now("timer"))
+            await self.inflight
+            if self.pending:
+                # A terminal event arrived after the timer started collecting.
+                # Schedule one trailing observation using the usual debounce.
+                self.observe()
 
 
 def attach(bridge) -> LiveOverview | None:

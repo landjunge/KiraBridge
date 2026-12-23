@@ -1,0 +1,63 @@
+{
+ "plugin_id": "logic:expander",
+ "name_en": "Expander",
+ "name_de": "Expander",
+ "kind": "audio_fx",
+ "category_en": "Dynamics",
+ "category_de": "Dynamikprozessoren",
+ "menu_path_en": "Audio FX > Dynamics > Expander",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 156,
+  "sub": 0
+ },
+ "presets_factory": 4,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1bee3e7/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Expander",
+   "/Library/Application Support/Logic/Plug-In Settings/Expander",
+   "DefaultPluginMapping.plist: EMAG|0156|0000 = 'Expander'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Expander/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"threshold","param_id":0,"name_en":"Threshold","name_de":"Threshold","name_source":"QuickHelp-Titel","type":"knob","default":{"value":-20.0,"source":"#default.pst"},"observed":{"min":-44.5,"max":-13.0,"presets":4,"distinct":[-44.5,-30.0,-20.0,-13.0]},"quickhelp":{"key":"156_0_1","title_en":"Threshold knob and field","title_de":"Drehregler und Feld „Threshold“"},"installed":{"status":"ja","evidence":["QuickHelp:156_0_1","pst:4"]},"status":"unverified"},
+  {"key":"ratio","param_id":1,"name_en":"Ratio","name_de":"Ratio","name_source":"QuickHelp-Titel","type":"knob","default":{"value":0.8,"source":"#default.pst"},"observed":{"min":0.6,"max":0.82,"presets":4,"distinct":[0.6,0.64,0.8,0.82]},"quickhelp":{"key":"156_0_2","title_en":"Ratio knob and field","title_de":"Drehregler und Feld „Ratio“"},"installed":{"status":"ja","evidence":["QuickHelp:156_0_2","pst:4"]},"status":"unverified"},
+  {"key":"attack","param_id":2,"name_en":"Attack","name_de":"Attack","name_source":"QuickHelp-Titel","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":6.5,"presets":4,"distinct":[0.0,1.0,6.5]},"quickhelp":{"key":"156_0_3","title_en":"Attack knob and field","title_de":"Drehregler und Feld „Attack“"},"installed":{"status":"ja","evidence":["QuickHelp:156_0_3","pst:4"]},"status":"unverified"},
+  {"key":"release","param_id":3,"name_en":"Release","name_de":"Release","name_source":"QuickHelp-Titel","type":"knob","default":{"value":98.0,"source":"#default.pst"},"observed":{"min":5.1,"max":98.0,"presets":4,"distinct":[5.1,5.7,6.0,98.0]},"quickhelp":{"key":"156_0_4","title_en":"Release knob and field","title_de":"Drehregler und Feld „Release“"},"installed":{"status":"ja","evidence":["QuickHelp:156_0_4","pst:4"]},"status":"unverified"},
+  {"key":"gain","param_id":4,"name_en":"Gain","name_de":"Gain","name_source":"QuickHelp-Titel","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-8.0,"max":0.5,"presets":4,"distinct":[-8.0,0.0,0.5]},"quickhelp":{"key":"156_0_5","title_en":"Gain knob and field","title_de":"Drehregler und Feld „Gain“"},"installed":{"status":"ja","evidence":["QuickHelp:156_0_5","pst:4"]},"status":"unverified"},
+  {"key":"knee","param_id":5,"name_en":"Knee","name_de":"Knee","name_source":"QuickHelp-Titel","type":"knob","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.2,"max":1.0,"presets":4,"distinct":[0.2,0.3,1.0]},"quickhelp":{"key":"156_0_6","title_en":"Knee knob and field","title_de":"Drehregler und Feld „Knee“"},"installed":{"status":"ja","evidence":["QuickHelp:156_0_6","pst:4"]},"status":"unverified"},
+  {"key":"peak_rms","param_id":6,"name_en":"Peak/RMS","name_de":"Peak/RMS","name_source":"QuickHelp-Titel","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":4,"distinct":[0.0]},"quickhelp":{"key":"156_0_7_val0","title_en":"Peak/RMS buttons","title_de":"Tasten „Peak/RMS“"},"installed":{"status":"ja","evidence":["QuickHelp:156_0_7_val0,156_0_7_val1","pst:4"]},"status":"unverified"},
+  {"key":"auto_gain","param_id":7,"name_en":"Auto Gain","name_de":"Auto Gain","name_source":"QuickHelp-Titel","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":4,"distinct":[0.0,1.0]},"quickhelp":{"key":"156_0_8","title_en":"Auto Gain button","title_de":"Taste „Auto Gain“"},"installed":{"status":"ja","evidence":["QuickHelp:156_0_8","pst:4"]},"status":"unverified"},
+  {"key":"output_clip","param_id":8,"name_en":"Output Clip","name_de":"Output Clip","name_source":"QuickHelp-Titel","type":"menu","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":4,"distinct":[0.0,1.0]},"quickhelp":{"key":"156_0_9","title_en":"Output Clip pop-up menu","title_de":"Einblendmenü „Output Clip“"},"installed":{"status":"ja","evidence":["QuickHelp:156_0_9","pst:4"]},"status":"unverified"}
+ ]
+}

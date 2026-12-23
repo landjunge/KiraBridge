@@ -4,8 +4,14 @@ This document records the current source contract for the macOS app and the stan
 
 ## Layout and ownership
 
+The native header reads authenticated `GET /api/control/status?view=header` on refresh.
+It checks the dispatcher independently of the process inventory and counts all pending
+approvals. Failed checks remain visible until a later observation succeeds. The browser
+console keeps the full status response. A running dispatcher does not imply worker acceptance.
+
 | Surface | Structure and owner |
 | --- | --- |
+| Mac archive setup | Finder opens `KiraBridge.command` in Terminal. The German or English prompt defaults to cancel. Explicit consent starts the existing visible desktop installer once. |
 | Family header | The 100-point AppKit header centers six 44 × 44-point product icons and a row of six equal-width name buttons. Both rows use the same product actions. The name buttons use a gray surface, 12-point text, and a 25-point height. A thin product-colored border marks the active workspace. A 28-point wordmark is vertically centered, with a square service indicator and icon-only restart immediately after it. |
 | Title bar and settings | The toolbar centers the Magnet mode button followed by the window title, the release version and source commit (`v0.8.0rc87 · 1234567`); the system title on the left is hidden. It also contains controls for the left sidebar, permissions, KiraBridge settings and the right sidebar. The gear opens a native popover over the active view. Language and appearance apply to the native window and authenticated embedded console without switching products or closing sessions. **Open KiraBridge data folder** uses the local directory resolver and opens the returned existing folder in Finder. **Reset sidebars** restores sidebar visibility for the current KiraBridge or KirOS workspace. The action is absent in product views. The standalone browser console retains its own settings. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens Workspace, Terminals, Agent sessions, Keyboard, Diagnostics, or the Activity log. Returning from Status or Inbox restores the previous Workspace destination. |
@@ -14,7 +20,10 @@ This document records the current source contract for the macOS app and the stan
 | TollGate pilot | The Family header stays in the main KiraBridge window. The TollGate dashboard occupies the content area below it in a separate, non-persistent WebKit data store. TollGate owns dashboard controls, credentials, and data. Selecting KiraBridge restores its retained split view, including the inspector selection. Selecting TollGate again shows its retained dashboard. The KiraBridge toolbar opens the corresponding KiraBridge controls. |
 | Desktop inspector | AppKit owns the selected agent ID. The right panel shows the selection's context. Activating a workspace card opens its properties in the center while the right panel keeps its current visibility. |
 | Standalone console | The browser uses the same product order, title and status treatment. The name buttons wrap into two rows on narrow screens. Agent CLI cards live in the left sidebar, agent details in the right sidebar, and service controls under Diagnostics. KirOS opens within the Mac workspace. The browser shows where to open it. |
+| Team work cards | The team console shows **Target session** (German **Zielsitzung**) and the exact `assignee_session` as wrapping plain text above the evidence disclosure. The target identifies the binding only. A receipt from another window cannot establish delivery. The browser authenticates as `local` and holds no CLI session proof. Only a writable local member sees **Claim work** for `queued_manual` or the result form for `accepted_manual` on their own unaddressed work without a Core task or CLI receipt. Server authorization remains authoritative. |
+| Team messages | The browser sends the form once, clears its body and reply target, and keeps no pending message intent. The notice distinguishes a failed attempt, an unconfirmed attempt, a log entry and an unknown outcome. Reading history does not acknowledge messages. The recipient can explicitly acknowledge an entry. A linked answer or result may trigger one direct return to the original local Codex coordinator when its authenticated CLI session and assigned thread match. For a directly addressed KirOS question or work request, `offered` indicates a single-use 30-second opportunity to claim the request. Only the authenticated recipient session can consume it. The attempt notice does not confirm input acceptance. Only a matching turn receipt or a new matching Codex user item establishes acceptance. |
 | Permissions | Approval and denial share one pending decision per task. Both buttons are disabled during submission. A missing reply triggers a read-only refresh and an unknown-outcome notice. A stale decision reports the state change. |
+| Apple app catalog | The Workspace overview in both the standalone and embedded console owns a read-only disclosure below the CLI cards. Opening it loads the authenticated local inventory on demand. Search and evidence filters operate locally. Each app expands to show the installed build, recorded action versions and languages, evidence, and limitations. Reload replaces the inventory without launching an app. Filters and summaries wrap on narrow screens. |
 | Activity log | Tools opens the fixed local activity-log route in a separate window on the same console data store. The standalone console offers its own log link. |
 
 The accessible service indicator is a 5 × 5 point square on Mac and 5 × 5 CSS
@@ -24,6 +33,20 @@ indicates readiness and pulsing green indicates work in progress, using the
 existing task, message and team-work counts. Reduced-motion mode uses a solid
 indicator. The status has a tooltip and accessible text. Restart keeps its existing
 confirmation and uses the existing restart path in each host.
+
+## ChatGPT return channel
+
+The authenticated overview in the embedded Mac console and standalone browser
+places the return channel below the voice cards. Its controls wrap at narrow widths.
+The platform label identifies the sender. Sign-in and subscription renewal belong
+to ChatGPT. The assistant provides a copyable, prefilled message for the intended
+chat, with a selectable text fallback when clipboard access fails. The console lists verified subscription ID suffixes for the current
+pairing because the host does not supply a chat directory. Choosing a different
+target clears consent. Sending a single probe requires explicit consent. After a
+bound payload receipt, the user confirms the eight-digit code shown in the chat.
+Only the server's confirmed state marks the pairing as received. The overview
+automatically rechecks the same binding without resending the probe. Forgetting
+the local pairing does not manage ChatGPT credentials or task subscriptions.
 
 ## Showbox campaign panels
 
@@ -230,9 +253,75 @@ the selected file. Changing teams refreshes the inspector. Leaving the
 authenticated KirOS work area closes it. The right Showbox retains its own
 view and settings.
 
+<a id="kiros-original"></a>
+### KirOS read-only Codex original
+
+The macOS **Codex original** (**Codex-Original**) control opens a temporary
+read-only view in either layout without switching modes or taking focus.
+Its local WebSocket accepts up to 8 MiB per message with a one-frame queue. Oversized responses yield unknown. The input and delivery limits remain unchanged.
+
+- **Side by side** (`horizontal`) keeps all terminal columns and dividers at
+  their existing widths and positions. The original occupies a full-width
+  row below them, using 40% of the available height up to 300 points. Six
+  occupied terminals keep their six slots and five dividers.
+- **Grid** (`grid`) appends a cell after the terminal cells.
+
+The selector offers the exact thread and session IDs from the existing
+`[visible_handoffs.native_codex]` binding in the active local `config.toml`.
+No additional file is needed. An existing private team-specific
+`kiros-original-<team-uuid>.json` pin takes precedence. An invalid pin
+blocks fallback to another session. The first step verifies the host
+generation without listing or reading threads. The operator checks both
+IDs and chooses **Show original** (**Original anzeigen**) for their own
+session. The first verified read pins the working directory in memory.
+
+**Close original** restores all terminal space. Changing teams, leaving
+the supported layouts or losing presentation authorization invalidates
+the selection. Worker counts, recipient bindings, saved pane IDs, running
+PTYs and detached windows remain independent.
+
+The two Codex IDs are independent of the ThreadDesk thread, Bridge team
+and CLI window IDs. No worker enrollment, return route or messaging grant
+authorizes a view. Only the active installed release invokes the isolated
+reader. It verifies the local peer, root identity, working directory,
+selection and generation before and after the read. The reader never
+starts a session, resumes a thread, sends terminal input or initiates a turn.
+
+While visible, the cell refreshes five seconds after each successful
+read. It replaces its content with up to 12 public assistant messages of
+2,048 characters each from the latest turn. Only `agentMessage` items in
+`commentary` or `final_answer` are eligible. User text, private items,
+reasoning, tool traffic and raw errors stay out of the display. The helper
+returns only the filtered frame. No transcript is persisted. An empty
+public response is distinct from **Unknown** (**Unbekannt**). A missing or
+changed binding, unloaded or ambiguous root, timeout, changed host generation
+or inconsistent turn clears the frame and requires a fresh selection.
+
 ### KirOS team workspace
 
-The KirOS icon and name button open the separate `KirOS.app` from the active versioned release. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts.
+Linked teams display directly addressed messages and their acknowledgement in
+the addressed worker terminal. For a fresh, authorized message, the existing
+team turn claim permits one submission to the current empty composer. KirOS
+checks the inserted draft before Return. The acknowledgement is written by the
+recipient session through the existing team channel.
+
+The KirOS transport in session_catalog lists each owned terminal's current
+pane ID and PID, including sessions in other teams. The normal session_read
+tool reads that exact terminal without changing focus. The normal
+session.input operation accepts literal text and supported CLI commands.
+Use submit=false to stage input, then read the current cursor and send a
+bound Return. A PTY write is an input receipt. Read the resulting terminal
+output to verify the command's effect. A replaced process or changed composer
+requires a new observation.
+
+
+The team editor can save a team with zero or one explicitly selected coordinator. It starts with no worker rows. Each row shows CLI, role and model. The model picker uses the read-only TollGate catalogue intersected with existing compatible launcher routes. A new or changed route needs an explicit model selection. An existing unmodified model can be displayed during a catalogue outage. Saving a team only changes team data. Credential access stays unconfirmed when no 4AllPass presence read is available.
+
+In the Team editor, a saved member’s model menu uses that workspace and member ID. A named OpenRouter access shows only the member’s permitted models with current TollGate pricing. Under the model field, the account ID precedes the stored balance or an unavailable message. The balance tooltip includes the time of the stored snapshot when available. The editor offers models with confirmed pricing and requires a confirmed named access for paid models. Labels show free or paid status and USD input/output prices per million tokens. Saves use the original model ID. Confirmed model changes apply to the next routed turn of the existing KirOS worker. For a native external CLI, the model menu describes its configured launch route. OpenCode Zen and OpenCode Go require distinct TollGate provider entries. A missing matching provider leaves the selection empty, even when the other provider lists the same model ID. Applying a change inside an already running external CLI requires that CLI’s own session support. The editor locks the CLI for an active session and the launch model for an active external CLI when KirOS has no verified way to apply it. The save path also checks the current session state so a stale editor cannot change the launch model of a newly active external profile.
+
+KiraBridge uses the same workspace for voice or text. The linked-team read returns the KirOS workspace ID, revision and saved model per profile. Voice and text can read the same TollGate choices as the editor. Team setup requires stable workspace and profile IDs and an explicit roster. Creating or adding a profile through MCP requires a confirmed free model for an unbound profile. A team owner can add a named OpenRouter access to a KirOS profile by supplying the approved account ID and expected price. Before saving, the owner can call `team_kiros_models` with `workspace_id`, an unused `member_id` and `account_id` to quote that proposed KirOS access. For an existing worker, omit `account_id` to read the saved access. KiraBridge checks the exact workspace and member against the existing route before saving. The request creates neither a provider call nor a budget increase. Adding a profile uses the revision read before the request. A newer edit in KirOS requires a fresh read. Requests to create a team or add a profile return saved metadata. A terminal start and acceptance by the target session are separate actions. On macOS, the linked-team read supplies stable Accessibility identifiers for the profile row, its session tab control and the existing start button when the profile has a saved model. The start identifier binds the selected CLI, role and model. A caller reads the selected workspace and exact member ID before opening the profile’s session controls. The authorized macOS Accessibility operation can press the matching control once. KirOS checks the saved profile again before proceeding and requires the visible terminal. Read the session ID back separately. If a save or start is uncertain, read the assigned IDs before any further action. A repeated save can confirm an unchanged object while it exists. An explicit deletion changes the scope and requires a new user request.
+
+The KirOS icon and name button focus the running standalone KirOS when present. Otherwise they open the standalone app from the active versioned release. Standalone KirOS has one owner per macOS user across release folders. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts. A worker start reuses its existing pane when possible. Before preparing and immediately before launching the CLI, the terminal must be visible in the foreground workspace.
 Opening it displays the saved teams and pane slots. The target uses the existing
 KirOS artwork, active-installation receipts, bundled launcher and xterm.js.
 The native app verifies the active release again before each explicit CLI start. The standalone app skips console login and opens directly in KirOS.
@@ -251,16 +340,30 @@ KirOS bundle available with it.
 | Control | Behavior |
 | --- | --- |
 | Team menu on the left | Switch teams or choose **New team**. When the left sidebar is collapsed, its team menu is available in the center, including within properties. Teams with matching names after trimming and case folding use numbered menu labels. Their saved names and identities are preserved. |
+| Single-user mode | The left sidebar starts with **Add worker**. Confirming CLI and model saves a local worker card. The card opens properties with a separate visible start action. The center workspace selector switches between single-user mode and teams. |
+| Paste into a visible terminal | **⌘V** inserts clipboard text into the active terminal. Sending the input is a separate action. Multiline text requires bracketed paste support in the foreground CLI. |
 | Team editor | **Add worker** adds a profile with a CLI, model and role. A worker can be assigned as coordinator. **Show optional links** reveals the existing ThreadDesk and KiraBridge link fields. A running pane retains its CLI launch settings. |
-| Session tabs and **New session** | Select an existing pane or start a session from a saved team profile. The start menu shows CLI, model and role. A saved empty pane starts on request. Closing a running pane asks before ending its child. |
+| Session tabs and **New session** | Select an existing pane or start a session from a saved team profile. The start menu shows CLI, model and role. A saved empty pane starts on request when its profile has an explicit model. A profile without a model prompts the user to select one in the team editor. Closing a running pane asks before ending its child. |
 | Layout | Single, automatic grid, horizontal split, vertical split or free placement. Drag split dividers to resize and drag the title and resize grip of a free pane to move or resize it. |
 | Maximize and detach | Maximize one pane within the workspace or move its existing terminal to a separate KirOS window. Closing the separate window or choosing Reattach puts the same view back. |
 | Session status | Shows start, process lifetime, window placement and exit/cleanup status. **Copy session ID** uses the exact KiraBridge identity when available. Model-turn readiness and completion require separate provider evidence. |
 | Left sidebar | A shared team selector retains the selected KirOS team across KiraBridge and KirOS. In KiraBridge, **All agents** shows the compact agent cards. A selected team shows compact member cards with a CLI-specific border, model and role controls. Activating a member opens its properties in KirOS. W and K open the Team editor for that member. The highlighted control reflects the saved launch role. The sidebar indicates which products have links. |
+| Native Bridge session proof | After a successful PTY spawn, the native owner reports the child PID and kernel birth time once. The local helper verifies the boot, PID, birth, parent and process group against the original team, member and Bridge session reservation under the KirOS registry lock. Both sidebars show an unverified process until the exact receipt matches the owned child. A changed reservation or generation cannot confirm a launch. Switching views, reattaching and refreshing never retry the report. No process identifiers or terminal data enter the web view through this check. |
+| Profile status in both team sidebars | Each member card groups the selected team's panes by profile ID. It distinguishes no local session, saved layout only, starting, running, running in a separate window, closing, ended and unverified. Only the owning workspace's launch identity and lifecycle callbacks provide process evidence. Multiple panes show counts by state. The tooltip and accessibility value include the full summary. **Work unverified** stays separate because a running process cannot establish a model turn, readiness or completion. The status reads no terminal content and adds no action. |
 | Right sidebar | Shows the current team setup hint or selected agent profile and recent files from the active team's work folder. Quick Look previews supported files. |
 | KirOS properties | Overview shows the saved profile. Configuration opens the Team editor. Sessions lists the member's panes and offers the separate **New session** action. Communication shows whether a Team link is saved. Permissions offers access to the existing KiraBridge permissions when available. **Back to terminals** restores the workspace, including selected pane and running PTYs. |
 
 Family decision 09.12.2026 (work plan `7bb627e45ec3`, overall design ID `d08b73529010`, provisional pending visual acceptance): left and right sidebars share one fixed width across all six apps, set to the largest width an actual sidebar needs. The center keeps 670 points, so one sidebar fits from 962 points of window width and two from about 1254 points; narrower windows collapse the panels automatically. The two KiraBridge and KirOS sidebars have a fixed width of 292 points and use the Family title-bar controls. Each workspace remembers its visibility independently. Narrow windows collapse panels as space requires. Grid and split panes share the available terminal canvas.
+
+OpenRouter model choices use the KiraBridge route policy intersected with the
+read-only TollGate `tollgate.kiros.v1` capability catalogue when that pinned MCP
+peer is available. `agent_inventory` includes the source revision and freshness
+in `model_catalog`; missing or stale TollGate data is not reported as live
+availability. In that case the standalone local route-policy choices remain
+available and the catalogue status stays explicit. Paid OpenRouter execution
+uses TollGate's current official USD price rows; missing, stale, or unsupported
+price data is rejected before the provider request. CLI executable/ACP model
+availability and model-catalog metadata remain separate observations.
 KirOS uses its green product accent for active module and session tabs.
 
 The native collection bar supports K1, K2, and K3 for product views that provide
@@ -366,6 +469,16 @@ and managed session evidence are separate from membership. The catalog is
 available through `kirabridge team roles [TEAM_ID]` and the KirOS facade.
 See [Role profiles](ROLE-PROFILES.md) for the readback and extension contract.
 
+For owners and coordinators, the read-only Team status includes
+[Codex thread evidence](TEAM-CONTRACT.md#codex-thread-evidence) separately
+from the inventory and handoff candidates. Keep the local CLI ID, provider
+session and thread ID distinct. A timestamp belongs to the stored observation.
+Missing values and live state remain unknown. The list adds no controls.
+
+The [rollback-compatible observation schema](TEAM-CONTRACT.md#session-observation-rollback)
+keeps the optional thread ID separately per work ID. A missing row is valid
+for observations written by older versions.
+
 **Tools → Agent sessions** shows the selected team's provider observations, local CLI session
 identities, and processes observed by the terminal catalog. A finished Team turn moves to
 **Session archive** once the sealed Core result also establishes that its dedicated process
@@ -389,7 +502,16 @@ Each card is a single keyboard-accessible button. **W** identifies a standalone
 worker and does not change team membership or the role of a launch profile.
 
 The authenticated console polls `/api/control/workers` every four seconds while
-the overview is visible. It uses the existing Terminal.app session catalog,
+the overview is visible. Overlapping console readers share one active worker
+observation. Changing focus does not start another worker sweep. Connection
+checks pause outside the overview. The native status and inbox pages request
+team data only when visible, and only the inbox requests message bodies.
+For an unlinked workspace team, the inbox offers a temporary read-only choice
+from the authenticated team list. Changing workspace teams clears the choice.
+The preview never sets the workspace link or its coordinator. For incomplete
+terminal catalogs, the status line identifies the affected transport alongside
+the selected source. Input eligibility still follows the selected source.
+A single request can take up to 32 seconds, including the 29-second Mac catalog budget, two seconds for local RPC and one second for the HTTP response. It uses the existing Terminal.app session catalog,
 including directly started CLIs without a team or a KiraBridge launch record.
 One unambiguous window, TTY, shell PID and CLI PID identify a target. Multiple
 instances of the same CLI can have separate cards. Duplicate or ambiguous views
@@ -401,19 +523,28 @@ local observer. A matching live process generation is required to associate
 a saved assignment. An empty recognized composer indicates **Ready**. Supported
 decision prompts show **Blocked**. **Done** requires a confirmed turn completion
 or a recent completed handoff and a ready composer. Handoff completion is shown
-for up to twelve seconds. Unclear observations show **Unknown**. Only a current
+for up to twelve seconds. Without a known state, the card shows **Unknown**. Only a current
 adapter observation of **Working** pulses, subject to reduced-motion settings.
 A running process, a busy shell or delivery alone never establishes activity.
-Failed, hidden or expired observations stop the animation.
+Failed, hidden, incomplete or expired observations retain the last confirmed
+state and assignment with a separate **Stand unbestätigt / Status unconfirmed**
+label. A missing or unreadable individual worker affects only its own card.
+Unconfirmed cards have a neutral light and no pulse. They retain keyboard focus
+with aria-disabled and ignore activation. The console keeps cards by CLI PID
+across polls and removes missing workers only after explicit process exit
+evidence. The local console checks missing PIDs with signal zero after a complete
+inventory. A missing process or a new kernel generation for the same PID
+confirms exit. An unverified generation cannot replace the last known one. Reconnecting the desktop
+restores the selected destination without replaying a previous focus request.
 
-Activation requests `session.focus` through the authenticated local console.
+Activation requests `session.focus` through the authenticated local console and requires the observed CLI generation.
 Core rechecks the exact worker before activating the existing tab and verifies
 the front window and TTY. An unconfirmed switch is reported on the overview.
 The action sends no terminal input and starts no new session.
 
 ## Terminal session catalog
 
-Open **Tools → Terminals** on macOS or **Terminals** in the browser. Beneath the session chooser, the status line reports the catalog state and the last complete observation in local time. With a selected session it names the transport, its status, and the time of its last complete check. A missing timestamp shows as unknown. A partial list can show observed sessions. Sending text or Return requires a fresh, complete observation of the selected transport. Unavailable, stale, or unverified sources keep input unavailable and preserve the draft. **Check** requests a fresh catalog. The active view refreshes on its existing polling tick after 30 seconds from receipt and shares any in-flight catalog refresh. Existing Core permission and identity checks still govern terminal input.
+Open **Tools → Terminals** on macOS or **Terminals** in the browser. Beneath the session chooser, the status line reports the catalog state and the last complete observation in local time. With a selected session it names the transport, its status, and the time of its last complete check. A missing timestamp shows as unknown. Failed or partial checks keep the previous list and selection. Entries missing from the new observation show **Stand unbestätigt / Status unconfirmed** and cannot trigger reads or input. A partial list can add newly observed sessions. Only a complete catalog removes missing entries or replaces a pane with a different process ID. Replacement clears the selection. Refreshes preserve keyboard focus and the order of surviving terminal options when window focus changes. Only the latest read for the current selection and catalog can update output or the Return cursor. Sending text or Return requires a fresh, complete observation of the selected transport. Unavailable, stale, or unverified sources keep input unavailable and preserve the draft. **Check** requests a fresh catalog. The active view refreshes on its existing polling tick after 30 seconds from receipt or on the next tick for an unavailable catalog or unconfirmed selection. Concurrent Core readers share a single native inventory. A fresh target check validates the exact TTY and shell independently before input. Existing Core permission and identity checks still govern terminal input.
 
 The authenticated console reads `/api/control/terminals`. MCP clients can call the read-only `session_catalog` tool or `read_query` with `operation: "session.catalog"`. Both MCP calls accept optional `transport` (`terminal_app`, `tmux`, or `linux`) to observe only that source. The result includes catalog status, UTC observation times, and per-transport observations. `kirabridge terminals` is a separate maintenance command for orphaned agents and stale bindings.
 

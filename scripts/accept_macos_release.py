@@ -331,7 +331,7 @@ def accept(
     candidate = installer.prepare_bundle(args)
     version = installer.cli_version(candidate)
     assert run([str(installer.python(candidate)), "-m", "kirabridge.cli", "--version"]).strip() == (
-        "cli.py " + version
+        "python -m kirabridge.cli " + version
     )
     # Run the explicitly pinned previous wheel with locked compatible dependencies.
     previous = root / "previous"

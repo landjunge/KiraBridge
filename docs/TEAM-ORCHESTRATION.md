@@ -104,6 +104,7 @@ Nach dem Update muss ein Client die neue Werkzeugliste gegebenenfalls neu laden.
 | `team_work_create(request)` | Mitglied beauftragen, optional als echten Unterauftrag |
 | `team_work_list(...)` / `team_work_get(...)` | Gemeinsame Arbeit und Ergebnisbelege lesen |
 | `team_work_claim(request)` | Eigenen externen Auftrag ausdrücklich annehmen |
+| `team_work_progress(request)` | Fortschritt oder temporären Blocker zum eigenen aktiven Auftrag melden |
 | `team_work_complete(request)` | Eigenes externes Ergebnis melden |
 | `team_work_reprocess(request)` | Als Besitzer/Koordinator ein bestätigtes vorhandenes Core-Ergebnis erneut verarbeiten, mit Core-ID und Ergebnis-Hash |
 | `team_events(team_id, after, limit)` | Dauerhaften Ereignisverlauf lesen |
@@ -126,6 +127,62 @@ Den zurückgegebenen Teamauftrag mit `team_work_get` lesen. Der teamweite
 `work_id` und der darunterliegende `core_task_id` sind verschiedene Kennungen.
 Ein vergebener Auftrag ist noch keine bestätigte Ausführung. Den gleichen
 Idempotenzschlüssel ausschließlich mit demselben Inhalt verwenden.
+
+### Manuelle Zuweisung an ein Fenster
+
+`team_work_create.request.assignee_session` ist optional. Beispiel für zwei
+Fenster desselben Principals ist `"assignee": "codex", "assignee_session": "codex#2"`.
+Die Bridge prüft die aktive, nicht archivierte Sitzung des Empfängers.
+Die Ziel-ID ist kein Berechtigungsnachweis. Das Team behält seine bestehenden
+Leserechte. Neben dem manuellen Posteingang unterstützen zwei automatische
+Profile eine gezielte manuelle Annahme.
+
+| Principal und Agent der Sitzung | Agententyp | Konfigurierter Umfang |
+|---|---|---|
+| `codex` | `codex` | `existing_native_codex_root` |
+| `claude` | `claude_code` | `separate_managed_session` |
+
+Für diese Profile müssen Worker-Agent, CLI-Agent der Sitzung und Principal
+übereinstimmen. Teammitgliedschaft, Lese- und Schreibrechte, automatische
+Schreibfreigabe sowie die Freigabe für `agent.execute` und den konkreten
+Agenten bleiben erforderlich. Die Bridge bindet das Worker- und Agentenprofil
+einschließlich Arbeitsverzeichnis an den Auftrag. Sie prüft diese Bindung
+bei Annahme, Fortschritt, Abschluss und Unteraufträgen erneut. Ein Wechsel
+zum manuellen Posteingang überträgt keinen Auftrag.
+
+Die vorhandene CLI kann weder eine Modellvorgabe noch `worker.routing`,
+`local_tools`, `mcp_grants`, `mcp_operations` oder `mcp_read_roots` für einen
+neuen Lauf belegen. Bei solchen Vorgaben lehnt die Bridge die gezielte
+Anlage ab.
+
+Für jede gezielte Zuweisung meldet `assignee_availability` die Route
+`manual_session` mit Status `unknown` und Grund `session_bound_delivery_unverified`.
+Die Bindung löst keine Postfachzustellung aus. Quittungen anderer Aufträge
+oder Fenster bleiben unberücksichtigt. Nur der Claim dieses Auftrags belegt
+seine Annahme. Die Zuweisung startet keinen Core-Task und hat keinen
+Ersatzempfänger. Bei neuen CLI-Aufträgen gehen der erste gemeldete
+Arbeitsschritt, weiterer Fortschritt, Blocker und Abschluss jeweils
+einmal an die gebundene Codex-Koordinatorsitzung, sofern sie erreichbar
+und die Übergabe weiterhin autorisiert ist.
+Der Abschluss steht im Team-Board und im Ereignisprotokoll. Ohne `assignee_session` bleibt die Automatik bestehen.
+
+Der Auftrag bleibt öffentlich `queued_manual`. Die Zielbindung pro `work_id`
+in `team_work_targets` enthält Sitzung, Identitäts-Hash und Teamgeneration.
+Erst `team_work_claim` mit der passenden authentifizierten Sitzung erstellt
+einen Annahmebeleg. Bei Sitzungsende, Archivierung, Identitätswechsel oder
+`team_session_clear` gibt es keine Umleitung. Für ein neues Ziel braucht es
+eine bewusste neue Zuweisung mit neuem Schlüssel. Bei einem sitzungsgebundenen
+manuellen Elternauftrag erfordert auch `parent_id` den gültigen Annahmebeleg
+der aufrufenden Sitzung, selbst bei Wiederholung.
+
+Ohne Ziel bleibt der bisherige Anfrage-Hash einschließlich `parent_id: null`
+erhalten. Beim Rückwechsel bleiben Tabellen und Altaufträge verwendbar.
+Nur das neue Feld `assignee_session` entfällt bei fehlendem Ziel im Hash.
+Intern bleiben adressierte Aufträge in `queued_targeted` und nach Annahme
+in `accepted_targeted`. Die API meldet `queued_manual` und `accepted_manual`.
+So kann `ac9f33c8` sie weder übernehmen noch ohne Sitzung abschließen.
+Die Bearbeitung ist nach erneutem Upgrade mit gültiger Bindung möglich.
+Die frühere Version prüft bei Unteraufträgen nur den Principal.
 
 Ein externes Mitglied nimmt den eigenen Auftrag mit `team_work_claim` an und
 meldet sein Ergebnis mit `team_work_complete`:
@@ -343,6 +400,28 @@ interactive terminal when its exact configured binding has a current session
 proof; it never chooses an arbitrary terminal. A queued coordinator inbox
 notification can wake that bound local CLI through the team dispatcher. This
 does not wake a closed ChatGPT chat.
+
+For manual work, optional `assignee_session` pins the active Bridge session
+of the assignee, its identity and team generation per work ID. The shared
+board shows the target separately from the claim. Only that authenticated
+session may claim and then extend the work via `parent_id`, including retries.
+The two automatic profiles listed above support manual receipt by their
+existing authenticated CLI. The principal, session agent and approved worker
+must match. Team rights, automatic authorization, the approved agent, identity,
+generation and profile are rechecked through completion and child delegation.
+Model pins, worker routing and local or MCP tool requests are rejected.
+Assigning direct CLI work starts no task, fallback session or coordinator turn.
+The team board and events retain the result. For all targeted work,
+`manual_session` records a binding with unknown delivery. There is no inbox
+delivery at assignment. Only the assignment's own claim proves receipt.
+For new CLI assignments, the first reported step, subsequent progress,
+blockers and final results can each notify the previously bound Codex
+coordinator session once while the route remains available and authorized.
+Omitting the session preserves
+automatic dispatch and legacy hashes including a null `parent_id`. Only an absent or null
+`assignee_session` is omitted. Both queued and claimed targeted work stay
+protected from sessionless claim and completion on downgrade to `ac9f33c8`.
+Public states remain `queued_manual` and `accepted_manual` on the new version. Older versions only check the parent principal for delegation.
 
 The default `strict_json` response framing does not extract actions from prose
 or code fences. The operator can explicitly select `response_framing="work_reply_header"`

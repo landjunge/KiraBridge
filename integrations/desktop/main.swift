@@ -276,6 +276,13 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         let height = snapshot?.height ?? (storedHeight.isFinite && (620...4096).contains(storedHeight) ? storedHeight : 780)
         mainView = makeMainWindow(title: FamilyHostProduct.title, width: width, height: height)
         if FamilyHostProduct.isKirOS { familyContent?.selectModule(1) }
+        if snapshot == nil {
+            DistributedNotificationCenter.default().addObserver(
+                self, selector: #selector(reopenKirOS(_:)),
+                name: FamilyHostProduct.isKirOS ? FamilyWindowMagnet.kirOSReopen : FamilyWindowMagnet.bridgeReopen,
+                object: String(getpid())
+            )
+        }
         if let snapshot {
             // The screenshot pass never bootstraps: no launcher run, no login load.
             // The view-controller fitting size shrinks the window on ordering; restore it.
@@ -353,14 +360,40 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         let split = MainSplitController(webView: view, preferences: snapshot == nil ? .standard : nil)
         let workspace: KirOSWorkspaceController?
         if snapshot == nil || FamilyHostProduct.isKirOS {
-            workspace = KirOSWorkspaceController(
-                store: KirOSWorkspaceStore(url: KirOSWorkFolder.configDirectory.appendingPathComponent("kiros-workspace.json"))
-            ) { member, team, _ in
-                let terminal = Self.installedKirOS()?.makeTerminal(member: member, team: team, localize: { L($0) })
+            let store = KirOSWorkspaceStore(url: KirOSWorkFolder.configDirectory.appendingPathComponent("kiros-workspace.json"))
+            workspace = KirOSWorkspaceController(store: store) { [weak self] member, team, pane in
+                guard let workspace = self?.familyContent?.kirosWorkspace else { return nil }
+                let expected = workspace.workspace
+                let terminal = Self.installedKirOS()?.makeTerminal(
+                    member: member, team: team, localize: { L($0) },
+                    stillSelected: { [weak workspace] in
+                        guard let workspace, workspace.workspace == expected,
+                              workspace.selectedTeam?.id == team.id,
+                              workspace.selectedPane?.id == pane.id else { return false }
+                        return (try? store.load()) == expected
+                    }, allowsInput: { [weak workspace] in
+                        workspace?.permitsInput(in: pane.id) == true
+                    }, allowsTerminalControl: { [weak workspace] in
+                        workspace?.permitsTerminalControl(in: pane.id) == true
+                    }, allowsWorkerInbox: { [weak workspace] in
+                        workspace?.permitsWorkerInbox(in: pane.id, teamID: team.id,
+                                                      bridgeTeamID: team.bridgeTeamID) == true
+                    }, trackUnknownPreparation: true
+                )
                 terminal?.onCleanupFailure = { [weak self] in
                     self?.familyContent?.header.showDetail(L("family.kirosCleanupUnknown"))
                 }
                 return terminal
+            }
+            if snapshot == nil {
+                workspace?.readTeamModels = { query, done in
+                    guard let installed = Self.installedKirOS() else { done(nil); return }
+                    installed.readTeamModels(query, completion: done)
+                }
+                workspace?.readOriginal = { arguments, done in
+                    guard let installed = Self.installedKirOS() else { done(nil); return }
+                    installed.readOriginal(arguments, completion: done)
+                }
             }
             workspace?.launchError = { L("family.kirosInstallUnavailable") }
         } else {
@@ -496,7 +529,8 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             : nil
         FamilyWindowMagnet.focus(appId, preferredBundle: preferredBundle) { [weak self] opened in
             guard let self else { return }
-            if opened || (appId == "kiros" && self.familyContent?.selectModule(1) == true) {
+            if opened || (appId == "kiros" && FamilyWindowMagnet.runningKirOS().isEmpty
+                          && preferredBundle == nil && self.familyContent?.selectModule(1) == true) {
                 self.familyContent?.header.showDetail("")
             } else {
                 self.familyContent?.header.showDetail(L("family.failed"))
@@ -978,6 +1012,11 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         if retryAllowed && response == .alertFirstButtonReturn { bootstrap() }
     }
 
+    @objc private func reopenKirOS(_ notification: Notification) {
+        guard snapshot == nil else { return }
+        _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if let window = windows.first {
             if window.isMiniaturized { window.deminiaturize(nil) }
@@ -985,13 +1024,17 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         }
         // A family Reopen must preserve the owned main view and its state.
         // Only an unfinished first login may need the existing bootstrap path.
-        if snapshot == nil, navigationPolicy.loginFile == nil && !bootstrapCleanupUnknown { bootstrap() }
+        if !FamilyHostProduct.isKirOS, snapshot == nil,
+           navigationPolicy.loginFile == nil && !bootstrapCleanupUnknown { bootstrap() }
         return true
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === mainView else { return }
         mainNavigationGeneration &+= 1
+        // Restore the destination and selection, never an old request for keyboard focus.
+        workspaceFocusPending = false
+        workspaceAgentFocusPending = false
         mainSplit?.main.setConsoleState(.loading, newPage: true)
     }
 
@@ -1109,6 +1152,45 @@ do {
     FileHandle.standardError.write(Data("snapshot: \(error.localizedDescription)\n".utf8))
     exit(1)
 }
+func redirectKirOSLaunch() -> Never {
+    let deadline = ProcessInfo.processInfo.systemUptime + 2
+    var requested = false
+    var reopened: Bool?
+    repeat {
+        let peers = FamilyWindowMagnet.runningOwners(FamilyHostProduct.isKirOS ? "kiros" : "kirabridge")
+        if !requested, peers.count == 1, let owner = peers.first, owner.isFinishedLaunching {
+            requested = true
+            FamilyWindowMagnet.reopenKirOS(owner) { reopened = $0 }
+        }
+        if reopened == true { exit(0) }
+        if reopened == false { break }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+    } while ProcessInfo.processInfo.systemUptime < deadline
+    FileHandle.standardError.write(Data("Family: existing instance activation unconfirmed.\n".utf8))
+    exit(1)
+}
+
+if snapshotRequest == nil, Bundle.main.bundleIdentifier == FamilyWindowMagnet.bundleIDs[FamilyHostProduct.isKirOS ? "kiros" : "kirabridge"] {
+    let directory = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/KiraBridge Family", isDirectory: true)
+        .appendingPathComponent(FamilyHostProduct.isKirOS ? "KirOS" : "KiraBridge", isDirectory: true)
+    do {
+        guard let ownerFD = try FamilyWindowMagnet.claimKirOS(directory: directory) else {
+            redirectKirOSLaunch()
+        }
+        // Older installed versions had no owner descriptor. Respect a running peer
+        // without ending or taking over its sessions.
+        if FamilyWindowMagnet.runningOwners(FamilyHostProduct.isKirOS ? "kiros" : "kirabridge").contains(where: \.isFinishedLaunching) {
+            close(ownerFD)
+            redirectKirOSLaunch()
+        }
+        // The kernel releases this descriptor on process exit.
+    } catch {
+        FileHandle.standardError.write(Data("Family: could not confirm instance ownership.\n".utf8))
+        exit(1)
+    }
+}
+
 let delegate = KiraBridgeApp()
 delegate.snapshot = snapshotRequest
 let application = NSApplication.shared

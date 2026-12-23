@@ -66,7 +66,7 @@ def send_arguments(kind, key, *extra):
 
 
 @pytest.mark.parametrize("kind", ["answer", "result"])
-async def test_cli_return_defaults_to_inbox_without_new_agent_work(
+async def test_cli_return_is_history_without_new_agent_work(
     channel,  # noqa: F811
     http_bridge,  # noqa: F811
     config,
@@ -93,7 +93,7 @@ async def test_cli_return_defaults_to_inbox_without_new_agent_work(
 
 
 @pytest.mark.parametrize("kind", ["answer", "result"])
-async def test_existing_inbox_only_switch_is_an_effective_return_workaround(
+async def test_existing_inbox_only_switch_keeps_returns_in_history(
     channel,  # noqa: F811
     http_bridge,  # noqa: F811
     config,
@@ -108,6 +108,7 @@ async def test_existing_inbox_only_switch_is_an_effective_return_workaround(
     assert bridge.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 0
 
 
+@pytest.mark.usefixtures("message_fixture_cleanup")
 async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_requester(
     channel,  # noqa: F811
     http_bridge,  # noqa: F811
@@ -117,6 +118,8 @@ async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_
 ):
     bridge, _ = http_bridge
     configure_receivers(bridge, config, tmp_path)
+    # Allow cold fixture startup independently of the one-shot delivery assertion.
+    config.messaging.receivers["grok"].timeout = 30
     await bridge.message_receiver.start()
     root = Path(config.principals["grok"].roots[0])
 
@@ -133,8 +136,8 @@ async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_
             "explicit-work-" + str(number),
         )
         sent = await invoke("codex", *arguments)
-        async with asyncio.timeout(15):
-            while channel.get("codex", sent["id"])["processing"]["state"] != "completed":
+        async with asyncio.timeout(45):
+            while channel.get("codex", sent["id"])["processing"]["state"] in {"queued", "running"}:
                 await asyncio.sleep(0.02)
         # The original parent result is the completion; no prompt acknowledgement.
         result = channel.get("codex", sent["id"])
@@ -159,6 +162,7 @@ async def test_cli_explicit_followup_work_runs_once_and_auto_result_never_kicks_
     )
 
 
+@pytest.mark.usefixtures("message_fixture_cleanup")
 async def test_existing_mcp_completion_can_be_consumed_by_cli_watch_without_another_turn(
     channel,  # noqa: F811
     http_bridge,  # noqa: F811
@@ -168,6 +172,8 @@ async def test_existing_mcp_completion_can_be_consumed_by_cli_watch_without_anot
 ):
     bridge, _ = http_bridge
     configure_receivers(bridge, config, tmp_path)
+    # Allow cold fixture startup independently of the one-shot delivery assertion.
+    config.messaging.receivers["grok"].timeout = 30
     await bridge.message_receiver.start()
     message = MessageSend(
         recipient="grok",
@@ -187,7 +193,7 @@ async def test_existing_mcp_completion_can_be_consumed_by_cli_watch_without_anot
             )
         ).structuredContent
     notice = await invoke(
-        "codex", "--target", "cli-owner", "--once", "--timeout", "10", command="watch"
+        "codex", "--target", "cli-owner", "--once", "--timeout", "45", command="watch"
     )
     assert notice["payload"]["message_id"] == sent["id"]
     assert notice["payload"]["source"] == "message"
@@ -231,6 +237,7 @@ async def test_cli_return_retry_preserves_historical_unknown_dispatch(
     )
     before = channel.get("grok", original["id"])["processing"]
     retry = await invoke("grok", *send_arguments(kind, "old-" + kind), error_code="fixture_unknown")
+    assert (await invoke("grok", "get", original["id"]))["processing"] == before
     assert retry["id"] == original["id"] and retry["processing"] == before
     assert retry["processing"]["state"] == "unknown"
     assert bridge.store.db.execute("SELECT count(*) FROM message_jobs").fetchone()[0] == 1

@@ -137,3 +137,22 @@ async def test_direct_read_rechecks_after_real_serial_lock_wait_without_replacin
             pending.cancel()
             await asyncio.gather(pending, return_exceptions=True)
         await worker.close()
+
+
+async def test_navigation_metadata_uses_distinct_worker_operation(bridge, monkeypatch):
+    worker, child, _ = transport(monkeypatch, timeout=3)
+    configure_native_read(bridge, worker)
+    try:
+        query = ReadQuery(
+            operation="native.read",
+            native_operation="accessibility.inspect_metadata",
+            arguments={"pid": 123, "expected_started_at": 123.0},
+        )
+        result = await read_query_async(bridge, "local", query)
+        assert result["result"]["ok"] is True
+        assert [request["operation"] for request in child.requests] == [
+            "accessibility.inspect_metadata"
+        ]
+        no_task_traffic(bridge)
+    finally:
+        await worker.close()

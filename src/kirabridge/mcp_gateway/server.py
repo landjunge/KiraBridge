@@ -152,6 +152,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         "action_request request.operation=keyboard.sequence; never split known text or a "
         "known key sequence into one cloud call per character. "
         "Use read_queries to combine independent reads in one roundtrip. "
+        "For Logic Pro production, discover the bundled kira-logic skill with logic_knowledge. "
         "Use read_tools or read_query operation=tool.batch for mixed read-only tools. "
         "Use read_query native.read for automatic apps/windows/accessibility reads without "
         "tasks; accessibility.inspect max_depth>0 returns a bounded descendant tree in one read. "
@@ -473,7 +474,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         Native JSON reads use {operation:"native.read", native_operation, arguments,
         max_bytes<=524288}. Exact supported operations: apps.list, apps.inspect,
-        windows.list, windows.inspect, accessibility.status, accessibility.inspect.
+        windows.list, windows.inspect, accessibility.status, accessibility.inspect,
+        accessibility.inspect_metadata. Metadata reads omit AXValue and return
+        revisions for accessibility.press_metadata.
         Uses the same typed arguments and fresh native guards; automatic rights
         required, otherwise submit the native operation through task_request.
         No tasks/notices, input, capture or permission requests. Result is in result.
@@ -511,7 +514,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         platform.status accepts check_helpers=true for explicit no-prompt helper
         diagnostics. These transient observations never authorize later workers.
         """
-        from kirabridge.read_query import ReadQuery, read_query_async
+        from kirabridge.read_query import ReadQuery, read_error, read_query_async
 
         try:
             if query.get("operation") == "tool.batch":
@@ -541,7 +544,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 )
             return await read_query_async(bridge, identity(ctx), ReadQuery.model_validate(query))
         except BridgeError as exc:
-            return {"error": {"code": exc.code, "message": str(exc)}}
+            return read_error(exc)
         except ValidationError:
             return {"error": {"code": "invalid_arguments", "message": "Invalid read query"}}
 
@@ -559,7 +562,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         Allowed: bridge_health, clipboard_info, operation_catalog, task_get,
         task_events, task_diagnose, task_list, policy_inspect, bridge_readiness,
         agent_inventory, macos_status, live_logs, session_catalog, session_read,
-        whiteboard_read, whiteboard_search, read_query (one non-batch query).
+        whiteboard_read, whiteboard_search, read_query (one non-batch query),
+        plus Logic composition, status, editor, audio, knowledge, Library, plug-in controls
+        and plan preview, ETC status/show/group/cue, and MIDI port inventory. These reads use
+        the same allowlist, principal checks and argument validation as other batched tools.
         JSON text results only: use the original tool for images. The cooperative
         deadline is 12s and the result budget 2 MiB; partial results are explicit.
         Cached clients can use read_query operation=tool.batch with these calls.
@@ -601,6 +607,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     ) -> dict[str, Any]:
         """List native owned Linux PTYs, Terminal.app tabs and supported tmux panes.
 
+        Use transport="kiros" for exact owned KirOS terminals and their current PIDs.
+
         Local owner only: workers=true with terminal_app returns card metadata only.
         Omit transport for the combined catalog or pass terminal_app, tmux, or
         linux to inspect just that source. Check catalog_status (complete, incomplete,
@@ -615,13 +623,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             if workers:
                 if transport != "terminal_app" or identity(ctx) != "local" or session_of(ctx):
                     raise BridgeError("forbidden", "Worker cards require the local console")
-                from functools import partial
-
-                from kirabridge.worker_cards import snapshot
-
-                return await bridge.terminal_queries.execute(
-                    "local", "session.catalog", arguments, projection=partial(snapshot, bridge)
-                )
+                return await bridge.terminal_queries.local_workers(bridge)
             return await bridge.terminal_queries.execute(
                 identity(ctx), "session.catalog", arguments
             )
@@ -638,6 +640,97 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             if since:
                 arguments["since"] = since
             return await bridge.terminal_queries.execute(identity(ctx), "session.read", arguments)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+
+    @server.tool(annotations=read)
+    async def kiros_codex_model_status(
+        pane_id: str,
+        expected_pid: int,
+        ctx: Context,
+        expected_generation: str | None = None,
+        expected_model: str | None = None,
+    ) -> dict[str, Any]:
+        """Read priced Codex choices or compare the current model in the same generation."""
+        from kirabridge import kiros_terminal
+
+        try:
+            return await kiros_terminal.model_status(
+                bridge,
+                identity(ctx),
+                pane_id,
+                expected_pid,
+                cli="codex",
+                expected_generation=expected_generation,
+                expected_model=expected_model,
+            )
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+
+    @server.tool(annotations=read)
+    async def kiros_opencode_model_status(
+        pane_id: str,
+        expected_pid: int,
+        ctx: Context,
+        expected_generation: str | None = None,
+        expected_model: str | None = None,
+    ) -> dict[str, Any]:
+        """Read confirmed free OpenCode Zen choices, the active model and visible highlight."""
+        from kirabridge import kiros_terminal
+
+        try:
+            return await kiros_terminal.model_status(
+                bridge,
+                identity(ctx),
+                pane_id,
+                expected_pid,
+                cli="opencode",
+                expected_generation=expected_generation,
+                expected_model=expected_model,
+            )
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+
+    @server.tool(annotations=read)
+    async def kiros_claude_model_status(
+        pane_id: str,
+        expected_pid: int,
+        ctx: Context,
+        expected_generation: str | None = None,
+        expected_model: str | None = None,
+    ) -> dict[str, Any]:
+        """Read exact priced model rows in one already-open KirOS Claude picker."""
+        from kirabridge import kiros_terminal
+
+        try:
+            return await kiros_terminal.model_status(
+                bridge,
+                identity(ctx),
+                pane_id,
+                expected_pid,
+                cli="claude",
+                expected_generation=expected_generation,
+                expected_model=expected_model,
+            )
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+
+    @server.tool(annotations=read)
+    async def fourallpass_vault_status(
+        pid: int,
+        expected_started_at: float,
+        ctx: Context,
+    ) -> dict[str, Any]:
+        """Read only the public lock indicator from the registered 4AllPass process."""
+        from kirabridge.fourallpass_status import vault_status
+
+        try:
+            return await vault_status(
+                bridge,
+                identity(ctx),
+                pid=pid,
+                expected_started_at=expected_started_at,
+            )
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}
 
@@ -1558,6 +1651,443 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             ),
             ctx,
             completion_target,
+        )
+
+    @server.tool(annotations=read)
+    async def logic_compose(
+        ctx: Context,
+        key: str = "C",
+        mode: str = "minor",
+        bpm: int = 108,
+        bars: int = 32,
+        seed: int = 1,
+    ) -> dict[str, Any]:
+        """Generate original multitrack MIDI base64 in memory. No project changes.
+        Use major/minor, 30-300 BPM and 1-128 bars. Includes arrangement and mix notes.
+        """
+        from kirabridge.logic_composition import compose
+
+        identity(ctx)
+        try:
+            return compose(key, mode, bpm, bars, seed)
+        except ValueError as exc:
+            return {"error": str(exc)}
+
+    @server.tool(annotations=read)
+    async def logic_analyze(ctx: Context, path: str) -> dict[str, Any]:
+        """Meter an authorized PCM WAV excerpt up to 16 MiB and 2M frames.
+        Sample peaks, RMS and stereo checks only. No LUFS or true peak.
+        """
+        from kirabridge.logic_production import meter
+
+        try:
+            return await meter(lambda query: read_query(query, ctx), path)
+        except ValueError as exc:
+            return {"error": str(exc)}
+
+    @server.tool(annotations=read)
+    async def logic_plugins(ctx: Context, search: str = "", offset: int = 0) -> dict[str, Any]:
+        """Search the local inventory by name or parameter. Exact name returns metadata.
+        Preset folders and component bundles do not guarantee availability or control.
+        """
+        from pathlib import Path
+
+        from kirabridge.logic_production import catalog
+
+        path = Path.home() / "Documents/Zusatzarbeiten/Logic-Automatisierung/Plugin-Inventar.json"
+        try:
+            return await catalog(lambda query: read_query(query, ctx), str(path), search, offset)
+        except (ValueError, KeyError, TypeError) as exc:
+            return {"error": str(exc)}
+
+    @server.tool(annotations=read)
+    async def logic_knowledge(
+        ctx: Context, query: str = "", card_id: str = "", limit: int = 8
+    ) -> dict[str, Any]:
+        """Start here for Logic Pro arrangement, sound design and production.
+
+        Call without arguments to load the bundled kira-logic skill and overview.
+        Search by musical goal (query), then read a selected card by card_id.
+        Results include original sources and verification status. Choose the
+        technique yourself and pass an explicit plan to logic_project_check.
+        """
+        from kirabridge.logicgen.knowledge import lookup
+
+        identity(ctx)
+        try:
+            return await asyncio.to_thread(lookup, query, card_id, limit=limit)
+        except (OSError, ValueError) as exc:
+            return {"error": str(exc)}
+
+    @server.tool(annotations=read)
+    async def logic_library(
+        ctx: Context,
+        query: str = "",
+        catalog_id: str = "",
+        kind: str | None = None,
+        family: str | None = None,
+        samples: bool = False,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        """Search the local Apple Logic Sound Library catalog, or get one exact entry.
+
+        query: compact hits (id, kind, name, family, articulation, key range, status, path).
+        catalog_id: full entry with plug-in, preset refs, samples and missing files;
+        samples=true lists the sample files the preset really references.
+        Load the kira-logic skill via logic_knowledge for production and arrangement.
+        Facts only: you choose sounds yourself. Status found/resolved is file evidence;
+        loaded_in_logic and audible_verified are only set after confirmation in Logic.
+        """
+        from kirabridge.logicgen import api
+
+        identity(ctx)
+        if catalog_id:
+            call = api.catalog_samples if samples else api.catalog_get
+            return await asyncio.to_thread(call, catalog_id)
+        return await asyncio.to_thread(
+            api.catalog_search, query, kind, family, max(1, min(limit, 100))
+        )
+
+    @server.tool(annotations=read)
+    async def logic_plugin_controls(
+        ctx: Context,
+        plugin_id: str = "",
+        query: str = "",
+        kind: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Built-in Logic 12.2 instruments, MIDI and audio effects with their controls.
+
+        Without plugin_id: list (kind instrument|midi_fx|audio_fx, query, paging).
+        With plugin_id (e.g. logic:compressor): controls with unit, range, choices,
+        dependencies, and separately documented / installed / KiraBridge readable,
+        settable, confirmable. Controls marked missing or unverified are not usable.
+        """
+        from kirabridge.logicgen import plugin_controls
+
+        identity(ctx)
+        try:
+            if plugin_id:
+                return await asyncio.to_thread(plugin_controls.get_plugin, plugin_id)
+            return await asyncio.to_thread(
+                plugin_controls.list_plugins, kind, query, max(0, offset), max(1, min(limit, 100))
+            )
+        except (KeyError, ValueError) as exc:
+            return {"error": str(exc)}
+
+    @server.tool(annotations=read)
+    async def logic_project_check(
+        ctx: Context, plan: dict[str, Any] | None = None, schema: bool = False
+    ) -> dict[str, Any]:
+        """Validate a kira.logicgen.plan v1 and preview track → sound → articulation →
+        effects → open dependencies. schema=true returns the plan JSON schema.
+        Missing catalog ids are errors; suggestions are information, never applied.
+        """
+        from kirabridge.application_tasks import preview_logic_project
+        from kirabridge.logicgen import api
+
+        principal = identity(ctx)
+        if schema or plan is None:
+            return await asyncio.to_thread(api.plan_schema)
+        try:
+            return await asyncio.to_thread(preview_logic_project, bridge, principal, plan)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+
+    @server.tool(annotations=write)
+    async def logic_project_generate(
+        ctx: Context,
+        plan: dict[str, Any],
+        out: str,
+        task_id: str,
+        idempotency_key: str,
+        dry_run: bool = False,
+        seed: str | None = None,
+        completion_target: str | None = None,
+    ) -> dict[str, Any]:
+        """Write a NEW .logicx from Kira's plan (kira.logicgen.plan v1) in one task.
+
+        seed: absolute path of a compatible, Logic-saved .logicx inside your read roots.
+        out: absolute .logicx path inside your write roots; existing paths are never
+        overwritten. Applies exactly the given catalog ids and settings, no substitutes.
+        The result separates requested, written, from_template and rejected, plus a
+        read-back of the written file. loaded_in_logic and audible stay unconfirmed
+        until checked in Logic. Check with logic_project_check first. Reuse task_id
+        and idempotency_key for this request; never replay an unknown outcome.
+        """
+        return await task_request(
+            TaskRequest(
+                task_id=task_id,
+                idempotency_key=idempotency_key,
+                operation="logic.project_generate",
+                arguments={"plan": plan, "out": out, "dry_run": dry_run, "seed": seed},
+            ),
+            ctx,
+            completion_target,
+        )
+
+    logic_lock = asyncio.Lock()
+
+    async def logic_call(
+        ctx,
+        command,
+        project=None,
+        track=None,
+        request_id=None,
+        value=None,
+        category="",
+        effect="",
+        format_name="",
+        patch="",
+        editor="",
+        parameter="",
+        current=None,
+    ):
+        from kirabridge.logic_control import Halt, Logic
+
+        async def native_read(op, args):
+            reply = await read_query(
+                {
+                    "operation": "native.read",
+                    "native_operation": op,
+                    "arguments": args,
+                    "max_bytes": 524288,
+                },
+                ctx,
+            )
+            if "result" not in reply:
+                raise Halt(reply)
+            return reply["result"]
+
+        async def submit(op, args, step):
+            return await task_request(
+                TaskRequest(task_id=step, idempotency_key=step, operation=op, arguments=args), ctx
+            )
+
+        async with logic_lock:
+            ui = Logic(
+                native_read,
+                None if command in ("status", "editor") else submit,
+                project,
+                track,
+                request_id,
+            )
+            try:
+                if command in ("editor", "parameter"):
+                    import re
+
+                    if command == "parameter" and (
+                        not project
+                        or not track
+                        or not editor
+                        or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", request_id)
+                    ):
+                        raise ValueError("Provide project, track, editor and request ID")
+                    ui.editor = editor
+                    result = await ui.parameter(effect, parameter, current, value)
+                else:
+                    result = await ui.run(command, value, category, effect, format_name, patch)
+            except Halt as exc:
+                result = {"verified": False, "receipt": exc.args[0]}
+            except (ValueError, KeyError, TypeError, IndexError) as exc:
+                result = {"verified": False, "error": str(exc)}
+            return {**result, "task_ids": ui.steps}
+
+    @server.tool(annotations=read)
+    async def etc_status(ctx: Context) -> dict[str, Any]:
+        """Read local ETCnomad connection and show metadata through its OSC reply."""
+        from kirabridge.etc_control import status
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return await status()
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"connected": False, "error": str(exc)[:240], "host": "127.0.0.1", "port": 3037}
+
+    @server.tool(annotations=read)
+    async def etc_show_inventory(expected_show: str, ctx: Context) -> dict[str, Any]:
+        """Read counts of patched channels, groups, cues and palettes in the exact show."""
+        from kirabridge.etc_control import show_inventory
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return await show_inventory(expected_show)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=write)
+    async def etc_select_channel(channel: int, expected_show: str, ctx: Context) -> dict[str, Any]:
+        """Select a channel in the exact current local ETC show; changes selection only."""
+        from kirabridge.etc_control import select_channel
+
+        try:
+            bridge.security.principal(identity(ctx), "admin.execute")
+            return await select_channel(channel, expected_show)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=write)
+    async def etc_record_group(
+        channels: list[int], group: int, expected_show: str, ctx: Context
+    ) -> dict[str, Any]:
+        """Record a new channel group only when the exact show has no groups to overwrite."""
+        from kirabridge.etc_control import record_group
+
+        try:
+            bridge.security.principal(identity(ctx), "admin.execute")
+            return await record_group(channels, group, expected_show)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=read)
+    async def etc_read_group(group: int, expected_show: str, ctx: Context) -> dict[str, Any]:
+        """Read the exact group's stored channels from the named ETC show."""
+        from kirabridge.etc_control import read_group
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return await read_group(group, expected_show)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=write)
+    async def etc_select_group(group: int, expected_show: str, ctx: Context) -> dict[str, Any]:
+        """Select a stored group and independently confirm the selected channel set."""
+        from kirabridge.etc_control import select_group
+
+        try:
+            bridge.security.principal(identity(ctx), "admin.execute")
+            return await select_group(group, expected_show)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=read)
+    async def etc_read_cue(
+        cue: int, expected_show: str, ctx: Context, cue_list: int = 1
+    ) -> dict[str, Any]:
+        """Read cue metadata from the exact show; ETC OSC does not return stored channel levels."""
+        from kirabridge.etc_control import read_cue
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return await read_cue(cue, expected_show, cue_list)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=write)
+    async def etc_play_cue(
+        cue: int,
+        expected_show: str,
+        ctx: Context,
+        cue_list: int = 1,
+        allow_physical_output: bool = False,
+    ) -> dict[str, Any]:
+        """Fire one cue in the exact show; patched shows require explicit output consent."""
+        from kirabridge.etc_control import play_cue
+
+        try:
+            bridge.security.principal(identity(ctx), "admin.execute")
+            return await play_cue(cue, expected_show, cue_list, allow_physical_output)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=read)
+    async def etc_list_records(
+        kind: str, expected_show: str, ctx: Context, cue_list: int = 1, limit: int = 100
+    ) -> dict[str, Any]:
+        """List every stored ETC object of one kind (patch, group, cue, fx …); read-only."""
+        from kirabridge.etc_control import list_records
+
+        try:
+            bridge.security.principal(identity(ctx), "bridge.health")
+            return await list_records(kind, expected_show, cue_list, limit)
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except (OSError, asyncio.TimeoutError, TimeoutError, ValueError) as exc:
+            return {"verified": False, "error": str(exc)[:240]}
+
+    @server.tool(annotations=read)
+    async def logic_editor(ctx: Context) -> dict[str, Any]:
+        """Read named numeric AX sliders of the sole open Logic editor. No focus change."""
+        return await logic_call(ctx, "editor")
+
+    @server.tool(annotations=read)
+    async def logic_status(ctx: Context) -> dict[str, Any]:
+        """Read Logic project title, selected track, transport, mix and visible mixer slots.
+        Null means unavailable. No focus change. Use before logic_control.
+        For the bundled kira-logic production skill, call logic_knowledge.
+        """
+        return await logic_call(ctx, "status")
+
+    @server.tool(annotations=write)
+    async def logic_control(
+        ctx: Context,
+        command: Literal[
+            "play",
+            "stop",
+            "cycle",
+            "mute",
+            "solo",
+            "volume",
+            "pan",
+            "insert",
+            "load_patch",
+            "bypass",
+            "parameter",
+        ],
+        project: str,
+        track: str,
+        request_id: str,
+        value: bool | int | float | None = None,
+        editor: str = "",
+        parameter: str = "",
+        current: float | None = None,
+        category: str = "",
+        effect: str = "",
+        format_name: str = "",
+        patch: str = "",
+    ) -> dict[str, Any]:
+        """Control foreground Logic using exact project and selected track from logic_status.
+        Use a unique request_id (1-80 letters/digits/_/-). Boolean cycle/mute/solo,
+        bypass uses effect and boolean value. Integer raw volume 0..173 or pan 0..128.
+        For parameter use exact editor, parameter, current from logic_editor, effect and
+        numeric target value. Editor title must include track and effect.
+        Insert requires exact stock menu path
+        category/effect/format_name. load_patch can replace the chain. Both require
+        visible mixer and stopped transport. Avoid mouse input during changes.
+        If unverified, observe task_ids and reread status. Never blindly replay.
+        """
+        return await logic_call(
+            ctx,
+            command,
+            project,
+            track,
+            request_id,
+            value,
+            category,
+            effect,
+            format_name,
+            patch,
+            editor,
+            parameter,
+            current,
         )
 
     @server.tool(annotations=write)

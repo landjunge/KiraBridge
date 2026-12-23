@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:roswell-ringer",
+ "name_en": "Roswell Ringer",
+ "name_de": "Roswell Ringer",
+ "kind": "audio_fx",
+ "category_en": "Pedalboard",
+ "category_de": "Pedalboard – Effektpedale",
+ "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Roswell Ringer",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": false,
+ "legacy": false,
+ "logic_number": {
+  "emag": 273,
+  "sub": 24
+ },
+ "presets_factory": 7,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Roswell Ringer/CSParameterOrder.plist",
+   "DefaultPluginMapping.plist: EMAG|0273|0024 = 'Roswell Ringer'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Roswell Ringer/#default.pst"
+ },
+ "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen",
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"on_off","param_id":0,"name_en":"On/Off","name_de":"On/Off","name_source":"QuickHelp-Titel","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":7,"distinct":[1.0]},"quickhelp":{"key":"273_24_1","title_en":"On/Off switch","title_de":"Schalter „On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:273_24_1","pst:7"]},"status":"unverified"},
+  {"key":"type","param_id":1,"name_en":"Type","name_de":"Type","name_source":"CSParameterOrder","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":7,"distinct":[0.0,1.0]},"quickhelp":{"key":"273_24_2","title_en":"Lin/Exp switch","title_de":"Schalter „Lin/Exp“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_24_2","pst:7"]},"status":"ok"},
+  {"key":"freq_coarse","param_id":2,"name_en":"Freq Coarse","name_de":"Freq Coarse","name_source":"CSParameterOrder","type":"knob","default":{"value":-48.0,"source":"#default.pst"},"observed":{"min":-74.0,"max":34.0,"presets":7,"distinct":[-74.0,-52.0,-48.0,-44.0,-39.0,-27.0,34.0]},"quickhelp":{"key":"273_24_3","title_en":"Freq knob","title_de":"Drehregler „Freq“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_24_3","pst:7"]},"status":"ok"},
+  {"key":"freq_fine","param_id":3,"name_en":"Freq Fine","name_de":"Freq Fine","name_source":"CSParameterOrder","type":"knob","default":{"value":-0.2,"source":"#default.pst"},"observed":{"min":-0.2,"max":0.08,"presets":7,"distinct":[-0.2,0.08]},"quickhelp":{"key":"273_24_4","title_en":"Fine knob","title_de":"Drehregler „Fine“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_24_4","pst:7"]},"status":"ok"},
+  {"key":"feedback","param_id":4,"name_en":"Feedback","name_de":"Feedback","name_source":"CSParameterOrder","type":"knob","default":{"value":48.0,"source":"#default.pst"},"observed":{"min":0.0,"max":90.0,"presets":7,"distinct":[0.0,48.0,73.0,90.0]},"quickhelp":{"key":"273_24_5","title_en":"FB (Feedback) knob","title_de":"Drehregler „FB“ (Feedback)"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_24_5","pst:7"]},"status":"ok"},
+  {"key":"mix","param_id":5,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"knob","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":25.0,"max":100.0,"presets":7,"distinct":[25.0,41.0,49.0,61.0,81.0,100.0]},"quickhelp":{"key":"273_24_6","title_en":"Mix knob","title_de":"Drehregler „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_24_6","pst:7"]},"status":"ok"}
+ ]
+}

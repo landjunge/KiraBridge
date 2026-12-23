@@ -10,6 +10,8 @@ import secrets
 import sys
 import time
 from collections import Counter
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
@@ -278,6 +280,7 @@ class TerminalAppTransport:
         self.clipboard_owner = clipboard_owner
         self._catalog_lock = asyncio.Lock()
         self.last_catalog_incomplete = False
+        self._handoff = ContextVar("terminal_handoff", default=None)
 
     @property
     def available(self):
@@ -318,6 +321,7 @@ class TerminalAppTransport:
                     if "Selected terminal clipboard changed" in detail
                     else "visible_input_changed"
                     if "Selected terminal input changed" in detail
+                    or "Codex turn no longer observed working" in detail
                     else "visible_input_not_empty"
                     if "Selected terminal has existing input" in detail
                     else "visible_paste_unconfirmed"
@@ -405,12 +409,14 @@ class TerminalAppTransport:
                         "visible_absence_unproven", "PID observation cleanup unconfirmed"
                     ) from None
 
-    async def _ps_catalog(self):
+    async def _ps_catalog(self, target_tty=None):
+        if target_tty is not None and not re.fullmatch(r"ttys[0-9]+", target_tty):
+            raise BridgeError("invalid_arguments", "Invalid Terminal.app TTY")
         with timed("ps_catalog"):
             child = await asyncio.create_subprocess_exec(
                 "/bin/ps",
                 # Include all owners on terminals, without unrelated detached processes.
-                "-ao",
+                *(("-t", target_tty, "-o") if target_tty else ("-ao",)),
                 "uid=,pid=,ppid=,tty=,comm=",
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
@@ -451,31 +457,72 @@ class TerminalAppTransport:
                         )
         return bytes(output), child.returncode
 
+    @contextmanager
+    def handoff_scope(self, pane_id, expected_pid):
+        token = self._handoff.set((asyncio.current_task(), pane_id, expected_pid))
+        try:
+            yield
+        finally:
+            self._handoff.reset(token)
+
+    @property
+    def handoff_target(self):
+        target = self._handoff.get()
+        return target[1:] if target and target[0] is asyncio.current_task() else None
+
     @timed_async("terminal_catalog")
     async def catalog(self):
         if sys.platform != "darwin":
             return []
+        if self.handoff_target:
+            # Private selection. Never publish this subset as an inventory.
+            return await self._native_catalog(self.handoff_target[0].rsplit(":", 1)[1])
         # Keep native scans in request order. Otherwise a later, faster scan
         # can supersede an in-flight selection before its rows are validated.
         # Each caller still gets a fresh snapshot, including after a mutation.
         async with self._catalog_lock:
             return await self._native_catalog()
 
-    async def _native_catalog(self):
+    async def _native_catalog(self, target_tty=None):
         # The process list is independent of the Terminal.app window/tab query below;
         # run both concurrently instead of paying their latency one after the other.
-        ps_task = asyncio.create_task(self._ps_catalog())
+        ps_task = asyncio.create_task(
+            self._ps_catalog(target_tty) if target_tty is not None else self._ps_catalog()
+        )
         try:
-            rows = await self.native(r"""const app = Application("Terminal");
+            if target_tty is not None:
+                # A delayed process read must not leave us with an old window snapshot.
+                output, status = await ps_task
+                if status == 1 and not output:
+                    try:
+                        os.stat("/dev/" + target_tty)
+                    except FileNotFoundError:
+                        raise BridgeError(
+                            "session_selection_changed", "Selected terminal no longer exists"
+                        ) from None
+                    except OSError:
+                        pass  # Preserve process failure when absence is unproven.
+                if status != 0:
+                    raise _process_catalog_invalid("process_failed")
+            target = "/dev/" + target_tty if target_tty is not None else None
+            rows = await self.native(
+                "const targetTTY = "
+                + json.dumps(target)
+                + ";\n"
+                + r"""const app = Application("Terminal");
     const windows = app.running() ? app.windows().map(w => {
-     const id = w.id(), b = w.bounds(), tabs = w.tabs();
+     const tabs = w.tabs(), ttys = tabs.map(t => t.tty());
+     // Only TTY uniqueness spans the desktop. Skip unrelated window metadata,
+     // process state, titles and contents for a specific handoff.
+     if (targetTTY && !ttys.includes(targetTTY)) return [];
+     const id = w.id(), b = w.bounds();
+     const index = w.index(), frontmost = w.frontmost(), miniaturized = w.miniaturized();
      return tabs.map((t, i) => ({
-      window_id:id, index:w.index(), frontmost:w.frontmost(),
-      miniaturized:w.miniaturized(),
+      window_id:id, index, frontmost, miniaturized,
       bounds:{x:b.x, y:b.y, width:b.width, height:b.height},
       script_tab_count:tabs.length, tab_index_in_script_window:i+1,
-      tty:t.tty(), busy:t.busy(), selected:t.selected(),
-      controlled_shell:t.titleDisplaysCustomTitle()===true&&
+      tty:ttys[i], busy:t.busy(), selected:t.selected(),
+      controlled_shell:(!targetTTY || ttys[i]===targetTTY)&&t.titleDisplaysCustomTitle()===true&&
        /^KiraBridge_ZLE_[0-9a-f]{48}$/.test(t.customTitle())
      }));
     }) : [];
@@ -497,7 +544,8 @@ class TerminalAppTransport:
       tab.tty() === windowRows[i].tty && tab.busy() === windowRows[i].busy) ? tabs : null;
     }
     for (const windowRows of windows) {
-     const shared = windowRows.filter(row => ttyCounts[row.tty] > 1);
+     const shared = windowRows.filter(row => ttyCounts[row.tty] > 1 &&
+      (!targetTTY || row.tty === targetTTY));
      if (!shared.length) continue;
      try {
       const tabs = sameTabs(windowRows);
@@ -515,7 +563,8 @@ class TerminalAppTransport:
       // Without a stable screen observation the shared TTY remains unverified.
      }
     }
-    JSON.stringify(rows);""")
+    JSON.stringify(rows);"""
+            )
             if not isinstance(rows, list) or any(
                 not isinstance(row, dict)
                 or type(row.get("window_id")) is not int
@@ -535,15 +584,20 @@ class TerminalAppTransport:
             tty_counts = Counter(
                 row["tty"] for row in rows if re.fullmatch(r"/dev/ttys[0-9]+", row["tty"])
             )
-            omitted = len(rows) > 100
+            omitted = target is None and len(rows) > 100
             for row in rows:
                 proof = row.pop("ended", None)
+                if target is not None and row["tty"] != target:
+                    continue
                 if tty_counts[row["tty"]] > 1:
                     if type(proof) is not bool:
                         omitted = True
                     elif proof:
                         row["ended"] = True
             rows = attach_visual_windows(rows)
+            if target is not None:
+                rows = [row for row in rows if row["tty"] == target]
+                omitted |= len(rows) > 100
             output, ps_returncode = await ps_task
         except BaseException:
             ps_task.cancel()
@@ -657,7 +711,10 @@ class TerminalAppTransport:
                     ],
                 }
             )
-        self.last_catalog_incomplete = omitted
+        if target is None:
+            self.last_catalog_incomplete = omitted
+        elif omitted:
+            raise BridgeError("session_catalog_incomplete", "Target TTY cannot be verified")
         return sessions
 
     @staticmethod
@@ -2034,9 +2091,10 @@ JSON.stringify(detach());
         shell_snapshot=None,
         composer_only=False,
     ):
-        if key not in {"enter", "escape"}:
+        queue_key = key == "tab" and composer_only and identity_guard and expected_screen
+        if key not in {"enter", "escape"} and not queue_key:
             raise BridgeError("invalid_arguments", "Unsupported bound terminal key")
-        code = {"enter": 36, "escape": 53}[key]
+        code = {"enter": 36, "escape": 53, "tab": 48}[key]
         await self.native(
             self.native_focus(pane_id)
             + self.native_write_inventory(pane_id)

@@ -1,0 +1,85 @@
+{
+ "plugin_id": "logic:delay-designer",
+ "name_en": "Delay Designer",
+ "name_de": "Delay Designer",
+ "kind": "audio_fx",
+ "category_en": "Delay",
+ "category_de": "Verzögerungseffekte (Delay)",
+ "menu_path_en": "Audio FX > Delay > Delay Designer",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 248,
+  "sub": 0
+ },
+ "presets_factory": 191,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef18b8dc5/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Delay Designer/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Delay Designer",
+   "DefaultPluginMapping.plist: EMAG|0248|0000 = 'Delay Designer'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Delay Designer/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"tap_record","param_id":0,"name_en":"Tap Record","name_de":"Tap Record","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0625,"source":"#default.pst"},"observed":{"min":0.0078,"max":0.25,"presets":191,"distinct":[0.0078,0.0104,0.0156,0.0312,0.0417,0.0625,0.125,0.25]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:191"]},"status":"ok"},
+  {"key":"last_tap","param_id":1,"name_en":"Last Tap","name_de":"Last Tap","name_source":"CSParameterOrder","type":"unknown","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":33.0,"max":99.0,"presets":191,"distinct":[33.0,50.0,79.0,92.0,99.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:191"]},"status":"ok"},
+  {"key":"sync_to_tempo","param_id":2,"name_en":"Sync To Tempo","name_de":"Sync To Tempo","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":191,"distinct":[0.0,1.0]},"quickhelp":{"key":"248_0_3","title_en":"Sync button","title_de":"Taste „Sync“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_3","pst:191"]},"status":"ok"},
+  {"key":"grid","param_id":3,"name_en":"Grid","name_de":"Grid","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":18.0,"presets":191},"quickhelp":{"key":"248_0_4","title_en":"Grid pop-up menu","title_de":"Einblendmenü „Grid“ (Raster)"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_4","pst:191"]},"status":"ok"},
+  {"key":"swing","param_id":4,"name_en":"Swing","name_de":"Swing","name_source":"CSParameterOrder","type":"field","default":{"value":-6.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":1.2,"presets":191},"quickhelp":{"key":"248_0_5","title_en":"Swing field","title_de":"Feld „Swing“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_5","pst:191"]},"status":"ok"},
+  {"key":"feedback_enable","param_id":5,"name_en":"Feedback Enable","name_de":"Feedback Enable","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-100.0,"max":0.0,"presets":191},"quickhelp":{"key":"248_0_6","title_en":"Feedback button","title_de":"Taste „Feedback“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,GBControlsView,GB:GBControlsView]","QuickHelp:248_0_6","pst:191"]},"status":"ok"},
+  {"key":"feedback_tap","param_id":6,"name_en":"Feedback Tap","name_de":"Feedback Tap","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-24.0,"max":0.0,"presets":191},"quickhelp":{"key":"248_0_7","title_en":"Feedback Tap pop-up menu","title_de":"Einblendmenü „Feedback Tap“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:248_0_7","pst:191"]},"status":"ok"},
+  {"key":"feedback_amount","param_id":7,"name_en":"Feedback Amount","name_de":"Feedback Amount","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":4.0,"presets":191,"distinct":[0.0,1.0,2.0,3.0,4.0]},"quickhelp":{"key":"248_0_8","title_en":"Feedback Level knob and field","title_de":"Drehregler und Feld „Feedback Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:248_0_8","pst:191"]},"status":"ok"},
+  {"key":"dry","param_id":8,"name_en":"Dry","name_de":"Dry","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":25.0,"presets":191},"quickhelp":{"key":"248_0_9","title_en":"Mix sliders","title_de":"Mix-Schieberegler"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:248_0_9","pst:191"]},"status":"ok"},
+  {"key":"wet","param_id":9,"name_en":"Wet","name_de":"Wet","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":191,"distinct":[0.0,1.0]},"quickhelp":{"key":"248_0_10","title_en":"Mix sliders","title_de":"Mix-Schieberegler"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:248_0_10","pst:191"]},"status":"ok"},
+  {"key":"level","param_id":10,"name_en":"Level","name_de":"Level","name_source":"QuickHelp-Titel","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1139.0,"presets":191,"distinct":[0.0,1.0,58.0,198.0,561.0,597.0,1139.0]},"quickhelp":{"key":"248_0_11_val0","title_en":"Level button","title_de":"Taste „Level“"},"installed":{"status":"ja","evidence":["QuickHelp:248_0_11_val0,248_0_11_val1,248_0_11_val2,248_0_11_val3","pst:191"]},"status":"unverified"},
+  {"key":"autozoom","param_id":12,"name_en":"Autozoom","name_de":"Autozoom","name_source":"QuickHelp-Titel","type":"button","default":{"value":976486.9375,"source":"#default.pst"},"observed":{"min":976486.9375,"max":976486.9375,"presets":191,"distinct":[976486.9375]},"quickhelp":{"key":"248_0_13","title_en":"Autozoom button","title_de":"Taste „Autozoom“"},"installed":{"status":"ja","evidence":["QuickHelp:248_0_13","pst:191"]},"status":"unverified"},
+  {"key":"tap_delay","param_id":15,"name_en":"Tap Delay","name_de":"Tap Delay","name_source":"QuickHelp-Titel","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":191,"distinct":[0.0]},"quickhelp":{"key":"248_0_16","title_en":"Tap Delay fields","title_de":"Felder „Tap Delay“"},"installed":{"status":"ja","evidence":["QuickHelp:248_0_16","pst:191"]},"status":"unverified"},
+  {"key":"tap_by_time","param_id":16,"name_en":"Tap By Time","name_de":"Tap By Time","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":191,"distinct":[0.0]},"quickhelp":{"key":"248_0_17","title_en":"Tap Delay fields","title_de":"Felder „Tap Delay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[SmartControls]","QuickHelp:248_0_17","pst:191"]},"status":"ok"},
+  {"key":"tap_by_name","param_id":21,"name_en":"Tap By Name","name_de":"Tap By Name","name_source":"CSParameterOrder","type":"unknown","default":{"value":8.0,"source":"#default.pst"},"observed":{"min":1.0,"max":62.0,"presets":191},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:191"]},"status":"ok"},
+  {"key":"tap_by_time_22","param_id":22,"name_en":"Tap By Time","name_de":"Tap By Time","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-36.0,"max":4.2,"presets":191},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","pst:191"]},"status":"ok"},
+  {"key":"tap_time","param_id":675,"name_en":"Tap Time","name_de":"Tap Time","name_source":"CSParameterOrder","type":"field","quickhelp":{"key":"248_0_676","title_en":"Tap Delay fields","title_de":"Felder „Tap Delay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:248_0_676"]},"status":"ok"},
+  {"key":"tap_level","param_id":677,"name_en":"Tap Level","name_de":"Tap Level","name_source":"CSParameterOrder","type":"field","quickhelp":{"key":"248_0_678","title_en":"Level field","title_de":"Feld „Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:248_0_678"]},"status":"ok"},
+  {"key":"tap_mute","param_id":678,"name_en":"Tap Mute","name_de":"Tap Mute","name_source":"CSParameterOrder","type":"button","quickhelp":{"key":"248_0_679","title_en":"Mute button","title_de":"Taste „Stumm“ („M“)"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_679"]},"status":"ok"},
+  {"key":"pan_amount","param_id":679,"name_en":"Pan Amount","name_de":"Pan Amount","name_source":"CSParameterOrder","type":"field","quickhelp":{"key":"248_0_680","title_en":"Pan field","title_de":"Feld „Pan“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_680"]},"status":"ok"},
+  {"key":"pan_stereo_spread","param_id":680,"name_en":"Pan Stereo Spread","name_de":"Pan Stereo Spread","name_source":"CSParameterOrder","type":"field","quickhelp":{"key":"248_0_681","title_en":"Spread field","title_de":"Feld „Spread“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_681"]},"status":"ok"},
+  {"key":"pan_flip_left_right","param_id":686,"name_en":"Pan Flip Left/Right","name_de":"Pan Flip Left/Right","name_source":"CSParameterOrder","type":"button","quickhelp":{"key":"248_0_687_val0","title_en":"Flip buttons","title_de":"Tasten „Flip“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_687_val0,248_0_687_val1"]},"status":"ok"},
+  {"key":"filter_highpass_freq","param_id":688,"name_en":"Filter HighPass Freq","name_de":"Filter HighPass Freq","name_source":"CSParameterOrder","type":"field","quickhelp":{"key":"248_0_689","title_en":"Cutoff HP/LP fields","title_de":"Felder „HP-Cutoff“ und „LP-Cutoff“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_689"]},"status":"ok"},
+  {"key":"filter_lowpass_freq","param_id":689,"name_en":"Filter LowPass Freq","name_de":"Filter LowPass Freq","name_source":"CSParameterOrder","type":"field","quickhelp":{"key":"248_0_690","title_en":"Cutoff HP/LP fields","title_de":"Felder „HP-Cutoff“ und „LP-Cutoff“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_690"]},"status":"ok"},
+  {"key":"filter_enable","param_id":690,"name_en":"Filter Enable","name_de":"Filter Enable","name_source":"CSParameterOrder","type":"button","quickhelp":{"key":"248_0_691","title_en":"Filter On/Off button","title_de":"Taste „Filter On/Off“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_691"]},"status":"ok"},
+  {"key":"filter_resonance","param_id":691,"name_en":"Filter Resonance","name_de":"Filter Resonance","name_source":"CSParameterOrder","type":"field","quickhelp":{"key":"248_0_692","title_en":"Resonance field","title_de":"Markierungsfeld „Resonance“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_692"]},"status":"ok"},
+  {"key":"filter_slope","param_id":692,"name_en":"Filter Slope","name_de":"Filter Slope","name_source":"CSParameterOrder","type":"button","quickhelp":{"key":"248_0_693_val0","title_en":"Slope buttons","title_de":"Slope-Tasten"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_693_val0,248_0_693_val1"]},"status":"ok"},
+  {"key":"pitch_transpose","param_id":693,"name_en":"Pitch Transpose","name_de":"Pitch Transpose","name_source":"CSParameterOrder","type":"unknown","installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]"]},"status":"ok"},
+  {"key":"pitch_enable","param_id":694,"name_en":"Pitch Enable","name_de":"Pitch Enable","name_source":"CSParameterOrder","type":"button","quickhelp":{"key":"248_0_695","title_en":"Pitch On/Off button","title_de":"Taste „Pitch On/Off“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:248_0_695"]},"status":"ok"},
+  {"key":"transpose","param_id":705,"name_en":"Transpose","name_de":"Transpose","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"248_0_706","title_en":"Transpose fields","title_de":"Feld „Transpose“"},"installed":{"status":"ja","evidence":["QuickHelp:248_0_706"]},"status":"unverified"},
+  {"key":"transpose_706","param_id":706,"name_en":"Transpose","name_de":"Transpose","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"248_0_707","title_en":"Transpose fields","title_de":"Feld „Transpose“"},"installed":{"status":"ja","evidence":["QuickHelp:248_0_707"]},"status":"unverified"}
+ ]
+}

@@ -113,12 +113,16 @@ private final class KirOSCardRoleButton: NSButton {
 }
 
 private final class KirOSMemberCard: SurfaceView {
-    static let height: CGFloat = 66
+    static let height: CGFloat = 84
     let header = AgentRowView(frame: .zero)
     private let name: NSTextField
     private let detail: NSTextField
+    private let process = NSTextField(labelWithString: "")
+    private let work = NSTextField(labelWithString: workspaceText("Arbeit unbestätigt", "Work unverified"))
+    private let profileTip: String
     private let border: NSColor
     private let roleButtons: [KirOSCardRoleButton]
+    private let solo: Bool
     var isSelected = false { didSet { needsDisplay = true } }
 
     private static let cliBorders: [KirOSCLI: NSColor] = [
@@ -129,12 +133,14 @@ private final class KirOSMemberCard: SurfaceView {
         .kiros: Palette.adaptive("e99abe", "9c4472"),
     ]
 
-    init(member: KirOSMember, editTeam: @escaping () -> Void) {
+    init(member: KirOSMember, solo: Bool, editTeam: @escaping () -> Void) {
+        self.solo = solo
+        profileTip = member.displayName + " · " + member.profileDetail
         name = NSTextField(labelWithString: member.displayName)
         let model = member.model ?? workspaceText("Standardmodell", "Default model")
         detail = NSTextField(labelWithString: member.name.isEmpty ? model : member.cli.displayName + " · " + model)
         border = Self.cliBorders[member.cli] ?? Palette.muted
-        roleButtons = [
+        roleButtons = solo ? [] : [
             KirOSCardRoleButton("W", role: "Worker", configured: member.role == .worker,
                                tint: Palette.green, onEdit: editTeam),
             KirOSCardRoleButton("K", role: workspaceText("Koordinator", "Coordinator"),
@@ -148,12 +154,17 @@ private final class KirOSMemberCard: SurfaceView {
         header.setAccessibilityElement(true)
         header.setAccessibilityRole(.button)
         header.setAccessibilityLabel(member.displayName + ", " + member.profileDetail)
-        header.toolTip = member.displayName + " · " + member.profileDetail
+        process.font = .systemFont(ofSize: 11, weight: .medium)
+        work.font = .systemFont(ofSize: 11)
+        work.textColor = Palette.muted
+        work.alignment = .right
+        work.lineBreakMode = .byTruncatingTail
+        addSubview(work)
         name.font = .systemFont(ofSize: 12, weight: .semibold)
         name.textColor = FamilyIdentityColor.color("agent", member.id.uuidString.lowercased())
         detail.font = .systemFont(ofSize: 11)
         detail.textColor = Palette.muted
-        for label in [name, detail] {
+        for label in [name, detail, process] {
             label.lineBreakMode = .byTruncatingTail
             header.addSubview(label)
         }
@@ -163,19 +174,34 @@ private final class KirOSMemberCard: SurfaceView {
 
     required init?(coder: NSCoder) { nil }
 
+    func updateProcesses(_ states: [KirOSProfileProcess]) {
+        process.stringValue = solo && states.allSatisfy({ $0 == .saved })
+            ? workspaceText("Nicht gestartet", "Not started") : KirOSProfileProcess.summary(states)
+        process.textColor = states.contains(.unverified) ? Palette.risk : Palette.accent
+        let description = process.stringValue + " · " + work.stringValue
+        header.setAccessibilityValue(description)
+        header.setAccessibilityHelp(description)
+        header.toolTip = profileTip + " · " + description
+        process.toolTip = description
+        work.toolTip = description
+    }
+
     override func mouseDown(with event: NSEvent) {
         _ = header.accessibilityPerformPress()
     }
 
     override func layout() {
         super.layout()
-        header.frame = NSRect(x: 3, y: 3, width: max(0, bounds.width - 6), height: 33)
+        header.frame = NSRect(x: 3, y: 3, width: max(0, bounds.width - 6), height: 50)
         let labelWidth = max(0, header.bounds.width - 12)
         name.frame = NSRect(x: 6, y: 1, width: labelWidth, height: 16)
         detail.frame = NSRect(x: 6, y: 17, width: labelWidth, height: 15)
+        process.frame = NSRect(x: 6, y: 33, width: labelWidth, height: 16)
         let side = KirOSCardRoleButton.side
+        let workX = 8 + CGFloat(roleButtons.count) * (side + 4)
+        work.frame = NSRect(x: workX, y: 59, width: max(0, bounds.width - workX - 9), height: 16)
         for (index, button) in roleButtons.enumerated() {
-            button.frame = NSRect(x: 8 + CGFloat(index) * (side + 4), y: 36, width: side, height: side)
+            button.frame = NSRect(x: 8 + CGFloat(index) * (side + 4), y: 54, width: side, height: side)
         }
     }
 
@@ -199,16 +225,20 @@ private final class KirOSTeamSidebar: LayoutView {
         [weak self] in self?.onEdit?()
     }
     private lazy var create = KirOSActionButton(title: "", symbol: "person.2", showsTitle: true) {
-        [weak self] in self?.onCreate?()
+        [weak self] in
+        if let self { (self.solo ? self.onAddWorker : self.onCreate)?() }
     }
     private var choices: [(id: UUID, title: String)] = []
     private var team: KirOSTeam?
     private var selectedMember: UUID?
+    private var processes: [UUID: [KirOSProfileProcess]] = [:]
     private var inKirOS = true
     weak var agentSurface: LayoutView?
     var onEdit: (() -> Void)?
     var onEditMember: ((UUID) -> Void)?
     var onCreate: (() -> Void)?
+    var onAddWorker: (() -> Void)?
+    private var solo: Bool { inKirOS && team?.isSolo != false }
     var onTeam: ((UUID?) -> Void)?
     var onMember: ((UUID) -> Void)?
 
@@ -229,7 +259,9 @@ private final class KirOSTeamSidebar: LayoutView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ team: KirOSTeam?, choices: [(id: UUID, title: String)], selectedMember: UUID?, inKirOS: Bool) {
+    func show(_ team: KirOSTeam?, choices: [(id: UUID, title: String)], selectedMember: UUID?,
+              inKirOS: Bool, processes: [UUID: [KirOSProfileProcess]]) {
+        self.processes = processes
         let changed = self.team?.id != team?.id || self.team?.members != team?.members
             || self.team?.threadID != team?.threadID || self.team?.bridgeTeamID != team?.bridgeTeamID
             || !self.choices.elementsEqual(choices, by: { $0.id == $1.id && $0.title == $1.title })
@@ -241,14 +273,17 @@ private final class KirOSTeamSidebar: LayoutView {
         let showsAllAgents = !inKirOS && team == nil
         scroll.isHidden = showsAllAgents
         agentSurface?.isHidden = !showsAllAgents
-        if changed { localize() }
-        for (row, member) in zip(rows, team?.members ?? []) { row.isSelected = selectedMember == member.id }
+        if changed { localize(); return }
+        for (row, member) in zip(rows, team?.members ?? []) {
+            row.isSelected = selectedMember == member.id
+            row.updateProcesses(processes[member.id] ?? [])
+        }
     }
 
     func localize() {
         teams.removeAllItems()
         teams.menu?.autoenablesItems = false
-        teams.addItem(withTitle: inKirOS ? workspaceText("Kein Team", "No team")
+        teams.addItem(withTitle: inKirOS ? workspaceText("Einzelmodus", "Single-user mode")
                                        : workspaceText("Alle Agenten", "All agents"))
         var selectedIndex = 0
         for (index, choice) in choices.enumerated() {
@@ -265,16 +300,17 @@ private final class KirOSTeamSidebar: LayoutView {
         teams.selectItem(at: selectedIndex)
         teams.setAccessibilityLabel(L("kiros.teamContext"))
         teams.toolTip = teams.selectedItem?.title
-        teams.isHidden = inKirOS && choices.isEmpty
-        create.title = newTeam
-        create.setAccessibilityLabel(newTeam)
-        create.toolTip = newTeam
+        teams.isHidden = solo
+        let createTitle = solo ? workspaceText("Worker hinzufügen", "Add worker") : newTeam
+        create.title = createTitle
+        create.setAccessibilityLabel(createTitle)
+        create.toolTip = createTitle
         create.isHidden = !teams.isHidden
         edit.title = team?.members.isEmpty == true
             ? workspaceText("Teammitglieder bearbeiten", "Edit team members") : L("kiros.teamEdit")
         edit.setAccessibilityLabel(edit.title)
         edit.toolTip = edit.title
-        edit.isHidden = team == nil
+        edit.isHidden = team == nil || solo
         var linkedProducts: [String] = []
         if team?.threadID != nil { linkedProducts.append(L("kiros.teamThread")) }
         if team?.bridgeTeamID != nil { linkedProducts.append(L("kiros.teamLinked")) }
@@ -282,10 +318,14 @@ private final class KirOSTeamSidebar: LayoutView {
         links.isHidden = linkedProducts.isEmpty
         rows.forEach { $0.removeFromSuperview() }
         rows = (team?.members ?? []).enumerated().map { index, member in
-            let card = KirOSMemberCard(member: member) { [weak self] in self?.onEditMember?(member.id) }
+            let card = KirOSMemberCard(member: member, solo: solo) { [weak self] in self?.onEditMember?(member.id) }
             card.isSelected = member.id == selectedMember
+            card.updateProcesses(processes[member.id] ?? [])
             let row = card.header
             row.identifier = NSUserInterfaceItemIdentifier(String(index))
+            if let team = team?.id.uuidString.lowercased() {
+                row.setAccessibilityIdentifier("kiros.profile.\(team).\(member.id.uuidString.lowercased())")
+            }
             row.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(memberClicked(_:))))
             row.onChoose = { [weak self] in self?.onMember?(member.id) }
             row.onKey = { [weak self] delta in self?.moveMemberFocus(from: index, by: delta) }
@@ -352,6 +392,9 @@ final class AgentSidebarViewController: NSViewController {
     var onEditKirOSMember: ((UUID) -> Void)? {
         didSet { teamSidebar.onEditMember = onEditKirOSMember }
     }
+    var onAddSoloWorker: (() -> Void)? {
+        didSet { teamSidebar.onAddWorker = onAddSoloWorker }
+    }
     var onCreateKirOSTeam: (() -> Void)? {
         didSet { teamSidebar.onCreate = onCreateKirOSTeam }
     }
@@ -389,7 +432,8 @@ final class AgentSidebarViewController: NSViewController {
     }
 
     func showKirOS(team: KirOSTeam?, choices: [(id: UUID, title: String)], member: UUID?,
-                   visible: Bool, workspaceAvailable: Bool = true) {
+                   visible: Bool, workspaceAvailable: Bool = true,
+                   processes: [UUID: [KirOSProfileProcess]] = [:]) {
         _ = view
         teamSidebar.isHidden = !workspaceAvailable
         if workspaceAvailable {
@@ -398,7 +442,8 @@ final class AgentSidebarViewController: NSViewController {
                 teamSidebar.addSubview(agentSurface)
                 teamSidebar.agentSurface = agentSurface
             }
-            teamSidebar.show(team, choices: choices, selectedMember: member, inKirOS: visible)
+            teamSidebar.show(team, choices: choices, selectedMember: member, inKirOS: visible,
+                             processes: processes)
         } else {
             agentSurface.isHidden = false
         }

@@ -487,7 +487,7 @@ async def test_delivery_queue_pause_restore_and_revision_race(push, bridge, conf
     push.collect()
     page = event_queue.entries(push)
     entry = page["entries"][0]
-    assert "receipt_token" not in entry["body"]
+    assert "receipt_token" not in json.dumps(entry["body"])
     assert SECRET not in json.dumps(page) and URL not in json.dumps(page)
     event_queue.control(push, entry["event_id"], entry["revision"], "cancel")
     assert not await push.deliver_once()
@@ -552,3 +552,78 @@ async def test_event_queue_revalidates_before_exposing_captured_results(push, br
     result = await event_queue.inspect_entries(push)
     assert result["entries"][0]["content_authorization"] == "denied"
     assert "body" not in result["entries"][0]
+
+
+async def test_exact_team_work_push_excludes_history_and_foreign_session(push, bridge):
+    from kirabridge.team_work_event_push import NAME
+
+    work_id = "tw-" + "8" * 32
+    team_id = "rollout"
+    worker_session = "codex#2"
+    work = {
+        "state": "queued_manual",
+        "assignee": "codex",
+        "assignee_session": worker_session,
+        "session_generation": 1,
+    }
+
+    async def authorize(team, item):
+        return work if (team, item) == (team_id, work_id) else None
+
+    def add(kind, *, session=worker_session, status="progress"):
+        bridge.store.db.execute(
+            "INSERT INTO team_events(team_id,at,kind,principal,object_id,metadata) "
+            "VALUES(?,?,?,?,?,?)",
+            (
+                team_id,
+                time.time(),
+                kind,
+                "codex",
+                work_id,
+                json.dumps(
+                    {
+                        "worker_session": session,
+                        "session_generation": 1,
+                        "status": status,
+                        "summary": "Worker report",
+                    }
+                ),
+            ),
+        )
+
+    bridge.store.db.execute(
+        "INSERT INTO teams(id,name,owner,coordinator,revision,created) VALUES(?,?,?,?,1,?)",
+        (team_id, "Rollout", "local", "codex", time.time()),
+    )
+    push.principal = "chatgpt"
+    push.authorize_work = authorize
+    add("team.work_progress")
+    delivery = {"mode": "webhook", "url": URL, "secret": SECRET}
+    args = {"team_id": team_id, "task_id": work_id}
+    with pytest.raises(EventError, match="requires_chat_return"):
+        await push.subscribe(NAME, args, delivery)
+    work["chatgpt_return"] = True
+    sub = await push.subscribe(NAME, args, delivery)
+    work["state"] = "accepted_manual"
+    with pytest.raises(EventError, match="requires_unaccepted"):
+        await push.subscribe(NAME, args, {**delivery, "url": URL + "-other"})
+    add("team.work_received")
+    add("team.work_progress", session="codex#3")
+    add("team.work_progress", status="blocked")
+    add("team.work_completed")
+    assert await push.deliver_once()
+    assert await push.deliver_once()
+    assert await push.deliver_once()
+    assert not await push.deliver_once()
+    calls = [json.loads(body) for _, body, _ in push.sender.calls[1:]]
+    assert [row["data"]["status"] for row in calls] == ["accepted", "blocked", "completed"]
+    assert {row["name"] for row in calls} == {NAME}
+    completed = calls[-1]
+    result = push.receipt(
+        sub["id"], completed["eventId"], work_id, completed["data"]["receipt_token"]
+    )
+    assert result["receipt_scope"] == "authenticated_payload_possession"
+    add("team.work_progress")
+    push.collect()
+    push.recover()
+    assert not await push.deliver_once()

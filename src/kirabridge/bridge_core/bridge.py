@@ -12,6 +12,11 @@ from pydantic import ValidationError
 
 from kirabridge import API_VERSION, LOCAL_APPROVAL_URL, __version__
 from kirabridge.agent_manager import AgentManager, codex_output_schema
+from kirabridge.application_tasks import (
+    ETC_INPUTS,
+    LogicControlInput,
+    LogicProjectGenerateInput,
+)
 from kirabridge.bridge_core.config import Config
 from kirabridge.bridge_core.models import (
     AgentInput,
@@ -67,6 +72,10 @@ from kirabridge.permissions import (
     state_exclusions,
     visible_execution,
 )
+from kirabridge.platform_adapters.macos.control_models import (
+    ApplicationTargetInput,
+    FourAllPassSectionInput,
+)
 from kirabridge.platform_adapters.macos.status import PlatformStatusInput
 from kirabridge.platform_adapters.macos.system_identity import installed_native_contract
 from kirabridge.platform_adapters.macos.system_models import SYSTEM_INPUTS
@@ -101,6 +110,7 @@ INPUTS = {
     **WINDOWS_APP_INPUTS,
     **WINDOWS_CONSOLE_INPUTS,
     **SYSTEM_INPUTS,
+    **ETC_INPUTS,
     **MIDI_INPUTS,
     **KEYBOARD_INPUTS,
     **CONTROL_INPUTS,
@@ -108,6 +118,8 @@ INPUTS = {
     **ACTION_INPUTS,
     **PROFILE_INPUTS,
     "process.output": OutputRangeInput,
+    "logic.control": LogicControlInput,
+    "logic.project_generate": LogicProjectGenerateInput,
     "system.report": SystemReportInput,
     "platform.status": PlatformStatusInput,
     "queue.control": QueueControl,
@@ -160,6 +172,9 @@ INPUTS = {
     "tollgate.budget.status": EmptyInput,
     "tollgate.budget.set_policy": TollGateBudgetPolicyInput,
     "tollgate.worker_budget.status": TollGateWorkerBudgetInput,
+    "fourallpass.vault.lock": ApplicationTargetInput,
+    "fourallpass.section.open": FourAllPassSectionInput,
+    "fourallpass.show": EmptyInput,
     "tollgate.worker_budget.set_limit": TollGateWorkerBudgetSetInput,
     "logs.live": LiveLogsInput,
     "policy.inspect": EmptyInput,
@@ -193,6 +208,7 @@ class Bridge:
 
         self.handoffs = HandoffManager(self, peer=handoff_peer)
         self.security = SecurityManager(config, self.store)
+        self.logic_lock = asyncio.Lock()
         from kirabridge.file_transfer.authorization import TransferAuthorization
         from kirabridge.file_transfer.repository import TransferRepository
         from kirabridge.file_transfer.service import FileTransferService
@@ -871,6 +887,18 @@ class Bridge:
             policy.read_roots if operation in {"file.read", "file.image", "file.list"} else []
         )
         scope = PathScope(roots, excluded=state_exclusions(self.config, policy))
+        if operation == "logic.control":
+            from kirabridge.application_tasks import execute_logic_control
+
+            return await execute_logic_control(self, task, args, running)
+        if operation == "logic.project_generate":
+            from kirabridge.application_tasks import execute_logic_project_generate
+
+            return await execute_logic_project_generate(self, task, args, scope, running)
+        if operation in ETC_INPUTS:
+            from kirabridge.application_tasks import execute_etc_control
+
+            return await execute_etc_control(self, task, operation, args, running)
         if operation in WINDOWS_KEYBOARD_INPUTS:
             return await self.windows_keyboard.execute(task, args, running, progress)
         if operation in WINDOWS_WINDOW_INPUTS:
@@ -1005,6 +1033,14 @@ class Bridge:
             return await self.keyboard_profiles.execute(task, args, running)
         if operation in KEYBOARD_INPUTS:
             return await self.keyboard.execute(task, args, running, progress)
+        if operation == "fourallpass.show":
+            from kirabridge.fourallpass_status import show_app
+
+            return await show_app(self, principal, task["id"], scope, running)
+        if operation in {"fourallpass.vault.lock", "fourallpass.section.open"}:
+            from kirabridge.fourallpass_status import operate_vault
+
+            return await operate_vault(self, principal, task["id"], operation, args, running)
         if operation in SYSTEM_LEAVES:
             if operation == "apps.launch":
                 # Launching a bundle does not bypass the caller's filesystem roots.
@@ -1098,7 +1134,11 @@ class Bridge:
                 args.expected_pid,
                 before_transport=session_control_attempted,
                 **({"confirm_tab_close": True} if not focus and args.confirm_tab_close else {}),
-                **({"worker": args.model_dump()} if focus and args.agent_pid is not None else {}),
+                **(
+                    {"worker": args.model_dump(exclude_none=True)}
+                    if focus and args.agent_pid is not None
+                    else {}
+                ),
             )
         if visible_execution(
             self.config,
@@ -1133,11 +1173,46 @@ class Bridge:
                 },
             }
         if operation == "session.input":
+            if args.pane_id.startswith("kiros:"):
+                from kirabridge import kiros_terminal
+
+                def authorize_kiros_input(cli):
+                    for capability in ("session.inspect", "session.input", "terminal.execute"):
+                        self.sessions.authorization.principal(principal, capability)
+                    policy = self.security.principal(principal, "agent.execute")
+                    if cli not in policy.agents:
+                        raise BridgeError("agent_denied", "KirOS terminal agent is not authorized")
+
+                async def mark_kiros_input(cli):
+                    authorize_kiros_input(cli)
+                    released = self.sessions.input_release.dispatch(principal, args, task["id"])
+                    if args.key is not None:
+                        cursor = self.sessions.consume_kiros_read_cursor(
+                            principal, args.pane_id, args.expected_pid, args.expected_cursor
+                        )
+                        released = released.model_copy(update={"expected_cursor": cursor})
+                    await running(
+                        {
+                            "evidence_type": "session_input_dispatch",
+                            "terminal_input_attempted": True,
+                            "pane_id": args.pane_id,
+                            "expected_pid": args.expected_pid,
+                            "automatic_retry": False,
+                        }
+                    )
+                    authorize_kiros_input(cli)
+                    return released
+
+                result = await kiros_terminal.send(args, mark_kiros_input, config=self.config)
+                self.sessions.input_release.sent(principal, task["id"])
+                return {**result, "pane_id": args.pane_id, "agent_confirmed": False}
             if args.key is not None:
                 from kirabridge.session_return import execute
 
                 return await execute(self, task, args, running, progress)
-            selected = await self.sessions.selected(principal, args.pane_id, args.expected_pid)
+            selected = await self.sessions.handoff_selected(
+                principal, args.pane_id, args.expected_pid
+            )
             wrapper_identity = self.tasks.native.followups.get(task["id"])
             if (
                 wrapper_identity
@@ -1475,7 +1550,7 @@ class Bridge:
                 if self.config.visible_handoffs.bindings.get(target) != binding:
                     continue
                 try:
-                    self.visible_handoffs.record_presence(
+                    self.visible_handoffs.record_unproven_presence(
                         principal, target, "unknown", binding, {"reason": reason}
                     )
                 except Exception:  # noqa: BLE001 - reporting never stops the sweep

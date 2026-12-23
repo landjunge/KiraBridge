@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:distortion",
+ "name_en": "Distortion",
+ "name_de": "Distortion",
+ "kind": "audio_fx",
+ "category_en": "Distortion",
+ "category_de": "Verzerrungseffekte (Distortion)",
+ "menu_path_en": "Audio FX > Distortion > Distortion",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 164,
+  "sub": 0
+ },
+ "presets_factory": 5,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1a8f484/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1a8f53c/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2181dc1/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Distortion/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Distortion",
+   "DefaultPluginMapping.plist: EMAG|0164|0000 = 'Distortion'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Distortion/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"drive","param_id":0,"name_en":"Drive","name_de":"Drive","name_source":"CSParameterOrder","type":"knob","default":{"value":6.0,"source":"#default.pst"},"observed":{"min":6.0,"max":41.5,"presets":5,"distinct":[6.0,18.5,21.5,41.5]},"quickhelp":{"key":"164_0_1","title_en":"Drive knob and field","title_de":"Drehregler und Feld „Drive“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:164_0_1","pst:5"]},"status":"ok"},
+  {"key":"tone","param_id":1,"name_en":"Tone","name_de":"Tone","name_source":"CSParameterOrder","type":"knob","default":{"value":980.0,"source":"#default.pst"},"observed":{"min":390.0,"max":15000.0,"presets":5,"distinct":[390.0,980.0,3900.0,7000.0,15000.0]},"quickhelp":{"key":"164_0_2","title_en":"Tone knob and field","title_de":"Drehregler und Feld „Tone“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:164_0_2","pst:5"]},"status":"ok"},
+  {"key":"output","param_id":2,"name_en":"Output","name_de":"Output","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-3.0,"max":0.0,"presets":5,"distinct":[-3.0,-1.0,-0.5,0.0]},"quickhelp":{"key":"164_0_3","title_en":"Output knob and field","title_de":"Drehregler und Feld „Output“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:164_0_3","pst:5"]},"status":"ok"},
+  {"key":"level_compensation","param_id":3,"name_en":"Level Compensation","name_de":"Level Compensation","name_source":"QuickHelp-Titel","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":5,"distinct":[1.0]},"quickhelp":{"key":"164_0_4","title_en":"Level Compensation button","title_de":"Taste „Level Compensation“"},"installed":{"status":"ja","evidence":["QuickHelp:164_0_4","pst:5"]},"status":"unverified"}
+ ]
+}

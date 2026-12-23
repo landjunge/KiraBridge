@@ -64,7 +64,7 @@ def legacy_buffer(bridge, sender, value, target=None):
 
 
 @pytest.mark.parametrize("sender", ["grok_app", "chatgpt", "codex", "grok"])
-def test_normal_requests_are_immediate_for_all_four_senders(voices, sender):
+def test_non_dispatch_requests_only_record_history_for_all_four_senders(voices, sender):
     recipient = "grok" if sender == "codex" else "codex"
     value = message(recipient)
     sent = voices.messages.send(sender, value)
@@ -82,7 +82,7 @@ def test_normal_requests_are_immediate_for_all_four_senders(voices, sender):
 
 
 @pytest.mark.parametrize("sender", ["grok", "codex"])
-def test_terminal_messages_are_immediate_and_literal(voices, sender):
+def test_terminal_history_is_literal_without_redelivery(voices, sender):
     recipient = "codex" if sender == "grok" else "grok"
     for i, body in enumerate(["hello", "literal go-go-go"]):
         sent = voices.messages.send(sender, message(recipient, body, str(i)))

@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:bitcrusher",
+ "name_en": "Bitcrusher",
+ "name_de": "Bitcrusher",
+ "kind": "audio_fx",
+ "category_en": "Distortion",
+ "category_de": "Verzerrungseffekte (Distortion)",
+ "menu_path_en": "Audio FX > Distortion > Bitcrusher",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 163,
+  "sub": 0
+ },
+ "presets_factory": 9,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1a8f27c/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Bitcrusher/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Bitcrusher",
+   "DefaultPluginMapping.plist: EMAG|0163|0000 = 'Bitcrusher'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Bitcrusher/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"drive","param_id":0,"name_en":"Drive","name_de":"Drive","name_source":"CSParameterOrder","type":"knob","default":{"value":3.0,"source":"#default.pst"},"observed":{"min":0.0,"max":4.0,"presets":9,"distinct":[0.0,1.0,1.5,3.0,4.0]},"quickhelp":{"key":"163_0_1","title_en":"Drive knob and field","title_de":"Drehregler und Feld „Drive“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:163_0_1","pst:9"]},"status":"ok"},
+  {"key":"clip_level","param_id":1,"name_en":"Clip Level","name_de":"Clip Level","name_source":"CSParameterOrder","type":"field","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-4.8,"max":0.0,"presets":9,"distinct":[-4.8,-1.4,-1.2,-1.0,0.0]},"quickhelp":{"key":"163_0_2","title_en":"Clip Level handle and field","title_de":"Aktivpunkt und Feld „Clip Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:163_0_2","pst:9"]},"status":"ok"},
+  {"key":"clip_mode","param_id":2,"name_en":"Clip Mode","name_de":"Clip Mode","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":3.0,"presets":9,"distinct":[1.0,2.0,3.0]},"quickhelp":{"key":"163_0_3_val0","title_en":"Fold button","title_de":"Taste „Fold“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:163_0_3_val0,163_0_3_val1,163_0_3_val2","pst:9"]},"status":"ok"},
+  {"key":"resolution","param_id":3,"name_en":"Resolution","name_de":"Resolution","name_source":"CSParameterOrder","type":"knob","default":{"value":8.0,"source":"#default.pst"},"observed":{"min":4.0,"max":16.0,"presets":9,"distinct":[4.0,7.0,8.0,10.0,16.0]},"quickhelp":{"key":"163_0_4","title_en":"Resolution knob and field","title_de":"Drehregler und Feld „Auflösung“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:163_0_4","pst:9"]},"status":"ok"},
+  {"key":"downsampling","param_id":4,"name_en":"Downsampling","name_de":"Downsampling","name_source":"CSParameterOrder","type":"knob","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":13.0,"presets":9,"distinct":[1.0,3.0,4.0,10.0,13.0]},"quickhelp":{"key":"163_0_5","title_en":"Downsampling knob and field","title_de":"Drehregler und Feld „Downsampling“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:163_0_5","pst:9"]},"status":"ok"},
+  {"key":"mix","param_id":5,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"knob","quickhelp":{"key":"163_0_6","title_en":"Mix knob and field","title_de":"Drehregler und Feld „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:163_0_6"]},"status":"ok"}
+ ]
+}

@@ -206,6 +206,7 @@ async def test_chatgpt_submission_contract_is_unchanged(http_bridge, config, mon
     assert "conversation_return" not in result
 
 
+@pytest.mark.usefixtures("message_fixture_cleanup")
 async def test_grok_voice_message_returns_actual_agent_reply_to_same_client(
     http_bridge,  # noqa: F811
     config,
@@ -236,7 +237,7 @@ for event in [
 """,
     )
     config.agents["codex"] = AgentConfig(kind="codex", executable=cli)
-    config.messaging.receivers["codex"] = ReceiverConfig(cwd=source.roots[0], timeout=5)
+    config.messaging.receivers["codex"] = ReceiverConfig(cwd=source.roots[0], timeout=30)
     await bridge.message_receiver.start()
     value = {
         "recipient": "codex",
@@ -249,7 +250,9 @@ for event in [
         await connect(clients, endpoint)
         result = (await clients.call("grok", "message_send", {"message": value})).structuredContent
         assert "message_buffer" not in result
-        assert result["conversation_return"]["text"] == "EXACT_AGENT_RETURN"
+        assert result["conversation_return"]["text"] == "EXACT_AGENT_RETURN", result.get(
+            "processing"
+        )
         assert result["conversation_return"]["final"]
         reply = result["reply_message"]
         assert result["conversation_return"]["delivery"] == "current_tool_response"

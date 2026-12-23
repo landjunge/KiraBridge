@@ -1,0 +1,61 @@
+{
+ "plugin_id": "logic:spin-box",
+ "name_en": "Spin Box",
+ "name_de": "Spin Box",
+ "kind": "audio_fx",
+ "category_en": "Pedalboard",
+ "category_de": "Pedalboard – Effektpedale",
+ "menu_path_en": "Audio FX > Amps and Pedals > Pedalboard > Modulation > Spin Box",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": false,
+ "legacy": false,
+ "logic_number": {
+  "emag": 273,
+  "sub": 19
+ },
+ "presets_factory": 7,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef14a1ea3/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Spin Box/CSParameterOrder.plist",
+   "DefaultPluginMapping.plist: EMAG|0273|0019 = 'Spin Box'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Spin Box/#default.pst"
+ },
+ "notes": "Pedal innerhalb von Pedalboard, kein eigener Insert-Menüeintrag (live prüfen); Zuordnung zur Pedalgruppe aus Handbuch-Pedalseiten bzw. Plug-in-Art, einzeln live prüfen",
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"on_off","param_id":0,"name_en":"On/Off","name_de":"On/Off","name_source":"QuickHelp-Titel","type":"switch","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":7,"distinct":[1.0]},"quickhelp":{"key":"273_19_1","title_en":"On/Off switch","title_de":"Schalter „On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:273_19_1","pst:7"]},"status":"unverified"},
+  {"key":"speed","param_id":1,"name_en":"Speed","name_de":"Speed","name_source":"CSParameterOrder","type":"button","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":7,"distinct":[0.0,2.0]},"quickhelp":{"key":"273_19_2","title_en":"Slow/Brake/Fast buttons","title_de":"Tasten „Slow/Brake/Fast“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_19_2","pst:7"]},"status":"ok"},
+  {"key":"response","param_id":2,"name_en":"Response","name_de":"Response","name_source":"CSParameterOrder","type":"knob","default":{"value":1.35,"source":"#default.pst"},"observed":{"min":1.35,"max":2.0,"presets":7,"distinct":[1.35,2.0]},"quickhelp":{"key":"273_19_3","title_en":"Response knob","title_de":"Drehregler „Response“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_19_3","pst:7"]},"status":"ok"},
+  {"key":"drive","param_id":3,"name_en":"Drive","name_de":"Drive","name_source":"CSParameterOrder","type":"knob","default":{"value":7.1,"source":"#default.pst"},"observed":{"min":2.5,"max":12.0,"presets":7,"distinct":[2.5,3.0,7.1,10.2,12.0]},"quickhelp":{"key":"273_19_4","title_en":"Drive knob","title_de":"Drehregler „Drive“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_19_4","pst:7"]},"status":"ok"},
+  {"key":"cabinet","param_id":4,"name_en":"Cabinet","name_de":"Cabinet","name_source":"CSParameterOrder","type":"knob","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":1.0,"max":4.0,"presets":7,"distinct":[1.0,2.0,3.0,4.0]},"quickhelp":{"key":"273_19_5","title_en":"Cabinet knob","title_de":"Drehregler „Cabinet“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_19_5","pst:7"]},"status":"ok"},
+  {"key":"fast_rate","param_id":5,"name_en":"Fast Rate","name_de":"Fast Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":6.0,"source":"#default.pst"},"observed":{"min":3.4,"max":6.0,"presets":7,"distinct":[3.4,4.9,6.0]},"quickhelp":{"key":"273_19_6","title_en":"Fast Rate knob","title_de":"Drehregler „Fast Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_19_6","pst:7"]},"status":"ok"},
+  {"key":"bright","param_id":6,"name_en":"Bright","name_de":"Bright","name_source":"CSParameterOrder","type":"switch","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":7,"distinct":[0.0,1.0]},"quickhelp":{"key":"273_19_7","title_en":"Bright switch","title_de":"Schalter „Bright“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:273_19_7","pst:7"]},"status":"ok"}
+ ]
+}

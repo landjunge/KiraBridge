@@ -13,8 +13,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from kirabridge import __version__
+
 COMMIT = "a" * 40
-VERSION = "0.8.0rc21"
+VERSION = __version__
 APP = "native/KiraBridge.app"
 BINARY = APP + "/Contents/MacOS/KiraBridge"
 INFO = APP + "/Contents/Info.plist"
@@ -513,17 +515,8 @@ def builder_fixture(tmp_path, monkeypatch, host):
         f"docs/RELEASE-{VERSION}.md": b"fixture release",
     }
     if host == "linux":
-        from test_release_package_contract import LINUX_PIN, linux_metadata
-
-        linux_metadata(inputs, VERSION)
-        for member in ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock"):
-            inputs[f"integrations/chat-events/{member}"] = member.encode()
-
-        def wheel(repo, pin, name, paths):
-            assert pin == LINUX_PIN and name == "kiros"
-            return {"kiros/kiros-1-py3-none-any.whl": b"isolated fixture"}
-
-        monkeypatch.setattr(module, "pinned_wheel", wheel)
+        events = ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock")
+        inputs.update({f"integrations/chat-events/{name}": name.encode() for name in events})
     for name, data in inputs.items():
         put(tmp_path, name, data)
 
@@ -607,6 +600,12 @@ def test_darwin_runtime_contains_exact_signed_app_members_and_modes(tmp_path, mo
             "signing": "ad-hoc",
             "architecture": "x86_64",
         }
+        starter = archive.getmember("KiraBridge/KiraBridge.command")
+        payload = archive.extractfile(starter).read()
+        assert starter.mode == 0o755
+        assert payload == (module.ROOT / "scripts/start-macos.command").read_bytes()
+        assert pin["files"]["KiraBridge.command"] == hashlib.sha256(payload).hexdigest()
+        assert "KiraBridge.command" not in pin["file_modes"]
         desktop = archive.extractfile("KiraBridge/installer/desktop.py").read()
         assert desktop == b"fixture desktop"
         assert pin["files"]["installer/desktop.py"] == hashlib.sha256(desktop).hexdigest()

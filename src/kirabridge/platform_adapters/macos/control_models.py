@@ -80,11 +80,47 @@ class AccessibilityInspectInput(ApplicationTargetInput):
         return self
 
 
+class AccessibilityMetadataInput(AccessibilityInspectInput):
+    value_offset: Literal[0] = 0
+    control_scope: Literal["fourallpass"] | None = None
+
+    @model_validator(mode="after")
+    def fresh_control_scope(self):
+        if self.control_scope is not None and (
+            not self.max_depth or self.element_token is not None
+        ):
+            raise ValueError("A control scope requires a fresh app-root tree")
+        return self
+
+
 class AccessibilityElementInput(ApplicationTargetInput):
     element_token: str = Field(pattern=r"^[a-f0-9]{32}$")
     helper_pid: int = Field(gt=0, le=2**31 - 1)
     worker_generation: str = Field(pattern=r"^[A-Fa-f0-9-]{36}$")
     expected_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class FourAllPassSectionInput(ApplicationTargetInput):
+    section: Literal["entries", "browser", "access", "settings"]
+
+
+class AccessibilityMetadataPressInput(AccessibilityElementInput):
+    control_contract: Literal["fourallpass_lock", "fourallpass_section"] | None = None
+    expected_section: Literal["entries", "browser", "access", "settings"] | None = None
+    expected_app_path: str | None = Field(default=None, min_length=6, max_length=4096)
+
+    @model_validator(mode="after")
+    def bound_control(self):
+        if (self.control_contract == "fourallpass_section") != (self.expected_section is not None):
+            raise ValueError("A section is required only for the 4AllPass navigation contract")
+        if self.control_contract is None:
+            if self.expected_app_path is not None:
+                raise ValueError("An app path requires a named control contract")
+        elif not self.expected_app_path or not (
+            self.expected_app_path.startswith("/") and self.expected_app_path.endswith(".app")
+        ):
+            raise ValueError("A named control requires an absolute app bundle path")
+        return self
 
 
 class AccessibilityActionInput(AccessibilityElementInput):
@@ -121,8 +157,16 @@ class MouseMoveInput(Input):
     y: int | float = Field(ge=-100000, le=100000, allow_inf_nan=False)
 
 
+class MouseClickWindow(Input):
+    window_id: int = Field(gt=0, le=2**32 - 1)
+    expected_pid: int = Field(gt=0, le=2**31 - 1)
+    expected_start: str = Field(pattern=r"^[0-9]{1,12}\.[0-9]{6}$")
+    expected_revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class MouseClickInput(MouseMoveInput):
     button: Literal["left", "right"] = "left"
+    window: MouseClickWindow | None = None
 
 
 class MouseScrollInput(Input):
@@ -148,6 +192,8 @@ CONTROL_INPUTS = {
     "apps.launch": ApplicationLaunchInput,
     "apps.quit": ApplicationTargetInput,
     "accessibility.inspect": AccessibilityInspectInput,
+    "accessibility.inspect_metadata": AccessibilityMetadataInput,
+    "accessibility.press_metadata": AccessibilityMetadataPressInput,
     "accessibility.action": AccessibilityActionInput,
     "accessibility.set": AccessibilitySetInput,
     "mouse.move": MouseMoveInput,

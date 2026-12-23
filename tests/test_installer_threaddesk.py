@@ -151,3 +151,20 @@ def test_rollback_keeps_values_changed_after_install(installer, monkeypatch, tmp
     installer.rollback(args)
     assert section(config)["command"] == "/operator/python"
     assert section(config)["timeout"] == 30
+
+
+def test_pdf_probe_checks_release_interpreter_without_a_document(installer, monkeypatch, tmp_path):
+    from unittest.mock import Mock
+
+    interpreter = tmp_path / "source/.venv/bin/python"
+    interpreter.parent.mkdir(parents=True)
+    interpreter.touch()
+    run = Mock()
+    monkeypatch.setattr(installer, "run", run)
+    installer.check_threaddesk_pdf(tmp_path)
+    run.assert_called_once_with(
+        [interpreter, "-I", "-B", "-c", "from pypdf import PdfReader"], capture=True
+    )
+    run.side_effect = RuntimeError("missing dependency")
+    with pytest.raises(RuntimeError, match="pypdf.PdfReader"):
+        installer.check_threaddesk_pdf(tmp_path)

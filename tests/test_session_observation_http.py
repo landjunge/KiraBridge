@@ -56,7 +56,9 @@ async def test_http_native_timeout_is_durable_failed_without_input_or_replay(
     bridge.sessions.tmux.catalog = AsyncMock(side_effect=AssertionError("unrelated transport"))
     process = SimpleNamespace(communicate=AsyncMock(side_effect=TimeoutError()), returncode=None)
     if phase == "native_process_catalog":
-        process.stdout = SimpleNamespace(read=AsyncMock(side_effect=TimeoutError()))
+        process.stdout = SimpleNamespace(
+            read=AsyncMock(side_effect=[*[b"x" * 65536] * 6, b"x" * 16384, TimeoutError()])
+        )
     spawn = AsyncMock(return_value=process)
     monkeypatch.setattr(module.asyncio, "create_subprocess_exec", spawn)
     monkeypatch.setattr(module, "reap_process", AsyncMock())
@@ -87,7 +89,13 @@ async def test_http_native_timeout_is_durable_failed_without_input_or_replay(
     provider_error = task["evidence"]["provider_error"].copy()
     if phase == "native_process_catalog":
         expected_error.update(
-            stage="stdout_read", stdout_bytes=0, stdout_eof=False, exit_status=None
+            stage="stdout_read",
+            stdout_bytes=409600,
+            stdout_eof=False,
+            exit_status=None,
+            target_state="unconfirmed",
+            pane_id="terminal:123:ttys004",
+            expected_pid=345,
         )
         for field in ("elapsed_ms", "cleanup_ms"):
             duration = provider_error.pop(field)

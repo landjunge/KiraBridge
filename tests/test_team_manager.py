@@ -693,7 +693,7 @@ def test_messages_and_work_utf8_bounds_apply_before_insertion(domain):
     domain.config.team.max_pending_per_member = 1
     domain.send("codex", message())
     inbox = domain.send("codex", message(idempotency_key="second"))
-    assert inbox["limit_notes"] == ["message_queue_full"]
+    assert "limit_notes" not in inbox
     assert len(domain.messages("local", "test-team")["messages"]) == 2
     domain.delegate("codex", work(assignee="grok"))
     queued = domain.delegate("codex", work(assignee="grok", idempotency_key="second"))
@@ -1150,7 +1150,7 @@ def test_roster_and_manual_authorization_revocation_are_rechecked_before_dispatc
         domain.get("grok", "test-team")
 
 
-def test_context_selects_recent_results_and_prioritizes_old_own_pending_with_byte_bound(domain):
+def test_context_selects_recent_results_and_history_only_with_byte_bound(domain):
     recent_work = []
     for index in range(21):
         item = domain.delegate(
@@ -1179,7 +1179,6 @@ def test_context_selects_recent_results_and_prioritizes_old_own_pending_with_byt
         )
         for index in range(18)
     ]
-    own_pending = [{k: v for k, v in m.items() if not k.startswith("wake_")} for m in own_pending]
     latest = [
         domain.send("codex", message(body="ä" * 3000, idempotency_key=f"latest-{index}"))
         for index in range(16)
@@ -1192,14 +1191,8 @@ def test_context_selects_recent_results_and_prioritizes_old_own_pending_with_byt
         item["id"] for item in reversed(recent_work[-16:])
     ]
     assert context["work"][0]["result"].startswith("RESULT-20:")
-    assert context["messages"][:16] == [
-        {**item, "body": context["messages"][index]["body"], "body_truncated": True}
-        for index, item in enumerate(own_pending[:16])
-    ]
-    assert [item["id"] for item in context["messages"][16:]] == [
-        item["id"] for item in reversed(latest)
-    ]
-    assert len({item["id"] for item in context["messages"]}) == 32
+    assert [item["id"] for item in context["messages"]] == [item["id"] for item in reversed(latest)]
+    assert not {m["id"] for m in own_pending}.intersection(m["id"] for m in context["messages"])
     assert all(item["acknowledged"] is None for item in context["messages"])
     assert all(len(item["body"].encode("utf-8")) <= 2048 for item in context["messages"])
     assert all(len(item["result"].encode("utf-8")) <= 2048 for item in context["work"])

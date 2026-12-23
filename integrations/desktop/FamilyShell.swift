@@ -524,6 +524,7 @@ final class FamilyContentController: NSViewController {
             kirosWorkspace.editorParentWindow = { [weak self] in self?.view.window }
             split.sidebar.onEditKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.editSelectedTeam() }
             split.sidebar.onEditKirOSMember = { [weak kirosWorkspace] id in kirosWorkspace?.editTeamMember(id) }
+            split.sidebar.onAddSoloWorker = { [weak kirosWorkspace] in kirosWorkspace?.addSoloWorker() }
             split.sidebar.onCreateKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.createTeam() }
             split.sidebar.onSelectKirOSTeam = { [weak kirosWorkspace] in kirosWorkspace?.selectTeam($0) }
             split.sidebar.onSelectKirOSMember = { [weak self, weak kirosWorkspace] id in
@@ -574,16 +575,17 @@ final class FamilyContentController: NSViewController {
         let profile = kirosWorkspace?.selectedProfile
         updateKirOSTeamMenu()
         split.sidebar.showKirOS(team: team, choices: kirosWorkspace?.workspace.teamChoices ?? [],
-                                 member: profile?.id, visible: visible, workspaceAvailable: kirosWorkspace != nil)
+                                 member: profile?.id, visible: visible, workspaceAvailable: kirosWorkspace != nil,
+                                 processes: kirosWorkspace?.profileProcesses ?? [:])
         split.inspector.showKirOS(visible ? team.flatMap { KirOSWorkFolder.url(team: $0.id) } : nil,
                                   team: team, member: profile,
                                   visible: visible)
-        if split.main.setWorkspaceTeam(team) { onWorkspaceTeamChanged?() }
+        if split.main.setWorkspaceTeam(team?.isSolo == true ? nil : team) { onWorkspaceTeamChanged?() }
     }
 
     func updateKirOSTeamMenu() {
         let visible = split.main.terminalVisible && productView == nil
-        kirosWorkspace?.showsTeamMenuInCenter = visible && !split.sidebarVisible
+        kirosWorkspace?.showsTeamMenuInCenter = visible && (!split.sidebarVisible || kirosWorkspace?.isSolo == true)
     }
 
     func localizeWorkArea() { productTabs?.localize() }

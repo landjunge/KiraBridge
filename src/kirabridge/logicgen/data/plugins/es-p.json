@@ -1,0 +1,80 @@
+{
+ "plugin_id": "logic:es-p",
+ "name_en": "ES P",
+ "name_de": "ES P",
+ "kind": "instrument",
+ "category_en": "Instrument",
+ "category_de": "Instrumente",
+ "menu_path_en": "Instrument > ES P",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 202,
+  "sub": 0
+ },
+ "presets_factory": 13,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsifabf403e/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/ES P/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/ES P",
+   "DefaultPluginMapping.plist: EMAG|0202|0000 = 'ES P  (Polyphonic Synth)'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/ES P/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"octave","param_id":0,"name_en":"Octave","name_de":"Octave","name_source":"CSParameterOrder","type":"button","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":13,"distinct":[0.0,1.0,2.0]},"quickhelp":{"key":"202_0_1_val0","title_en":"4, 8, and 16 buttons","title_de":"Tasten „4'“, „8'“, „16'“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_1_val0,202_0_1_val1,202_0_1_val2","pst:13"]},"status":"ok"},
+  {"key":"triangle","param_id":1,"name_en":"Triangle","name_de":"Triangle","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":13,"distinct":[0.0,19.0,64.0,91.0,100.0]},"quickhelp":{"key":"202_0_2","title_en":"Triangle oscillator slider","title_de":"Schieberegler für den Dreieck-Oszillator"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_2","pst:13"]},"status":"ok"},
+  {"key":"sawtooth","param_id":2,"name_en":"Sawtooth","name_de":"Sawtooth","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":13,"distinct":[0.0,62.0,100.0]},"quickhelp":{"key":"202_0_3","title_en":"Sawtooth oscillator slider","title_de":"Schieberegler für den Sägezahn-Oszillator"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_3","pst:13"]},"status":"ok"},
+  {"key":"rectangle","param_id":3,"name_en":"Rectangle","name_de":"Rectangle","name_source":"CSParameterOrder","type":"slider","default":{"value":28.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":13,"distinct":[0.0,28.0,72.0,74.0,100.0]},"quickhelp":{"key":"202_0_4","title_en":"Rectangle oscillator slider","title_de":"Schieberegler für den Rechteck-Oszillator"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_4","pst:13"]},"status":"ok"},
+  {"key":"1_octave","param_id":4,"name_en":"-1 Octave","name_de":"-1 Octave","name_source":"CSParameterOrder","type":"slider","default":{"value":32.0,"source":"#default.pst"},"observed":{"min":0.0,"max":90.0,"presets":13,"distinct":[0.0,32.0,51.0,84.0,90.0]},"quickhelp":{"key":"202_0_5","title_en":"Sub-oscillator -1 octave slider","title_de":"Schieberegler „Sub-Oscillator -1 Octave“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_5","pst:13"]},"status":"ok"},
+  {"key":"2_octaves","param_id":5,"name_en":"-2 Octaves","name_de":"-2 Octaves","name_source":"CSParameterOrder","type":"slider","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":13,"distinct":[0.0,85.0,100.0]},"quickhelp":{"key":"202_0_6","title_en":"Sub-oscillator - 2 octaves slider","title_de":"Schieberegler „Sub-Oscillator - 2 Octaves“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_6","pst:13"]},"status":"ok"},
+  {"key":"noise","param_id":6,"name_en":"Noise","name_de":"Noise","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":13,"distinct":[0.0,1.0]},"quickhelp":{"key":"202_0_7","title_en":"Noise generator slider","title_de":"Schieberegler des Rauschgenerators"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_7","pst:13"]},"status":"ok"},
+  {"key":"cutoff","param_id":7,"name_en":"Cutoff","name_de":"Cutoff","name_source":"CSParameterOrder","type":"knob","default":{"value":22.0472,"source":"#default.pst"},"observed":{"min":12.5984,"max":100.0,"presets":13},"quickhelp":{"key":"202_0_8","title_en":"Frequency knob","title_de":"Drehregler „Frequency“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_8","pst:13"]},"status":"ok"},
+  {"key":"resonance","param_id":8,"name_en":"Resonance","name_de":"Resonance","name_source":"CSParameterOrder","type":"knob","default":{"value":33.0709,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":13},"quickhelp":{"key":"202_0_9","title_en":"Resonance knob","title_de":"Drehregler „Resonance“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_9","pst:13"]},"status":"ok"},
+  {"key":"keytrack","param_id":9,"name_en":"Keytrack","name_de":"Keytrack","name_source":"CSParameterOrder","type":"unknown","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":33.3333,"max":100.0,"presets":13,"distinct":[33.3333,100.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:13"]},"status":"ok"},
+  {"key":"adsr_int","param_id":10,"name_en":"ADSR Int","name_de":"ADSR Int","name_source":"CSParameterOrder","type":"knob","default":{"value":76.0,"source":"#default.pst"},"observed":{"min":-12.0,"max":100.0,"presets":13,"distinct":[-12.0,0.0,66.0,76.0,92.0,100.0]},"quickhelp":{"key":"202_0_11","title_en":"ADSR Int knob","title_de":"Drehregler „ADSR Int“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_11","pst:13"]},"status":"ok"},
+  {"key":"velo_filter","param_id":11,"name_en":"Velo Filter","name_de":"Velo Filter","name_source":"CSParameterOrder","type":"knob","default":{"value":100.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":13,"distinct":[0.0,26.0,46.0,50.0,72.0,83.0,100.0]},"quickhelp":{"key":"202_0_12","title_en":"Velo Filter knob","title_de":"Drehregler „Velo Filter“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_12","pst:13"]},"status":"ok"},
+  {"key":"velo_volume","param_id":12,"name_en":"Velo Volume","name_de":"Velo Volume","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":13,"distinct":[0.0,4.0,5.0,21.0,29.0,45.0,100.0]},"quickhelp":{"key":"202_0_13","title_en":"Velo Volume knob","title_de":"Drehregler „Velo Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_13","pst:13"]},"status":"ok"},
+  {"key":"vca_mode","param_id":13,"name_en":"VCA Mode","name_de":"VCA Mode","name_source":"CSParameterOrder","type":"unknown","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":13,"distinct":[1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:13"]},"status":"ok"},
+  {"key":"attack","param_id":14,"name_en":"Attack","name_de":"Attack","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":4670.0,"presets":13},"quickhelp":{"key":"202_0_15","title_en":"Attack slider","title_de":"Schieberegler „Attack“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_15","pst:13"]},"status":"ok"},
+  {"key":"decay","param_id":15,"name_en":"Decay","name_de":"Decay","name_source":"CSParameterOrder","type":"slider","default":{"value":568.0,"source":"#default.pst"},"observed":{"min":0.0,"max":10000.0,"presets":13},"quickhelp":{"key":"202_0_16","title_en":"Decay slider","title_de":"Schieberegler „Decay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_16","pst:13"]},"status":"ok"},
+  {"key":"sustain","param_id":16,"name_en":"Sustain","name_de":"Sustain","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":100.0,"presets":13,"distinct":[0.0,1.4,11.5,31.3,41.7,50.2,100.0]},"quickhelp":{"key":"202_0_17","title_en":"Sustain slider","title_de":"Schieberegler „Sustain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_17","pst:13"]},"status":"ok"},
+  {"key":"release","param_id":17,"name_en":"Release","name_de":"Release","name_source":"CSParameterOrder","type":"slider","default":{"value":40.3,"source":"#default.pst"},"observed":{"min":10.8,"max":1350.0,"presets":13,"distinct":[10.8,12.8,40.3,51.4,88.9,435.0,686.0,1350.0]},"quickhelp":{"key":"202_0_18","title_en":"Release slider","title_de":"Schieberegler „Release“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_18","pst:13"]},"status":"ok"},
+  {"key":"overdrive","param_id":18,"name_en":"Overdrive","name_de":"Overdrive","name_source":"CSParameterOrder","type":"knob","default":{"value":36.0,"source":"#default.pst"},"observed":{"min":0.0,"max":72.0,"presets":13},"quickhelp":{"key":"202_0_19","title_en":"Overdrive knob","title_de":"Drehregler „Overdrive“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_19","pst:13"]},"status":"ok"},
+  {"key":"chorus","param_id":19,"name_en":"Chorus","name_de":"Chorus","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":88.0,"presets":13,"distinct":[0.0,18.0,54.0,75.0,81.0,88.0]},"quickhelp":{"key":"202_0_20","title_en":"Chorus knob","title_de":"Drehregler „Chorus“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_20","pst:13"]},"status":"ok"},
+  {"key":"volume","param_id":20,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-3.0,"max":0.0,"presets":13,"distinct":[-3.0,-1.4,0.0]},"quickhelp":{"key":"202_0_21","title_en":"Volume knob","title_de":"Drehregler „Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_21","pst:13"]},"status":"ok"},
+  {"key":"lfo_speed","param_id":21,"name_en":"LFO Speed","name_de":"LFO Speed","name_source":"CSParameterOrder","type":"knob","default":{"value":0.02,"source":"#default.pst"},"observed":{"min":0.02,"max":1.8,"presets":13,"distinct":[0.02,0.04,0.074,1.3,1.8]},"quickhelp":{"key":"202_0_22","title_en":"Speed knob","title_de":"Drehregler „Speed“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_22","pst:13"]},"status":"ok"},
+  {"key":"vibrato_wah","param_id":22,"name_en":"Vibrato/Wah","name_de":"Vibrato/Wah","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-10.0,"max":30.0,"presets":13,"distinct":[-10.0,0.0,4.0,6.0,30.0]},"quickhelp":{"key":"202_0_23","title_en":"Vib/Wah knob","title_de":"Drehregler „Vib“/„Wah“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:202_0_23","pst:13"]},"status":"ok"},
+  {"key":"pos_bender_range","param_id":23,"name_en":"Pos. Bender Range","name_de":"Pos. Bender Range","name_source":"CSParameterOrder","type":"unknown","default":{"value":12.0,"source":"#default.pst"},"observed":{"min":12.0,"max":12.0,"presets":13,"distinct":[12.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:13"]},"status":"ok"},
+  {"key":"neg_bender_range","param_id":24,"name_en":"Neg. Bender Range","name_de":"Neg. Bender Range","name_source":"CSParameterOrder","type":"unknown","default":{"value":-1.0,"source":"#default.pst"},"observed":{"min":-1.0,"max":-1.0,"presets":13,"distinct":[-1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:13"]},"status":"ok"},
+  {"key":"tune","param_id":25,"name_en":"Tune","name_de":"Tune","name_source":"CSParameterOrder","type":"unknown","observed":{"min":0.0,"max":0.0,"presets":1,"distinct":[0.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:1"]},"status":"ok"}
+ ]
+}

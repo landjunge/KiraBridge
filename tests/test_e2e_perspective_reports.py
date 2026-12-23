@@ -112,7 +112,7 @@ def test_legacy_summaries_keep_their_real_evidence_scope(tmp_path, evidence):
     assert report["environment"]["architecture"] == "x86_64"
     assert report["environment"]["os"] == "darwin"
     user, chatgpt = (report["perspectives"][key] for key in ("user", "chatgpt"))
-    assert (user["version"], chatgpt["version"]) == (2, 1)
+    assert (user["version"], chatgpt["version"]) == (2, 2)
     assert user["checks"]["terminal_control"] == {
         "status": "pass",
         "observation": "interactive_tool",
@@ -120,6 +120,7 @@ def test_legacy_summaries_keep_their_real_evidence_scope(tmp_path, evidence):
     assert user["checks"]["visible_terminal_workflow"]["status"] == "not_run"
     assert user["checks"]["operation_catalog_resolves"]["status"] == "fail"
     assert chatgpt["checks"]["host_ack"]["status"] == "not_run"
+    assert chatgpt["checks"]["message_history"]["status"] == "not_run"
     assert chatgpt["checks"]["mailbox_round_trip"]["status"] == "pass"
     assert chatgpt["checks"]["mailbox_isolation"]["status"] == "skipped"
     assert user["metrics"]["duration_ms"] == 2350
@@ -568,3 +569,39 @@ def test_release_archive_must_match_independent_identity(tmp_path, field, value,
     package["context"]["release"][field] = value
     result = run(tmp_path, "rejected", package, succeed=False)
     assert reason.lower() in result.stderr.lower()
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+@pytest.mark.parametrize("unchanged", [True, False])
+def test_history_readback_never_credits_a_delivery_or_ack(tmp_path, evidence, unchanged, legacy):
+    check = evidence["chatgpt-summary"]["checks"]["mailbox_round_trip"]
+    check.update(
+        history_verified=True,
+        history_unchanged=unchanged,
+        delivered_to_recipient=False,
+        acknowledged=False,
+        isolation_clean=True,
+    )
+    rows = evidence["chatgpt-summary"]["checks"]
+    if not legacy:
+        rows["message_history"] = rows.pop("mailbox_round_trip")
+    report = run(tmp_path, "history", evidence)
+    checks = report["perspectives"]["chatgpt"]["checks"]
+    assert checks["message_history"]["status"] == ("pass" if unchanged else "fail")
+    assert checks["mailbox_round_trip"]["status"] == "not_run"
+    assert checks["host_addressed_delivery"]["status"] == "not_run"
+    assert checks["mailbox_isolation"]["status"] == "pass"
+    assert checks["host_ack"]["status"] == "not_run"
+
+
+@pytest.mark.parametrize(
+    "delivery,ack,status",
+    [(False, False, "fail"), (True, False, "fail"), (False, True, "fail"), (True, None, "unknown")],
+)
+def test_round_trip_requires_both_proofs(tmp_path, evidence, delivery, ack, status):
+    check = evidence["chatgpt-summary"]["checks"]["mailbox_round_trip"]
+    check.update(delivered_to_recipient=delivery, acknowledged=ack)
+    checks = run(tmp_path, "delivery", evidence)["perspectives"]["chatgpt"]["checks"]
+    assert checks["mailbox_round_trip"]["status"] == status
+    assert checks["message_history"]["status"] == "not_run"
+    assert checks["host_ack"]["status"] == "not_run"

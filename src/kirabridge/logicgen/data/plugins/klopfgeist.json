@@ -1,0 +1,61 @@
+{
+ "plugin_id": "logic:klopfgeist",
+ "name_en": "Klopfgeist",
+ "name_de": "Klopfgeist",
+ "kind": "instrument",
+ "category_en": "Utility",
+ "category_de": "Dienstprogramm-Instrumente",
+ "menu_path_en": "Instrument > Utility > Klopfgeist",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 158,
+  "sub": 0
+ },
+ "presets_factory": 11,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcp67edcb1f/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Klopfgeist/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Klopfgeist",
+   "DefaultPluginMapping.plist: EMAG|0158|0000 = 'Klopfgeist'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Klopfgeist/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"level","param_id":0,"name_en":"Level","name_de":"Level","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":7.0,"presets":11,"distinct":[0.0,2.5,3.0,4.5,5.0,7.0]},"quickhelp":{"key":"158_0_1","title_en":"Level via Vel slider and fields","title_de":"Schieberegler und Felder „Level via Vel“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:158_0_1","pst:11"]},"status":"ok"},
+  {"key":"semitone","param_id":2,"name_en":"Semitone","name_de":"Semitone","name_source":"CSParameterOrder","type":"knob","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-0.2007,"max":0.4014,"presets":11,"distinct":[-0.2007,-0.1003,0.0,0.2007,0.4014]},"quickhelp":{"key":"158_0_3","title_en":"Tune knob and field","title_de":"Drehregler und Feld „Tune“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:158_0_3","pst:11"]},"status":"ok"},
+  {"key":"detune","param_id":3,"name_en":"Detune","name_de":"Detune","name_source":"CSParameterOrder","type":"knob","default":{"value":0.5,"source":"#default.pst"},"observed":{"min":0.32,"max":0.96,"presets":11},"quickhelp":{"key":"158_0_4","title_en":"Detune knob and field","title_de":"Drehregler und Feld „Detune“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:158_0_4","pst:11"]},"status":"ok"},
+  {"key":"tonality","param_id":4,"name_en":"Tonality","name_de":"Tonality","name_source":"CSParameterOrder","type":"slider","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":11,"distinct":[0.0,1.0]},"quickhelp":{"key":"158_0_5","title_en":"Tonality slider and field","title_de":"Schieberegler und Feld „Tonality“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:158_0_5","pst:11"]},"status":"ok"},
+  {"key":"noteoff_damp","param_id":5,"name_en":"NoteOff Damp","name_de":"NoteOff Damp","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":-24.0,"max":48.0,"presets":11,"distinct":[-24.0,-12.0,0.0,24.0,48.0]},"quickhelp":{"key":"158_0_6","title_en":"Damp slider and field","title_de":"Schieberegler und Feld „Damp“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:158_0_6","pst:11"]},"status":"ok"},
+  {"key":"mode","param_id":6,"name_en":"Mode","name_de":"Mode","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":11,"distinct":[0.0]},"quickhelp":{"key":"158_0_7_val0","title_en":"Trigger Mode buttons","title_de":"Tasten „Trigger Mode“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:158_0_7_val0,158_0_7_val1","pst:11"]},"status":"ok"},
+  {"key":"level_min_vel","param_id":7,"name_en":"Level Min Vel","name_de":"Level Min Vel","name_source":"CSParameterOrder","type":"slider","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.72,"presets":11},"quickhelp":{"key":"158_0_8","title_en":"Level via Vel slider and fields","title_de":"Schieberegler und Felder „Level via Vel“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:158_0_8,158_0_8_1","pst:11"]},"status":"ok"}
+ ]
+}

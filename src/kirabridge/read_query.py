@@ -11,6 +11,18 @@ from kirabridge.permissions import state_exclusions
 from kirabridge.session_manager import SessionCatalogTransport
 
 
+def read_error(error: BridgeError) -> dict:
+    failure = error.native_failure
+    payload = {"code": error.code, "message": str(error)}
+    if failure is not None:
+        payload["native_failure"] = {
+            "stage": failure.stage,
+            "helper_pid": failure.helper_pid,
+            "helper_generation": failure.helper_generation,
+        }
+    return {"error": payload}
+
+
 class ReadQuery(Input):
     operation: Literal[
         "file.read",

@@ -17,9 +17,11 @@ import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from kirabridge.release_versions import load_release_versions
+
 LEGACY_TD = "216df8419b0a93d9608ce22cec8774f82724ced8"
 REMOTE_TD = "a0dd4c39478b031e0e31d335c2a15435dfbc52eb"
-TOLLGATE = "53fc57cc2e082d022e65e5929cb2a1e186fba852"
+TOLLGATE = load_release_versions()["TOLLGATE"]
 REMOTE_MODULES = ("test_remote_relay", "test_remote_os_restart")
 PREFLIGHT_MAX_BYTES = 16 * 1024
 REMOTE_REQUIREMENTS = (

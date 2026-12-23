@@ -234,26 +234,18 @@ async def message_for_conversation(bridge, principal, message):
         if message["sender"] == principal:
             row = bridge.store.db.execute(
                 "SELECT id FROM messages WHERE reply_to=? AND recipient=? AND sender=? "
-                "ORDER BY seq LIMIT 1",
-                (message["id"], principal, message["recipient"]),
+                "AND conversation_id=? AND kind IN ('answer','result') ORDER BY seq LIMIT 1",
+                (message["id"], principal, message["recipient"], message["conversation_id"]),
             ).fetchone()
             if row:
                 reply = channel.get(principal, row["id"])
-                if reply["acknowledged"] is None:
-                    delivered = channel.receive(
-                        principal,
-                        after=reply["seq"] - 1,
-                        limit=1,
-                        conversation_id=reply["conversation_id"],
-                    )["messages"]
-                    if delivered and delivered[0]["id"] == reply["id"]:
-                        reply = delivered[0]
                 break
         active = job and job["state"] in {"queued", "running"}
         waiting_reply = (
             message["sender"] == principal
             and message["request_reply"]
-            and (not job or job["state"] not in MESSAGE_FAILURES)
+            and job is not None
+            and job["state"] not in MESSAGE_FAILURES
         )
         if not (active or waiting_reply) or asyncio.get_running_loop().time() >= deadline:
             break
@@ -267,12 +259,15 @@ async def message_for_conversation(bridge, principal, message):
             or (
                 message["request_reply"]
                 and message["sender"] == principal
-                and (not job or job["state"] == "completed")
+                and job is not None
+                and job["state"] == "completed"
             )
         )
     )
     if reply:
         text, final = reply["body"], True
+    elif not job:
+        text, final = "Nur im Verlauf gespeichert. Keine Zustellung oder Nachlieferung.", True
     elif job and job["state"] == "completed" and not message["request_reply"]:
         text, final = "Die Nachricht ist verarbeitet. Es war keine Antwort angefordert.", True
     elif job and job["state"] in MESSAGE_FAILURES:

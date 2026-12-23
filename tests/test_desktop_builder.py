@@ -30,6 +30,11 @@ def test_family_window_keeps_build4_layout_with_magnet_and_centered_title():
     app = (desktop / "main.swift").read_text()
     shell = (desktop / "FamilyShell.swift").read_text()
     layout = (desktop / "FamilyComponents.swift").read_text()
+    css = (desktop.parents[1] / "src/kirabridge/console_assets/family-console.css").read_text()
+    width = re.search(r"static let sidePanelWidth: CGFloat = (\d+)", layout)
+    assert width and f"--side-panel-width: {width[1]}px;" in css
+    for side in ("left", "right"):
+        assert f"--{side}-panel-width: var(--side-panel-width);" in css
     # Build 4 startup size: both 292-point side panels fit next to the 670-point center.
     assert "let bothPanelsWidth = 2 * panelWidth + mainMin + 2 * divider" in layout
     window = app.split("func makeMainWindow(", 1)[1].split("\n    func applyFamilyLanguage", 1)[0]
@@ -166,6 +171,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             "ProtocolExport.swift",
             "FamilyCollectionBar.swift",
             "FamilyTerminal.swift",
+            "KirOSTerminalSocket.swift",
             "FamilyInstalledKirOS.swift",
             "FamilyKirOSLaunchAuthority.swift",
             "KirOSWorkspaceModel.swift",
@@ -213,6 +219,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
     icon_fixture.write_bytes(icon_bytes)
     # The reused family header resolves its product icons from the bundle, driven by the
     # pinned shared manifest; both must be bundled byte-identically.
+    (root / "assets/dock/KirOS-dock.icns").write_bytes(b"padded-dock")
     asset_source = Path(__file__).resolve().parents[1] / "src/kirabridge/console_assets"
     asset_bytes = {
         name: (asset_source / name).read_bytes() for name in builder.PRODUCT_HEADER_ASSETS
@@ -320,7 +327,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
     assert kiros_info["KiraBridgeSourceCommit"] == commit
     assert "KiraBridgeSystemProtocol" not in kiros_info
     assert (kiros / "Contents/MacOS/KirOS").read_bytes() == b"compiled-fixture"
-    assert (kiros / "Contents/Resources/KirOS.icns").read_bytes() == b"raster-fixture"
+    assert (kiros / "Contents/Resources/KirOS.icns").read_bytes() == b"padded-dock"
     for path in kiros.rglob("*"):
         if path.is_file():
             expected_mode = (

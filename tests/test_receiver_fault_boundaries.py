@@ -124,6 +124,7 @@ async def test_outer_recipient_fault_does_not_stop_other_workers(visible, monkey
     async def process(pool, message, run_id, *, delivery_event, delivery_binding):
         assert message["id"] == sibling["id"]
         entered.set()
+        bridge.messages.wake.set()
         delivery_event.set()
         await release.wait()
         receiver._finish(message["id"], "completed", {})

@@ -50,7 +50,7 @@ KIRABRIDGE = {
         },
     ),
     "chatgpt": (
-        1,
+        2,
         {
             "local_chatgpt_principal": (
                 "discoverability",
@@ -58,6 +58,7 @@ KIRABRIDGE = {
                 "message_channel_status",
                 "team_list",
                 "agent_status",
+                "message_history",
                 "mailbox_round_trip",
                 "mailbox_isolation",
                 "recipient_not_rewritten",
@@ -155,6 +156,34 @@ def seconds_to_ms(value):
     return round(value * 1000) if math.isfinite(value) else None
 
 
+def round_trip_state(entry):
+    if entry is None:
+        return "not_run"
+    status = legacy_state(entry)
+    if status != "pass":
+        return status
+    delivered = entry.get("delivered_to_recipient")
+    acknowledged = entry.get("acknowledged")
+    if type(delivered) is not bool or type(acknowledged) is not bool:
+        return "unknown"
+    return "pass" if delivered and acknowledged else "fail"
+
+
+def history_state(entry):
+    if entry is None:
+        return "not_run"
+    if not isinstance(entry, dict) or legacy_state(entry) in ("skipped", "unknown"):
+        return legacy_state(entry)
+    # Isolation is evaluated separately and can make the aggregate ok false.
+    verified = (
+        entry.get("history_verified") is True
+        and entry.get("history_unchanged") is True
+        and entry.get("delivered_to_recipient") is False
+        and entry.get("acknowledged") is False
+    )
+    return "pass" if verified else "fail"
+
+
 def normalize_kirabridge(perspective: str, source: Path | None) -> dict:
     version, groups = KIRABRIDGE[perspective]
     rows, provenance, duration = {}, None, None
@@ -189,16 +218,24 @@ def normalize_kirabridge(perspective: str, source: Path | None) -> dict:
                 status = legacy_state(rows[check])
             checks[check] = {"observation": observation, "status": status}
 
-    if perspective == "chatgpt" and isinstance(mailbox := rows.get("mailbox_round_trip"), dict):
-        received, acknowledged = mailbox.get("delivered_to_recipient"), mailbox.get("acknowledged")
-        if type(received) is bool and type(acknowledged) is bool:
-            checks["mailbox_round_trip"]["status"] = legacy_state({"ok": received and acknowledged})
-        isolation = mailbox.get("isolation_clean")
-        if isolation is None:
-            state = "skipped" if mailbox.get("ok") is True else "unknown"
-        else:
-            state = legacy_state({"ok": isolation})
-        checks["mailbox_isolation"]["status"] = state
+    if perspective == "chatgpt":
+        # Older passive probes used the round-trip key despite dispatch=False.
+        trip = rows.get("mailbox_round_trip")
+        history = rows.get("message_history")
+        if isinstance(trip, dict) and ("history_verified" in trip or "history_unchanged" in trip):
+            if "message_history" not in rows:
+                history = trip
+            trip = None
+        checks["mailbox_round_trip"]["status"] = round_trip_state(trip)
+        checks["message_history"]["status"] = history_state(history)
+        probe = history if isinstance(history, dict) else trip
+        if isinstance(probe, dict):
+            isolation = probe.get("isolation_clean")
+            if isolation is None:
+                state = "skipped" if probe.get("ok") is True else "unknown"
+            else:
+                state = legacy_state({"ok": isolation})
+            checks["mailbox_isolation"]["status"] = state
 
     return {
         "version": version,

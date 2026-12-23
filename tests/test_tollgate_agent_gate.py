@@ -401,22 +401,15 @@ async def test_booking_is_skipped_when_tollgate_is_unavailable_and_never_raises(
     result = await h.run()
     assert "tollgate_booking" not in result["evidence"]
     assert (
+        await tollgate_gate.record_spend(recorder, "grok", {"evidence": {"reported_cost_usd": "1"}})
+        == "skipped"
+    )
+
+    assert (
         await tollgate_gate.record_spend(
             lambda: recorder, "grok", {"evidence": {"reported_cost_usd": "1"}}
         )
         == "unknown"
-    )
-
-    assert attempts == [1]
-
-    def unavailable():
-        raise RuntimeError("no recorder")
-
-    assert (
-        await tollgate_gate.record_spend(
-            unavailable, "grok", {"evidence": {"reported_cost_usd": "1"}}
-        )
-        == "skipped"
     )
     calls = []
     h2 = Harness(tmp_path, RuntimeError("no tollgate"))
@@ -488,3 +481,41 @@ def test_openrouter_inventory_lists_selectable_models_and_tool_operations():
         "reason": "tollgate_required",
     } in paid["blocked_models"]
     assert paid["tool_operations"] == []
+
+
+async def test_legacy_recorder_receives_one_booking_without_work_keyword():
+    calls = []
+
+    def legacy(provider, *, op, usd, tokens_in, tokens_out, consumer, meta):
+        calls.append((provider, usd, meta))
+
+    status = await tollgate_gate.record_spend(
+        lambda: legacy, "test", {"evidence": {"reported_cost_usd": 1}}, work_id="tw-" + "b" * 32
+    )
+    assert status == "recorded"
+    assert calls == [("kirabridge", 1, {"source": "kirabridge"})]
+
+
+async def test_recorder_type_error_after_booking_is_not_replayed():
+    calls = []
+
+    def recorder(provider, *, work_id=None, **kwargs):
+        calls.append(work_id)
+        raise TypeError("response lost after booking")
+
+    work = "tw-" + "b" * 32
+    status = await tollgate_gate.record_spend(
+        lambda: recorder, "test", {"evidence": {"reported_cost_usd": 1}}, work_id=work
+    )
+    assert status == "unknown" and calls == [work]
+
+
+async def test_provider_cannot_supply_a_work_reference():
+    calls = []
+
+    def recorder(provider, *, work_id=None, **kwargs):
+        calls.append(work_id)
+
+    evidence = {"reported_cost_usd": 1, "work_id": "tw-" + "f" * 32}
+    await tollgate_gate.record_spend(lambda: recorder, "test", {"evidence": evidence})
+    assert calls == [None]

@@ -1,0 +1,71 @@
+{
+ "plugin_id": "logic:rotor-cabinet",
+ "name_en": "Rotor Cabinet",
+ "name_de": "Rotor Cabinet",
+ "kind": "audio_fx",
+ "category_en": "Modulation",
+ "category_de": "Modulationseffekte",
+ "menu_path_en": "Audio FX > Modulation > Rotor Cabinet",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 230,
+  "sub": 0
+ },
+ "presets_factory": 17,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef266d84d/12.2/mac/15.6",
+   "https://support.apple.com/de-de/guide/logicpro/lgsi2440254a/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Rotor Cabinet/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Rotor Cabinet",
+   "DefaultPluginMapping.plist: EMAG|0230|0000 = 'Rotor Cabinet'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier LE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Rotor Cabinet/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"rotor_speed","param_id":0,"name_en":"Rotor Speed","name_de":"Rotor Speed","name_source":"CSParameterOrder","type":"switch","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":17,"distinct":[0.0,1.0,2.0]},"quickhelp":{"key":"230_0_1","title_en":"Rotation switch","title_de":"Schalter „Rotation“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:230_0_1","pst:17"]},"status":"ok"},
+  {"key":"cabinet_type","param_id":1,"name_en":"Cabinet Type","name_de":"Cabinet Type","name_source":"CSParameterOrder","type":"menu","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":1.0,"max":20.0,"presets":17,"distinct":[1.0,2.0,4.0,5.0,20.0]},"quickhelp":{"key":"230_0_2","title_en":"Cabinet Type pop-up menu","title_de":"Einblendmenü „Cabinet Type“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:230_0_2","pst:17"]},"status":"ok"},
+  {"key":"horn_deflector","param_id":2,"name_en":"Horn Deflector","name_de":"Horn Deflector","name_source":"CSParameterOrder","type":"switch","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":17,"distinct":[0.0,1.0]},"quickhelp":{"key":"230_0_3","title_en":"Deflector switch","title_de":"Schalter „Deflector“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:230_0_3","pst:17"]},"status":"ok"},
+  {"key":"motor_control","param_id":3,"name_en":"Motor Control","name_de":"Motor Control","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":17,"distinct":[0.0,1.0,2.0]},"quickhelp":{"key":"230_0_4","title_en":"Motor Control pop-up menu","title_de":"Einblendmenü „Motor Control“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:230_0_4","pst:17"]},"status":"ok"},
+  {"key":"rotor_fast_rate","param_id":4,"name_en":"Rotor Fast Rate","name_de":"Rotor Fast Rate","name_source":"CSParameterOrder","type":"knob","default":{"value":6.2,"source":"#default.pst"},"observed":{"min":0.0,"max":6.2,"presets":17},"quickhelp":{"key":"230_0_5","title_en":"Max Rate knob","title_de":"Drehregler „Max Rate“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:230_0_5","pst:17"]},"status":"ok"},
+  {"key":"acc_dec_scale","param_id":5,"name_en":"Acc/Dec Scale","name_de":"Acc/Dec Scale","name_source":"CSParameterOrder","type":"knob","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":0.45,"max":2.55,"presets":17},"quickhelp":{"key":"230_0_6","title_en":"Acceleration knob","title_de":"Drehregler „Acceleration“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:230_0_6","pst:17"]},"status":"ok"},
+  {"key":"mic_distance","param_id":6,"name_en":"Mic Distance","name_de":"Mic Distance","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.6,"source":"#default.pst"},"observed":{"min":0.0,"max":0.65,"presets":17,"distinct":[0.0,0.15,0.3,0.6,0.65]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:17"]},"status":"ok"},
+  {"key":"mic_angle","param_id":7,"name_en":"Mic Angle","name_de":"Mic Angle","name_source":"CSParameterOrder","type":"unknown","default":{"value":120.0,"source":"#default.pst"},"observed":{"min":40.0,"max":180.0,"presets":17,"distinct":[40.0,90.0,120.0,180.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:17"]},"status":"ok"},
+  {"key":"mic_position","param_id":8,"name_en":"Mic Position","name_de":"Mic Position","name_source":"QuickHelp-Titel","type":"switch","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":17,"distinct":[0.0,1.0]},"quickhelp":{"key":"230_0_9","title_en":"Mic Position switch","title_de":"Schalter „Mic Position“"},"installed":{"status":"ja","evidence":["QuickHelp:230_0_9","pst:17"]},"status":"unverified"},
+  {"key":"upper_lower_microphones","param_id":9,"name_en":"Upper/Lower Microphones","name_de":"Upper/Lower Microphones","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":2.0,"presets":17,"distinct":[0.0,1.0,2.0]},"quickhelp":{"key":"230_0_10","title_en":"Upper/Lower Microphones","title_de":"Upper/Lower Microphones"},"installed":{"status":"ja","evidence":["QuickHelp:230_0_10","pst:17"]},"status":"unverified"},
+  {"key":"horn","param_id":10,"name_en":"Horn","name_de":"Horn","name_source":"QuickHelp-Titel","type":"knob","default":{"value":1.2,"source":"#default.pst"},"observed":{"min":0.36,"max":1.56,"presets":17},"quickhelp":{"key":"230_0_11","title_en":"Horn knob","title_de":"Horn-Drehregler"},"installed":{"status":"ja","evidence":["QuickHelp:230_0_11","pst:17"]},"status":"unverified"},
+  {"key":"upper_lower_microphones_11","param_id":11,"name_en":"Upper/Lower Microphones","name_de":"Upper/Lower Microphones","name_source":"QuickHelp-Titel","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":17,"distinct":[0.0,1.0]},"quickhelp":{"key":"230_0_12","title_en":"Upper/Lower Microphones","title_de":"Upper/Lower Microphones"},"installed":{"status":"ja","evidence":["QuickHelp:230_0_12","pst:17"]},"status":"unverified"},
+  {"key":"drum","param_id":12,"name_en":"Drum","name_de":"Drum","name_source":"QuickHelp-Titel","type":"knob","default":{"value":1.2,"source":"#default.pst"},"observed":{"min":0.0,"max":1.73,"presets":17},"quickhelp":{"key":"230_0_13","title_en":"Drum knob","title_de":"Drum-Drehregler"},"installed":{"status":"ja","evidence":["QuickHelp:230_0_13","pst:17"]},"status":"unverified"},
+  {"key":"balance","param_id":13,"name_en":"Balance","name_de":"Balance","name_source":"QuickHelp-Titel","type":"knob","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":42.0,"max":72.0,"presets":17},"quickhelp":{"key":"230_0_14","title_en":"Balance knob and field","title_de":"Drehregler und Feld „Balance“"},"installed":{"status":"ja","evidence":["QuickHelp:230_0_14","pst:17"]},"status":"unverified"},
+  {"key":"distance","param_id":80,"name_en":"Distance","name_de":"Distance","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"230_0_81","title_en":"Distance knob and field","title_de":"Drehregler und Feld „Distance“"},"installed":{"status":"ja","evidence":["QuickHelp:230_0_81"]},"status":"unverified"},
+  {"key":"angle","param_id":81,"name_en":"Angle","name_de":"Angle","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"230_0_82","title_en":"Angle knob and field","title_de":"Drehregler und Feld „Angle“"},"installed":{"status":"ja","evidence":["QuickHelp:230_0_82"]},"status":"unverified"}
+ ]
+}

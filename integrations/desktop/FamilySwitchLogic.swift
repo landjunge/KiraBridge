@@ -178,7 +178,7 @@ enum FamilyDockInstallation {
         guard bundle.isFileURL, bundle.path.hasSuffix("/Applications/KiraBridge.app") else { return nil }
         let home = home()
         let expected = home.appendingPathComponent("Applications/KiraBridge.app")
-        guard bundle.path == expected.path, canonical(bundle) else { return nil }
+        guard (bundle.path == expected.path || bundle.path == "/Applications/KiraBridge.app"), canonical(bundle) else { return nil }
         return home
     }
 }

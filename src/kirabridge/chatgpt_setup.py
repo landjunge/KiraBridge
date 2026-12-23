@@ -300,7 +300,7 @@ def configure_tunnel(
     return runtime_status(binary, config_path)
 
 
-def verification_steps(ui, result):
+def verification_steps(ui, result, config_path):
     if not result.get("connected"):
         ui.say(
             "Tunnel noch nicht bereit. Nächster Schritt: kirabridge chatgpt status "
@@ -326,6 +326,26 @@ def verification_steps(ui, result):
         "Logs in den Chat kopieren.",
         "For manual task approval: open kirabridge approvals. Never paste keys or logs into chat.",
     )
+    ui.say(
+        "Für automatische Rückmeldungen öffne KiraBridge → Übersicht → ChatGPT-Rückkanal "
+        "und wähle „Weckruf einrichten“. Der Assistent führt dich durch die Empfangsprobe.",
+        "For automatic notifications open KiraBridge → Overview → ChatGPT return channel "
+        "and select Set up notifications. The assistant guides you through the delivery test.",
+    )
+    from kirabridge.return_channel import system
+
+    if system() in {"macos", "debian"} and ui.confirm(
+        "Weckruf-Assistent jetzt öffnen?", "Open the notification assistant now?"
+    ):
+        from kirabridge.console_runtime import open_console
+
+        try:
+            open_console(config_path)
+        except (BridgeError, OSError):
+            ui.say(
+                "Öffne den Assistenten später in der KiraBridge-Übersicht.",
+                "Open the assistant later from the KiraBridge overview.",
+            )
     return {
         **result,
         "next": "Call bridge_health from the target ChatGPT chat and inspect the result",
@@ -385,7 +405,7 @@ def wizard(config: Config, config_path: Path, action: str, *, language="de") -> 
                 "bleiben unverändert.",
                 "Existing tunnel setup is ready. Key, permissions and profile remain unchanged.",
             )
-            return verification_steps(ui, state)
+            return verification_steps(ui, state, config_path)
         ui.say(
             "Vorhandene oder unvollständige Einrichtung erkannt; kein Schlüssel wird "
             "ersetzt. Nächster Schritt: kirabridge chatgpt status und bestehendes "
@@ -465,4 +485,4 @@ def wizard(config: Config, config_path: Path, action: str, *, language="de") -> 
     if result["connected"]:
         ui.step("3/3", "Im Zielchat prüfen", "Verify in the target chat")
         webbrowser.open(PLUGINS_URL)
-    return verification_steps(ui, result)
+    return verification_steps(ui, result, config_path)

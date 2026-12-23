@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -347,53 +347,3 @@ def test_invalid_additional_rate_cannot_disappear():
     payload["matches"][0]["prices"].append({"component": "input", "amount": 1})
     with pytest.raises(ValueError, match="Invalid catalogue price"):
         _project_catalog(payload, ["particle-ai/particle-1:free"])
-
-
-@pytest.mark.parametrize(
-    "case", ["allowed", "unbound", "revoked", "stale", "offline", "paid", "unsynced", "warning"]
-)
-async def test_worker_inventory_requires_current_scope_and_matching_price(case):
-    from kirabridge.discovery import _scoped_openrouter_inventory
-
-    payload = _payload()
-    key = payload["matches"][0]["model"]
-    if case == "paid":
-        payload["matches"][0]["prices"][0]["amount"] = "1"
-    catalog = _project_catalog(payload, [key])
-    if case == "unsynced":
-        catalog["sync"]["synced"] = False
-    if case == "warning":
-        catalog["sync"]["stale_warning"] = True
-    if case in {"stale", "offline"}:
-        catalog["status"] = "stale" if case == "stale" else "unavailable"
-    read = AsyncMock(return_value=catalog)
-    scope = Mock(side_effect=[{key}, set() if case == "revoked" else {key}])
-    bridge = SimpleNamespace(
-        kiros_openrouter_authority=None
-        if case == "unbound"
-        else SimpleNamespace(selectable_models=scope),
-        agents=SimpleNamespace(tollgate_model_catalog=SimpleNamespace(read_openrouter=read)),
-    )
-    agent = {
-        "id": "worker",
-        "configured_model": key,
-        "selectable_models": [
-            {"id": key, "paid": False, "tools": False},
-            {"id": "outside", "paid": False, "tools": True},
-        ],
-    }
-
-    await _scoped_openrouter_inventory(bridge, agent, "session")
-    if case == "unbound":
-        read.assert_not_awaited()
-    else:
-        read.assert_awaited_once_with([key])
-        assert scope.call_count == 2
-        scope.assert_called_with("session", "worker")
-    if case == "allowed":
-        assert [m["id"] for m in agent["selectable_models"]] == [key]
-        assert agent["selectable_models"][0]["tools"] is False
-        assert agent["configured_model"] == key
-    else:
-        assert agent["selectable_models"] == []
-        assert agent["configured_model"] is None

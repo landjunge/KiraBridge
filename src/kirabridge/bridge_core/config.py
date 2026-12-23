@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sys
 import tomllib
 from decimal import Decimal
@@ -263,6 +264,10 @@ class AgentConfig(BaseModel):
     output_schema: str | None = Field(default=None, max_length=4096)
     # Launch arguments for the opt-in kind "acp_pap" (see agent_manager/acp_pap_host.py).
     acp_pap_args: list[str] = Field(default_factory=list)
+    groq_allow_paid: bool = False
+    groq_max_cost_usd: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=8)
+    groq_max_output_tokens: int = Field(default=1024, ge=1, le=32768)
+    groq_max_prompt_bytes: int = Field(default=65536, ge=1, le=262144)
     api_key_env: str = "XAI_API_KEY"
     openrouter_credential_source: Literal["environment", "macos_keychain"] = "environment"
     openrouter_credential_routes: dict[str, CredentialRoute] | None = Field(
@@ -312,6 +317,10 @@ class AgentConfig(BaseModel):
             for key in list(value):
                 if key.startswith("openrouter_"):
                     value.pop(key)
+        if self.kind != "groq_api":
+            for key in list(value):
+                if key.startswith("groq_"):
+                    value.pop(key)
         if self.grok_reasoning_effort is None:
             value.pop("grok_reasoning_effort", None)
         if not self.acp_pap_args:
@@ -354,6 +363,7 @@ class AgentConfig(BaseModel):
         defaults = {
             "qwen_acp": "",
             "acp_pap": "",
+            "groq_api": "",
             "openrouter_api": "OPENROUTER_API_KEY",
             "opencode": "OPENCODE_API_KEY",
             "gemini_cli": "GEMINI_API_KEY",
@@ -375,6 +385,29 @@ class AgentConfig(BaseModel):
                 normalized.setdefault("openrouter_credential_source", "environment")
             return normalized
         return value
+
+    @model_validator(mode="after")
+    def groq_provider_policy(self):
+        if self.kind != "groq_api":
+            if any(name.startswith("groq_") for name in self.model_fields_set):
+                raise ValueError("Groq settings require kind groq_api")
+            return self
+        if (
+            not re.fullmatch(r"[a-z0-9][a-z0-9._/-]{0,127}", self.model or "")
+            or self.model == "auto"
+        ):
+            raise ValueError("Groq requires one fixed model ID")
+        if (
+            self.api_key_env
+            or self.base_url
+            or self.server_url
+            or self.bridge_tools
+            or self.allow_local_tools
+        ):
+            raise ValueError("Groq uses a fixed endpoint, 4AllPass and text only")
+        if self.groq_allow_paid != (self.groq_max_cost_usd is not None):
+            raise ValueError("Paid Groq requires explicit opt-in and a per-request cost limit")
+        return self
 
     @model_validator(mode="after")
     def openrouter_provider_policy(self):
@@ -765,7 +798,7 @@ class NativeCodexBinding(BaseModel):
     # Only the 0.169 line accepts patch-level updates under the same assignment.
     protocol_version: str = Field(
         default="0.169.0",
-        pattern=r"^(?:0\.169\.[0-9]{1,3}|0\.171\.0|0\.172\.0|0\.173\.0)$",
+        pattern=r"^(?:0\.169\.[0-9]{1,3}|0\.171\.0|0\.172\.0|0\.173\.0|0\.177\.4|0\.178\.0|0\.179\.0)$",
     )
 
     @model_validator(mode="after")

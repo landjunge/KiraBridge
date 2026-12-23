@@ -19,9 +19,26 @@ struct DesktopBootstrapFailure: LocalizedError {
 enum DesktopBootstrap {
     typealias CaptureLaunch = (() throws -> Void) throws -> Void
 
+    private static func captureInput(_ data: Data) throws -> FileHandle {
+        var path = Array((NSTemporaryDirectory() + "kirabridge-input.XXXXXX").utf8CString)
+        let descriptor = mkstemp(&path)
+        guard descriptor >= 0 else {
+            throw DesktopBootstrapFailure(kind: .processFailed, cleanupConfirmed: true)
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard unlink(path) == 0 else {
+            try? handle.close()
+            throw DesktopBootstrapFailure(kind: .processFailed, cleanupConfirmed: true)
+        }
+        try handle.write(contentsOf: data)
+        try handle.seek(toOffset: 0)
+        return handle
+    }
+
     static func runCapture(executable: URL, arguments: [String], environment: [String: String],
                            timeout: TimeInterval = 60, maxStdoutBytes: Int = 65536,
                            maxStderrBytes: Int = 65536,
+                           input: Data? = nil,
                            launch: CaptureLaunch = { try $0() }) throws -> (status: Int32, data: Data) {
         guard timeout.isFinite, timeout > 0, timeout <= 60,
               maxStdoutBytes > 0, maxStdoutBytes <= 1024 * 1024,
@@ -32,7 +49,9 @@ enum DesktopBootstrap {
         task.executableURL = executable
         task.arguments = arguments
         task.environment = environment
-        task.standardInput = FileHandle.nullDevice
+        let standardInput = try input.map { try captureInput($0) }
+        defer { try? standardInput?.close() }
+        task.standardInput = standardInput ?? FileHandle.nullDevice
         let streams = [Pipe(), Pipe()]
         task.standardOutput = streams[0]
         task.standardError = streams[1]
@@ -234,9 +253,14 @@ struct DesktopApprovalConsoleLaunch {
 
     func run() throws -> DesktopLoginReceipt {
         let executable = home.appendingPathComponent(".local/bin/kirabridge")
+        // Resolve the configured LocalData file explicitly so the strict
+        // private_directory check sees the real owner-only config directory,
+        // not ~/.config/kirabridge through its compatibility symlink.
+        let configFile = home.appendingPathComponent("KiraBridge/LocalData/config/config.toml")
         var embedded = environment
         embedded["KIRABRIDGE_CONSOLE_EMBED"] = "1"
-        let data = try DesktopBootstrap.run(executable: executable, arguments: ["approvals"], environment: embedded)
+        let data = try DesktopBootstrap.run(executable: executable,
+            arguments: ["--config", configFile.path, "approvals"], environment: embedded)
         return try Self.embeddedReceipt(data)
     }
 

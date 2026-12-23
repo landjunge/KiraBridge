@@ -1,0 +1,53 @@
+{
+ "plugin_id": "logic:ducker",
+ "name_en": "Ducker",
+ "name_de": "Ducker",
+ "kind": "audio_fx",
+ "category_en": "Legacy",
+ "category_de": "Ältere Effekte",
+ "menu_path_en": "Audio FX > Legacy > Ducker",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 263,
+  "sub": 0
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgce63fdf471/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "DefaultPluginMapping.plist: EMAG|0263|0000 = 'Ducker'"
+  ]
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"ducking","param_id":0,"name_en":"Ducking","name_de":"Ducking","name_source":"QuickHelp-Titel","type":"switch","quickhelp":{"key":"263_0_1_val0","title_en":"Ducking checkbox","title_de":"Markierungsfeld „Ducking“"},"installed":{"status":"ja","evidence":["QuickHelp:263_0_1_val0,263_0_1_val1"]},"status":"unverified"},
+  {"key":"amount","param_id":1,"name_en":"Amount","name_de":"Amount","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"263_0_2","title_en":"Amount slider and field","title_de":"Schieberegler und Feld „Amount“"},"installed":{"status":"ja","evidence":["QuickHelp:263_0_2"]},"status":"unverified"},
+  {"key":"threshold","param_id":2,"name_en":"Threshold","name_de":"Threshold","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"263_0_3","title_en":"Threshold slider and field","title_de":"Schieberegler und Feld „Threshold“"},"installed":{"status":"ja","evidence":["QuickHelp:263_0_3"]},"status":"unverified"},
+  {"key":"attack","param_id":3,"name_en":"Attack","name_de":"Attack","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"263_0_4","title_en":"Attack slider and field","title_de":"Schieberegler und Feld „Attack“"},"installed":{"status":"ja","evidence":["QuickHelp:263_0_4"]},"status":"unverified"},
+  {"key":"hold","param_id":4,"name_en":"Hold","name_de":"Hold","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"263_0_5","title_en":"Hold slider and field","title_de":"Schieberegler und Feld „Hold“"},"installed":{"status":"ja","evidence":["QuickHelp:263_0_5"]},"status":"unverified"},
+  {"key":"release","param_id":5,"name_en":"Release","name_de":"Release","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"263_0_6","title_en":"Release slider and field","title_de":"Schieberegler und Feld „Release“"},"installed":{"status":"ja","evidence":["QuickHelp:263_0_6"]},"status":"unverified"},
+  {"key":"lookahead","param_id":6,"name_en":"Lookahead","name_de":"Lookahead","name_source":"QuickHelp-Titel","type":"switch","quickhelp":{"key":"263_0_7_val0","title_en":"Lookahead checkbox","title_de":"Markierungsfeld „Lookahead“"},"installed":{"status":"ja","evidence":["QuickHelp:263_0_7_val0,263_0_7_val1"]},"status":"unverified"}
+ ]
+}

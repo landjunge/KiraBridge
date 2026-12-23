@@ -20,18 +20,23 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-# The desktop package ships the integrated ThreadDesk MCP implementation.
-# This release pin is separate from ci_remote_tests.LEGACY_TD.
-THREADDESK = "216df8419b0a93d9608ce22cec8774f82724ced8"
-# KirOS ships with every desktop package: a fixed KiraBridge module in the same
-# release venv, updated only with KiraBridge. To bump, set the new KirOS main commit
-# here (.github/workflows/kiros-pin.yml does this after each green KirOS main push);
-# scripts/build_windows_standalone.py reads this line from the packaged source.
-KIROS = "2838b771320889048332e6b8564f52fee3f8c2c5"
-# TollGate ships the same way (desktop only, --no-deps): KiraBridge asks its read-only
-# agent_gate before each agent run and books each run's reported cost in its ledger.
-# The installer records the installed package fingerprint in release.json.
-TOLLGATE = "a7cbd3a1849cf22b6b95f46cd489fa18d4ee555c"
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from kirabridge.release_versions import load_release_versions  # noqa: E402
+
+RELEASE_VERSIONS = load_release_versions(ROOT / "src/kirabridge/release-versions.json")
+THREADDESK = RELEASE_VERSIONS["THREADDESK"]
+KIROS = RELEASE_VERSIONS["KIROS"]
+TOLLGATE = RELEASE_VERSIONS["TOLLGATE"]
+
+# Pins are loaded from the packaged, validated release-versions.json source.
+
+
+def macos_cpu():
+    cpu = os.environ.get("KB_MACOS_TARGET", platform.machine())
+    if cpu not in {"x86_64", "arm64"}:
+        raise ValueError("Unsupported macOS target")
+    return cpu
 
 
 def git(*args):
@@ -93,8 +98,8 @@ def native_payload(output, commit, version, *, linked_tauri=None):
                 .decode("ascii")
                 .split()
             )
-            if architecture != [platform.machine()] or architecture[0] not in {"x86_64", "arm64"}:
-                raise RuntimeError(f"{bundle_name} CPU architecture differs from build host")
+            if architecture != [macos_cpu()] or architecture[0] not in {"x86_64", "arm64"}:
+                raise RuntimeError(f"{bundle_name} CPU architecture differs from build target")
             metadata = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
             if (
                 metadata.get("CFBundleIdentifier") != bundle_id
@@ -193,9 +198,31 @@ def intel_release_pins(commit, version):
     return manifest["repositories"]
 
 
-def threaddesk_library(repo, *, pin=None):
+def git_blobs(commit, names):
+    """Read verified release blobs in one Git process on large source trees."""
+    if len(names) < 32:
+        return {name: git_blob(commit, name) for name in names}
+    queries = "".join(f"{commit}:{name}\n" for name in names)
+    raw = subprocess.check_output(["git", "cat-file", "--batch"], input=queries.encode())
+    stream = io.BytesIO(raw)
+    output = {}
+    for name in names:
+        header = stream.readline().split()
+        if len(header) != 3 or header[1] != b"blob":
+            raise ValueError(f"Expected Git blob for {name}")
+        size = int(header[2])
+        data = stream.read(size)
+        if len(data) != size or stream.read(1) != b"\n":
+            raise ValueError(f"Truncated Git blob for {name}")
+        output[name] = data
+    if stream.read(1):
+        raise ValueError("Unexpected trailing Git bytes")
+    return output
+
+
+def threaddesk_library(repo):
     """ThreadDesk sources from the pinned desktop dependency, including package metadata."""
-    pin = THREADDESK if pin is None else pin
+    pin = THREADDESK
     if git("-C", str(repo), "rev-parse", "--verify", pin + "^{commit}") != pin:
         raise SystemExit(f"ThreadDesk {pin} not in {repo}")
     archive = subprocess.check_output(
@@ -234,13 +261,13 @@ def pinned_wheel(repo, commit, name, paths):
 
 
 def kiros_wheel(repo, *, pin=None):
-    pin = KIROS if pin is None else pin
-    return pinned_wheel(repo, pin, "kiros", ("src", "pyproject.toml", "LICENSE"))
+    return pinned_wheel(repo, pin or KIROS, "kiros", ("src", "pyproject.toml", "LICENSE"))
 
 
-def tollgate_wheel(repo, *, pin=None):
-    pin = TOLLGATE if pin is None else pin
-    return pinned_wheel(repo, pin, "tollgate", ("src", "pyproject.toml", "LICENSE", "README.md"))
+def tollgate_wheel(repo):
+    return pinned_wheel(
+        repo, TOLLGATE, "tollgate", ("src", "pyproject.toml", "LICENSE", "README.md")
+    )
 
 
 def presentation_for(commit):
@@ -276,7 +303,8 @@ Verify with `sha256sum -c SHA256SUMS` in the extracted package.
 ```
 
 Service: `systemctl --user restart kirabridge.service`.
-Rollback restores the launcher and unit. Configuration, credentials, tasks and
+The package includes the headless KirOS CLI at `{KIROS[:12]}`.
+Rollback restores the managed launchers and unit. Configuration, credentials, tasks and
 UNKNOWN states stay in place; a database backup is not written back over them.
 
 HTTP MCP, bearer authentication and `bridge_health` are the server surface.
@@ -298,7 +326,8 @@ Prüfung im entpackten Paket: `sha256sum -c SHA256SUMS`.
 ```
 
 Dienst: `systemctl --user restart kirabridge.service`.
-Rollback stellt Launcher und Unit wieder her. Konfiguration, Zugangsdaten,
+Das Paket enthält die KirOS-CLI ohne GUI auf Stand `{KIROS[:12]}`.
+Rollback stellt die verwalteten Launcher und die Unit wieder her. Konfiguration, Zugangsdaten,
 Tasks und UNKNOWN-Zustände bleiben liegen; ein Datenbankbackup wird nicht
 darüber zurückgeschrieben.
 
@@ -434,6 +463,18 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
     return linux_bundle
 
 
+MACOS_START = "KiraBridge.command"
+
+
+def write_macos_files(archive, files, native_modes):
+    # The native mode inventory must describe only files inside the two apps.
+    for name, data in sorted(files.items()):
+        item = tarfile.TarInfo("KiraBridge/" + name)
+        item.size = len(data)
+        item.mode = 0o755 if name == MACOS_START else native_modes.get(name, 0o644)
+        archive.addfile(item, io.BytesIO(data))
+
+
 def build(
     output,
     *,
@@ -451,12 +492,11 @@ def build(
         raise SystemExit("Commit all source changes before building")
     commit = git("rev-parse", "HEAD")
     project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
-    version = project["version"]
-    if sys.platform == "darwin" and target != "linux-server":
-        if platform.machine() == "x86_64":
-            desktop_pins = intel_release_pins(commit, version)
-        else:
-            desktop_pins = {"THREADDESK": THREADDESK, "KIROS": KIROS, "TOLLGATE": TOLLGATE}
+    version = RELEASE_VERSIONS["version"]
+    if project["version"] != version:
+        raise SystemExit("pyproject.toml version differs from release-versions.json")
+    if target != "linux-server" and platform.machine() == "x86_64":
+        intel_release_pins(commit, version)
     license_bytes = Path("LICENSE").read_bytes()
     license_fields = {
         "license": project["license"],
@@ -495,6 +535,8 @@ def build(
             output, commit, version, **linked
         )
         files.update(native_files)
+        files[MACOS_START] = (ROOT / "scripts/start-macos.command").read_bytes()
+    members = {}
     for name in git("ls-files").splitlines():
         if name.startswith(("src/", "docs/", "examples/")) or name in {
             "pyproject.toml",
@@ -503,27 +545,21 @@ def build(
             "integrations/chat-events/serve.py",  # Launchd sender runs from the release venv.
         }:
             member = name if name.startswith("docs/") else "payload/" + name
-            files[member] = subprocess.check_output(["git", "show", f"{commit}:{name}"])
+            members[name] = member
+    for name, data in git_blobs(commit, list(members)).items():
+        files[members[name]] = data
     threaddesk_pin = kiros = tollgate = None
     if sys.platform == "darwin":
         # The installer places this under PREFIX/shared/threaddesk-<pin> and selects it.
-        threaddesk_pin, threaddesk_files = threaddesk_library(
-            threaddesk_repo, pin=desktop_pins["THREADDESK"]
-        )
+        threaddesk_pin, threaddesk_files = threaddesk_library(threaddesk_repo)
         files.update(threaddesk_files)
         # Desktop only: installed --no-deps into the release venv, launcher `kiros`.
-        kiros_files = kiros_wheel(kiros_repo, pin=desktop_pins["KIROS"])
+        kiros_files = kiros_wheel(kiros_repo)
         files.update(kiros_files)
-        kiros = {
-            "commit": desktop_pins["KIROS"],
-            "wheel": next(iter(kiros_files)),
-        }
-        tollgate_files = tollgate_wheel(tollgate_repo, pin=desktop_pins["TOLLGATE"])
+        kiros = {"commit": KIROS, "wheel": next(iter(kiros_files))}
+        tollgate_files = tollgate_wheel(tollgate_repo)
         files.update(tollgate_files)
-        tollgate = {
-            "commit": desktop_pins["TOLLGATE"],
-            "wheel": next(iter(tollgate_files)),
-        }
+        tollgate = {"commit": TOLLGATE, "wheel": next(iter(tollgate_files))}
     for name in (
         "installer/install.py",
         "installer/desktop.py",
@@ -575,7 +611,7 @@ exec python3.11 "$bundle/installer/install.py" install --bundle "$bundle" "$@"
         "commit": commit,
         "source_commit": commit,
         **license_fields,
-        "platforms": ["Darwin-" + platform.machine()],
+        "platforms": ["Darwin-" + macos_cpu()],
         "wheel": "wheel/" + wheel.name,
         "files": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())},
         "native_app_required": True,
@@ -606,10 +642,7 @@ exec python3.11 "$bundle/installer/install.py" install --bundle "$bundle" "$@"
             gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as gz,
         ):
             with tarfile.open(fileobj=gz, mode="w") as archive:
-                for name, data in sorted(files.items()):
-                    item = tarfile.TarInfo("KiraBridge/" + name)
-                    item.size, item.mode, item.mtime = len(data), file_modes.get(name, 0o644), 0
-                    archive.addfile(item, io.BytesIO(data))
+                write_macos_files(archive, files, file_modes)
         for artifact in [bundle, wheel]:
             (output / (artifact.name + ".sha256")).write_text(
                 hashlib.sha256(artifact.read_bytes()).hexdigest() + "  " + artifact.name + "\n"

@@ -1,7 +1,7 @@
 """Deliver one explicitly addressed Codex follow-up without starting/stopping a turn.
 
 The caller owns the durable task/message and records the attempt before native IO.
-No replay, queue, agent.execute, Escape, Ctrl-C or process fallback exists here.
+Never submit a draft to a CLI queue. No replay or process fallback.
 """
 
 import asyncio
@@ -97,8 +97,9 @@ async def execute(
                 "interim_transport_unavailable", "No identity-bound steering transport"
             )
         # One short input transaction; an already running agent turn is not this lock.
-        async with bridge.sessions.lock:
-            selected = await bridge.sessions.selected(principal, args.pane_id, args.expected_pid)
+        async with bridge.sessions.input_selection(
+            principal, args.pane_id, args.expected_pid
+        ) as selected:
             if not bridge.sessions.binding_matches(selected, binding, target):
                 raise BridgeError("visible_target_changed", "Exact destination changed")
             # Preserve uncertain/incomplete earlier inputs. A delivered running

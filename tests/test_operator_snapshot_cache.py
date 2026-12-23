@@ -10,6 +10,7 @@ def test_snapshot_reuses_observation_within_ttl(monkeypatch):
     spawns = []
     control = OperatorControl.__new__(OperatorControl)
     control.cache, control.cache_at = None, 0.0
+    control._health_read = None
     control.status_lock = asyncio.Lock()
     now = [1000.0]
     monkeypatch.setattr(operator_control.time, "monotonic", lambda: now[0])

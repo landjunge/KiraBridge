@@ -1,0 +1,80 @@
+{
+ "plugin_id": "logic:multimeter",
+ "name_en": "MultiMeter",
+ "name_de": "MultiMeter",
+ "kind": "audio_fx",
+ "category_en": "Metering",
+ "category_de": "Metering-Werkzeuge",
+ "menu_path_en": "Audio FX > Metering > MultiMeter",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 240,
+  "sub": 0
+ },
+ "presets_factory": 2,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef24f4a02/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/MultiMeter/CSParameterOrder.plist",
+   "DefaultPluginMapping.plist: EMAG|0240|0000 = 'MultiMeter'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/MultiMeter/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"display_select","param_id":0,"name_en":"Display Select","name_de":"Display Select","name_source":"CSParameterOrder","type":"unknown","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":2,"distinct":[0.0,1.0]},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","pst:2"]},"status":"ok"},
+  {"key":"analyzer_input_mode","param_id":1,"name_en":"Analyzer Input Mode","name_de":"Analyzer Input Mode","name_source":"CSParameterOrder","type":"button","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":2.0,"max":2.0,"presets":2,"distinct":[2.0]},"quickhelp":{"key":"240_0_2_val0","title_en":"Sum and Max buttons","title_de":"Tasten „Sum“ und „Max“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:240_0_2_val0,240_0_2_val1,240_0_2_val2,240_0_2_val3","pst:2"]},"status":"ok"},
+  {"key":"analyzer_bar_mode","param_id":2,"name_en":"Analyzer Bar Mode","name_de":"Analyzer Bar Mode","name_source":"CSParameterOrder","type":"button","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":2.0,"max":2.0,"presets":2,"distinct":[2.0]},"quickhelp":{"key":"240_0_3_val0","title_en":"Mode buttons","title_de":"Modus-Tasten"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:240_0_3_val0,240_0_3_val1,240_0_3_val2","pst:2"]},"status":"ok"},
+  {"key":"analyzer_top","param_id":3,"name_en":"Analyzer Top","name_de":"Analyzer Top","name_source":"CSParameterOrder","type":"field","default":{"value":5.0,"source":"#default.pst"},"observed":{"min":5.0,"max":5.0,"presets":2,"distinct":[5.0]},"quickhelp":{"key":"240_0_4","title_en":"Top/Range fields","title_de":"Felder „Top“/„Range“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:240_0_4,240_0_4_5","pst:2"]},"status":"ok"},
+  {"key":"analyzer_range","param_id":4,"name_en":"Analyzer Range","name_de":"Analyzer Range","name_source":"CSParameterOrder","type":"field","default":{"value":60.0,"source":"#default.pst"},"observed":{"min":60.0,"max":60.0,"presets":2,"distinct":[60.0]},"quickhelp":{"key":"240_0_5","title_en":"Top/Range fields","title_de":"Felder „Top“/„Range“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:240_0_5","pst:2"]},"status":"ok"},
+  {"key":"gonio_decay","param_id":6,"name_en":"Gonio Decay","name_de":"Gonio Decay","name_source":"CSParameterOrder","type":"knob","default":{"value":500.0,"source":"#default.pst"},"observed":{"min":500.0,"max":500.0,"presets":2,"distinct":[500.0]},"quickhelp":{"key":"240_0_7","title_en":"Decay knob and field","title_de":"Drehregler und Feld „Decay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:240_0_7","pst:2"]},"status":"ok"},
+  {"key":"gonio_autogain","param_id":7,"name_en":"Gonio AutoGain","name_de":"Gonio AutoGain","name_source":"CSParameterOrder","type":"knob","default":{"value":50.0,"source":"#default.pst"},"observed":{"min":50.0,"max":50.0,"presets":2,"distinct":[50.0]},"quickhelp":{"key":"240_0_8","title_en":"Auto Gain knob and field","title_de":"Drehregler und Feld „Auto Gain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:240_0_8","pst:2"]},"status":"ok"},
+  {"key":"peak_hold","param_id":8,"name_en":"Peak Hold","name_de":"Peak Hold","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":2,"distinct":[0.0]},"quickhelp":{"key":"240_0_9","title_en":"Hold button","title_de":"Taste „Hold“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:240_0_9","pst:2"]},"status":"ok"},
+  {"key":"peak_hold_time","param_id":9,"name_en":"Peak Hold Time","name_de":"Peak Hold Time","name_source":"CSParameterOrder","type":"menu","default":{"value":2.0,"source":"#default.pst"},"observed":{"min":2.0,"max":2.0,"presets":2,"distinct":[2.0]},"quickhelp":{"key":"240_0_10","title_en":"Peak pop-up menu","title_de":"Einblendmenü „Peak“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:240_0_10","pst:2"]},"status":"ok"},
+  {"key":"detection","param_id":10,"name_en":"Detection","name_de":"Detection","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"240_0_11_val0","title_en":"Detection buttons","title_de":"Tasten für „Detection“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_11_val0,240_0_11_val1,240_0_11_val2"]},"status":"unverified"},
+  {"key":"lfe_correlation","param_id":11,"name_en":"LFE Correlation","name_de":"LFE Correlation","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"240_0_12_val0","title_en":"LFE Correlation buttons","title_de":"Tasten „LFE Correlation“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_12_val0,240_0_12_val1,240_0_12_val2"]},"status":"unverified"},
+  {"key":"channel","param_id":14,"name_en":"Channel","name_de":"Channel","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"240_0_15","title_en":"Channel buttons","title_de":"Tasten „Channel“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_15"]},"status":"unverified"},
+  {"key":"channel_15","param_id":15,"name_en":"Channel","name_de":"Channel","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"240_0_16","title_en":"Channel buttons","title_de":"Tasten „Channel“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_16"]},"status":"unverified"},
+  {"key":"channel_16","param_id":16,"name_en":"Channel","name_de":"Channel","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"240_0_17","title_en":"Channel buttons","title_de":"Tasten „Channel“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_17"]},"status":"unverified"},
+  {"key":"channel_17","param_id":17,"name_en":"Channel","name_de":"Channel","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"240_0_18","title_en":"Channel buttons","title_de":"Tasten „Channel“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_18"]},"status":"unverified"},
+  {"key":"channel_18","param_id":18,"name_en":"Channel","name_de":"Channel","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"240_0_19","title_en":"Channel buttons","title_de":"Tasten „Channel“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_19"]},"status":"unverified"},
+  {"key":"channel_19","param_id":19,"name_en":"Channel","name_de":"Channel","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"240_0_20","title_en":"Channel buttons","title_de":"Tasten „Channel“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_20"]},"status":"unverified"},
+  {"key":"channel_20","param_id":20,"name_en":"Channel","name_de":"Channel","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"240_0_21","title_en":"Channel buttons","title_de":"Tasten „Channel“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_21"]},"status":"unverified"},
+  {"key":"channel_21","param_id":21,"name_en":"Channel","name_de":"Channel","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"240_0_22","title_en":"Channel buttons","title_de":"Tasten „Channel“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_22"]},"status":"unverified"},
+  {"key":"level","param_id":23,"name_en":"Level","name_de":"Level","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"240_0_24","title_en":"Level pop-up menu","title_de":"Einblendmenü „Level“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_24"]},"status":"unverified"},
+  {"key":"return_rate","param_id":24,"name_en":"Return Rate","name_de":"Return Rate","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"240_0_25","title_en":"Return Rate pop-up menu","title_de":"Einblendmenü „Return Rate“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_25"]},"status":"unverified"},
+  {"key":"analyzer_bands","param_id":25,"name_en":"Analyzer Bands","name_de":"Analyzer Bands","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"240_0_26","title_en":"Analyzer Bands pop-up menu","title_de":"Einblendmenü „Analyzer Bands“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_26"]},"status":"unverified"},
+  {"key":"hold","param_id":30,"name_en":"Hold","name_de":"Hold","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"240_0_31","title_en":"Hold button","title_de":"Taste „Hold“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_31"]},"status":"unverified"},
+  {"key":"peak","param_id":31,"name_en":"Peak","name_de":"Peak","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"240_0_32","title_en":"Peak pop-up menu","title_de":"Einblendmenü „Peak“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_32"]},"status":"unverified"},
+  {"key":"return_rate_32","param_id":32,"name_en":"Return Rate","name_de":"Return Rate","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"240_0_33","title_en":"Return Rate pop-up menu","title_de":"Einblendmenü „Return Rate“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_33"]},"status":"unverified"},
+  {"key":"hold_33","param_id":33,"name_en":"Hold","name_de":"Hold","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"240_0_34","title_en":"Hold button","title_de":"Taste „Hold“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_34"]},"status":"unverified"},
+  {"key":"peak_34","param_id":34,"name_en":"Peak","name_de":"Peak","name_source":"QuickHelp-Titel","type":"menu","quickhelp":{"key":"240_0_35","title_en":"Peak pop-up menu","title_de":"Einblendmenü „Peak“"},"installed":{"status":"ja","evidence":["QuickHelp:240_0_35"]},"status":"unverified"}
+ ]
+}

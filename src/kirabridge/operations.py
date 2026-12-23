@@ -138,6 +138,12 @@ for _name in (
     "midi.automation.play",
     "midi.mcu.control",
     "midi.mcu.act",
+    "logic.control",
+    "logic.project_generate",
+    "etc.select_channel",
+    "etc.record_group",
+    "etc.select_group",
+    "etc.play_cue",
     "handoff.issue",
     "handoff.start",
     "handoff.answer",
@@ -149,6 +155,9 @@ for _name in (
     "overview.refresh",
     "tollgate.budget.set_policy",
     "tollgate.worker_budget.set_limit",
+    "fourallpass.vault.lock",
+    "fourallpass.section.open",
+    "fourallpass.show",
     "tollgate.admission.set_frozen",
     "admin.execute",
 ):
@@ -174,8 +183,20 @@ for _name in (
         }
         else "keyboard.inspect"
         if _name == "keyboard.system_inventory"
+        else "file.write"
+        if _name == "logic.project_generate"
         else "bridge.health"
         if _name == "platform.status"
+        else "accessibility.action"
+        if _name == "logic.control"
+        else "admin.execute"
+        if _name
+        in {
+            "etc.select_channel",
+            "etc.record_group",
+            "etc.select_group",
+            "etc.play_cue",
+        }
         else "threaddesk.manage"
         if _name in {"threaddesk.dynamic", "overview.refresh"}
         else "task.cancel"
@@ -190,6 +211,10 @@ for _name in (
         if _name in {"session.catalog", "session.read"}
         else "terminal.execute"
         if _name == "terminal.visible"
+        else "accessibility.inspect"
+        if _name == "accessibility.inspect_metadata"
+        else "accessibility.action"
+        if _name == "accessibility.press_metadata"
         else _name,
         effect="read"
         if _name in READ_OPERATIONS or _name == "clipboard.read"

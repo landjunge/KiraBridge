@@ -29,6 +29,23 @@ struct FamilyInstalledKirOS {
         let directory: String
         let environment: [String: String]
         let session: String?
+        let reservation: String?
+        let control_socket: String?
+    }
+
+    private struct StartReceipt: Decodable {
+        let confirmed: Bool
+        let team: UUID
+        let member: UUID
+        let session: String
+        let pid: pid_t
+        let birth: UInt64
+        let reservation: String
+    }
+
+    private struct EndReceipt: Decodable {
+        let session: String
+        let ended: Bool
     }
 
     private struct LaunchError: Decodable {
@@ -39,6 +56,8 @@ struct FamilyInstalledKirOS {
                       localize: @escaping (String) -> String,
                       stillSelected: @escaping () -> Bool = { true },
                       allowsInput: @escaping () -> Bool = { true },
+                      allowsTerminalControl: @escaping () -> Bool = { false },
+                      allowsWorkerInbox: @escaping () -> Bool = { false },
                       trackUnknownPreparation: Bool = false) -> FamilyTerminal? {
         guard stillSelected(), let launch = resolve(), let interpreter = launch.interpreter else { return nil }
         var arguments = ["prepare", member.cli.rawValue, team.id.uuidString.lowercased(),
@@ -46,9 +65,18 @@ struct FamilyInstalledKirOS {
                          "--member-id=" + member.id.uuidString.lowercased()]
         if let model = member.model { arguments += ["--model=" + model] }
         if let bridgeTeamID = team.bridgeTeamID { arguments += ["--team-id=" + bridgeTeamID] }
-        let environment = Self.environment()
+        var launchEnvironment = Self.environment()
+        if member.cli == .codex && member.codexChatGPTLogin == true {
+            arguments.append("--chatgpt-login")
+            for key in ["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID"] {
+                launchEnvironment.removeValue(forKey: key)
+            }
+        }
+        let environment = launchEnvironment
         return FamilyTerminal(document: launch.document, verifyStart: { stillSelected() && resolve() == launch },
-                              allowsInput: allowsInput, localize: localize) { done in
+                              allowsInput: allowsInput, localize: localize,
+                              allowsWorkerInbox: allowsWorkerInbox,
+                              allowsTerminalControl: allowsTerminalControl) { done in
             Self.run(interpreter, arguments: arguments, environment: environment) { data in
                 guard let data, let prepared = try? JSONDecoder().decode(PreparedLaunch.self, from: data)
                 else {
@@ -83,18 +111,104 @@ struct FamilyInstalledKirOS {
                     directory: URL(fileURLWithPath: prepared.directory, isDirectory: true)
                 )
                 var terminal = FamilyTerminal.Prepared(command: command, bridgeSessionID: prepared.session)
+                terminal.allowsModelPickerKeys = member.cli != .opencode
+                    || prepared.environment["XDG_STATE_HOME"] != nil
+                terminal.allowsClaudeSessionModelKey = member.cli == .claude
                 if let session = prepared.session {
+                    terminal.controlSocket = prepared.control_socket
+                    terminal.inspectWorkerInput = { frame, completed in
+                        guard let input = try? JSONSerialization.data(withJSONObject: frame) else {
+                            completed(false); return
+                        }
+                        Self.run(interpreter, arguments: [member.cli.rawValue], environment: environment,
+                                 module: "kirabridge.kiros_terminal_frame", input: input) { data in
+                            let proof = data.flatMap {
+                                (try? JSONSerialization.jsonObject(with: $0)) as? [String: Bool]
+                            }
+                            completed(proof?["confirmed"] == true)
+                        }
+                    }
+                    if member.role == .worker, let bridgeTeam = team.bridgeTeamID {
+                        terminal.claimWorkerTurn = { message, completed in
+                            let nonce = UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
+                            Self.run(interpreter,
+                                     arguments: ["claim-worker-turn", bridgeTeam, session, message, nonce],
+                                     environment: environment) { data in
+                                let proof = data.flatMap {
+                                    (try? JSONSerialization.jsonObject(with: $0)) as? [String: Bool]
+                                }
+                                completed(proof?["confirmed"] == true)
+                            }
+                        }
+                        terminal.readInbox = { completed in
+                            Self.run(interpreter, arguments: ["worker-inbox", bridgeTeam, session],
+                                     environment: environment) { data in
+                                let frame = data.flatMap {
+                                    try? JSONDecoder().decode(FamilyTerminal.InboxFrame.self, from: $0)
+                                }
+                                completed(frame?.session == session ? frame : nil)
+                            }
+                        }
+                    }
+                    if let reservation = prepared.reservation {
+                        terminal.reportStart = { pid, birth, completed in
+                            let report = ["started", team.id.uuidString.lowercased(),
+                                          member.id.uuidString.lowercased(), session,
+                                          String(pid), String(birth), reservation]
+                            Self.run(interpreter, arguments: report, environment: environment) { data in
+                                guard let data, let receipt = try? JSONDecoder().decode(StartReceipt.self, from: data)
+                                else { completed(false); return }
+                                completed(receipt.confirmed && receipt.team == team.id && receipt.member == member.id
+                                    && receipt.session == session && receipt.pid == pid && receipt.birth == birth
+                                    && receipt.reservation == reservation)
+                            }
+                        }
+                    }
                     terminal.release = { completed in
                         Self.run(interpreter, arguments: ["end", session], environment: environment) { data in
-                            let result = data.flatMap { try? JSONSerialization.jsonObject(with: $0) }
-                            let response = result as? [String: Any]
-                            completed(response?["session"] as? String == session &&
-                                      response?["ended"] is Bool ? 0 : EIO)
+                            let response = data.flatMap { try? JSONDecoder().decode(EndReceipt.self, from: $0) }
+                            completed(response?.session == session && response?.ended == true ? 0 : EIO)
                         }
                     }
                 }
                 done(.success(terminal))
             }
+        }
+    }
+
+    func readTeamModels(_ query: KirOSTeamModelQuery, completion: @escaping (KirOSTeamModelOptions?) -> Void) {
+        guard let launch = resolve(), let interpreter = launch.interpreter else { completion(nil); return }
+        let environment = ProcessInfo.processInfo.environment.filter {
+            ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME", "CODEX_HOME",
+             "TOLLGATE_HOME", "GNOM_WS"].contains($0.key)
+        }
+        var arguments = ["member-models", query.cli.rawValue]
+        if let workspaceID = query.workspaceID, let memberID = query.memberID {
+            arguments += ["--workspace-id", workspaceID.uuidString, "--member-id", memberID.uuidString]
+        }
+        Self.run(interpreter, arguments: arguments, environment: environment) { data in
+            guard self.resolve() == launch, let data else { completion(nil); return }
+            completion(try? JSONDecoder().decode(KirOSTeamModelOptions.self, from: data))
+        }
+    }
+
+    /// Separate read-only helper in the verified active release. Never prepare a PTY.
+    func readOriginal(_ arguments: [String], completion: @escaping (Data?) -> Void) {
+        let environment = ProcessInfo.processInfo.environment.filter {
+            ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME"].contains($0.key)
+        }
+        DispatchQueue.global(qos: .utility).async {
+            let frame: Data?
+            if let launch = self.resolve(), let python = launch.interpreter,
+               let result = try? DesktopBootstrap.runCapture(executable: python,
+                   arguments: ["-I", "-B", "-m", "kirabridge.kiros_original"] + arguments,
+                   environment: environment, timeout: 15, maxStdoutBytes: 128 * 1024,
+                   maxStderrBytes: 4096), result.status == 0, self.resolve() == launch {
+                frame = result.data
+            } else {
+                frame = nil
+            }
+            DispatchQueue.main.async { completion(frame) }
         }
     }
 
@@ -109,12 +223,13 @@ struct FamilyInstalledKirOS {
     }
 
     private static func run(_ interpreter: URL, arguments: [String], environment: [String: String],
+                            module: String = "kirabridge.kiros_workspace", input: Data? = nil,
                             completion: @escaping (Data?) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             let result = try? DesktopBootstrap.runCapture(executable: interpreter,
-                arguments: ["-I", "-B", "-m", "kirabridge.kiros_workspace"] + arguments,
+                arguments: ["-I", "-B", "-m", module] + arguments,
                 environment: environment, timeout: 25, maxStdoutBytes: 64 * 1024,
-                maxStderrBytes: 16 * 1024).data
+                maxStderrBytes: 16 * 1024, input: input).data
             DispatchQueue.main.async { completion(result) }
         }
     }

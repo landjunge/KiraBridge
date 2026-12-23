@@ -4,9 +4,10 @@ import pytest
 from conftest import request
 from test_literal_session_input import literal_visible  # noqa: F401
 from test_session_return import key_visible as key_visible
-from test_visible_handoff import visible  # noqa: F401
 
 from kirabridge.bridge_core.models import BridgeError
+
+pytest_plugins = ("test_visible_handoff",)
 
 FOOTER = "\n\n  GPT-6.1-Sol xhigh · ~\n"
 COPY = "› " + FOOTER + "  ⌃c copy · enter copy & follow · esc clear\n"
@@ -200,6 +201,256 @@ MODEL_MENU = (
     "  2. GPT-6-Astra            Frontier intelligence for the most demanding work.\n\n"
     "  enter select · esc back\n"
 )
+
+
+def test_kiros_reads_visible_codex_model_choices_without_authorizing_selection():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    frame = {"observe_model_menu": "true", "before": MODEL_MENU}
+    observed = inspect_worker_input("codex", frame)
+    assert observed == {
+        "confirmed": True,
+        "menu": {"labels": ["GPT-6.1-Sol", "GPT-6-Astra"], "highlighted": 1, "current": 1},
+    }
+    shifted = MODEL_MENU.replace("› 1.", "  1.").replace("  2.", "› 2.")
+    assert inspect_worker_input("codex", {**frame, "before": shifted})["menu"] == {
+        **observed["menu"],
+        "highlighted": 2,
+    }
+    for ambiguous in (
+        MODEL_MENU.replace("GPT-6-Astra", "GPT-6.1-Sol"),
+        MODEL_MENU + "Approval required",
+        "• Working (esc to interrupt)\n\n" + MODEL_MENU,
+        MODEL_MENU.replace("enter select · esc back", "enter select"),
+    ):
+        assert inspect_worker_input("codex", {**frame, "before": ambiguous}) == {"confirmed": False}
+    for direction, label, expected in (
+        ("down", "GPT-6-Astra", True),
+        ("down", "GPT-6.1-Sol", False),
+        ("up", "GPT-6.1-Sol", False),
+    ):
+        assert inspect_worker_input(
+            "codex",
+            {
+                "confirm_model_label": label,
+                "before": MODEL_MENU,
+                "model_key": direction,
+            },
+        ) == {"confirmed": expected}
+    assert inspect_worker_input("claude", frame) == {"confirmed": False}
+    assert inspect_worker_input(
+        "codex",
+        {
+            "confirm_model_label": "GPT-6.1-Sol",
+            "before": MODEL_MENU,
+        },
+    ) == {"confirmed": True}
+    assert inspect_worker_input(
+        "codex",
+        {
+            "confirm_model_label": "GPT-6-Astra",
+            "before": MODEL_MENU,
+        },
+    ) == {"confirmed": False}
+
+
+def test_codex_model_viewport_exposes_only_visible_rows():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    first_viewport = MODEL_MENU.replace("enter select", "↓\nenter select")
+    first = inspect_worker_input(
+        "codex",
+        {
+            "before": first_viewport,
+            "observe_model_menu": "true",
+        },
+    )
+    assert first["confirmed"] and first["menu"]["current"] == 1
+    scrolled = (
+        "Select Model and Effort\n"
+        "↑\n"
+        "› 6. GPT-6-Astra  Model visible.\n"
+        "  7. GPT-6-Sol    Model visible.\n"
+        "↓\n"
+        "enter select · esc back\n"
+    )
+    visible = inspect_worker_input(
+        "codex",
+        {
+            "before": scrolled,
+            "observe_model_menu": "true",
+        },
+    )
+    assert visible["menu"] == {
+        "first_row": 6,
+        "highlighted": 6,
+        "current": None,
+        "labels": ["GPT-6-Astra", "GPT-6-Sol"],
+    }
+    for key, label, expected in (
+        ("up", "GPT-5.5", False),
+        ("down", "GPT-6-Sol", True),
+        ("enter", "GPT-6-Astra", True),
+    ):
+        assert inspect_worker_input(
+            "codex",
+            {
+                "before": scrolled,
+                "confirm_model_label": label,
+                "model_key": key,
+            },
+        ) == {"confirmed": expected}
+
+
+def test_model_picker_accepts_only_description_aligned_continuations():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    row = "  2. GPT-6-Astra            Frontier intelligence"
+    wrapped = MODEL_MENU.replace(
+        "  2. GPT-6-Astra            Frontier intelligence for the most demanding work.",
+        row + "\n" + " " * row.index("Frontier") + "for the most demanding work.",
+    )
+    frame = {"before": wrapped, "observe_model_menu": "true"}
+    assert inspect_worker_input("codex", frame)["menu"]["labels"] == ["GPT-6.1-Sol", "GPT-6-Astra"]
+    assert inspect_worker_input(
+        "codex",
+        {
+            **frame,
+            "before": wrapped.replace(
+                " for the most demanding work.", "for the most demanding work."
+            ),
+        },
+    ) == {"confirmed": False}
+
+
+def test_live_codex_startup_queue_cannot_confirm_or_repeat_a_model_command():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    waiting = (
+        "   >_ OpenAI Codex (v0.177.4)\n"
+        "──────────────────────────────\n"
+        "› /model\n"
+        "──────────────────────────────\n"
+        "  Waiting for startup  · esc cancel\n"
+    )
+    for mode in (
+        {"return": "true"},
+        {"prompt": "/model"},
+        {"observe_model_menu": "true"},
+        {"confirm_model_label": "GPT-6-Astra"},
+    ):
+        assert inspect_worker_input("codex", {"before": waiting, **mode}) == {"confirmed": False}
+
+
+REASONING_MENU = (
+    "Select Reasoning Level for GPT-6-Astra\n\n"
+    "› 1. Medium  Synthetic default.\n"
+    "  2. High    Synthetic alternative.\n\n"
+    "enter select · esc back\n"
+)
+
+
+def test_native_codex_reasoning_dialog_never_confirms_model_or_return():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    assert inspect_worker_input(
+        "codex",
+        {
+            "before": REASONING_MENU,
+            "observe_model_menu": "true",
+        },
+    ) == {
+        "confirmed": False,
+        "reasoning_menu": {"model_label": "GPT-6-Astra", "session_effort": None},
+    }
+    for mode in (
+        {"return": "true"},
+        {"confirm_model_label": "GPT-6-Astra", "model_key": "enter"},
+        {"confirm_model_label": "GPT-6-Astra", "model_key": "down"},
+    ):
+        assert inspect_worker_input("codex", {"before": REASONING_MENU, **mode}) == {
+            "confirmed": False
+        }
+    assert inspect_worker_input(
+        "codex",
+        {
+            "before": REASONING_MENU + "Approval required",
+            "observe_model_menu": "true",
+        },
+    ) == {"confirmed": False}
+    observed_0177 = (
+        "Select Reasoning Level for GPT-6.2-Sol\n"
+        "› 1. Low (default)    Fast responses with lighter reasoning\n"
+        "  2. Medium           Balances speed and reasoning depth for everyday tasks\n"
+        "  3. High             Greater reasoning depth for complex problems\n"
+        "  4. Extra high       Extra high reasoning depth for complex problems\n"
+        "  5. More reasoning…  Max and Ultra consume usage limits faster\n"
+        "enter default · s session · esc back\n"
+    )
+    assert inspect_worker_input(
+        "codex",
+        {
+            "before": observed_0177,
+            "observe_model_menu": "true",
+        },
+    ) == {
+        "confirmed": False,
+        "reasoning_menu": {"model_label": "GPT-6.2-Sol", "session_effort": "low"},
+    }
+    assert inspect_worker_input(
+        "codex",
+        {
+            "before": observed_0177,
+            "return": "true",
+        },
+    ) == {"confirmed": False}
+    for effort, key, expected in (
+        ("low", "session", True),
+        ("high", "session", False),
+        ("low", "enter", False),
+    ):
+        assert inspect_worker_input(
+            "codex",
+            {
+                "before": observed_0177,
+                "confirm_model_label": "GPT-6.2-Sol",
+                "model_key": key,
+                "confirm_model_effort": effort,
+            },
+        ) == {"confirmed": expected}
+
+
+def test_model_readback_uses_the_current_codex_footer_without_reopening_menu():
+    from kirabridge.kiros_terminal_frame import inspect_worker_input
+
+    before = (
+        "› Previous prompt\n  GPT-6.3-Astra default · ~\n\n"
+        "──────────────────────────────\n"
+        "› Ask Codex to do anything\n"
+        "──────────────────────────────\n"
+        "  GPT-6.2-Sol low · ~/private-directory\n"
+        "  ← for agents · ? for shortcuts\n"
+    )
+    frame = {"before": before, "observe_model_menu": "true"}
+    assert inspect_worker_input("codex", frame) == {
+        "confirmed": False,
+        "current_model_footer": {"label": "GPT-6.2-Sol", "effort": "low"},
+    }
+    for replacement in ("» Ask Codex to do anything", "› unfinished draft"):
+        assert inspect_worker_input(
+            "codex",
+            {
+                **frame,
+                "before": before.replace("› Ask Codex to do anything", replacement),
+            },
+        ) == {"confirmed": False}
+    assert inspect_worker_input(
+        "codex",
+        {
+            **frame,
+            "before": before + "Waiting for startup  · esc cancel",
+        },
+    ) == {"confirmed": False}
 
 
 async def test_model_menu_enter_is_never_a_prompt_submission(key_visible):

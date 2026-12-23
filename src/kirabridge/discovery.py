@@ -35,7 +35,7 @@ def _snapshot_facts(bridge, principal, *, passive=False):
             "permissions": current_permissions,
             "platform": platform["revision"],
             "agents": {
-                name: value.model_dump()
+                name: value.model_dump(mode="json")
                 for name, value in bridge.config.agents.items()
                 if name in policy.agents
             },

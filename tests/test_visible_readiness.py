@@ -327,3 +327,32 @@ def test_wrapped_warning_return_preserves_bound_turn_guard(binding, state):
         "  GPT-6.1-Sol xhigh · ~\n  ⚠ 1 warning · f2 to view\n"
     )
     assert return_readiness("codex", screen, binding, {"state": state})["state"] == state
+
+
+def test_stalled_goal_paste_and_separate_return_share_the_same_footer(binding):
+    from kirabridge.cli_adapters.rendering import insertion_observed
+    from kirabridge.session_return import return_readiness
+
+    badge = "Goal stalled (/goal resume)"
+    divider = "\n" + " " * 132 + "\n  GPT-6.3-Astra medium · ~ · Check status · Main [default]\n"
+    hint = "  ← for agents · ? for shortcuts"
+    before = EMPTY.ljust(132) + divider + hint.ljust(104) + badge
+    payload = " ".join(["probe"] * 145)
+    rows = ["  " + " ".join(["probe"] * n) for n in [21] * 6 + [19]]
+    widget = "\n".join(row.ljust(132) for row in rows)
+    after = "›" + widget[1:] + divider + " " * 104 + badge
+    idle = {"state": "idle"}
+    assert len(payload) == 869
+    assert insertion_observed("codex", after, payload, before, columns=132)
+    assert not insertion_observed("codex", after, payload + "!", before, columns=132)
+    assert not checked(after, binding, idle)["ready"]
+    assert return_readiness("codex", after, binding, idle)["ready"]
+    assert not return_readiness("codex", after, binding, {"state": "working"})["ready"]
+    for bad in [
+        after + "!",
+        after + "\nApproval required",
+        after.replace(badge, " " + badge),
+        after.replace("Goal stalled", "Goal running"),
+    ]:
+        assert not insertion_observed("codex", bad, payload, before, columns=132)
+        assert not return_readiness("codex", bad, binding, idle)["ready"]

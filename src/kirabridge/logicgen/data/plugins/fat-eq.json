@@ -1,0 +1,71 @@
+{
+ "plugin_id": "logic:fat-eq",
+ "name_en": "Fat EQ",
+ "name_de": "Fat EQ",
+ "kind": "audio_fx",
+ "category_en": "Legacy",
+ "category_de": "Ältere Effekte",
+ "menu_path_en": "Audio FX > Legacy > Fat EQ",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 173,
+  "sub": 0
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef1edbc23/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "DefaultPluginMapping.plist: EMAG|0173|0000 = 'Fat EQ'"
+  ]
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"band_on_off","param_id":0,"name_en":"Band On/Off","name_de":"Band On/Off","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"173_0_1","title_en":"Band On/Off buttons","title_de":"Tasten „Band On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_1"]},"status":"unverified"},
+  {"key":"band_type","param_id":1,"name_en":"Band Type","name_de":"Band Type","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"173_0_2_val0","title_en":"Band Type buttons","title_de":"Tasten „Band Type“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_2_val0,173_0_2_val1"]},"status":"unverified"},
+  {"key":"frequency","param_id":2,"name_en":"Frequency","name_de":"Frequency","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"173_0_3","title_en":"Frequency fields","title_de":"Felder „Frequency“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_3"]},"status":"unverified"},
+  {"key":"q","param_id":3,"name_en":"Q","name_de":"Q","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"173_0_4","title_en":"Q fields","title_de":"Felder „Q“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_4"]},"status":"unverified"},
+  {"key":"gain","param_id":4,"name_en":"Gain","name_de":"Gain","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"173_0_5","title_en":"Gain knobs and fields","title_de":"Drehregler und Felder „Gain“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_5"]},"status":"unverified"},
+  {"key":"band_on_off_5","param_id":5,"name_en":"Band On/Off","name_de":"Band On/Off","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"173_0_6","title_en":"Band On/Off buttons","title_de":"Tasten „Band On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_6"]},"status":"unverified"},
+  {"key":"band_type_6","param_id":6,"name_en":"Band Type","name_de":"Band Type","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"173_0_7_val0","title_en":"Band Type buttons","title_de":"Tasten „Band Type“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_7_val0,173_0_7_val1"]},"status":"unverified"},
+  {"key":"frequency_7","param_id":7,"name_en":"Frequency","name_de":"Frequency","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"173_0_8","title_en":"Frequency fields","title_de":"Felder „Frequency“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_8"]},"status":"unverified"},
+  {"key":"q_8","param_id":8,"name_en":"Q","name_de":"Q","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"173_0_9","title_en":"Q fields","title_de":"Felder „Q“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_9"]},"status":"unverified"},
+  {"key":"gain_9","param_id":9,"name_en":"Gain","name_de":"Gain","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"173_0_10","title_en":"Gain knobs and fields","title_de":"Drehregler und Felder „Gain“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_10"]},"status":"unverified"},
+  {"key":"band_on_off_10","param_id":10,"name_en":"Band On/Off","name_de":"Band On/Off","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"173_0_11","title_en":"Band On/Off buttons","title_de":"Tasten „Band On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_11"]},"status":"unverified"},
+  {"key":"frequency_11","param_id":11,"name_en":"Frequency","name_de":"Frequency","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"173_0_12","title_en":"Frequency fields","title_de":"Felder „Frequency“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_12"]},"status":"unverified"},
+  {"key":"q_12","param_id":12,"name_en":"Q","name_de":"Q","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"173_0_13","title_en":"Q fields","title_de":"Felder „Q“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_13"]},"status":"unverified"},
+  {"key":"gain_13","param_id":13,"name_en":"Gain","name_de":"Gain","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"173_0_14","title_en":"Gain knobs and fields","title_de":"Drehregler und Felder „Gain“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_14"]},"status":"unverified"},
+  {"key":"band_on_off_14","param_id":14,"name_en":"Band On/Off","name_de":"Band On/Off","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"173_0_15","title_en":"Band On/Off buttons","title_de":"Tasten „Band On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_15"]},"status":"unverified"},
+  {"key":"band_type_15","param_id":15,"name_en":"Band Type","name_de":"Band Type","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"173_0_16_val0","title_en":"Band Type buttons","title_de":"Tasten „Band Type“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_16_val0,173_0_16_val1"]},"status":"unverified"},
+  {"key":"frequency_16","param_id":16,"name_en":"Frequency","name_de":"Frequency","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"173_0_17","title_en":"Frequency fields","title_de":"Felder „Frequency“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_17"]},"status":"unverified"},
+  {"key":"q_17","param_id":17,"name_en":"Q","name_de":"Q","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"173_0_18","title_en":"Q fields","title_de":"Felder „Q“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_18"]},"status":"unverified"},
+  {"key":"gain_18","param_id":18,"name_en":"Gain","name_de":"Gain","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"173_0_19","title_en":"Gain knobs and fields","title_de":"Drehregler und Felder „Gain“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_19"]},"status":"unverified"},
+  {"key":"band_on_off_19","param_id":19,"name_en":"Band On/Off","name_de":"Band On/Off","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"173_0_20","title_en":"Band On/Off buttons","title_de":"Tasten „Band On/Off“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_20"]},"status":"unverified"},
+  {"key":"band_type_20","param_id":20,"name_en":"Band Type","name_de":"Band Type","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"173_0_21_val0","title_en":"Band Type buttons","title_de":"Tasten „Band Type“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_21_val0,173_0_21_val1"]},"status":"unverified"},
+  {"key":"frequency_21","param_id":21,"name_en":"Frequency","name_de":"Frequency","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"173_0_22","title_en":"Frequency fields","title_de":"Felder „Frequency“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_22"]},"status":"unverified"},
+  {"key":"q_22","param_id":22,"name_en":"Q","name_de":"Q","name_source":"QuickHelp-Titel","type":"field","quickhelp":{"key":"173_0_23","title_en":"Q fields","title_de":"Felder „Q“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_23"]},"status":"unverified"},
+  {"key":"gain_23","param_id":23,"name_en":"Gain","name_de":"Gain","name_source":"QuickHelp-Titel","type":"knob","quickhelp":{"key":"173_0_24","title_en":"Gain knobs and fields","title_de":"Drehregler und Felder „Gain“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_24"]},"status":"unverified"},
+  {"key":"master_gain","param_id":24,"name_en":"Master Gain","name_de":"Master Gain","name_source":"QuickHelp-Titel","type":"slider","quickhelp":{"key":"173_0_25","title_en":"Master Gain slider and field","title_de":"Schieberegler und Feld „Master Gain“"},"installed":{"status":"ja","evidence":["QuickHelp:173_0_25"]},"status":"unverified"}
+ ]
+}

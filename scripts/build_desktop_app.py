@@ -26,6 +26,13 @@ PRODUCT_HEADER_ASSETS = (
 )
 
 
+def macos_cpu():
+    cpu = os.environ.get("KB_MACOS_TARGET", platform.machine())
+    if cpu not in {"x86_64", "arm64"}:
+        raise ValueError("Unsupported macOS target")
+    return cpu
+
+
 def _release_source(root):
     if subprocess.check_output(["git", "-C", str(root), "status", "--porcelain"], text=True):
         raise RuntimeError("Commit all source changes before building the companion")
@@ -80,6 +87,7 @@ def build(destination=None, *, kiros_destination=None):
         root / "integrations/desktop/ProtocolExport.swift",
         root / "integrations/desktop/FamilyCollectionBar.swift",
         root / "integrations/desktop/FamilyTerminal.swift",
+        root / "integrations/desktop/KirOSTerminalSocket.swift",
         root / "integrations/desktop/FamilyInstalledKirOS.swift",
         root / "integrations/desktop/FamilyKirOSLaunchAuthority.swift",
         root / "integrations/desktop/KirOSWorkspaceModel.swift",
@@ -110,7 +118,7 @@ def build(destination=None, *, kiros_destination=None):
     binary.parent.mkdir(parents=True, exist_ok=True)
     pty = root / "integrations/desktop/pty"
     child = binary.parent / "FamilyPTYChild"
-    clang = ["/usr/bin/xcrun", "clang", "-arch", platform.machine(), "-mmacosx-version-min=12.0"]
+    clang = ["/usr/bin/xcrun", "clang", "-arch", macos_cpu(), "-mmacosx-version-min=12.0"]
     _build_pty_child(pty, child, clang)
     with tempfile.TemporaryDirectory(prefix="kirabridge-pty-") as build_dir:
         pty_object = Path(build_dir) / "FamilyOwnedPTY.o"
@@ -128,8 +136,9 @@ def build(destination=None, *, kiros_destination=None):
                 "-D",
                 "FAMILY_WINDOW_BROKER",
                 "-target",
-                f"{platform.machine()}-apple-macosx12.0",
+                f"{macos_cpu()}-apple-macosx12.0",
                 "-O",
+                "-whole-module-optimization",
                 "-import-objc-header",
                 str(pty / "FamilyOwnedPTY.h"),
                 "-framework",
@@ -165,7 +174,7 @@ def build(destination=None, *, kiros_destination=None):
             ],
             check=True,
             # Hosted macOS runners regularly need more than 180 s for this -O build.
-            timeout=600,
+            timeout=1800,
         )
     binary.chmod(0o755)
     # Bundle the Dock icon: the approved dark design icon resized to ~0.89 on a transparent
@@ -268,20 +277,9 @@ def build_kiros_bundle(destination, companion):
     shutil.copytree(
         source / "Resources", resources, ignore=shutil.ignore_patterns("KiraBridge.icns")
     )
-    subprocess.run(
-        [
-            "/usr/bin/sips",
-            "-s",
-            "format",
-            "icns",
-            str(resources / "ProductHeader/KirOS.png"),
-            "--out",
-            str(resources / "KirOS.icns"),
-        ],
-        check=True,
-        capture_output=True,
-        timeout=30,
-    )
+    # The full-bleed header artwork must never be used for the padded Dock icon.
+    dock = Path(__file__).resolve().parents[1] / "assets/dock/KirOS-dock.icns"
+    shutil.copyfile(dock, resources / "KirOS.icns")
     info = plistlib.loads((source / "Info.plist").read_bytes())
     for key in (
         "KiraBridgeSystemProtocol",
@@ -337,6 +335,7 @@ TAURI_PRODUCT_INPUTS = (
     "integrations/desktop/FamilyKirOSLaunchAuthority.swift",
     "integrations/desktop/FamilyInstalledKirOS.swift",
     "integrations/desktop/FamilyTerminal.swift",
+    "integrations/desktop/KirOSTerminalSocket.swift",
     "integrations/desktop/FamilySwitchLogic.swift",
     "integrations/desktop/FamilyWindowBroker.swift",
     "integrations/desktop/FamilyWindowNative.swift",

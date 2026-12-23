@@ -58,7 +58,13 @@ class RoleProfile:
 
 _TEAM_CHANNEL = ("team_channel", "address_exact_session", "ack_after_processing")
 _TEAM_READ = ("team_list", "team_get", "team_context", "team_messages", "team_work_get")
-_TEAM_WORK = (*_TEAM_READ, "team_work_claim", "team_work_complete", "team_message_send")
+_TEAM_WORK = (
+    *_TEAM_READ,
+    "team_work_claim",
+    "team_work_progress",
+    "team_work_complete",
+    "team_message_send",
+)
 
 _PROFILES = (
     RoleProfile(

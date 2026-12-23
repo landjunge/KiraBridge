@@ -158,7 +158,7 @@ enum SystemControl {
     // Cocoa text views can report .failure for these optional descriptive
     // fields. This is not a license to ignore transport or classification errors.
     static func unavailableOptionalMetadata(_ name: String, status: AXError) -> Bool {
-        status == .failure && [kAXDescriptionAttribute, kAXIdentifierAttribute].contains(name)
+        status == .failure && [kAXDescriptionAttribute, kAXIdentifierAttribute, "AXDOMIdentifier"].contains(name)
     }
     static func attribute(_ element: AXUIElement, _ name: String,
                           unavailableMetadata: (String) -> Void = { _ in }) -> CFTypeRef? {
@@ -174,9 +174,9 @@ enum SystemControl {
     static func secure(_ element: AXUIElement) -> Bool {
         string(element, kAXRoleAttribute).contains("Secure") || string(element, kAXSubroleAttribute).contains("Secure")
     }
-    static func summary(_ element: AXUIElement) throws -> [String: Any] {
+    static func summary(_ element: AXUIElement, metadataOnly: Bool = false) throws -> [String: Any] {
         var unavailable: Set<String> = []
-        return try observedSummary(prepare: {
+        return try observedSummary(metadataOnly: metadataOnly, prepare: {
                 guard AXUIElementSetMessagingTimeout(element, 1.0) == .success else {
                     throw failure("macos_accessibility_unavailable", "Accessibility timeout could not be configured")
                 }
@@ -187,7 +187,7 @@ enum SystemControl {
                 return actions as? [String] ?? []
             }, unavailableMetadata: { unavailable.sorted() })
     }
-    static func observedSummary(prepare: () throws -> Void,
+    static func observedSummary(metadataOnly: Bool = false, prepare: () throws -> Void,
                                 read: (String) -> CFTypeRef?,
                                 actionNames: () -> [String]?,
                                 unavailableMetadata: () -> [String] = { [] }) throws -> [String: Any] {
@@ -208,7 +208,8 @@ enum SystemControl {
             "title_truncated": title.count > 4096,
             "description_truncated": description.count > 4096,
             "secure_value_redacted": isSecure]
-        if !isSecure, let value = read(kAXValueAttribute) {
+        if metadataOnly { result["value_omitted"] = true }
+        if !metadataOnly, !isSecure, let value = read(kAXValueAttribute) {
             if let text = value as? String {
                 result["value_sha256"] = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
                 result["value_characters"] = text.count
@@ -326,12 +327,15 @@ enum SystemControl {
         pid: (Node) throws -> pid_t, role: (Node) throws -> String?,
         relation: (Node, String) throws -> Node?, children: (Node) throws -> [Node],
         attested: () throws -> Bool, stillAttested: () throws -> Bool) throws -> Node {
-        guard try attested(), try role(connector) == kAXGroupRole,
+        guard try attested() else {
+            throw failure("macos_target_changed", "WebKit accessibility guest could not be attested")
+        }
+        guard try role(connector) == kAXGroupRole,
               try relation(connector, kAXParentAttribute) == parent,
               let window = try relation(parent, kAXWindowAttribute), try pid(window) == owner,
               try role(window) == kAXWindowRole,
               try relation(connector, kAXWindowAttribute) == window else {
-            throw failure("macos_target_changed", "Accessibility child belongs to a different application")
+            throw failure("macos_target_changed", "WebKit accessibility connector parent or window did not match")
         }
         let presented = try children(connector)
         guard presented.count == 1, let scrollArea = presented.first, try pid(scrollArea) == owner,
@@ -490,11 +494,11 @@ enum SystemControl {
     // Retained as the compatibility path when the application does not implement
     // the whole multiple-attribute API. Values are freshly observed again; no
     // partial fields from an unsupported batch are reused.
-    static func individualTreeSummary(_ element: AXUIElement, deadline: Double) throws -> [String: Any] {
+    static func individualTreeSummary(_ element: AXUIElement, deadline: Double, metadataOnly: Bool) throws -> [String: Any] {
         var readError: Error?
         var unavailable: Set<String> = []
         do {
-            let result = try observedSummary(prepare: { try prepareTreeElement(element, deadline: deadline) },
+            let result = try observedSummary(metadataOnly: metadataOnly, prepare: { try prepareTreeElement(element, deadline: deadline) },
                 read: { name in
                     guard readError == nil else { return nil }
                     do {
@@ -563,7 +567,7 @@ enum SystemControl {
     }
     /// Pure public-API call planner, injected by the synthetic harness. This
     /// reduces API invocations, without asserting the framework's IPC internals.
-    static func observedBatchedTreeSummary(prepare: () throws -> Void,
+    static func observedBatchedTreeSummary(metadataOnly: Bool = false, prepare: () throws -> Void,
         copy: ([String]) throws -> (AXError, CFArray?),
         actionNames: () throws -> [String]?,
         individual: () throws -> [String: Any]) throws -> [String: Any] {
@@ -582,19 +586,19 @@ enum SystemControl {
             // A secure value is never requested, rather than fetched and then
             // redacted. Role/subrole are always observed before this list exists.
             let names = Array(treeMetadataAttributes.prefix(3))
-                + (secure ? [] : [kAXValueAttribute]) + Array(treeMetadataAttributes.dropFirst(3))
+                + (secure || metadataOnly ? [] : [kAXValueAttribute]) + Array(treeMetadataAttributes.dropFirst(3))
             let metadata = try copy(names)
             values.merge(try treeBatchAttributes(names, status: metadata.0, raw: metadata.1,
                 unavailableMetadata: { unavailable.insert($0) })) { _, new in new }
             let actions = try actionNames()
-            return try observedSummary(prepare: {}, read: { values[$0] }, actionNames: { actions },
+            return try observedSummary(metadataOnly: metadataOnly, prepare: {}, read: { values[$0] }, actionNames: { actions },
                 unavailableMetadata: { unavailable.sorted() })
         } catch TreeBatchFailure.notImplemented {
             return try individual()
         }
     }
-    static func treeSummary(_ element: AXUIElement, deadline: Double) throws -> [String: Any] {
-        let result = try observedBatchedTreeSummary(
+    static func treeSummary(_ element: AXUIElement, deadline: Double, metadataOnly: Bool) throws -> [String: Any] {
+        let result = try observedBatchedTreeSummary(metadataOnly: metadataOnly,
             prepare: { try prepareTreeElement(element, deadline: deadline) },
             copy: { names in
                 try treeRead(deadline: deadline) {
@@ -603,7 +607,7 @@ enum SystemControl {
                     return (status, values)
                 }
             }, actionNames: { try observedTreeActionNames(element, deadline: deadline) },
-            individual: { try individualTreeSummary(element, deadline: deadline) })
+            individual: { try individualTreeSummary(element, deadline: deadline, metadataOnly: metadataOnly) })
         try checkTreeDeadline(deadline)
         return result
     }
@@ -693,7 +697,7 @@ enum SystemControl {
         return (tree, first)
     }
     static func inspectTree(_ args: [String: Any], app: NSRunningApplication,
-                            root: AXUIElement) throws -> [String: Any] {
+                            root: AXUIElement, metadataOnly: Bool) throws -> [String: Any] {
         guard integer(args, "offset", 0) == 0, integer(args, "value_offset", 0) == 0,
               args["expected_revision"] == nil else {
             throw failure("invalid_cursor", "A subtree snapshot cannot continue a paginated Accessibility read")
@@ -704,9 +708,9 @@ enum SystemControl {
             let selected = reference.element
             try checkTreeDeadline(deadline)
             try checkElementOwner(selected, pid: app.processIdentifier)
-            let before = try treeSummary(selected, deadline: deadline)
+            let before = try treeSummary(selected, deadline: deadline, metadataOnly: metadataOnly)
             let children = try treeChildReferences(selected, owner: app.processIdentifier, deadline: deadline)
-            let after = try treeSummary(selected, deadline: deadline)
+            let after = try treeSummary(selected, deadline: deadline, metadataOnly: metadataOnly)
             let finalChildren = try treeChildReferences(selected, owner: app.processIdentifier, deadline: deadline)
             guard before["revision"] as? String == after["revision"] as? String,
                   sameElements(children.raw, finalChildren.raw), sameElements(children.owned, finalChildren.owned) else {
@@ -727,12 +731,108 @@ enum SystemControl {
             "worker_generation": String(describing: SystemBridgeRuntime.generation),
             "tree": snapshot.tree, "effect": "none", "permission_requested": false]
     }
-    static func inspect(_ args: [String: Any]) throws -> [String: Any] {
+    static let fourAllPassControlIdentifiers: Set<String> = [
+        "fourallpass-vault-lock-status", "fourallpass-vault-lock-action", "fourallpass-active-section",
+        "fourallpass-section-entries", "fourallpass-section-browser",
+        "fourallpass-section-access", "fourallpass-section-settings",
+    ]
+
+    static func fourAllPassControlIdentifier(native: String?, dom: String?) throws -> String? {
+        let identifiers = Set([native, dom].compactMap { $0 }.filter(fourAllPassControlIdentifiers.contains))
+        guard identifiers.count <= 1 else {
+            throw failure("macos_tree_changed", "4AllPass control identifiers disagree")
+        }
+        return identifiers.first
+    }
+
+    static func fourAllPassDescends(into identifier: String?) -> Bool {
+        identifier != "fourallpass-active-section"
+    }
+
+    static func inspectFourAllPassControls(_ args: [String: Any], app: NSRunningApplication,
+                                           root: AXUIElement) throws -> [String: Any] {
+        guard app.bundleIdentifier == "de.netzwerkpunkt.fourallpass",
+              args["element_token"] == nil else {
+            throw failure("macos_target_changed", "4AllPass control scope requires the exact app root")
+        }
+
+        func identifier(_ element: AXUIElement, deadline: Double) throws -> String? {
+            try prepareTreeElement(element, deadline: deadline)
+            return try fourAllPassControlIdentifier(
+                native: treeAttribute(element, kAXIdentifierAttribute, deadline: deadline) as? String,
+                dom: treeAttribute(element, "AXDOMIdentifier", deadline: deadline) as? String
+            )
+        }
+
+        func childrenOf(_ element: AXUIElement, marker: String?, deadline: Double) throws -> [AXUIElement] {
+            guard fourAllPassDescends(into: marker) else { return [] }
+            if CFEqual(element, root) {
+                // App AXChildren can expose only the menu bar. The controls live
+                // in the app's AXWindows, which need no focus or window activation.
+                let windows = try treeChildren(treeAttribute(element, kAXWindowsAttribute, deadline: deadline))
+                for window in windows { try checkElementOwner(window, pid: app.processIdentifier) }
+                return windows
+            }
+            return try treeChildReferences(element, owner: app.processIdentifier, deadline: deadline).owned
+        }
+
+        let snapshot = try observedTree(root: TreeReference(element: root),
+            maxDepth: integer(args, "max_depth", 0), maxNodes: integer(args, "max_nodes", 256),
+            maxBytes: integer(args, "max_tree_bytes", 262144),
+            budgetMS: integer(args, "tree_budget_ms", 1500)
+        ) { reference, deadline in
+            let element = reference.element
+            try checkElementOwner(element, pid: app.processIdentifier)
+            let marker = try identifier(element, deadline: deadline)
+            let children = try childrenOf(element, marker: marker, deadline: deadline)
+            var metadata: [String: Any] = [:]
+            var token = UUID().uuidString
+            if let marker {
+                metadata = try treeSummary(element, deadline: deadline, metadataOnly: true)
+                let fresh = try treeSummary(element, deadline: deadline, metadataOnly: true)
+                guard fresh["revision"] as? String == metadata["revision"] as? String else {
+                    throw failure("macos_tree_changed", "4AllPass control changed during observation")
+                }
+                metadata["identifier"] = marker
+                token = try remember(element, app: app, messagingTimeout: 0.1)
+            }
+            let finalChildren = try childrenOf(element, marker: marker, deadline: deadline)
+            guard try identifier(element, deadline: deadline) == marker,
+                  sameElements(children, finalChildren) else {
+                throw failure("macos_tree_changed", "4AllPass control tree changed during observation")
+            }
+            return TreeObservation(node: reference, token: token, metadata: metadata,
+                children: children.map { TreeReference(element: $0) })
+        }
+        _ = try target(args)
+        try axGranted()
+        var tree = snapshot.tree
+        let rows = tree["nodes"] as? [[String: Any]] ?? []
+        let projected = rows.filter { $0["identifier"] != nil }.map { row in
+            row.filter { !["parent_token", "depth", "children_returned", "children_total",
+                          "children_truncated"].contains($0.key) }
+        }
+        tree["nodes"] = projected
+        tree["node_count"] = projected.count
+        tree.removeValue(forKey: "bytes")
+        return ["application": try appIdentity(app), "tree": tree, "control_scope": "fourallpass",
+                "helper_pid": Int(ProcessInfo.processInfo.processIdentifier),
+                "worker_generation": String(describing: SystemBridgeRuntime.generation),
+                "effect": "none", "permission_requested": false]
+    }
+
+    static func inspect(_ args: [String: Any], metadataOnly: Bool = false) throws -> [String: Any] {
+        guard !metadataOnly || integer(args, "value_offset", 0) == 0 else {
+            throw failure("invalid_cursor", "Metadata reads do not support value pagination")
+        }
         let app = try target(args)
         try axGranted()
         let root = args["element_token"] is String ? try element(args, app: app) : AXUIElementCreateApplication(app.processIdentifier)
-        if integer(args, "max_depth", 0) > 0 { return try inspectTree(args, app: app, root: root) }
-        let metadata = try summary(root)
+        if args["control_scope"] as? String == "fourallpass", metadataOnly {
+            return try inspectFourAllPassControls(args, app: app, root: root)
+        }
+        if integer(args, "max_depth", 0) > 0 { return try inspectTree(args, app: app, root: root, metadataOnly: metadataOnly) }
+        let metadata = try summary(root, metadataOnly: metadataOnly)
         let token = try remember(root, app: app)
         let rawChildren = attribute(root, kAXChildrenAttribute) as? [AXUIElement] ?? []
         let old = elements[token]!
@@ -759,7 +859,7 @@ enum SystemControl {
         var children: [[String: Any]] = []
         for child in rawChildren.dropFirst(offset).prefix(limit) {
             try checkElementOwner(child, pid: app.processIdentifier)
-            var item = try summary(child)
+            var item = try summary(child, metadataOnly: metadataOnly)
             item["element_token"] = try remember(child, app: app)
             children.append(item)
         }
@@ -770,7 +870,7 @@ enum SystemControl {
             "eof": offset + children.count >= rawChildren.count, "truncated": offset + children.count < rawChildren.count,
             "effect": "none", "permission_requested": false]
         if offset + children.count < rawChildren.count { result["next_offset"] = offset + children.count }
-        if metadata["secure_value_redacted"] as? Bool == false,
+        if !metadataOnly, metadata["secure_value_redacted"] as? Bool == false,
            !secure(root), let text = attribute(root, kAXValueAttribute) as? String {
             let start = integer(args, "value_offset", 0), maxChars = integer(args, "max_value_chars", 4096)
             guard start >= 0, start <= text.count, maxChars >= 1, maxChars <= 16384 else {
@@ -785,23 +885,115 @@ enum SystemControl {
         _ = try target(args)
         try axGranted()
         let finalChildren = attribute(root, kAXChildrenAttribute) as? [AXUIElement] ?? []
-        guard try summary(root)["revision"] as? String == metadata["revision"] as? String,
+        guard try summary(root, metadataOnly: metadataOnly)["revision"] as? String == metadata["revision"] as? String,
               sameElements(rawChildren, finalChildren) else {
             throw failure("macos_tree_changed", "Accessibility element or child ordering changed during read")
         }
         return result
     }
+    static func performMetadataPress(expectedRevision: String?, revalidate: () throws -> Void,
+                                     freshSummary: () throws -> [String: Any],
+                                     perform: () -> AXError) throws -> AXError {
+        try revalidate()
+        let current = try freshSummary()
+        guard let expectedRevision,
+              current["revision"] as? String == expectedRevision,
+              current["value_omitted"] as? Bool == true,
+              current["secure_value_redacted"] as? Bool == false else {
+            throw failure("macos_element_changed", "Secure or changed element cannot be pressed")
+        }
+        guard (current["actions"] as? [String] ?? []).contains(kAXPressAction) else {
+            throw failure("macos_action_unsupported", "Selected element does not expose AXPress")
+        }
+        return perform()
+    }
+    static func matchesFourAllPassLock(bundle: String?, appPath: String?, expectedPath: String?,
+                                      domIdentifier: String?, metadata: [String: Any]) -> Bool {
+        matchesFourAllPassControl(
+            bundle: bundle, appPath: appPath, expectedPath: expectedPath,
+            expectedIdentifier: "fourallpass-vault-lock-action", domIdentifier: domIdentifier,
+            labels: ["4AllPass · Lock", "4AllPass · Sperren"], metadata: metadata
+        )
+    }
+
+    static func matchesFourAllPassSection(_ section: String?, bundle: String?, appPath: String?,
+                                         expectedPath: String?, domIdentifier: String?,
+                                         metadata: [String: Any]) -> Bool {
+        let sections: [String: Set<String>] = [
+            "entries": ["4AllPass · Vault", "4AllPass · Tresor"],
+            "browser": ["4AllPass · Browser"],
+            "access": ["4AllPass · Access", "4AllPass · Zugriff"],
+            "settings": ["4AllPass · Settings", "4AllPass · Einstellungen"],
+        ]
+        guard let section, let labels = sections[section] else { return false }
+        return matchesFourAllPassControl(
+            bundle: bundle, appPath: appPath, expectedPath: expectedPath,
+            expectedIdentifier: "fourallpass-section-\(section)", domIdentifier: domIdentifier,
+            labels: labels, metadata: metadata
+        )
+    }
+
+    private static func matchesFourAllPassControl(bundle: String?, appPath: String?, expectedPath: String?,
+                                                  expectedIdentifier: String, domIdentifier: String?,
+                                                  labels: Set<String>, metadata: [String: Any]) -> Bool {
+        guard bundle == "de.netzwerkpunkt.fourallpass", let appPath, let expectedPath,
+              canonicalExecutablePath(appPath) == expectedPath,
+              expectedPath.hasSuffix(".app"), metadata["role"] as? String == kAXButtonRole,
+              metadata["enabled"] as? Bool == true,
+              metadata["value_omitted"] as? Bool == true,
+              metadata["secure_value_redacted"] as? Bool == false,
+              metadata["identifier"] as? String == expectedIdentifier
+                || domIdentifier == expectedIdentifier else { return false }
+        return ["title", "description"].contains { key in
+            (metadata[key] as? String).map { labels.contains($0) } ?? false
+        }
+    }
+
     static func mutate(_ operation: String, _ args: [String: Any]) throws -> [String: Any] {
         let app = try target(args, mutating: true)
         try axGranted()
-        let selected = try element(args, app: app), before = try summary(selected)
+        let metadataPress = operation == "accessibility.press_metadata"
+        let selected = try element(args, app: app)
+        let before = try summary(selected, metadataOnly: metadataPress)
         let beforeIdentity = try appIdentity(app)
         guard before["secure_value_redacted"] as? Bool == false,
               !secure(selected), args["expected_revision"] as? String == before["revision"] as? String else {
             throw failure("macos_element_changed", "Secure or changed element cannot be mutated")
         }
         let error: AXError
-        if operation == "accessibility.action" {
+        if metadataPress {
+            error = try performMetadataPress(expectedRevision: args["expected_revision"] as? String,
+                revalidate: {
+                    _ = try target(args, mutating: true)
+                    try axGranted()
+                    _ = try element(args, app: app)
+                }, freshSummary: {
+                    let fresh = try summary(selected, metadataOnly: true)
+                    if let contract = args["control_contract"] as? String {
+                        let expectedPath = args["expected_app_path"] as? String
+                        let identifier = attribute(selected, "AXDOMIdentifier") as? String
+                        let matched: Bool
+                        switch contract {
+                        case "fourallpass_lock":
+                            matched = matchesFourAllPassLock(
+                                bundle: app.bundleIdentifier, appPath: app.bundleURL?.path,
+                                expectedPath: expectedPath, domIdentifier: identifier, metadata: fresh
+                            )
+                        case "fourallpass_section":
+                            matched = matchesFourAllPassSection(
+                                args["expected_section"] as? String, bundle: app.bundleIdentifier,
+                                appPath: app.bundleURL?.path, expectedPath: expectedPath,
+                                domIdentifier: identifier, metadata: fresh
+                            )
+                        default: matched = false
+                        }
+                        guard matched else {
+                            throw failure("macos_element_changed", "The registered 4AllPass control changed")
+                        }
+                    }
+                    return fresh
+                }, perform: { AXUIElementPerformAction(selected, kAXPressAction as CFString) })
+        } else if operation == "accessibility.action" {
             let actions = ["press": kAXPressAction, "confirm": kAXConfirmAction, "cancel": kAXCancelAction,
                            "raise": kAXRaiseAction, "increment": kAXIncrementAction, "decrement": kAXDecrementAction,
                            "show_menu": kAXShowMenuAction, "pick": kAXPickAction]
@@ -921,6 +1113,7 @@ enum SystemControl {
             }
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = true
+            configuration.allowsRunningApplicationSubstitution = false
             let app: NSRunningApplication = try await withCheckedThrowingContinuation { continuation in
                 NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, error in
                     if let app = app { continuation.resume(returning: app) }
@@ -935,7 +1128,11 @@ enum SystemControl {
             return ["pid": Int(app.processIdentifier), "effect": "accepted", "termination_confirmed": app.isTerminated,
                 "automatic_retry": false, "scope": "Graceful quit requested once; unsaved work may require the application's own decision"]
         case "accessibility.inspect": return try inspect(args)
-        case "accessibility.action", "accessibility.set": return try mutate(operation, args)
+        case "accessibility.inspect_metadata":
+            var result = try inspect(args, metadataOnly: true)
+            result["control_contracts"] = ["fourallpass_lock", "fourallpass_section"]
+            return result
+        case "accessibility.action", "accessibility.set", "accessibility.press_metadata": return try mutate(operation, args)
         default: return try await SystemServices.handle(operation, arguments: args)
         }
     }

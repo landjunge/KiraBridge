@@ -37,6 +37,10 @@ enum FamilyServiceStatus: Equatable {
         return (key, color)
     }
 
+    static func pendingCount(_ status: [String: Any]?) -> Int? {
+        status?["pending_count"] as? Int ?? (status?["pending"] as? [[String: Any]])?.count
+    }
+
     init(snapshot: [String: Any]?) {
         guard let snapshot, let bridge = snapshot["bridge"] as? [String: Any] else { self = .unknown; return }
         if snapshot["maintenance"] as? Bool == true { self = .maintenance; return }
@@ -136,6 +140,10 @@ final class CenterViewController: NSViewController {
     private let heading = NSTextField(labelWithString: "")
     private let tabs = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: nil, action: nil)
     let toolsMenu = NSPopUpButton(frame: .zero, pullsDown: true)
+    private let inboxPicker = NSPopUpButton(frame: .zero, pullsDown: false)
+    private var previewTeam: String?
+    private var workspaceTeamID: UUID?
+    private var unlinked: Bool { hasSelectedWorkspaceTeam && selectedBridgeTeam == nil }
     private var refreshButton: NSButton!
     private var webRetry: NSButton!
     private var cards: [MetricCard] = []
@@ -189,7 +197,9 @@ final class CenterViewController: NSViewController {
         webRetry = compactButton(L("center.retryConsole"), target: self, action: #selector(retryConsole), symbol: "arrow.clockwise")
         webFallback.addSubview(webNotice)
         webFallback.addSubview(webRetry)
-        for v in [heading, tabs, toolsMenu, refreshButton, agentList, inboxList, webHost, webFallback] as [NSView] { root.addSubview(v) }
+        inboxPicker.target = self
+        inboxPicker.action = #selector(pickInbox)
+        for v in [heading, tabs, toolsMenu, refreshButton, inboxPicker, agentList, inboxList, webHost, webFallback] as [NSView] { root.addSubview(v) }
         localize()
         root.arrange = { [weak self] r in self?.arrange(r) }
         show(.workspace)
@@ -250,7 +260,9 @@ final class CenterViewController: NSViewController {
         let list = NSRect(x: pad, y: 0, width: w, height: max(0, r.height - listTop - pad))
         agentList.frame = NSRect(x: 0, y: listTop, width: r.width, height: list.height + pad)
         agentList.place(in: NSRect(x: pad, y: 0, width: w, height: list.height))
-        inboxList.frame = NSRect(x: 0, y: top, width: r.width, height: max(0, r.height - top - pad))
+        inboxPicker.frame = NSRect(x: pad, y: top, width: w, height: FamilyLayout.buttonHeight)
+        let inboxTop = top + (unlinked ? FamilyLayout.buttonHeight + gap : 0)
+        inboxList.frame = NSRect(x: 0, y: inboxTop, width: r.width, height: max(0, r.height - inboxTop - pad))
         inboxList.place(in: NSRect(x: pad, y: 0, width: w, height: inboxList.frame.height))
     }
 
@@ -262,6 +274,7 @@ final class CenterViewController: NSViewController {
         updateHeading()
         agentList.isHidden = !native
         inboxList.isHidden = p != .inbox
+        inboxPicker.isHidden = p != .inbox || !unlinked
         refreshButton.isHidden = p == .workspace
         renderConsole()
         workspaceSurface.needsLayout = true
@@ -270,7 +283,10 @@ final class CenterViewController: NSViewController {
         let destination = Page(rawValue: tabs.selectedSegment) ?? .workspace
         show(destination)
         if destination == .workspace { onWorkspaceResume?() }
-        else { showWorkspaceDestination(nil) }
+        else {
+            showWorkspaceDestination(nil)
+            refresh()
+        }
     }
     @objc private func toolChanged() {
         let index = toolsMenu.indexOfSelectedItem - 1
@@ -305,6 +321,8 @@ final class CenterViewController: NSViewController {
         guard isViewLoaded else { return }
         tabs.setLabel(L("center.workspace"), forSegment: Page.workspace.rawValue)
         tabs.setLabel(L("center.status"), forSegment: Page.status.rawValue)
+        inboxPicker.setAccessibilityLabel(L("center.chooseInbox"))
+        inboxPicker.itemArray.first?.title = L("center.chooseInbox")
         tabs.setLabel(L("center.inbox"), forSegment: Page.inbox.rawValue)
         toolsMenu.removeAllItems()
         toolsMenu.addItems(withTitles: [L("workspace.tools")] + ConsoleDestination.tools.map(\.label) + [L("workspace.protocol")])
@@ -338,6 +356,7 @@ final class CenterViewController: NSViewController {
             refreshButton.isEnabled = true
         }
         renderConsole()
+        render()
     }
 
     private func renderConsole() {
@@ -385,7 +404,7 @@ final class CenterViewController: NSViewController {
         updateHeading()
         guard isViewLoaded else { return }
         let cardData: [(String, String, String, String?)] = [
-            ("center.coordinator", metric(state.coordinator, format: coordinatorName), "center.openTeam", state.coordinator.notice),
+            ("center.coordinator", unlinked ? L("center.unlinked") : metric(state.coordinator, format: coordinatorName), "center.openTeam", state.coordinator.notice),
             ("center.agents", metric(state.agents) { "\($0.filter(\.active).count) / \($0.count)" }, "center.openCards", state.agents.notice),
             ("center.pending", metric(state.pending) { String($0) }, "center.openApprovals", state.pending.notice),
         ]
@@ -399,6 +418,18 @@ final class CenterViewController: NSViewController {
         list(state.agents, empty: "center.noAgents", row: {
             ($0.name + "  ·  " + $0.stateText, $0.retired ? Palette.muted : FamilyIdentityColor.color("agent", $0.id))
         }, dot: { $0.dotColor }, in: agentList)
+        if unlinked && previewTeam == nil {
+            let notice: String
+            if consoleState == .unavailable { notice = "center.consoleUnavailable" }
+            else if consoleState == .loading || inboxCatalog == .loading { notice = "center.loading" }
+            else if inboxCatalog == .unavailable { notice = "center.inboxCatalogUnavailable" }
+            else if inboxPicker.numberOfItems <= 1 { notice = "center.noInboxes" }
+            else { notice = "center.unlinkedHint" }
+            inboxPicker.isEnabled = notice == "center.unlinkedHint"
+            inboxList.setLines([(L(notice), Palette.muted)])
+            workspaceSurface.needsLayout = true
+            return
+        }
         list(state.inbox, empty: "center.noMessages", row: {
             (displayPrincipal($0.sender) + " → " + displayPrincipal($0.recipient) + "  ·  " +
              ($0.acknowledged ? workspaceText("Bestätigt", "Acknowledged") : workspaceText("Offen", "Pending")) + "\n" + $0.body,
@@ -427,6 +458,39 @@ final class CenterViewController: NSViewController {
     }
     deinit { timer?.invalidate() }
 
+    @objc private func pickInbox() {
+        guard unlinked, page == .inbox else { return }
+        previewTeam = inboxPicker.selectedItem?.representedObject as? String
+        refreshID = nil
+        inboxTeam = ""
+        var next = state
+        next.inbox = .loading
+        apply(next)
+        render()
+        refresh()
+    }
+
+    private enum InboxCatalog { case loading, available, unavailable }
+    private var inboxCatalog: InboxCatalog = .loading
+
+    private func updateInboxChoices(_ teams: [[String: Any]]) {
+        inboxCatalog = .available
+        let ids = teams.compactMap { $0["id"] as? String }.filter { !$0.isEmpty }
+        if let id = previewTeam, !ids.contains(id) { previewTeam = nil }
+        if inboxPicker.numberOfItems == 0 || inboxPicker.itemArray.compactMap({ $0.representedObject as? String }) != ids {
+            inboxPicker.removeAllItems()
+            inboxPicker.addItem(withTitle: L("center.chooseInbox"))
+            for id in ids {
+                let item = NSMenuItem(title: id, action: nil, keyEquivalent: "")
+                item.representedObject = id
+                inboxPicker.menu?.addItem(item)
+            }
+        }
+        inboxPicker.selectItem(at: previewTeam.flatMap { ids.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)
+        inboxPicker.isEnabled = !ids.isEmpty
+        render()
+    }
+
     private var inboxTeam = ""
     private var selectedBridgeTeam: String?
     private var hasSelectedWorkspaceTeam = false
@@ -435,15 +499,23 @@ final class CenterViewController: NSViewController {
     func setWorkspaceTeam(_ team: KirOSTeam?) -> Bool {
         let link = team?.bridgeTeamID
         let selected = team != nil
-        guard link != selectedBridgeTeam || selected != hasSelectedWorkspaceTeam else { return false }
+        guard link != selectedBridgeTeam || team?.id != workspaceTeamID else { return false }
+        inboxCatalog = .loading
+        workspaceTeamID = team?.id
+        previewTeam = nil
+        inboxPicker.removeAllItems()
+        inboxPicker.addItem(withTitle: L("center.chooseInbox"))
+        inboxPicker.isEnabled = false
+        inboxPicker.isHidden = page != .inbox || !selected || link != nil
         selectedBridgeTeam = link
         hasSelectedWorkspaceTeam = selected
         inboxTeam = ""
         refreshID = nil
         var next = state
         next.coordinator = selected && link == nil ? .unavailable(nil) : .loading
-        next.inbox = selected && link == nil ? .unavailable(nil) : .loading
+        next.inbox = .loading
         apply(next)
+        render()
         refresh()
         return true
     }
@@ -456,14 +528,14 @@ final class CenterViewController: NSViewController {
         let requests = DispatchGroup()
 
         requests.enter()
-        api.get("/api/control/status") { [weak self] status in
+        api.get("/api/control/status?view=header") { [weak self] status in
             DispatchQueue.main.async {
                 defer { requests.leave() }
                 guard let self, self.refreshID == id else { return }
                 var next = self.state
                 let status = status as? [String: Any]
                 next.bridge = FamilyServiceStatus(snapshot: status)
-                next.pending = next.pending.read((status?["pending"] as? [[String: Any]])?.count)
+                next.pending = next.pending.read(FamilyServiceStatus.pendingCount(status))
                 self.apply(next)
             }
         }
@@ -477,47 +549,60 @@ final class CenterViewController: NSViewController {
                 self.apply(next)
             }
         }
-        requests.enter()
-        api.get("/api/team") { [weak self] payload in
-            DispatchQueue.main.async {
-                guard let self, self.refreshID == id else { return requests.leave() }
-                var next = self.state
-                guard let teams = (payload as? [String: Any])?["teams"] as? [[String: Any]] else {
-                    next.coordinator = next.coordinator.read(nil)
-                    next.inbox = next.inbox.read(nil)
-                    self.apply(next)
-                    return requests.leave()
-                }
-                let team = self.hasSelectedWorkspaceTeam
-                    ? self.selectedBridgeTeam.flatMap { id in teams.first { $0["id"] as? String == id } }
-                    : teams.first { $0["id"] as? String == "kirabridge-team" } ?? teams.first
-                let emptyDefault = !self.hasSelectedWorkspaceTeam && teams.isEmpty
-                if team == nil && !emptyDefault {
-                    next.coordinator = .unavailable(nil)
-                } else {
-                    next.coordinator = next.coordinator.read(team?["coordinator"] as? String ?? (emptyDefault ? "" : nil))
-                }
-                guard let teamID = team?["id"] as? String, !teamID.isEmpty,
-                      let pathID = teamID.addingPercentEncoding(withAllowedCharacters: .alphanumerics
-                        .union(CharacterSet(charactersIn: "-._~"))) else {
-                    self.inboxTeam = ""
-                    next.inbox = emptyDefault ? .available([]) : .unavailable(nil)
-                    self.apply(next)
-                    return requests.leave()
-                }
-                if teamID != self.inboxTeam {
-                    self.inboxTeam = teamID
-                    next.inbox = .loading
-                }
-                self.apply(next)
-                // Re-read the newest page so changes to acknowledged state appear on each poll.
-                api.get("/api/team/" + pathID + "/messages?latest=1&limit=30") { [weak self] payload in
-                    DispatchQueue.main.async {
-                        defer { requests.leave() }
-                        guard let self, self.refreshID == id else { return }
-                        var next = self.state
-                        next.inbox = next.inbox.read(InboxItem.parse(payload))
+        // Bridge and CLI state feed the persistent header and sidebar.
+        // Team and inbox data belong only to their visible native pages.
+        let requestedPage = page
+        if requestedPage != .workspace {
+            requests.enter()
+            api.get("/api/team") { [weak self] payload in
+                DispatchQueue.main.async {
+                    guard let self, self.refreshID == id else { return requests.leave() }
+                    var next = self.state
+                    guard let teams = (payload as? [String: Any])?["teams"] as? [[String: Any]] else {
+                        if self.unlinked && self.page == .inbox {
+                            self.inboxCatalog = .unavailable
+                            self.inboxPicker.isEnabled = false
+                            self.render()
+                        }
+                        next.coordinator = next.coordinator.read(nil)
+                        next.inbox = next.inbox.read(nil)
                         self.apply(next)
+                        return requests.leave()
+                    }
+                    if self.unlinked && self.page == .inbox { self.updateInboxChoices(teams) }
+                    let lookupID = self.selectedBridgeTeam ?? (self.page == .inbox ? self.previewTeam : nil)
+                    let team = self.hasSelectedWorkspaceTeam
+                        ? lookupID.flatMap { id in teams.first { $0["id"] as? String == id } }
+                        : teams.first { $0["id"] as? String == "kirabridge-team" } ?? teams.first
+                    let emptyDefault = !self.hasSelectedWorkspaceTeam && teams.isEmpty
+                    if team == nil && !emptyDefault {
+                        next.coordinator = .unavailable(nil)
+                    } else {
+                        next.coordinator = next.coordinator.read(team?["coordinator"] as? String ?? (emptyDefault ? "" : nil))
+                    }
+                    guard let teamID = team?["id"] as? String, !teamID.isEmpty,
+                          let pathID = teamID.addingPercentEncoding(withAllowedCharacters: .alphanumerics
+                            .union(CharacterSet(charactersIn: "-._~"))) else {
+                        self.inboxTeam = ""
+                        next.inbox = emptyDefault ? .available([]) : .unavailable(nil)
+                        self.apply(next)
+                        return requests.leave()
+                    }
+                    if teamID != self.inboxTeam {
+                        self.inboxTeam = teamID
+                        next.inbox = .loading
+                    }
+                    self.apply(next)
+                    guard self.page == .inbox else { return requests.leave() }
+                    // Re-read the newest page so changes to acknowledged state appear on each poll.
+                    api.get("/api/team/" + pathID + "/messages?latest=1&limit=30") { [weak self] payload in
+                        DispatchQueue.main.async {
+                            defer { requests.leave() }
+                            guard let self, self.refreshID == id else { return }
+                            var next = self.state
+                            next.inbox = next.inbox.read(InboxItem.parse(payload))
+                            self.apply(next)
+                        }
                     }
                 }
             }
@@ -526,6 +611,7 @@ final class CenterViewController: NSViewController {
             guard let self, self.refreshID == id else { return }
             self.refreshID = nil
             self.refreshButton.isEnabled = true
+            if self.page != requestedPage && self.page != .workspace { self.refresh() }
         }
     }
 }

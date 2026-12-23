@@ -21,6 +21,7 @@ SAMPLES = {
     "windows.inspect": {"window_id": 42, "expected_pid": 222, "expected_start": "123.000000"},
     "accessibility.status": {},
     "accessibility.inspect": {"pid": 222, "expected_started_at": 123.0},
+    "accessibility.inspect_metadata": {"pid": 222, "expected_started_at": 123.0},
 }
 
 

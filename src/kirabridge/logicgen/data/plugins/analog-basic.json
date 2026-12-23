@@ -1,0 +1,60 @@
+{
+ "plugin_id": "logic:analog-basic",
+ "name_en": "Analog Basic",
+ "name_de": "Analog Basic",
+ "kind": "instrument",
+ "category_en": "Legacy",
+ "category_de": "Ältere Instrumente",
+ "menu_path_en": "Instrument > Legacy > Analog Basic",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": true,
+ "logic_number": {
+  "emag": 214,
+  "sub": 67
+ },
+ "presets_factory": 0,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgsife1ea316/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "/Library/Application Support/Logic/Plug-In Settings/Analog Basic",
+   "/Library/Application Support/Logic/Plug-In Settings/Analog Basic",
+   "DefaultPluginMapping.plist: EMAG|0214|0067 = 'Analog Basic'"
+  ]
+ },
+ "value_encoding": {
+  "value_kind": "unbekannt – live zu prüfen",
+  "note": "keine lesbaren Werkspresets (.pst) gefunden"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"volume","param_id":39,"name_en":"Volume","name_de":"Volume","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_67_40","title_en":"Volume slider","title_de":"Schieberegler „Volume“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_67_40"]},"status":"ok"},
+  {"key":"mix","param_id":174,"name_en":"Mix","name_de":"Mix","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_67_175","title_en":"Mix slider","title_de":"Schieberegler „Mix“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_67_175"]},"status":"ok"},
+  {"key":"tuning","param_id":175,"name_en":"Tuning","name_de":"Tuning","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_67_176","title_en":"Tuning slider","title_de":"Schieberegler „Tuning“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_67_176"]},"status":"ok"},
+  {"key":"cutoff","param_id":176,"name_en":"Cutoff","name_de":"Cutoff","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_67_177","title_en":"Cutoff slider","title_de":"Schieberegler „Cutoff“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_67_177"]},"status":"ok"},
+  {"key":"resonance","param_id":177,"name_en":"Resonance","name_de":"Resonance","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_67_178","title_en":"Resonance slider","title_de":"Schieberegler „Resonance“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_67_178"]},"status":"ok"},
+  {"key":"attack","param_id":178,"name_en":"Attack","name_de":"Attack","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_67_179","title_en":"Attack slider","title_de":"Schieberegler „Attack“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_67_179"]},"status":"ok"},
+  {"key":"decay","param_id":179,"name_en":"Decay","name_de":"Decay","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_67_180","title_en":"Decay slider","title_de":"Schieberegler „Decay“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_67_180"]},"status":"ok"},
+  {"key":"sustain","param_id":180,"name_en":"Sustain","name_de":"Sustain","name_source":"CSParameterOrder","type":"slider","quickhelp":{"key":"214_67_181","title_en":"Sustain slider","title_de":"Schieberegler „Sustain“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:214_67_181"]},"status":"ok"}
+ ]
+}

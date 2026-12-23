@@ -146,6 +146,7 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(
     tmp_path, monkeypatch, host, cpu
 ):
     module = script("build_release")
+    monkeypatch.setattr(module, "RELEASE_VERSIONS", {**module.RELEASE_VERSIONS, "version": VERSION})
     # This fixture exercises source/license packaging; native Darwin packaging
     # has its own signed-app fixture and must never invoke Swift here.
     monkeypatch.setattr(module.sys, "platform", host)
@@ -509,11 +510,85 @@ def test_package_rejects_license_pin_and_archive_corruption_before_preparation(
     assert not (tmp_path / "must-not-exist").exists()
 
 
+def test_release_version_source_validates_exact_fields_and_full_pins(tmp_path):
+    module = script("build_release")
+    source = Path(module.__file__).resolve().parents[1] / "src/kirabridge/release-versions.json"
+    expected = json.loads(source.read_text())
+    loaded = module.load_release_versions(source)
+    from kirabridge import __version__
+
+    assert loaded["version"] == __version__
+    assert set(loaded) == {"version", "THREADDESK", "KIROS", "TOLLGATE"}
+    assert all(len(loaded[name]) == 40 for name in ("THREADDESK", "KIROS", "TOLLGATE"))
+    cases = [
+        "{broken",
+        json.dumps({**expected, "unknown": True}),
+        json.dumps({**expected, "version": "bad"}),
+        json.dumps({**expected, "repositories": {"KIROS": "f" * 40}}),
+        json.dumps({**expected, "repositories": {**expected["repositories"], "KIROS": "a" * 39}}),
+        json.dumps(
+            {**expected, "repositories": {**expected["repositories"], "THREADDESK": "0" * 40}}
+        ),
+        json.dumps(expected).replace(
+            '"schema": "kirabridge.release-versions.v1",',
+            '"schema": "kirabridge.release-versions.v1", '
+            '"schema": "kirabridge.release-versions.v1",',
+            1,
+        ),
+        json.dumps(expected).replace(
+            json.dumps(expected["repositories"]),
+            json.dumps(expected["repositories"])[:-1]
+            + ', "KIROS": '
+            + json.dumps(expected["repositories"]["KIROS"])
+            + "}",
+            1,
+        ),
+    ]
+    for index, content in enumerate(cases):
+        candidate = tmp_path / f"release-{index}.json"
+        candidate.write_text(content)
+        with pytest.raises(ValueError):
+            module.load_release_versions(candidate)
+    changed = {**expected, "version": "0.8.0rc90"}
+    candidate = tmp_path / "release-changed.json"
+    candidate.write_text(json.dumps(changed))
+    assert module.load_release_versions(candidate)["version"] == changed["version"]
+    for stable in ("1.2.3", "1.2.3a1", "1.2.3b2", "1.2.3rc3"):
+        candidate.write_text(json.dumps({**expected, "version": stable}))
+        assert module.load_release_versions(candidate)["version"] == stable
+
+
+def test_desktop_wheel_sources_use_the_packaged_pins(monkeypatch):
+    from unittest.mock import Mock, call
+
+    module = script("build_release")
+    source = Path(module.__file__).resolve().parents[1] / "src/kirabridge/release-versions.json"
+    values = module.load_release_versions(source)
+    assert (module.THREADDESK, module.KIROS, module.TOLLGATE) == (
+        values["THREADDESK"],
+        values["KIROS"],
+        values["TOLLGATE"],
+    )
+    wheel_source = Mock()
+    monkeypatch.setattr(module, "pinned_wheel", wheel_source)
+    module.kiros_wheel(Path("KirOS"))
+    module.tollgate_wheel(Path("TollGate"))
+    assert wheel_source.call_args_list == [
+        call(Path("KirOS"), module.KIROS, "kiros", ("src", "pyproject.toml", "LICENSE")),
+        call(
+            Path("TollGate"),
+            module.TOLLGATE,
+            "tollgate",
+            ("src", "pyproject.toml", "LICENSE", "README.md"),
+        ),
+    ]
+
+
 def test_builder_bundles_threaddesk_library_at_the_desktop_pin(tmp_path, monkeypatch):
     import subprocess
 
     module = script("build_release")
-    assert module.THREADDESK == "216df8419b0a93d9608ce22cec8774f82724ced8"
+    assert module.THREADDESK == module.load_release_versions()["THREADDESK"]
     repo = tmp_path / "threaddesk"
     (repo / "src/threaddesk").mkdir(parents=True)
     (repo / "src/threaddesk/__init__.py").write_text("")

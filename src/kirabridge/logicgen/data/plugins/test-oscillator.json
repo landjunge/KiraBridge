@@ -1,0 +1,66 @@
+{
+ "plugin_id": "logic:test-oscillator",
+ "name_en": "Test Oscillator",
+ "name_de": "Test Oscillator",
+ "kind": "audio_fx",
+ "category_en": "Utility",
+ "category_de": "Utilities und Werkzeuge",
+ "menu_path_en": "Audio FX > Utility > Test Oscillator",
+ "menu_status": "unbekannt – live zu prüfen",
+ "formats": {
+  "values": null,
+  "status": "unbekannt – live zu prüfen"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 253,
+  "sub": 0
+ },
+ "presets_factory": 26,
+ "depth": "breit",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c9eb/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Test Oscillator/CSParameterOrder.plist",
+   "DefaultPluginMapping.plist: EMAG|0253|0000 = 'Test Oscillator'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Test Oscillator/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"waveform","param_id":0,"name_en":"Waveform","name_de":"Waveform","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":3.0,"presets":26,"distinct":[0.0,1.0,2.0,3.0]},"quickhelp":{"key":"253_0_1","title_en":"Generator buttons","title_de":"Generator-Tasten"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:253_0_1","pst:26"]},"status":"ok"},
+  {"key":"antialias","param_id":1,"name_en":"AntiAlias","name_de":"AntiAlias","name_source":"CSParameterOrder","type":"button","default":{"value":1.0,"source":"#default.pst"},"observed":{"min":1.0,"max":1.0,"presets":26,"distinct":[1.0]},"quickhelp":{"key":"253_0_2","title_en":"Anti Aliased button","title_de":"Taste „Anti Aliased“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:253_0_2","pst:26"]},"status":"ok"},
+  {"key":"frequency","param_id":2,"name_en":"Frequency","name_de":"Frequency","name_source":"CSParameterOrder","type":"knob","default":{"value":1000.0,"source":"#default.pst"},"observed":{"min":32.01,"max":20000.0,"presets":26},"quickhelp":{"key":"253_0_3","title_en":"Frequency knob and field","title_de":"Drehregler und Feld „Frequency“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:253_0_3","pst:26"]},"status":"ok"},
+  {"key":"sweep_on_off","param_id":3,"name_en":"Sweep On/Off","name_de":"Sweep On/Off","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":26,"distinct":[0.0,1.0]},"quickhelp":{"key":"253_0_4","title_en":"Test Oscillator mode buttons","title_de":"Test-Tasten „Oscillator Mode“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:253_0_4","pst:26"]},"status":"ok"},
+  {"key":"sweep_time","param_id":4,"name_en":"Sweep Time","name_de":"Sweep Time","name_source":"CSParameterOrder","type":"knob","default":{"value":10.0,"source":"#default.pst"},"observed":{"min":10.0,"max":10.0,"presets":26,"distinct":[10.0]},"quickhelp":{"key":"253_0_5","title_en":"Time knob and field","title_de":"Drehregler und Feld „Time“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:253_0_5","pst:26"]},"status":"ok"},
+  {"key":"sweep_start_freq","param_id":5,"name_en":"Sweep Start Freq","name_de":"Sweep Start Freq","name_source":"CSParameterOrder","type":"knob","default":{"value":20.0,"source":"#default.pst"},"observed":{"min":20.0,"max":2000.0,"presets":26,"distinct":[20.0,200.0,2000.0]},"quickhelp":{"key":"253_0_6","title_en":"Start/End Frequency knobs and fields","title_de":"Drehregler und Felder „Start/End Frequency“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:253_0_6","pst:26"]},"status":"ok"},
+  {"key":"sweep_end_freq","param_id":6,"name_en":"Sweep End Freq","name_de":"Sweep End Freq","name_source":"CSParameterOrder","type":"knob","default":{"value":20000.0,"source":"#default.pst"},"observed":{"min":200.0,"max":20000.0,"presets":26,"distinct":[200.0,2000.0,5000.0,20000.0]},"quickhelp":{"key":"253_0_7","title_en":"Start/End Frequency knobs and fields","title_de":"Drehregler und Felder „Start/End Frequency“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface]","QuickHelp:253_0_7","pst:26"]},"status":"ok"},
+  {"key":"sweep_trigger","param_id":7,"name_en":"Sweep Trigger","name_de":"Sweep Trigger","name_source":"CSParameterOrder","type":"button","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":26,"distinct":[0.0,1.0]},"quickhelp":{"key":"253_0_8","title_en":"Trigger button","title_de":"Taste „Trigger“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:253_0_8","pst:26"]},"status":"ok"},
+  {"key":"sweep_repeat","param_id":8,"name_en":"Sweep Repeat","name_de":"Sweep Repeat","name_source":"CSParameterOrder","type":"menu","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":26,"distinct":[0.0]},"quickhelp":{"key":"253_0_9","title_en":"Trigger pop-up menu","title_de":"Einblendmenü „Trigger“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:253_0_9","pst:26"]},"status":"ok"},
+  {"key":"level","param_id":9,"name_en":"Level","name_de":"Level","name_source":"CSParameterOrder","type":"knob","default":{"value":-12.0,"source":"#default.pst"},"observed":{"min":-12.0,"max":0.0,"presets":26,"distinct":[-12.0,-6.0,0.0]},"quickhelp":{"key":"253_0_10","title_en":"Level knob and field","title_de":"Drehregler und Feld „Level“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:253_0_10","pst:26"]},"status":"ok"},
+  {"key":"sweep_mode","param_id":10,"name_en":"Sweep Mode","name_de":"Sweep Mode","name_source":"CSParameterOrder","type":"menu","quickhelp":{"key":"253_0_11","title_en":"Sweep Mode pop-up menu","title_de":"Einblendmenü „Sweep Mode“"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:253_0_11"]},"status":"ok"},
+  {"key":"dim","param_id":11,"name_en":"Dim","name_de":"Dim","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"253_0_12","title_en":"Dim button","title_de":"Taste „Dim“"},"installed":{"status":"ja","evidence":["QuickHelp:253_0_12"]},"status":"unverified"},
+  {"key":"decorrelated","param_id":12,"name_en":"Decorrelated","name_de":"Decorrelated","name_source":"QuickHelp-Titel","type":"button","quickhelp":{"key":"253_0_13","title_en":"Decorrelated button","title_de":"Taste „Decorrelated“"},"installed":{"status":"ja","evidence":["QuickHelp:253_0_13"]},"status":"unverified"}
+ ]
+}

@@ -8,6 +8,7 @@ import os
 import plistlib
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -148,6 +149,63 @@ def test_readiness_probe_failure_is_named_and_sanitized(desktop, monkeypatch, fa
     assert "approval console readiness" in str(error.value)
     assert "private-value" not in str(error.value)
     assert "secret-argument" not in str(error.value)
+
+
+def test_approval_readiness_refuses_other_listener_before_signed_probe(
+    desktop, monkeypatch, tmp_path
+):
+    path = tmp_path / "com.kirabridge.approvals.plist"
+    argv = ["/trusted/python", "-m", "kirabridge.cli", "--config", "/config", "approval-server"]
+    job = (
+        f"path = {path}\nprogram = {argv[0]}\narguments = {{\n"
+        + "\n".join(argv)
+        + "\n}\npid = 41\n"
+    )
+    responses = iter((job, "p42\nn127.0.0.1:8766\n"))
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command[0])
+        return subprocess.CompletedProcess(command, 0, stdout=next(responses), stderr="")
+
+    monkeypatch.setattr(desktop.subprocess, "run", run)
+    api = SimpleNamespace(run=lambda *a, **kw: pytest.fail("Signed probe could accept this owner"))
+    with pytest.raises(RuntimeError, match="listener does not match the loaded job"):
+        desktop._wait_approval_console(api, path, {"ProgramArguments": argv})
+    assert commands == ["/bin/launchctl", "/usr/sbin/lsof"]
+
+
+@pytest.mark.parametrize("new_pid, new_birth", [(42, "birth"), (41, "different birth")])
+def test_approval_readiness_refuses_generation_drift_after_signed_probe(
+    desktop, monkeypatch, tmp_path, new_pid, new_birth
+):
+    path = tmp_path / "com.kirabridge.approvals.plist"
+    argv = ["/trusted/python", "-m", "kirabridge.cli", "--config", "/config", "approval-server"]
+    actions = []
+    job_calls = iter(((41, "birth"), (new_pid, new_birth)))
+    generation = None
+
+    def inspect(command, **kwargs):
+        nonlocal generation
+        if command[0] == "/bin/launchctl":
+            generation = next(job_calls)
+            out = (
+                f"path = {path}\nprogram = {argv[0]}\narguments = {{\n"
+                + "\n".join(argv)
+                + f"\n}}\npid = {generation[0]}\n"
+            )
+        elif command[0] == "/usr/sbin/lsof":
+            out = f"p{generation[0]}\nn127.0.0.1:8766\n"
+        else:
+            assert command == ["/bin/ps", "-p", str(generation[0]), "-o", "uid=,lstart="]
+            out = f"{os.getuid()} {generation[1]}\n"
+        return subprocess.CompletedProcess(command, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(desktop.subprocess, "run", inspect)
+    api = SimpleNamespace(run=lambda command, **kwargs: actions.append(command[-1]))
+    with pytest.raises(RuntimeError, match="listener identity changed during signed readiness"):
+        desktop._wait_approval_console(api, path, {"ProgramArguments": argv})
+    assert actions == ["/config"]
 
 
 @pytest.mark.parametrize("difference", ["path", "program", "arguments"])
@@ -489,6 +547,7 @@ def services(desktop, monkeypatch, tmp_path):
     monkeypatch.setattr(desktop, "stop", lambda api, label, **kw: log.append(("stop", label)))
     monkeypatch.setattr(desktop, "start", lambda api, path: log.append(("start", path.name)))
     monkeypatch.setattr(desktop, "service_disabled", lambda label: False)
+    monkeypatch.setattr(desktop, "_approval_listener_generation", lambda *a: (41, "fixture"))
     monkeypatch.setattr(desktop, "app_processes", lambda app: [])
     monkeypatch.setattr(desktop, "start_app", lambda api, app: [])
 
@@ -613,6 +672,191 @@ def recorded_previous_release(services):
 
 def plist(services, name):
     return plistlib.loads((services.agents / f"com.kirabridge.{name}.plist").read_bytes())
+
+
+@pytest.mark.parametrize("outcome", ["manual_rollback", "automatic_rollback", "unhealthy"])
+def test_local_desktop_preserves_auxiliary_services(
+    desktop, services, monkeypatch, tmp_path, outcome
+):
+    module = services.api.activate.__globals__
+    args = services.args
+    args.desktop = args.preserve_aux_services = True
+    args.launcher = tmp_path / "kirabridge"
+    args.plist = services.agents / "com.kirabridge.bridge.plist"
+    args.config.write_text("unchanged")
+    args.launcher.write_text("unchanged")
+    args.plist.write_text("unchanged")
+    target = services.release("exact-release")
+    args.bundle = target
+    manifest = json.loads((target / "release.json").read_text())
+    manifest.update(version="0.8.0rc91", commit="a" * 40)
+    services.api.jwrite(target / "release.json", manifest)
+    args.prefix.mkdir()
+    current = args.prefix / "current.json"
+    previous = {
+        **manifest,
+        "release": str(target),
+        "canonical_service_environment": {"HOME": str(tmp_path)},
+        "chat_events_sender_sha256": "b" * 64,
+    }
+    services.api.jwrite(current, previous)
+    for label in ("chatgpt", "chat-events-http", "remote-relay"):
+        (services.agents / f"com.kirabridge.{label}.plist").write_bytes(b"untouched")
+    auxiliary = {path: path.read_bytes() for path in services.agents.glob("*.plist")}
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("A local desktop update touched Core or an auxiliary service")
+
+    for name in (
+        "fresh_config",
+        "preflight_localdata_aux_services",
+        "preflight_localdata_bridge_environment",
+        "start_service",
+        "stop_service",
+        "sync_aux_services",
+        "restore_aux_services",
+        "_restart_owned_tunnel",
+        "prune_install_history",
+        "ensure_macos_family_folder",
+        "final_check",
+    ):
+        monkeypatch.setitem(module, name, forbidden)
+    monkeypatch.setitem(module, "require_visible_terminal", lambda args: None)
+    monkeypatch.setitem(module, "validate_service_owner", lambda args: None)
+    monkeypatch.setitem(module, "validate_launcher_owner", lambda args: None)
+    monkeypatch.setitem(module, "settings", lambda path: {})
+    monkeypatch.setitem(module, "loaded", lambda args: True)
+    health = None if outcome == "unhealthy" else {"version": "0.8.0rc91"}
+    monkeypatch.setitem(module, "running_release_health", lambda *args: health)
+    monkeypatch.setitem(
+        module,
+        "desktop_module",
+        lambda args: SimpleNamespace(
+            snapshot=lambda _api, *a, **k: desktop.snapshot(services.api, *a, **k),
+            activate=lambda _api, *a: desktop.activate(services.api, *a),
+            restore=lambda _api, *a: desktop.restore(services.api, *a),
+        ),
+    )
+    if outcome == "unhealthy":
+        monkeypatch.setitem(module, "desktop_module", forbidden)
+        with pytest.raises(RuntimeError, match="requires a verified healthy running release"):
+            module["activate"](args, target)
+    elif outcome == "automatic_rollback":
+
+        def fail(*args):
+            raise RuntimeError("Approval readiness failed")
+
+        monkeypatch.setattr(desktop, "_wait_approval_console", fail)
+        with pytest.raises(RuntimeError, match="Approval readiness failed"):
+            module["activate"](args, target)
+    else:
+        module["activate"](args, target)
+        active = json.loads(current.read_text())
+        assert [row["name"] for row in active["desktop"]["services"]] == ["approvals"]
+        assert active["preserve_aux_services"] and active["desktop_local_only"]
+        assert active["chat_events_sender_sha256"] == previous["chat_events_sender_sha256"]
+        assert active["canonical_service_environment"] == previous["canonical_service_environment"]
+        args.preserve_aux_services = False
+        module["rollback"](args)
+    assert json.loads(current.read_text()) == previous
+    assert all(path.read_bytes() == data for path, data in auxiliary.items())
+    assert all(
+        "com.kirabridge.approvals" in service
+        for action, service in services.log
+        if action in ("stop", "start")
+    )
+
+
+def test_preserved_aux_requires_identical_installed_payload_without_legacy_manifest_hashes(
+    services, monkeypatch, tmp_path
+):
+    previous, candidate, bundle = [tmp_path / name for name in ("before", "after", "bundle")]
+    payload = {"uv.lock": b"locked", "src/kirabridge/runtime.py": b"same source"}
+    for root in (previous, candidate):
+        for name, data in payload.items():
+            path = root / "source" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    bundle.mkdir()
+    version = "0.8.0rc91"
+    old = {"version": version, "release": str(previous), "lock_sha256": "a" * 64, "files": {}}
+    manifest = {"version": version, "commit": "b" * 40, "lock_sha256": old["lock_sha256"]}
+    (bundle / "release.json").write_text(
+        json.dumps(
+            {
+                **manifest,
+                "files": {
+                    "payload/" + name: hashlib.sha256(data).hexdigest()
+                    for name, data in payload.items()
+                },
+            }
+        )
+    )
+    source = {"source_tree_sha256": "c" * 64, "source_file_count": 1}
+    match = services.api._auxiliary_runtime_matches
+    monkeypatch.setitem(match.__globals__, "release_source", lambda path: source)
+    args = SimpleNamespace(bundle=bundle)
+    assert match(args, old, candidate, manifest, {"runtime": source})
+    (previous / "source/src/kirabridge/runtime.py").write_text("different")
+    assert not match(args, old, candidate, manifest, {"runtime": source})
+
+
+@pytest.mark.parametrize("compensating", [False, True])
+def test_core_rollback_uses_recorded_auxiliary_preservation(
+    services, monkeypatch, tmp_path, compensating
+):
+    module = services.api.rollback.__globals__
+    args = services.args
+    args.launcher = tmp_path / "kirabridge"
+    args.plist = services.agents / "com.kirabridge.bridge.plist"
+    backup = args.prefix / "backups" / "core"
+    backup.mkdir(parents=True)
+    (backup / "launcher.before").write_bytes(b"old launcher")
+    (backup / "service.before.plist").write_bytes(b"old service")
+    args.launcher.write_bytes(b"new launcher")
+    args.plist.write_bytes(b"new service")
+    current = args.prefix / "current.json"
+    previous = {"release": str(tmp_path / "old-release"), "version": "0.8.0rc91"}
+    services.api.jwrite(
+        current,
+        {
+            "release": str(tmp_path / "new-release"),
+            "backup": str(backup),
+            "previous": previous,
+            "previous_version": previous["version"],
+            "config": str(args.config),
+            "launcher": str(args.launcher),
+            "plist": str(args.plist),
+            "service": "launchd",
+            "had_wrapper": True,
+            "had_plist": True,
+            "was_loaded": True,
+            "preserve_aux_services": True,
+        },
+    )
+    for name in (
+        "require_visible_terminal",
+        "validate_service_owner",
+        "require_diagnostic_compatibility",
+        "require_queue_compatibility",
+        "wait_health",
+    ):
+        monkeypatch.setitem(module, name, lambda *args, **kwargs: None)
+    monkeypatch.setitem(module, "idle_guard", lambda *a, **k: contextlib.nullcontext())
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Core rollback restarted an auxiliary service")
+
+    monkeypatch.setitem(module, "_restart_owned_tunnel", forbidden)
+    monkeypatch.setitem(module, "restore_aux_services", forbidden)
+    actions = []
+    monkeypatch.setitem(module, "stop_service", lambda args: actions.append("stop"))
+    monkeypatch.setitem(module, "start_service", lambda args: actions.append("start"))
+    module["rollback"](args, _compensating=compensating)
+    assert actions == ["stop", "start"]
+    assert args.launcher.read_bytes() == b"old launcher"
+    assert args.plist.read_bytes() == b"old service"
+    assert json.loads(current.read_text()) == previous
 
 
 def test_upgrade_does_not_start_services_that_were_off_or_are_disabled(
@@ -1110,6 +1354,355 @@ def test_console_plist_on_an_older_release_is_found_down_the_previous_chain(desk
     assert path.read_bytes() == original
 
 
+def _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path):
+    home = tmp_path / "canonical-home"
+    config_dir = home / "KiraBridge/LocalData/config"
+    config_dir.mkdir(parents=True)
+    config_dir.chmod(0o700)
+    config = config_dir / "config.toml"
+    config.write_text("data_dir = '/private/state'\n")
+    config.chmod(0o600)
+    config_alias = home / ".config/kirabridge"
+    config_alias.parent.mkdir(parents=True)
+    config_alias.symlink_to(config_dir, target_is_directory=True)
+    runtime_root = home / "KiraBridge/LocalData/runtime"
+    prefix = runtime_root / "install"
+    prefix.mkdir(parents=True)
+    runtime_root.chmod(0o700)
+    alias_root = home / ".local/share/kirabridge"
+    alias_root.parent.mkdir(parents=True)
+    alias_root.symlink_to(runtime_root, target_is_directory=True)
+    monkeypatch.setattr(desktop.Path, "home", lambda: home)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    services.args.prefix = prefix
+    services.args.config = config
+
+    current_release, previous, source, release = recorded_previous_release(services)
+    alias_release = alias_root / "install/releases" / release.name
+    backup = Path(previous["backup"])
+    alias_backup = alias_root / "install/backups" / backup.name
+    previous["release"] = str(alias_release)
+    previous["backup"] = str(alias_backup)
+    transaction_path = backup / "transaction.json"
+    transaction = json.loads(transaction_path.read_text())
+    transaction.update(release=str(alias_release), backup=str(alias_backup))
+    transaction_path.write_text(json.dumps(transaction))
+    transaction_path.chmod(0o600)
+
+    old = {
+        "release": str(current_release),
+        "previous": previous,
+        "previous_source": source,
+    }
+    return SimpleNamespace(
+        home=home,
+        prefix=prefix,
+        alias_root=alias_root,
+        release=release,
+        current_release=current_release,
+        previous=previous,
+        source=source,
+        old=old,
+        alias_runtime=alias_release / "source/.venv/bin/python",
+    )
+
+
+def test_console_previous_chain_accepts_exact_legacy_release_alias(
+    desktop, services, monkeypatch, tmp_path
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    verified = desktop._verified_previous_chain(
+        services.api,
+        SimpleNamespace(prefix=case.prefix),
+        case.old,
+        str(case.alias_runtime),
+    )
+    assert verified == case.alias_runtime
+
+
+@pytest.mark.parametrize("shadow_runtime", [False, True])
+def test_console_previous_chain_verifies_legacy_venv_with_canonical_records(
+    desktop, services, monkeypatch, tmp_path, shadow_runtime
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    backup = case.prefix / "backups" / Path(case.previous["backup"]).name
+    case.previous.update(release=str(case.release), backup=str(backup))
+    transaction_path = backup / "transaction.json"
+    transaction_path.write_text(json.dumps(case.previous))
+
+    if shadow_runtime:
+        relative = case.alias_runtime.relative_to(case.alias_root)
+        base_python = case.alias_runtime.resolve(strict=True)
+        foreign_root = case.home / "outside-runtime"
+        foreign_python = foreign_root / relative
+        foreign_python.parent.mkdir(parents=True)
+        foreign_python.symlink_to(base_python)
+        case.alias_root.unlink()
+        case.alias_root.symlink_to(foreign_root, target_is_directory=True)
+        assert case.alias_runtime.resolve(strict=True) == base_python
+
+    verified = desktop._verified_previous_chain(
+        services.api,
+        SimpleNamespace(prefix=case.prefix),
+        case.old,
+        str(case.alias_runtime),
+    )
+    assert verified == (None if shadow_runtime else case.alias_runtime)
+
+
+def test_console_previous_chain_reaches_legacy_alias_after_same_release_record(
+    desktop, services, monkeypatch, tmp_path
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    repeated_release = case.prefix / "releases/0.8.0rc91-d1bbe15667ba"
+    repeated_release.mkdir(mode=0o700)
+    repeated = {
+        "version": "0.8.0rc91",
+        "commit": "d1bbe15667ba" + "38a9e4999958974bdf9f0e4d49c9",
+        "source_commit": "d1bbe15667ba" + "38a9e4999958974bdf9f0e4d49c9",
+        "release": str(repeated_release),
+        "backup": str(case.prefix / "backups/reinstall"),
+        "previous": case.previous,
+        "previous_source": case.source,
+    }
+    old = {
+        "release": str(repeated_release),
+        "previous": repeated,
+        "previous_source": case.source,
+    }
+    verified = desktop._verified_previous_chain(
+        services.api,
+        SimpleNamespace(prefix=case.prefix),
+        old,
+        str(case.alias_runtime),
+    )
+    assert verified == case.alias_runtime
+
+
+def _legacy_console_definition(desktop, services, case):
+    home = case.home
+    agents = home / "Library/LaunchAgents"
+    agents.mkdir(parents=True)
+    target = case.current_release
+    (target / "release.json").write_text(json.dumps({"native_app_required": True}))
+    sender = target / "source/integrations/chat-events/serve.py"
+    sender.parent.mkdir(parents=True)
+    sender.write_text("sender")
+
+    canonical_argv = desktop.release_argv(services.api, services.args, target, "approvals")
+    approvals = list(canonical_argv)
+    approvals[0] = str(case.alias_runtime)
+    approvals[4] = str(home / ".config/kirabridge/config.toml")
+    approval_path = agents / "com.kirabridge.approvals.plist"
+    approval_path.write_bytes(
+        plistlib.dumps({"Label": "com.kirabridge.approvals", "ProgramArguments": approvals})
+    )
+    grok = [
+        str(target / "source/.venv/bin/python"),
+        "-m",
+        "kirabridge.cli",
+        "--config",
+        str(case.home / "KiraBridge/LocalData/config/config.toml"),
+        "grok-connector",
+        "serve",
+    ]
+    (agents / "com.kirabridge.grok-app.plist").write_bytes(
+        plistlib.dumps({"Label": "com.kirabridge.grok-app", "ProgramArguments": grok})
+    )
+    chat_events = [
+        str(target / "source/.venv/bin/python"),
+        str(sender),
+        "--config",
+        str(case.home / "KiraBridge/LocalData/config/config.toml"),
+        "--principal",
+        "chatgpt",
+        "--state",
+        str(case.home / "KiraBridge/LocalData/config/event-state"),
+        "--sender-only",
+    ]
+    (agents / "com.kirabridge.chat-events.plist").write_bytes(
+        plistlib.dumps({"Label": "com.kirabridge.chat-events", "ProgramArguments": chat_events})
+    )
+    backup = case.prefix / "backups/candidate"
+    backup.mkdir(mode=0o700)
+    return target, approval_path, backup
+
+
+def test_desktop_snapshot_accepts_canonical_installer_with_legacy_console_paths(
+    desktop, services, monkeypatch, tmp_path
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    target, _, backup = _legacy_console_definition(desktop, services, case)
+
+    state = desktop.snapshot(services.api, services.args, target, case.old, backup)
+    approval_state = next(row for row in state["services"] if row["name"] == "approvals")
+    assert approval_state["was_loaded"] is True
+    assert approval_state["before_sha256"]
+
+
+def _mock_console_config_validation(services, rejected):
+    checks = []
+    real_run = services.api.run
+
+    def run(argv, **kwargs):
+        if "-c" in argv:
+            code = argv[argv.index("-c") + 1]
+            if "load_config(sys.argv[1])" in code:
+                assert argv[1:4] == ["-I", "-B", "-c"]
+                assert "approval-server" not in argv
+                checks.append(("config", str(argv[0]), argv[-1]))
+                if str(argv[0]) in rejected:
+                    raise RuntimeError("could not parse native protocol version")
+            elif "from kirabridge.console_runtime import probe" in code:
+                checks.append(("signed health", str(argv[0]), argv[-1]))
+        return real_run(argv, **kwargs)
+
+    services.api.run = run
+    return checks
+
+
+@pytest.mark.parametrize("reject_candidate", [False, True])
+def test_desktop_snapshot_preserves_running_console_without_compatible_rollback(
+    desktop, services, monkeypatch, tmp_path, reject_candidate
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    target, path, backup = _legacy_console_definition(desktop, services, case)
+    original = path.read_bytes()
+    candidate_runtime = str(services.api.python(target))
+    rejected = {str(case.alias_runtime)}
+    if reject_candidate:
+        rejected.add(candidate_runtime)
+    checks = _mock_console_config_validation(services, rejected)
+    error = "Release approval runtime" if reject_candidate else "no compatible rollback target"
+
+    with pytest.raises(RuntimeError, match=error):
+        desktop.snapshot(services.api, services.args, target, case.old, backup)
+
+    assert checks[0] == ("config", candidate_runtime, str(services.args.config))
+    if not reject_candidate:
+        assert checks[1] == ("config", str(case.alias_runtime), str(services.args.config))
+        assert (backup / "approvals.before.plist").read_bytes() == original
+    assert path.read_bytes() == original
+    assert not (backup / "approvals.rollback.plist").exists()
+    assert not any(action in {"stop", "start"} for action, _ in services.log)
+
+
+@pytest.mark.parametrize("interrupted", [None, "unloaded", "published"])
+def test_same_release_desktop_rollback_keeps_compatible_console_and_restores_gui(
+    desktop, services, monkeypatch, tmp_path, interrupted
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    target, path, backup = _legacy_console_definition(desktop, services, case)
+    original = path.read_bytes()
+    path.chmod(0o644)
+    app = case.home / "Applications/KiraBridge.app"
+    app.mkdir(parents=True)
+    (app / "binary").write_bytes(b"old gui")
+    case.old["files"] = {"native/KiraBridge.app/binary": services.api.sha(app / "binary")}
+    checks = _mock_console_config_validation(services, {str(case.alias_runtime)})
+    approval_label = "com.kirabridge.approvals"
+    loaded_console = True
+    fail_when_stopped = interrupted == "unloaded"
+    fail_when_published = interrupted == "published"
+    old_job, old_stop, old_start = desktop.job, desktop.stop, desktop.start
+    old_atomic = services.api.atomic
+
+    def job(api, label, **kwargs):
+        return loaded_console if label == approval_label else old_job(api, label, **kwargs)
+
+    def stop(api, label, **kwargs):
+        nonlocal loaded_console, fail_when_stopped
+        old_stop(api, label, **kwargs)
+        if label == approval_label:
+            loaded_console = False
+            if fail_when_stopped:
+                fail_when_stopped = False
+                raise RuntimeError("activation interrupted after console unload")
+
+    def start(api, service_path):
+        nonlocal loaded_console
+        old_start(api, service_path)
+        if service_path == path:
+            loaded_console = True
+
+    def atomic(destination, *args, **kwargs):
+        nonlocal fail_when_published
+        old_atomic(destination, *args, **kwargs)
+        if destination == path and fail_when_published:
+            fail_when_published = False
+            raise RuntimeError("activation interrupted after console publication")
+
+    monkeypatch.setattr(desktop, "job", job)
+    monkeypatch.setattr(desktop, "stop", stop)
+    monkeypatch.setattr(desktop, "start", start)
+    monkeypatch.setattr(services.api, "atomic", atomic)
+
+    state = desktop.snapshot(
+        services.api, services.args, target, case.old, backup, desktop_only=True
+    )
+    row = state["services"][0]
+    assert row["compatible_console_fallback"]
+    raw_backup = backup / "approvals.before.plist"
+    rollback_plist = backup / "approvals.rollback.plist"
+    expected = desktop.release_argv(services.api, services.args, target, "approvals")
+    assert raw_backup.read_bytes() == original
+    assert plistlib.loads(rollback_plist.read_bytes())["ProgramArguments"] == expected
+    active = {"backup": str(backup), "desktop": state}
+    current = case.prefix / "current.json"
+    if interrupted:
+        with pytest.raises(RuntimeError, match="activation interrupted"):
+            desktop.activate(services.api, services.args, target, active, current)
+        active = json.loads(current.read_text())
+    else:
+        desktop.activate(services.api, services.args, target, active, current)
+    checks.clear()
+    services.log.clear()
+
+    desktop.restore(services.api, active, current)
+
+    assert (app / "binary").read_bytes() == b"old gui"
+    assert plistlib.loads(path.read_bytes())["ProgramArguments"] == expected
+    assert path.stat().st_mode & 0o777 == 0o644
+    assert raw_backup.read_bytes() == original
+    assert json.loads((backup / "transaction.json").read_text())["desktop"]["services"][0][
+        "restored"
+    ]
+    assert checks == [(kind, expected[0], expected[4]) for kind in ("config", "signed health")]
+    assert loaded_console
+    assert (("start", path.name) in services.log) == bool(interrupted)
+    assert (("stop", approval_label) in services.log) == (interrupted == "unloaded")
+
+
+@pytest.mark.parametrize("mutation", ["foreign_runtime_alias", "wrong_commit", "journal_path"])
+def test_console_previous_chain_rejects_unproven_legacy_alias(
+    desktop, services, monkeypatch, tmp_path, mutation
+):
+    case = _legacy_previous_approval_chain(desktop, services, monkeypatch, tmp_path)
+    runtime = str(case.alias_runtime)
+    if mutation == "foreign_runtime_alias":
+        foreign_root = case.home / "outside-runtime"
+        foreign_root.mkdir()
+        case.alias_root.unlink()
+        case.alias_root.symlink_to(foreign_root, target_is_directory=True)
+    elif mutation == "wrong_commit":
+        case.previous["commit"] = "f" * 40
+    else:
+        backup = case.prefix / "backups" / Path(case.previous["backup"]).name
+        transaction_path = backup / "transaction.json"
+        transaction = json.loads(transaction_path.read_text())
+        transaction["release"] = str(case.release)
+        transaction_path.write_text(json.dumps(transaction))
+        transaction_path.chmod(0o600)
+
+    verified = desktop._verified_previous_chain(
+        services.api,
+        SimpleNamespace(prefix=case.prefix),
+        case.old,
+        runtime,
+    )
+    assert verified is None
+
+
 def test_previous_chain_walk_stops_on_a_loop(desktop, services):
     target = services.release("rc89")
     current_release, older, source, older_release = recorded_previous_release(services)
@@ -1128,3 +1721,15 @@ def test_previous_chain_walk_stops_on_a_loop(desktop, services):
             backup,
         )
     assert services.log == []
+
+
+def test_system_application_destination_is_exact(desktop, tmp_path):
+    with pytest.raises(RuntimeError, match="Unexpected system application"):
+        desktop.system_app_files(tmp_path / "KiraBridge.app")
+
+
+def test_system_kiros_rollback_preserves_changed_app(desktop, monkeypatch, tmp_path):
+    monkeypatch.setattr(desktop, "system_app_files", lambda path: {"binary": "changed"})
+    state = {"services": [], "kiros_expected": {"binary": "verified"}, "kiros_before": None}
+    with pytest.raises(RuntimeError, match="KirOS changed"):
+        desktop.restore(None, {"backup": str(tmp_path), "desktop": state})

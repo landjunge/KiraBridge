@@ -62,6 +62,22 @@ Install the launcher without a service: `sh install.sh --yes --language en --ser
 are kept. New tasks, results and UNKNOWN states stay in the current database.
 Rollback does not copy an old database backup over that data.
 
+**Headless KirOS in the development package.** The archive includes a wheel
+from the KirOS commit recorded in the central release version source. The installer
+checks the commit and SHA-256, installs this wheel offline into the release
+environment and checks `kiros --version`. Initial KiraBridge preparation
+still requires network access. No desktop app or additional service is started.
+
+After activation, run `~/.local/bin/kiros --version`. A custom `--launcher`
+places the managed command in the same directory as `kirabridge`. If a
+separate file or link already occupies that path, or after `--prepare-only`,
+use `<install-dir>/.venv/bin/kiros --version`. Older packages may lack KirOS.
+
+The matched ChatGPT Events facade and sender source is under
+`<install-dir>/integrations/chat-events/`. It shares this package’s Core source.
+Configure the existing Events services separately as described in the included
+README. Preparation leaves existing service definitions and processes alone.
+
 The service is the user unit `kirabridge.service`:
 
 ```sh
@@ -148,5 +164,8 @@ Use the same paths as the installation:
   --service systemd-user
 ```
 
-Rollback restores the previous launcher and unit. Configuration, credentials,
+Rollback restores the previous launcher and unit. It restores the previous
+managed `kiros` launcher or removes the one added by this release. Independent
+or subsequently replaced launchers are preserved. Configuration, credentials,
 tasks and UNKNOWN states remain the current files.
+The package version and the ThreadDesk, KirOS and TollGate source commits are maintained together in [the validated release version source](../src/kirabridge/release-versions.json). Linux server packages and desktop packages consume that same source.

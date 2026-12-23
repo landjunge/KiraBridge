@@ -132,6 +132,15 @@ async def test_advisory_read_annotation_never_grants_batch_access(bridge):
 @pytest.mark.parametrize(
     ("name", "arguments"),
     [
+        ("logic_compose", {}),
+        ("logic_analyze", {"path": "mix.wav"}),
+        ("logic_plugins", {"search": "compressor", "offset": 0}),
+        ("logic_status", {}),
+        ("logic_editor", {}),
+        ("etc_status", {}),
+        ("etc_show_inventory", {"expected_show": "test-show"}),
+        ("etc_read_group", {"group": 1, "expected_show": "test-show"}),
+        ("etc_read_cue", {"cue": 1, "expected_show": "test-show"}),
         ("midi_ports", {}),
         ("midi_router_status", {}),
         ("midi_mcu_state", {}),
@@ -150,6 +159,8 @@ async def test_application_reads_are_batchable_with_read_only_annotations(bridge
 @pytest.mark.parametrize(
     "name",
     [
+        "logic_control",
+        "etc_play_cue",
         "midi_send",
         "midi_router_set",
         "midi_router_remove",
@@ -169,6 +180,55 @@ async def test_application_reads_are_batchable_with_read_only_annotations(bridge
 async def test_application_writes_never_enter_read_batch(bridge, name):
     with pytest.raises(BridgeError, match="whitelist"):
         module._validated_calls(create_server(bridge), [{"tool": name, "arguments": {}}])
+
+
+async def test_fresh_agent_discovers_bundled_logic_knowledge(bridge, monkeypatch, tmp_path):
+    monkeypatch.setenv("KIRABRIDGE_FAMILY_HOME", str(tmp_path / "empty-family"))
+    server = create_server(bridge)
+    tools = {tool.name: tool for tool in await server.list_tools()}
+    assert "Call without arguments to load" in tools["logic_knowledge"].description
+
+    phrases = {
+        "trockene Pop-Drums": "swedien-trockene-pop-drums",
+        "Techno-Übergang": "hawtin-loop-uebergang",
+        "Motiv vom Cello ans Horn": "pope-instrumentenuebergabe",
+    }
+    calls = [{"tool": "logic_knowledge"}] + [
+        {"tool": "logic_knowledge", "arguments": {"query": phrase}} for phrase in phrases
+    ]
+    reply = await module.read_tool_batch(server, bridge, "local", calls)
+
+    assert reply["all_succeeded"]
+    skill, *searches = [item["result"]["structuredContent"] for item in reply["results"]]
+    assert skill["skill"] == "kira-logic"
+    assert "(README.md)" in skill["markdown"]
+    assert "(cards/" in skill["overview"]
+    for search, expected in zip(searches, phrases.values(), strict=True):
+        first = search["results"][0]
+        assert first["id"] == expected
+        assert first["sources"]
+        assert first["status"]
+
+
+async def test_application_read_uses_the_same_registered_handler_and_read_batch_path(bridge):
+    server, seen = create_server(bridge), []
+
+    def logic_status() -> dict[str, Any]:
+        seen.append("logic")
+        return {"project": "Kira-test.logicx", "playing": 0}
+
+    replace_tool(server, "logic_status", logic_status)
+    result = await module.read_tool_batch(
+        server, bridge, "local", [{"tool": "logic_status", "arguments": {}}]
+    )
+
+    assert result["complete"] and result["all_succeeded"]
+    assert result["results"][0]["tool"] == "logic_status"
+    assert result["results"][0]["result"]["structuredContent"] == {
+        "project": "Kira-test.logicx",
+        "playing": 0,
+    }
+    assert seen == ["logic"]
 
 
 async def test_real_http_context_envelopes_and_foreign_task_checks(batch_http, config):

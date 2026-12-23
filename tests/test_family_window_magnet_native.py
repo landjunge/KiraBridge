@@ -15,19 +15,40 @@ def test_family_window_magnet_propagates_outer_frames(tmp_path):
     fixture.write_text(
         """
 import AppKit
+import Darwin
 
 NSApplication.shared.setActivationPolicy(.prohibited)
 let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let store = FamilyMagnetStore(directory: directory)
+let ownership = directory.appendingPathComponent("shared")
+let owner = try FamilyWindowMagnet.claimKirOS(directory: ownership)!
+let competing = try FamilyWindowMagnet.claimKirOS(directory: ownership)
+precondition(competing == nil)
+close(owner)
+let nextOwner = try FamilyWindowMagnet.claimKirOS(directory: ownership)!
+close(nextOwner)
 let workArea = NSRect(x: -100, y: 25, width: 1728, height: 1117)
 let preferred = FamilyWindowMagnet.centeredFrame(size: NSSize(width: 1440, height: 780),
                                                  in: workArea)
+precondition(FamilyWindowMagnet.installedURL("agent-authority")?.path ==
+             "/Applications/Agent Authority.app")
+precondition(FamilyWindowMagnet.installedURL("../Archive") == nil)
+for id in FamilyWindowMagnet.bundleIDs.keys {
+    precondition(FamilyWindowMagnet.installedURL(id)?.deletingLastPathComponent().path ==
+                 "/Applications")
+}
 let activeBundle = URL(fileURLWithPath: "/release/active/native/KirOS.app")
 let olderBundle = URL(fileURLWithPath: "/release/older/native/KirOS.app")
 let activeTarget = FamilyWindowMagnet.launchTarget(
     preferredBundle: activeBundle, runningBundles: [olderBundle], installedBundle: olderBundle)
-precondition(activeTarget.bundle == activeBundle)
-precondition(activeTarget.createsNewInstance)
+precondition(activeTarget.bundle == olderBundle && !activeTarget.createsNewInstance)
+let ambiguous = FamilyWindowMagnet.launchTarget(
+    preferredBundle: activeBundle, runningBundles: [olderBundle, activeBundle],
+    installedBundle: activeBundle)
+precondition(ambiguous.bundle == nil && !ambiguous.createsNewInstance)
+let fresh = FamilyWindowMagnet.launchTarget(
+    preferredBundle: activeBundle, runningBundles: [], installedBundle: olderBundle)
+precondition(fresh.bundle == activeBundle && !fresh.createsNewInstance)
 let existingTarget = FamilyWindowMagnet.launchTarget(
     preferredBundle: activeBundle, runningBundles: [activeBundle], installedBundle: olderBundle)
 precondition(existingTarget.bundle == activeBundle && !existingTarget.createsNewInstance)

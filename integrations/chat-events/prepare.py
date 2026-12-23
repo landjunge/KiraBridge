@@ -6,7 +6,27 @@ import json
 import os
 import plistlib
 import shlex
+import sys
 from pathlib import Path
+
+
+def sender_unit(common, config):
+    """Render a passive user unit. No install section, daemon reload or enable."""
+    env = str(config.absolute().parent / "secrets.env")
+    if any(any(c in word for c in "\r\n\0") for word in [*common, env]):
+        raise ValueError("Invalid systemd argument")
+
+    # The ':' prefix disables systemd environment substitution in ExecStart.
+    def quote(word):
+        return '"' + word.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%") + '"'
+
+    argv = " ".join(quote(word) for word in [*common, "--sender-only"])
+    return (
+        "[Unit]\nDescription=KiraBridge MCP Events sender\nAfter=kirabridge.service\n"
+        "[Service]\nType=simple\nUMask=0077\nNoNewPrivileges=true\n"
+        f"EnvironmentFile=-{env.replace('%', '%%')}\n"
+        f"ExecStart=:{argv}\nRestart=no\nTimeoutStopSec=15\n"
+    )
 
 
 def main():
@@ -15,6 +35,11 @@ def main():
     parser.add_argument("--tunnel-profile", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--allow-callback-host", action="append", default=[])
+    parser.add_argument(
+        "--service-manager",
+        choices=("launchd", "systemd"),
+        default="systemd" if sys.platform == "linux" else "launchd",
+    )
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[2]
     python = repo / "integrations/chat-events/.venv/bin/python"
@@ -46,19 +71,26 @@ def main():
     candidate = root / "tunnel-profile.candidate.json"
     candidate.write_text(json.dumps(profile, indent=2) + "\n")
     candidate.chmod(0o600)
-    plist = {
-        "Label": "com.kirabridge.chat-events",
-        "ProgramArguments": [*common, "--sender-only"],
-        "WorkingDirectory": str(repo),
-        "RunAtLoad": True,
-        "KeepAlive": False,
-        "StandardOutPath": str(root / "sender.stdout.log"),
-        "StandardErrorPath": str(root / "sender.stderr.log"),
-    }
-    (root / "com.kirabridge.chat-events.candidate.plist").write_bytes(plistlib.dumps(plist))
-    (root / "com.kirabridge.chat-events.candidate.plist").chmod(0o600)
+    if args.service_manager == "systemd":
+        service = root / "kirabridge-chat-events.candidate.service"
+        service.write_text(sender_unit(common, args.config))
+    else:
+        plist = {
+            "Label": "com.kirabridge.chat-events",
+            "ProgramArguments": [*common, "--sender-only"],
+            "WorkingDirectory": str(repo),
+            "RunAtLoad": True,
+            "KeepAlive": False,
+            "StandardOutPath": str(root / "sender.stdout.log"),
+            "StandardErrorPath": str(root / "sender.stderr.log"),
+        }
+        service = root / "com.kirabridge.chat-events.candidate.plist"
+        service.write_bytes(plistlib.dumps(plist))
+    service.chmod(0o600)
     report = {
         "activated": False,
+        "candidate_service": str(service),
+        "service_manager": args.service_manager,
         "original_profile_unchanged": hashlib.sha256(args.tunnel_profile.read_bytes()).digest()
         == hashlib.sha256(raw).digest(),
         "original_profile_sha256": hashlib.sha256(raw).hexdigest(),

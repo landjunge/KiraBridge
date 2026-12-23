@@ -700,3 +700,33 @@ async def test_postmove_only_count_mismatch_reads_again_without_repeating_move(p
         assert postmove_reads == 2
     assert events == ["create", "receipt", "focus", "tag", "move"]
     assert leaf.native.await_count == 4
+
+
+@pytest.mark.parametrize("reason", ["timeout", "invalid_json", "persistent_timeout"])
+async def test_open_only_repeats_transient_initial_read(product, reason):
+    _, leaf, events, _, created = product
+    read = leaf.window_inventory
+    attempts = 0
+
+    async def inventory():
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1 or reason == "persistent_timeout":
+            error = BridgeError("session_transport_unavailable", "No valid inventory")
+            error.provider_error = {
+                "phase": "native_terminal_read",
+                "reason": "invalid_json" if reason == "invalid_json" else "timeout",
+            }
+            raise error
+        return await read()
+
+    leaf.window_inventory = inventory
+    if reason == "timeout":
+        result = await leaf.open("cd -- /private/work", on_created=created, principal="chatgpt")
+        assert result["separate_window"]
+        assert events == ["create", "receipt", "focus", "tag", "move"]
+    else:
+        with pytest.raises(BridgeError):
+            await leaf.open("cd -- /private/work", on_created=created, principal="chatgpt")
+        assert attempts == (1 if reason == "invalid_json" else 2)
+        assert not events

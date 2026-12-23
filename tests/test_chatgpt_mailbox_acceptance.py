@@ -92,6 +92,6 @@ async def test_mailbox_acceptance_requires_isolation(
     assert mailbox["delivered_to_recipient"] and mailbox["acknowledged"]
     assert mailbox["isolation_clean"] is (True if probe_available else None)
     assert mailbox["ok"] is probe_available
-    assert all(c["ok"] for k, c in summary["checks"].items() if k != "mailbox_round_trip")
+    assert all(c["ok"] for k, c in summary["checks"].items() if k != "message_history")
     assert summary["all_ok"] is probe_available
     assert status == (0 if probe_available else 1)

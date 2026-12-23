@@ -60,6 +60,13 @@ def test_messaging_defaults_fit_a_normal_multi_round_handover():
     assert config.messaging.max_runs_per_hour == 24
 
 
+def legacy_receipt(channel, identifier):
+    channel.store.db.execute(
+        "UPDATE messages SET delivered=1,receipt='legacy' WHERE id=?", (identifier,)
+    )
+    return channel.get("grok", identifier)
+
+
 def test_ordered_roundtrip_receipts_idempotency_and_ownership(channel, bridge):
     first, received = start_delivery(bridge, message(dispatch=True), sender="codex")
     assert first["sender"] == "codex" and first["position"] == 1
@@ -146,6 +153,7 @@ async def test_quotas_unicode_and_reply_loops_fail_before_insertion(
         channel.send("codex", message(dispatch=True))
     config.messaging.max_pending_per_recipient = 1
     first = channel.send("codex", message())
+    assert not channel.receive("grok")["messages"]
     assert channel.send("codex", message())["id"] == first["id"]
     # Passive history is not a pending input. Exercise the configured ceiling
     # against an outstanding transfer in a separate synthetic conversation.
@@ -575,7 +583,7 @@ def test_receiver_budget_notes_extra_provider_turns_and_still_claims(
     assert processing["evidence"]["conversation_runs"] >= 1
 
 
-async def test_long_poll_is_bounded_and_wakes_on_delivery(channel):
+async def test_long_poll_never_delivers_history(channel):
     with pytest.raises(BridgeError, match="20 seconds"):
         await channel.wait("grok", wait_seconds=21)
     waiting = asyncio.create_task(channel.wait("grok", wait_seconds=2))

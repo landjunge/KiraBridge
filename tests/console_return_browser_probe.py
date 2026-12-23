@@ -208,7 +208,7 @@ class Fixture:
                 "text/html"
                 if file.suffix == ".html"
                 else "application/javascript"
-                if file.suffix == ".js"
+                if file.suffix in {".js", ".mjs"}
                 else "image/svg+xml"
                 if file.suffix == ".svg"
                 else "image/png"
@@ -302,6 +302,13 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
     assert "Sitzungskatalog vollständig" in await state.inner_text()
     assert await state.locator("time").get_attribute("datetime") == SOURCE_TIME
     await field.fill("keep this draft")
+    # Window focus can reorder the native inventory without changing either process.
+    await select.evaluate("s => window.firstOption = s.options[1]")
+    fixture.catalog = {**CATALOG, "sessions": list(reversed(CATALOG["sessions"]))}
+    await refresh()
+    assert await select.evaluate("s => s.options[1] === window.firstOption")
+    assert await select.input_value() == PANE
+    assert await field.input_value() == "keep this draft"
 
     async def check_blocked():
         assert await page.locator("#terminal-send").is_disabled()
@@ -317,9 +324,19 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
         else:
             await page.locator(f'[data-view="{view}"]').click()
 
-    fixture.catalog = {**CATALOG, "catalog_status": "incomplete", "last_complete_at": None}
+    fixture.catalog = {
+        **CATALOG,
+        "catalog_status": "incomplete",
+        "last_complete_at": None,
+        "transport_observations": {
+            "terminal_app": COMPLETE_SOURCE,
+            "tmux": {**COMPLETE_SOURCE, "catalog_status": "unavailable", "last_complete_at": None},
+        },
+    }
     await refresh()
-    assert "Sitzungskatalog unvollständig" in await state.inner_text()
+    assert (
+        "Sitzungskatalog unvollständig (alle Quellen) · Gewählte Quelle" in await state.inner_text()
+    )
     assert "Terminal.app – Erfassung vollständig" in await state.inner_text()
     assert await state.locator("time").get_attribute("datetime") == SOURCE_TIME
     assert not await page.locator("#terminal-send").is_disabled()
@@ -327,7 +344,8 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
         await page.evaluate("window.kbSetLanguage('en')")
     else:
         await page.locator('.kb-language [data-kb-language="en"]').click()
-    assert "Session catalog incomplete" in await state.inner_text()
+    assert "Session catalog incomplete (all sources) · Selected source" in await state.inner_text()
+    assert "tmux – Check unavailable" in await state.inner_text()
     assert "Program is running" in await select.locator("option:checked").inner_text()
     assert await state.evaluate("element => element.scrollWidth <= element.clientWidth")
     await page.screenshot(path=str(screenshot))
@@ -419,8 +437,17 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
     fixture.catalog_gate.set()
     await page.evaluate("actionQueue")
     assert "Session catalog unavailable" in await state.inner_text()
-    assert await state.locator("time").get_attribute("datetime") == CATALOG_TIME
-    assert await select.is_disabled()
+    # The retained selection still reports its own source time.
+    assert await state.locator("time").get_attribute("datetime") == SOURCE_TIME
+    # Preserve the selected option and draft without allowing an unconfirmed action.
+    assert await select.input_value() == PANE
+    assert "Status unconfirmed" in await select.locator("option:checked").inner_text()
+    await check_blocked()
+    fixture.catalog = CATALOG.copy()
+    await refresh()
+    assert await select.input_value() == PANE
+    await page.wait_for_function("!document.querySelector('#terminal-return').disabled")
+    assert not fixture.posts
     observation["catalog_checks"] = fixture.catalog_checks
     observation["screenshot"] = str(screenshot)
 
@@ -661,7 +688,9 @@ async def run_case(browser, engine, name, output):
         assert not fixture.errors
         observation["passed"] = True
     except Exception as error:
-        observation["error"] = str(error)
+        import traceback
+
+        observation["error"] = str(error) or traceback.format_exc()
     finally:
         observation.update(
             requests=fixture.posts, status_reads=fixture.status_reads, script_errors=fixture.errors

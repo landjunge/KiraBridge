@@ -1,0 +1,65 @@
+{
+ "plugin_id": "logic:gain",
+ "name_en": "Gain",
+ "name_de": "Gain",
+ "kind": "audio_fx",
+ "category_en": "Utility",
+ "category_de": "Utilities und Werkzeuge",
+ "menu_path_en": "Audio FX > Utility > Gain",
+ "menu_status": "Handbuch (DE, 12.2) nennt „Utility“ > „Gain“ im Menü „Audioeffekte“; Localizable.strings übersetzt teils anders (z. B. Dynamics→Dynamik) – live zu prüfen",
+ "formats": {
+  "values": [
+   "Mono",
+   "Mono→Stereo",
+   "Stereo"
+  ],
+  "status": "dokumentiert",
+  "source": "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"
+ },
+ "standalone": true,
+ "legacy": false,
+ "logic_number": {
+  "emag": 183,
+  "sub": 0
+ },
+ "presets_factory": 7,
+ "depth": "tief",
+ "documented": {
+  "status": "ja",
+  "urls": [
+   "https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"
+  ]
+ },
+ "installed": {
+  "status": "ja",
+  "evidence": [
+   "Logic Pro.app/Contents/Resources/Plug-In Settings/Gain/CSParameterOrder.plist",
+   "/Library/Application Support/Logic/Plug-In Settings/Gain",
+   "DefaultPluginMapping.plist: EMAG|0183|0000 = 'Gain'"
+  ]
+ },
+ "value_encoding": {
+  "pst_header": "'GAMETSPP' little-endian bzw. 'EMAGPPST' big-endian; hier BE",
+  "value_layout": "float32 ab Offset 0x18; Parameter-ID k bei Offset 0x1C + 4·k",
+  "value_kind": "physikalisch (dB, ms, Hz, %, Menü-/Schalterindex), nicht 0–1-normalisiert – belegt an Compressor und Channel EQ; je Plug-in live zu prüfen",
+  "evidence": "Resources/Plug-In Settings/Gain/#default.pst"
+ },
+ "control_defaults": {
+  "documented": {
+   "status": "nicht abgeglichen"
+  },
+  "kirabridge": {
+   "readable": "unbekannt – live zu prüfen",
+   "settable": "unbekannt – live zu prüfen",
+   "confirmable": "unbekannt – live zu prüfen"
+  }
+ },
+ "controls": [
+  {"key":"balance","param_id":2,"name_en":"Balance","name_de":"Balance","name_source":"CSParameterOrder","type":"knob","function_de":"Links/Rechts-Balance des Eingangssignals.","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":7,"distinct":[0.0]},"quickhelp":{"key":"183_0_3","title_en":"Balance knob and field","title_de":"Drehregler und Feld „Balance“"},"documented":{"status":"ja","url":"https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:183_0_3","pst:7"]},"status":"ok","note":"Einheit/Bereich unbelegt (Presets nur 0)"},
+  {"key":"gain_db","param_id":4,"name_en":"Gain","name_de":"Gain","name_source":"CSParameterOrder","type":"knob","unit":"dB","function_de":"Verstärkt oder dämpft das Signal um einen festen dB-Betrag.","default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":0.0,"presets":7,"distinct":[0.0]},"quickhelp":{"key":"183_0_5","title_en":"Gain knob and field","title_de":"Drehregler und Feld „Gain“"},"documented":{"status":"ja","url":"https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls,GBControlsView,GB:GBControlsView]","QuickHelp:183_0_5","pst:7"]},"status":"ok"},
+  {"key":"phase_invert_left","param_id":5,"name_en":"Phase Invert Left","name_de":"Phase Invert Left","name_source":"CSParameterOrder","cs_name":"Phase Left","type":"switch","function_de":"Kehrt die Polarität des linken Kanals um.","choices":{"options":[{"value":0,"label":"Off"},{"value":1,"label":"On"}],"code_status":"Codes 0/1 belegt (Presets)"},"default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":7,"distinct":[0.0,1.0]},"dependencies":["Im Mono-Modus nur eine Phase-Taste vorhanden."],"quickhelp":{"key":"183_0_6","title_en":"Phase Invert Left/Right buttons","title_de":"Tasten „Phase Invert Left/Right“"},"documented":{"status":"ja","url":"https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:183_0_6","pst:7"]},"status":"ok"},
+  {"key":"phase_invert_right","param_id":6,"name_en":"Phase Invert Right","name_de":"Phase Invert Right","name_source":"CSParameterOrder","cs_name":"Phase Right","type":"switch","function_de":"Kehrt die Polarität des rechten Kanals um.","choices":{"options":[{"value":0,"label":"Off"},{"value":1,"label":"On"}],"code_status":"Codes 0/1 belegt (Presets)"},"default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":7,"distinct":[0.0,1.0]},"dependencies":["Im Mono-Modus nur eine Phase-Taste vorhanden."],"quickhelp":{"key":"183_0_7","title_en":"Phase Invert Left/Right buttons","title_de":"Tasten „Phase Invert Left/Right“"},"documented":{"status":"ja","url":"https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:183_0_7","pst:7"]},"status":"ok"},
+  {"key":"swap_lr","param_id":7,"name_en":"Swap L/R","name_de":"Swap L/R","name_source":"CSParameterOrder","type":"switch","function_de":"Vertauscht linken und rechten Ausgang (nach Balance).","choices":{"options":[{"value":0,"label":"Off"},{"value":1,"label":"On"}],"code_status":"Codes 0/1 belegt (Presets)"},"default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":7,"distinct":[0.0,1.0]},"dependencies":["Wirkungslos, wenn mono (param 8) aktiv ist."],"quickhelp":{"key":"183_0_8","title_en":"Swap L/R button","title_de":"Taste „Swap L/R“"},"documented":{"status":"ja","url":"https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:183_0_8","pst:7"]},"status":"ok"},
+  {"key":"mono","param_id":8,"name_en":"Mono","name_de":"Mono","name_source":"CSParameterOrder","cs_name":"Make Mono","type":"switch","function_de":"Gibt die Monosumme auf beiden Kanälen aus.","choices":{"options":[{"value":0,"label":"Off"},{"value":1,"label":"On"}],"code_status":"Codes 0/1 belegt (Presets)"},"default":{"value":0.0,"source":"#default.pst"},"observed":{"min":0.0,"max":1.0,"presets":7,"distinct":[0.0,1.0]},"quickhelp":{"key":"183_0_9","title_en":"Mono button","title_de":"Taste „Mono“"},"documented":{"status":"ja","url":"https://support.apple.com/de-de/guide/logicpro/lgcef2d8c650/12.2/mac/15.6"},"installed":{"status":"ja","evidence":["CSParameterOrder.plist[ControlSurface,SmartControls]","QuickHelp:183_0_9","pst:7"]},"status":"ok","note":"In CSParameterOrder 'Make Mono'"}
+ ]
+}
