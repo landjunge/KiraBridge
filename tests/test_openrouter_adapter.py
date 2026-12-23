@@ -59,6 +59,45 @@ def _mock_client(monkeypatch, handler):
     monkeypatch.setattr("kirabridge.agent_manager.openrouter.httpx.AsyncClient", client)
 
 
+def _tollgate_catalog_reader(model, *, input_price="0.0498", output_price="0.1992", stale=False):
+    class Reader:
+        async def read_openrouter(self, model_ids):
+            assert model_ids == [model]
+            return {
+                "schema": "kirabridge.tollgate-model-catalog.v1",
+                "source": "tollgate",
+                "status": "available",
+                "contract": "tollgate.kiros.v1",
+                "provider": "openrouter",
+                "models": [
+                    {
+                        "provider": "openrouter",
+                        "model": model,
+                        "prices": [
+                            {
+                                "component": "input",
+                                "amount": input_price,
+                                "currency": "USD",
+                                "unit": "1M_tokens",
+                                "status": "official",
+                            },
+                            {
+                                "component": "output",
+                                "amount": output_price,
+                                "currency": "USD",
+                                "unit": "1M_tokens",
+                                "status": "official",
+                            },
+                        ],
+                    }
+                ],
+                "catalog_revision": {"epoch": "synthetic", "revision": 7},
+                "sync": {"synced": True, "stale_warning": stale},
+            }
+
+    return Reader()
+
+
 async def test_free_text_request_uses_only_pinned_free_models_and_no_tools(monkeypatch):
     secret = "synthetic-request-key"
     monkeypatch.setenv("OPENROUTER_API_KEY", secret)

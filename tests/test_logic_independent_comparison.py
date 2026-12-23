@@ -1,6 +1,17 @@
+import importlib.util
+from pathlib import Path
+
 import pytest
 
-from scripts.compare_logic_independent_reports import SCHEMA, compare
+_SPEC = importlib.util.spec_from_file_location(
+    "compare_logic_independent_reports",
+    Path(__file__).parents[1] / "scripts/compare_logic_independent_reports.py",
+)
+assert _SPEC is not None and _SPEC.loader is not None
+_runner = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_runner)
+SCHEMA = _runner.SCHEMA
+compare = _runner.compare
 
 
 def report(run_id, **checks):

@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 from copy import deepcopy
 from pathlib import Path
 
-from scripts.accept_logic_independent import EVIDENCE_SCHEMA, build_plan, evaluate
+_SPEC = importlib.util.spec_from_file_location(
+    "accept_logic_independent", Path(__file__).parents[1] / "scripts/accept_logic_independent.py"
+)
+assert _SPEC is not None and _SPEC.loader is not None
+_runner = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_runner)
+EVIDENCE_SCHEMA = _runner.EVIDENCE_SCHEMA
+build_plan = _runner.build_plan
+evaluate = _runner.evaluate
 
 PROJECT = "/isolated/test-copy.logicx"
 
