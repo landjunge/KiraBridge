@@ -27,6 +27,8 @@ jobs:
         env:
           APPROVED_SHA: ${{ vars[matrix.approval] }}
         run: bash scripts/check_build_source.sh Darwin ${{ matrix.arch }}
+      - uses: ./.github/actions/rc91-source
+        id: family
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.11'
@@ -36,9 +38,12 @@ jobs:
       - run: uv sync --locked --dev
       - name: Fetch ThreadDesk, KirOS and TollGate Git objects (outside the work tree, which must stay clean)
         run: |
-          git clone --quiet https://github.com/landjunge/ThreadDesk.git "$RUNNER_TEMP/threaddesk"
-          git clone --quiet https://github.com/landjunge/KirOS.git "$RUNNER_TEMP/kiros"
-          git clone --quiet https://github.com/landjunge/TollGate.git "$RUNNER_TEMP/tollgate"
+          git clone --quiet --no-checkout https://github.com/landjunge/ThreadDesk.git "$RUNNER_TEMP/threaddesk"
+          test "$(git -C "$RUNNER_TEMP/threaddesk" rev-parse --verify 8dff7834882c0001090af88483895a35fb52b192^{commit})" = 8dff7834882c0001090af88483895a35fb52b192
+          git clone --quiet --no-checkout https://github.com/landjunge/KirOS.git "$RUNNER_TEMP/kiros"
+          test "$(git -C "$RUNNER_TEMP/kiros" rev-parse --verify 69f51b85b1160f64aa6a5832b97d4b23942e0025^{commit})" = 69f51b85b1160f64aa6a5832b97d4b23942e0025
+          git clone --quiet --no-checkout https://github.com/landjunge/TollGate.git "$RUNNER_TEMP/tollgate"
+          test "$(git -C "$RUNNER_TEMP/tollgate" rev-parse --verify 0e97da9cb41940a84c46a7e64c1e737e20aeeede^{commit})" = 0e97da9cb41940a84c46a7e64c1e737e20aeeede
       - name: Build twice and compare all artifact hashes
         run: |
           uv run python scripts/build_release.py --out dist/candidate --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros" --tollgate-repo "$RUNNER_TEMP/tollgate"
@@ -58,7 +63,7 @@ jobs:
           --previous-wheel dist/previous/kirabridge-0.8.0rc84-py3-none-any.whl
           --previous-commit d0cacf4428b53cf4280fe9a39e1fd57bb83422c4
       - name: Collect isolated package acceptance report
-        if: ${{ !cancelled() && steps.source.outcome == 'success' && hashFiles('dist/accept-ci-rc15/evidence.json') != '' }}
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.family.outcome == 'success' && hashFiles('dist/accept-ci-rc15/evidence.json') != '' }}
         continue-on-error: true
         env:
           KB_RELEASE_ACCEPTANCE_TARGET: ${{ matrix.os }}
@@ -90,7 +95,7 @@ jobs:
             --release-evidence dist/accept-ci-rc15/evidence.json \
             --output dist/accept-ci-rc15/normalized
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: ${{ !cancelled() && steps.source.outcome == 'success' && (success() || hashFiles('dist/accept-ci-rc15/evidence.json') != '') }}
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.family.outcome == 'success' && (success() || hashFiles('dist/accept-ci-rc15/evidence.json') != '') }}
         with:
           name: KiraBridge-macos-${{ matrix.os }}
           path: |
