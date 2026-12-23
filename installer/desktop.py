@@ -789,6 +789,11 @@ def snapshot(api, args, release, old, backup, *, desktop_only=False, local_only=
             raise RuntimeError("Close the previous user-local KiraBridge before migration")
         app = Path("/Applications/KiraBridge.app")
         app_before = system_app_files(app)
+    else:
+        api.validate_destination(app)
+        app_before = files(app) if app.exists() else None
+    replace_peer = system and not getattr(args, "bridge_only", False)
+    if replace_peer:
         peer = Path("/Applications/KirOS.app")
         peer_before = system_app_files(peer)
         if app_processes(peer, "KirOS"):
@@ -797,9 +802,6 @@ def snapshot(api, args, release, old, backup, *, desktop_only=False, local_only=
             peer, "de.netzwerkpunkt.kiros"
         ):
             raise RuntimeError("Existing KirOS differs; preserved")
-    else:
-        api.validate_destination(app)
-        app_before = files(app) if app.exists() else None
     app_before_commit = None
     app_before_drift = False
     if app_before is not None:
@@ -823,7 +825,7 @@ def snapshot(api, args, release, old, backup, *, desktop_only=False, local_only=
         "app_was_running": bool(app_processes(app)),
         "services": [],
     }
-    if system:
+    if replace_peer:
         state["kiros_before"] = peer_before
     names = ("approvals",) if local_only else ("approvals", "chatgpt", "grok-app", "chat-events")
     for name in names:
@@ -1196,7 +1198,7 @@ def restore(api, active, current=None):
                 stop(api, row["label"], path=path, definition=definition)
             _restore_tunnel_profile(api, migration, backup, write=True)
             if saved is not None:
-                api.atomic(path, saved_bytes, saved.stat().st_mode & 0o777)
+                api.atomic(path, saved_bytes, saved.stat().st_mode & 0o777, exact_mode=True)
             else:
                 path.unlink(missing_ok=True)
             row["restored"] = True

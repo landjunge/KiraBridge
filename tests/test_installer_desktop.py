@@ -409,7 +409,8 @@ def test_service_rollback_restores_original_bytes_modes_and_can_resume(
     starts = []
     stops = []
 
-    def atomic(destination, data, mode):
+    def atomic(destination, data, mode, *, exact_mode=False):
+        assert exact_mode
         writes.append(destination)
         destination.write_bytes(data)
         destination.chmod(mode)
@@ -1733,3 +1734,15 @@ def test_system_kiros_rollback_preserves_changed_app(desktop, monkeypatch, tmp_p
     state = {"services": [], "kiros_expected": {"binary": "verified"}, "kiros_before": None}
     with pytest.raises(RuntimeError, match="KirOS changed"):
         desktop.restore(None, {"backup": str(tmp_path), "desktop": state})
+
+
+def test_bridge_only_keeps_standalone_kiros(desktop, services, monkeypatch, tmp_path):
+    checked = []
+    services.args.system_applications = True
+    services.args.bridge_only = True
+    monkeypatch.setattr(desktop, "system_app_files", lambda path: checked.append(path))
+    target = services.release("private-target")
+    state = services.transaction(target)["desktop"]
+    assert checked == [Path("/Applications/KiraBridge.app")]
+    assert "kiros_before" not in state
+    assert state["app"] == str(checked[0])
