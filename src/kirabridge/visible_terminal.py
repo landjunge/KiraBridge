@@ -387,6 +387,10 @@ class VisibleTerminal:
                                 "visible_shell_not_ready",
                                 "New window has no confirmed empty prompt",
                             )
+        # Pin the selected shell before the next catalog can reuse its window, TTY and PID.
+        selected_identity = await bridge.sessions.terminal_app.process_identity(
+            reference.expected_pid
+        )
         root = bridge.config.state_path / "visible-commands"
         from kirabridge.bridge_core.config import private_directory
 
@@ -424,6 +428,8 @@ class VisibleTerminal:
                     "visible_target_changed", "Visible shell changed before dispatch; no input"
                 )
             identity = await bridge.sessions.terminal_app.process_identity(reference.expected_pid)
+            if identity != selected_identity:
+                raise BridgeError("visible_target_changed", "Selected shell was replaced; no input")
             bridge.sessions.require_current_catalog(reference.pane_id)
             await running(
                 {"execution_route": "visible_terminal", **reference.model_dump(), "tty": row["tty"]}
