@@ -35,10 +35,13 @@ remote-ci = [
 ]
 
 [tool.hatch.build.targets.sdist]
-include = ["LICENSE", "src/", "pyproject.toml", "uv.lock", "docs/", "examples/", "installer/", "scripts/"]
+include = ["LICENSE", "src/", "tools/eos-dmx/src/", "pyproject.toml", "uv.lock", "docs/", "examples/", "installer/", "scripts/"]
 
 [tool.hatch.build.targets.wheel]
 artifacts = ["src/kirabridge/workplan_opencode_tui.mjs"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"tools/eos-dmx/src/eos_dmx" = "eos_dmx"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

@@ -370,7 +370,7 @@ def write_linux_server_bundle(output, commit, version, license_fields, presentat
     linux_files = {
         "payload/" + name: git_blob(commit, name)
         for name in git("ls-files").splitlines()
-        if name.startswith(("src/", "docs/", "examples/"))
+        if name.startswith(("src/", "docs/", "examples/", "tools/eos-dmx/src/"))
         or name in {"LICENSE", "pyproject.toml", "uv.lock"}
     }
     pin = linux_kiros_pin(commit, version)
@@ -538,7 +538,7 @@ def build(
         files[MACOS_START] = (ROOT / "scripts/start-macos.command").read_bytes()
     members = {}
     for name in git("ls-files").splitlines():
-        if name.startswith(("src/", "docs/", "examples/")) or name in {
+        if name.startswith(("src/", "docs/", "examples/", "tools/eos-dmx/src/")) or name in {
             "pyproject.toml",
             "uv.lock",
             "LICENSE",
