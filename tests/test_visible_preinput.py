@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import pytest
+from receiver_fixtures import observe_addressed
 from test_visible_dispatch_wait import enqueue
 from test_visible_handoff import callback, visible  # noqa: F401
 
@@ -106,8 +107,7 @@ async def test_authenticated_ack_of_queued_work_completes_without_terminal_readi
     bridge, transport = visible
     recipient = "codex" if sender == "grok" else "grok"
     sent = enqueue(bridge, sender=sender, target=recipient, key="externally-received")
-    incoming = bridge.messages.receive(recipient)["messages"][0]
-    bridge.messages.ack(recipient, incoming["id"], incoming["receipt"])
+    observe_addressed(bridge, recipient, sent["id"])
 
     async def forbidden(*args, **kwargs):
         raise AssertionError("Already acknowledged work must not observe or operate a terminal")
@@ -119,11 +119,19 @@ async def test_authenticated_ack_of_queued_work_completes_without_terminal_readi
     monkeypatch.setattr(bridge.sessions, "read", forbidden)
     monkeypatch.setattr(bridge.sessions, "insert", forbidden)
     monkeypatch.setattr(bridge.sessions, "press_return", forbidden)
-    monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool", forbidden_pool)
+    monkeypatch.setattr("kirabridge.message_manager.direct.MCPClientPool", forbidden_pool)
+    monkeypatch.setattr(bridge.message_receiver.direct, "submit", forbidden_pool)
+    monkeypatch.setattr(bridge.message_receiver, "_claim", forbidden_pool)
     assert not await bridge.message_receiver._dispatch_next()
     result = bridge.messages.get(sender, sent["id"])
     assert result["processing"]["state"] == "completed"
     assert result["processing"]["evidence"]["externally_acknowledged"] is True
+    assert result["processing"]["evidence"]["automatic_retry"] is False
+    assert result["processing"]["evidence"]["terminal_input_attempted"] is False
+    assert bridge.store.db.execute(
+        "SELECT 1 FROM completion_notices WHERE principal=? AND source='message' AND source_id=?",
+        (sender, sent["id"]),
+    ).fetchone()
     assert result["processing"]["started"] is None
     assert result["processing"]["run_id"] is None
     assert result["processing"]["reply_id"] is None
@@ -133,3 +141,66 @@ async def test_authenticated_ack_of_queued_work_completes_without_terminal_readi
     assert len(notices) == 1 and '"outcome":"not_executed"' in notices[0][0]
     assert not await bridge.message_receiver._dispatch_next()
     assert bridge.store.db.execute("SELECT count(*) FROM completion_notices").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize(
+    "fault", ["absent", "receipt", "owner", "duplicate", "started", "malformed"]
+)
+async def test_external_ack_requires_exact_unclaimed_proof(visible, fault):
+    bridge, transport = visible
+    db = bridge.store.db
+    mid = enqueue(bridge)["id"]
+    if fault != "absent":
+        observe_addressed(bridge, "grok", mid)
+    # Damage only the isolated fixture after a real authenticated observation.
+    if fault == "receipt":
+        db.execute("UPDATE messages SET receipt='foreign' WHERE id=?", (mid,))
+    elif fault == "owner":
+        db.execute("UPDATE audit SET principal='codex' WHERE kind='message.auto_acknowledged'")
+    elif fault == "duplicate":
+        db.execute(
+            "INSERT INTO message_events(message_id,at,kind,evidence) "
+            "SELECT message_id,at,kind,evidence FROM message_events "
+            "WHERE message_id=? AND kind='message.auto_acknowledged'",
+            (mid,),
+        )
+    elif fault == "started":
+        db.execute("UPDATE message_jobs SET started=1 WHERE message_id=?", (mid,))
+    elif fault == "malformed":
+        db.execute(
+            "UPDATE message_events SET evidence='{' WHERE message_id=? "
+            "AND kind='message.delivered'",
+            (mid,),
+        )
+    assert not await bridge.message_receiver._dispatch_next()
+    job = bridge.messages.get("chatgpt", mid)["processing"]
+    assert job["state"] == "failed" and job["error"] == "queue_disabled"
+    assert job["evidence"]["automatic_retry"] is False
+    assert not job["evidence"].get("externally_acknowledged")
+    assert transport["calls"] == []
+
+
+async def test_external_ack_respects_owner_and_atomic_notice(visible, monkeypatch):
+    bridge, transport = visible
+    receiver = bridge.message_receiver
+    mid = enqueue(bridge)["id"]
+    observe_addressed(bridge, "grok", mid)
+    with monkeypatch.context() as patch:
+        patch.setitem(receiver.direct.active, mid, object())
+        assert not await receiver._dispatch_next()
+    assert not await receiver._dispatch_next("codex")
+    assert bridge.messages.get("chatgpt", mid)["processing"]["state"] == "queued"
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("notice unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("kirabridge.completion_manager.record_notice", unavailable)
+        with pytest.raises(RuntimeError, match="notice unavailable"):
+            await receiver._dispatch_next("grok")
+    assert bridge.messages.get("chatgpt", mid)["processing"]["state"] == "queued"
+    assert not bridge.store.db.execute("SELECT 1 FROM completion_notices").fetchone()
+    assert not await receiver._dispatch_next("grok")
+    assert bridge.messages.get("chatgpt", mid)["processing"]["state"] == "completed"
+    assert bridge.store.db.execute("SELECT count(*) FROM completion_notices").fetchone()[0] == 1
+    assert transport["calls"] == []

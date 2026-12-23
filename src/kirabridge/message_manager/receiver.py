@@ -768,8 +768,8 @@ class MessageReceiver:
             row.pop("job_evidence")
             if not self.bridge.store.can_claim(row["created"]):
                 return None
-            if row["acknowledged"]:
-                self._finish(message_id, "completed", {"externally_acknowledged": True})
+            if row["acknowledged"] is not None:
+                self._complete_external_ack(message_id)
                 return None
 
             def blocked(reason):
@@ -919,6 +919,69 @@ class MessageReceiver:
                 return True
         return False
 
+    def _complete_external_ack(self, message_id):
+        """Settle only an untouched direct job inside the caller's write transaction."""
+        db = self.bridge.store.db
+        row = db.execute(
+            "SELECT m.seq,m.recipient,m.receipt,j.evidence FROM messages m "
+            "JOIN message_jobs j ON j.message_id=m.id WHERE m.id=? AND j.state='queued' "
+            "AND m.acknowledged>=m.delivered AND length(trim(m.receipt))>0 "
+            "AND m.idem NOT LIKE 'team:%' AND j.run_id IS NULL AND j.claimed IS NULL "
+            "AND j.started IS NULL AND j.finished IS NULL AND j.reply_id IS NULL "
+            "AND j.error IS NULL AND typeof(m.receipt)='text' "
+            "AND NOT EXISTS (SELECT 1 FROM visible_handoffs WHERE message_id=m.id) "
+            "AND NOT EXISTS (SELECT 1 FROM queue_holds WHERE queue_id='messages' AND item_id=m.id) "
+            "AND NOT EXISTS (SELECT 1 FROM queue_withdrawals "
+            "WHERE queue_id='messages' AND item_id=m.id)",
+            (message_id,),
+        ).fetchone()
+        if (
+            not row
+            or message_id in self.direct.active
+            or not self.direct._empty_evidence(row["evidence"])
+        ):
+            return False
+
+        # Events bind the receipt. Only the paired audit records identify the actor.
+        events = db.execute(
+            "SELECT kind,evidence FROM message_events WHERE message_id=? AND kind IN "
+            "('message.delivered','message.acknowledged','message.auto_acknowledged') "
+            "ORDER BY seq LIMIT 3",
+            (message_id,),
+        ).fetchall()
+        if (
+            len(events) != 2
+            or events[0]["kind"] != "message.delivered"
+            or events[1]["kind"] == "message.delivered"
+        ):
+            return False
+        receipt = {"receipt": row["receipt"]}
+        observed = {**receipt, "seq": row["seq"]}
+        for event in events:
+            kind = event["kind"]
+            expected = observed if kind == "message.auto_acknowledged" else receipt
+            if kind == "message.delivered" and event["evidence"] == canonical(observed):
+                expected = observed
+            if (
+                event["evidence"] != canonical(expected)
+                or not db.execute(
+                    "SELECT 1 FROM audit WHERE principal=? AND task_id IS NULL "
+                    "AND kind=? AND metadata=?",
+                    (row["recipient"], kind, canonical({"message_id": message_id, **expected})),
+                ).fetchone()
+            ):
+                return False
+        self._finish(
+            message_id,
+            "completed",
+            {
+                "externally_acknowledged": True,
+                "terminal_input_attempted": False,
+                "automatic_retry": False,
+            },
+        )
+        return True
+
     def _discard_unsent(self, message_id, reason, observation=None):
         """Deliver immediately or discard: no queue, no later delivery, no automatic retry."""
         with self.bridge.store.transaction():
@@ -926,6 +989,8 @@ class MessageReceiver:
                 "SELECT state FROM message_jobs WHERE message_id=?", (message_id,)
             ).fetchone()
             if not row or row["state"] != "queued":
+                return
+            if reason == "queue_disabled" and self._complete_external_ack(message_id):
                 return
             evidence = {
                 "reason": reason,
