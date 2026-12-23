@@ -6,9 +6,32 @@ import pytest
 from conftest import request
 from test_mcp import http_bridge  # noqa: F401
 
-from kirabridge.bridge_core.config import AgentConfig, VisibleTerminalBinding
+from kirabridge.bridge_core.config import AgentConfig, ReceiverConfig, VisibleTerminalBinding
 from kirabridge.bridge_core.models import AgentInput, BridgeError, UncertainExecution
 from kirabridge.message_manager import MessageSend
+
+
+def claim_visible(bridge, transport, target, key, body, *, request_reply):
+    """Bind the simulated input to an admitted job without polling history."""
+    bridge.config.messaging.receivers[target] = ReceiverConfig(cwd="/tmp", timeout=3)
+    sent = bridge.messages.send(
+        "chatgpt",
+        MessageSend(
+            recipient=target,
+            conversation_id=key,
+            idempotency_key=key,
+            body=body,
+            kind="work",
+            dispatch=True,
+            request_reply=request_reply,
+        ),
+    )
+    claimed, _ = bridge.message_receiver._claim(sent["id"], direct=True)
+    assert claimed["id"] == sent["id"] and claimed["recipient"] == target
+    ticket = bridge.messages.claim_receipt(target, sent["id"])
+    assert ticket["receipt"] and ticket["delivered"] is None
+    transport.update(target=target, claimed_id=sent["id"])
+    return sent["id"]
 
 
 @pytest.fixture
@@ -63,6 +86,8 @@ def visible(bridge, config, monkeypatch):
         assert not args.submit
         if before_transport is not None:
             await before_transport()
+        if "claimed_id" in transport:
+            bridge.messages.mark_input_started(transport["target"], transport.pop("claimed_id"))
         transport["calls"].append("insert")
         transport["inserted_body"] = args.text
         if transport.get("target") == "codex":
@@ -91,11 +116,18 @@ def visible(bridge, config, monkeypatch):
         )
         if transport["fail"]:
             raise UncertainExecution("uncertain_return", "Unknown return delivery")
-        messages = bridge.messages.receive(target)["messages"]
         if not addressed:
             return  # Literal session.input sends no work message and requires no ACK.
-        message = next(m for m in messages if m["id"] == addressed[0])
+        if not (transport["ack"] or transport["reply"]):
+            # A silent receiver verifies the exact target without claiming or acknowledging.
+            stored = bridge.messages.get(target, addressed[0])
+            assert stored["id"] == addressed[0] and stored["recipient"] == target
+            assert stored["acknowledged"] is None
+            return
+        message = bridge.messages.get(target, addressed[0])
+        assert message["recipient"] == target
         if transport["ack"]:
+            assert message["delivered"] is not None and message["receipt"]
             bridge.messages.ack(target, message["id"], message["receipt"])
         if transport["reply"]:
             bridge.messages.send(
@@ -306,8 +338,14 @@ async def test_real_authenticated_reply_has_priority_over_transport_receipt(
     args = AgentInput(
         agent="grok", prompt="Only this exact body", cwd="/tmp", wait_for_reply=wait_for_reply
     )
+    message_id = claim_visible(
+        bridge, transport, "grok", "genuine-reply", args.prompt, request_reply=wait_for_reply
+    )
     result = await bridge.visible_handoffs.execute(
-        {"id": "genuine-reply", "principal": "chatgpt"}, args, callback, callback
+        {"id": "genuine-reply", "principal": "chatgpt", "visible_message_id": message_id},
+        args,
+        callback,
+        callback,
     )
     assert result["scope"] == "agent_turn" and result["text"] == "independent review"
     assert result["evidence"]["agent_confirmed"] and result["evidence"]["reply_id"]

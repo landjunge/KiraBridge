@@ -94,7 +94,13 @@ def authenticated_delivery(bridge):
             dispatch=False,
         ),
     )
-    delivered = bridge.messages.receive("other")["messages"][0]
+    # Model the internal delivery claim. Public polling cannot issue receipts.
+    bridge.store.db.execute(
+        "INSERT INTO message_jobs(message_id,state) VALUES(?,'running')", (original["id"],)
+    )
+    delivered = bridge.messages.claim_receipt("other", original["id"])
+    assert delivered and delivered["receipt"] and delivered["delivered"] is None
+    bridge.messages.mark_input_started("other", original["id"])
     return original["id"], delivered["receipt"]
 
 
@@ -128,11 +134,13 @@ def test_activation_does_not_count_authenticated_final_reply_as_pending_handoff(
 
 def test_activation_queued_ack_is_not_pending_delivery_but_running_stays_active(bridge):
     message_id, receipt = authenticated_delivery(bridge)
+    assert bridge.messages.activation_work_count() == 1
+    # A historical queued row is inert, even before ACK. Only running work counts.
     bridge.store.db.execute(
-        "INSERT INTO message_jobs(message_id,state) VALUES(?,'queued')",
+        "UPDATE message_jobs SET state='queued' WHERE message_id=?",
         (message_id,),
     )
-    assert bridge.messages.activation_work_count() == 1
+    assert bridge.messages.activation_work_count() == 0
     bridge.messages.ack("other", message_id, receipt)
     assert bridge.messages.activation_work_count() == 0
     assert bridge.store.db.execute("SELECT state FROM message_jobs").fetchone()[0] == "queued"

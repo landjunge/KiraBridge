@@ -7,7 +7,7 @@ from copy import deepcopy
 import pytest
 from conftest import request
 from test_process_lifecycle import gen
-from test_visible_handoff import callback, visible  # noqa: F401
+from test_visible_handoff import callback, claim_visible, visible  # noqa: F401
 
 from kirabridge.bridge_core.bridge import Bridge
 from kirabridge.bridge_core.models import AgentInput, BridgeError, canonical
@@ -146,6 +146,8 @@ def install_native_model(monkeypatch, bridge, model):
         assert args.submit is False
         if before_transport is not None:
             await before_transport()
+        if "claimed_id" in model:
+            bridge.messages.mark_input_started("codex", model["claimed_id"])
         model["input_calls"].append(("insert", args.pane_id, args.text))
         model["text"] = "› " + args.text
         return {"paste_event_sent": True, "return_sent": False, "agent_confirmed": False}
@@ -158,9 +160,9 @@ def install_native_model(monkeypatch, bridge, model):
         model["text"] = "› "
         if addressed is None:
             return  # Raw session.input has no internal work message or agent ACK.
-        message = next(
-            m for m in bridge.messages.receive("codex")["messages"] if m["id"] == addressed[0]
-        )
+        assert addressed[0] == model["claimed_id"]
+        message = bridge.messages.claim_receipt("codex", addressed[0])
+        assert message and message["delivered"] is not None
         bridge.messages.ack("codex", message["id"], message["receipt"])
         bridge.messages.send(
             "codex",
@@ -241,6 +243,9 @@ async def test_closed_terminal_reused_tty_accepts_new_handoff_without_replaying_
         await bridge.visible_handoffs.dispatch_ready("chatgpt", "codex")
         task = {"id": "fresh-default-after-close", "principal": "chatgpt"}
         args = AgentInput(agent="codex", prompt="Only this newly authorized request", cwd="/tmp")
+        task["visible_message_id"] = claim_visible(
+            bridge, model, "codex", task["id"], args.prompt, request_reply=args.wait_for_reply
+        )
         result = await bridge.visible_handoffs.execute(task, args, callback, callback)
         repeated = await bridge.visible_handoffs.execute(task, args, callback, callback)
         assert result["success"] and repeated["success"]
@@ -383,6 +388,9 @@ async def test_two_closed_successors_and_daemon_reopen_keep_original_overlay_anc
         install_native_model(monkeypatch, reopened, model)
         args = AgentInput(agent="codex", prompt="New request after daemon restart", cwd="/tmp")
         task = {"id": "new-after-two-closes-and-restart", "principal": "chatgpt"}
+        task["visible_message_id"] = claim_visible(
+            reopened, model, "codex", task["id"], args.prompt, request_reply=args.wait_for_reply
+        )
         result = await reopened.visible_handoffs.execute(task, args, callback, callback)
         assert result["success"]
         assert [call[0] for call in model["input_calls"]] == ["insert", "return"]
