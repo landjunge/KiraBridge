@@ -2439,7 +2439,9 @@ def canonicalize_config_references(args, text):
 
 
 def preflight_localdata_aux_services(args, release):
-    """Prove the two non-desktop aux definitions before a canonical-path upgrade."""
+    """Prove the two non-desktop macOS aux definitions before a canonical-path upgrade."""
+    if sys.platform != "darwin":
+        return None
     if not config_argument_matches(args, str(Path.home() / ".config/kirabridge/config.toml")):
         return None
     candidate_sender_digest = _verified_chat_events_sender_digest(args, release)

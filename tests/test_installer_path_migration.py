@@ -512,6 +512,12 @@ def test_aux_preflight_accepts_only_verified_legacy_or_canonical_paths(
     installer.preflight_localdata_aux_services(case.args, case.candidate)
 
 
+def test_aux_preflight_skips_macos_launchagents_on_linux(installer, monkeypatch, tmp_path):
+    monkeypatch.setattr(installer.sys, "platform", "linux")
+    args = SimpleNamespace(config=Path.home() / ".config/kirabridge/config.toml", bundle=None)
+    assert installer.preflight_localdata_aux_services(args, tmp_path) is None
+
+
 def test_aux_preflight_rejects_foreign_runtime_alias(installer, monkeypatch, request):
     case = _aux_preflight_case(installer, monkeypatch, request, legacy_paths=True)
     foreign = case.args.prefix.parent.parent / "foreign-runtime"
