@@ -508,6 +508,7 @@ Manuelle Aufträge müssen vor dem Abschluss angenommen werden. Wer einen Auftra
 - [Terminal und Desktop-Oberfläche](docs/UI-SCHEMA.md)
 - [CoreMIDI](docs/COREMIDI.md) und [MIDI-Router und virtuelles MCU-Pult](docs/MIDI-ROUTER-MCU.md) (optionales MIDI-Backend)
 - [CLI-Versionsinventar](docs/CLI-VERSION-INVENTORY.md)
+- [Lokale Hardwareadapter und Bedienung des Soundcraft Ui24R](docs/HARDWARE-ADAPTERS.md) (Entwicklungsstand)
 - [Native Codex-Anbindung](docs/NATIVE-CODEX-BINDING.md)
 - [Codex-Zwischenstände und Abschluss über MCP Events (experimentell, isolierter Debian-Test)](integrations/chat-events/README.md)
 - [Diagnose und Aufbewahrung](docs/DIAGNOSTICS-20261018.md)

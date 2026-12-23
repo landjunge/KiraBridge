@@ -488,6 +488,7 @@ Manual workers must claim an assignment before completing it. If you claim throu
 - [Terminal and desktop interface](docs/UI-SCHEMA.md)
 - [CoreMIDI](docs/COREMIDI.md) and [MIDI routing and virtual MCU control](docs/MIDI-ROUTER-MCU.md) (German, optional MIDI backend)
 - [CLI version inventory](docs/CLI-VERSION-INVENTORY.md)
+- [Local hardware adapters and Soundcraft Ui24R controls](docs/HARDWARE-ADAPTERS.md) (development)
 - [Native Codex binding](docs/NATIVE-CODEX-BINDING.md)
 - [Codex progress and final replies over MCP Events (experimental, isolated Debian test)](integrations/chat-events/README.md)
 - [Diagnostics and retention](docs/DIAGNOSTICS-20261018.md)
