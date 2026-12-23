@@ -5,6 +5,7 @@
 import json
 
 import pytest
+from receiver_fixtures import immediate_receiver
 from test_visible_dispatch_wait import enqueue, fake_receiver
 from test_visible_handoff import callback, claim_visible, visible  # noqa: F401
 
@@ -457,6 +458,10 @@ async def test_same_live_reservation_stays_busy_and_is_not_sent_twice(visible):
     assert again.value.code == "visible_target_busy" and not transport["calls"]
 
 
+started_receiver = immediate_receiver("grok", "codex")
+
+
+@pytest.mark.usefixtures("started_receiver")
 async def test_historical_activity_delivers_once_and_current_activity_or_text_discards(
     visible, monkeypatch
 ):
@@ -464,13 +469,13 @@ async def test_historical_activity_delivers_once_and_current_activity_or_text_di
     transport["text"] = IDLE
     sent = enqueue(bridge, key="historical-idle")
     processed = []
-    fake_receiver(monkeypatch, bridge, processed)
-    assert await bridge.message_receiver._dispatch_next()
+    fake_receiver(monkeypatch, bridge, processed, complete=True)
+    await bridge.message_receiver.direct.active[sent["id"]]
     assert processed == [sent["id"]]
     assert not transport["calls"]
     waiting = enqueue(bridge, key="current-busy")
     transport["text"] = BUSY
-    assert not await bridge.message_receiver._dispatch_next()
+    await bridge.message_receiver.direct.active[waiting["id"]]
     waiting_job = bridge.messages.get("chatgpt", waiting["id"])["processing"]
     assert waiting_job["state"] == "failed" and waiting_job["claimed"] is None
     assert waiting_job["evidence"]["reason"] == "visible_target_working"
@@ -481,7 +486,7 @@ async def test_historical_activity_delivers_once_and_current_activity_or_text_di
     assert processed == [sent["id"]]
     typed = enqueue(bridge, key="typed")
     transport["text"] = NONEMPTY
-    assert not await bridge.message_receiver._dispatch_next()
+    await bridge.message_receiver.direct.active[typed["id"]]
     typed_job = bridge.messages.get("chatgpt", typed["id"])["processing"]
     assert typed_job["state"] == "failed" and typed_job["claimed"] is None
     assert typed_job["evidence"]["reason"] == "visible_input_not_empty"

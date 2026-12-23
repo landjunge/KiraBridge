@@ -4,6 +4,7 @@ import time
 
 import pytest
 from conftest import request
+from receiver_fixtures import observe_addressed
 from test_mcp import http_bridge  # noqa: F401
 
 from kirabridge.bridge_core.config import AgentConfig, ReceiverConfig, VisibleTerminalBinding
@@ -126,7 +127,10 @@ def visible(bridge, config, monkeypatch):
             return
         message = bridge.messages.get(target, addressed[0])
         assert message["recipient"] == target
-        if transport["ack"]:
+        if transport["ack"] and transport.get("observe_on_return"):
+            assert message["body"] == transport["inserted_body"]
+            message = observe_addressed(bridge, target, addressed[0])
+        elif transport["ack"]:
             assert message["delivered"] is not None and message["receipt"]
             bridge.messages.ack(target, message["id"], message["receipt"])
         if transport["reply"]:
@@ -158,6 +162,7 @@ async def test_final_session_preflight_refusal_is_not_an_uncertain_paste(
     visible, monkeypatch, code
 ):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     original_insert = bridge.sessions.insert
 
     async def refused(principal, args, *, before_transport=None):
@@ -779,6 +784,9 @@ async def test_already_claimed_visible_turn_and_return_complete_while_draining(v
         ),
     )
     _, run_id = bridge.message_receiver._claim(original["id"])
+    ticket = bridge.messages.claim_receipt(target, original["id"])
+    assert ticket["receipt"] and ticket["delivered"] is None
+    transport["claimed_id"] = original["id"]
     hold_activation(bridge, "draining")
     with pytest.raises(BridgeError) as error:
         bridge.prepare(
@@ -809,6 +817,7 @@ async def test_already_claimed_visible_turn_and_return_complete_while_draining(v
 @pytest.mark.parametrize("sender", ["chatgpt", "grok_app", "codex", "grok"])
 async def test_four_senders_use_same_visible_route_and_distinct_confirmation(visible, sender):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     target = "codex" if sender == "grok" else "grok"
     transport["target"] = target
     transport["text"] = "› " if target == "codex" else "╭──────╮\n│ ❯      │\n╰────── Grok 1.0 ─╯"
@@ -884,6 +893,7 @@ async def test_unclear_transport_or_reply_is_never_repeated(visible, failure):
 
 async def test_in_flight_window_rejects_second_handoff(visible):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     transport["reply"] = False
     args = AgentInput(agent="grok", prompt="test", cwd="/tmp", timeout=2)
     first = asyncio.create_task(
@@ -1067,6 +1077,7 @@ async def test_raw_cli_input_uses_the_literal_owner_for_every_sender(visible, mo
 
 async def test_team_style_self_turn_still_uses_existing_visible_window(visible):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     result = await bridge.visible_handoffs.execute(
         {"id": "self-owned-team-task", "principal": "grok"},
         AgentInput(agent="grok", prompt="Assigned team work", cwd="/tmp"),
@@ -1473,6 +1484,7 @@ async def test_unconfirmed_paste_lock_releases_on_fresh_empty_ready_input(
 ):
     """An unknown paste keeps its lock only while text may still sit in the input."""
     bridge, transport = visible
+    transport["observe_on_return"] = True
     real_insert = bridge.sessions.insert
 
     async def unconfirmed(principal, args, *, before_transport=None):

@@ -27,6 +27,7 @@ def without_task_read(bridge, principal="chatgpt"):
 @pytest.mark.parametrize("wait_for_reply", [True, False])
 async def test_post_return_bookkeeping_needs_no_public_task_read(visible, wait_for_reply):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     without_task_read(bridge)
     transport.update(ack=wait_for_reply, reply=wait_for_reply)
     identifier = f"owned-reconcile-{wait_for_reply}"
@@ -58,6 +59,7 @@ async def test_post_return_bookkeeping_needs_no_public_task_read(visible, wait_f
 
 async def test_owned_reexecution_never_replays_and_needs_no_task_read(visible):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     without_task_read(bridge)
     task = {"id": "owned-reentry", "principal": "chatgpt"}
     args = AgentInput(agent="grok", prompt="Only once", cwd="/tmp")
@@ -142,6 +144,7 @@ async def test_next_same_pane_send_releases_original_transport_only_reservation(
 
 async def test_independent_sender_cannot_reenter_another_senders_handoff(visible):
     bridge, transport = visible
+    transport["observe_on_return"] = True
     args = AgentInput(agent="grok", prompt="Original body", cwd="/tmp")
     handoffs = bridge.visible_handoffs
     await handoffs.execute(

@@ -2,6 +2,7 @@
 # ruff: noqa: F811
 
 import pytest
+from receiver_fixtures import immediate_receiver
 from test_mcp import http_bridge  # noqa: F401
 from test_visible_handoff import callback, claim_visible, visible  # noqa: F401
 
@@ -50,7 +51,7 @@ def enqueue(bridge, sender="chatgpt", target="grok", key="wait"):
     )
 
 
-def fake_receiver(monkeypatch, bridge, processed):
+def fake_receiver(monkeypatch, bridge, processed, *, complete=False):
     class Pool:
         def __init__(self, **kwargs):
             pass
@@ -64,13 +65,14 @@ def fake_receiver(monkeypatch, bridge, processed):
         async def connect(self, connection):
             pass
 
-    monkeypatch.setattr("kirabridge.message_manager.receiver.MCPClientPool", Pool)
-    monkeypatch.setattr("kirabridge.message_manager.receiver.peer", lambda *args: None)
     monkeypatch.setattr("kirabridge.message_manager.direct.MCPClientPool", Pool)
     monkeypatch.setattr("kirabridge.message_manager.direct.peer", lambda *args: None)
 
     async def process(pool, message, run_id, **kwargs):
         processed.append(message["id"])
+        if complete:
+            with bridge.store.transaction():
+                bridge.message_receiver._finish(message["id"], "completed", {})
 
     monkeypatch.setattr(bridge.message_receiver, "_process", process)
 
@@ -184,6 +186,10 @@ async def test_working_codex_does_not_release_acknowledged_reservation(visible):
     assert transport["calls"] == []
 
 
+started_receiver = immediate_receiver("grok", "codex")
+
+
+@pytest.mark.usefixtures("started_receiver")
 async def test_busy_codex_does_not_block_ready_grok_and_same_target_keeps_order(
     visible, monkeypatch
 ):
@@ -201,7 +207,9 @@ async def test_busy_codex_does_not_block_ready_grok_and_same_target_keeps_order(
         return await original(principal, pane, pid)
 
     monkeypatch.setattr(bridge.sessions, "read", read)
-    assert await bridge.message_receiver._dispatch_next()
+    tasks = dict(bridge.message_receiver.direct.active)
+    for item in (first, second, third):
+        await tasks[item["id"]]
     assert processed == [third["id"]]
     assert bridge.messages.get("chatgpt", first["id"])["processing"]["claimed"] is None
     assert bridge.messages.get("chatgpt", second["id"])["processing"]["claimed"] is None

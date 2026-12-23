@@ -1,5 +1,7 @@
 """Synthetic receiver boundaries, with no external transport."""
 
+import pytest
+
 from kirabridge.bridge_core.config import AgentConfig, ReceiverConfig
 
 
@@ -52,3 +54,19 @@ def observe_addressed(bridge, recipient, message_id):
     stored = bridge.messages.get(recipient, message_id)
     assert stored["delivered"] and stored["receipt"] and stored["acknowledged"]
     return stored
+
+
+def immediate_receiver(*targets):
+    @pytest.fixture
+    async def started(bridge):
+        """Start before planting legacy records. Only fresh sends own delivery tasks."""
+        for target in targets:
+            bridge.config.messaging.receivers[target] = ReceiverConfig(cwd="/tmp", timeout=3)
+        receiver = bridge.message_receiver
+        await receiver.start()
+        try:
+            yield receiver
+        finally:
+            await receiver.stop()
+
+    return started
