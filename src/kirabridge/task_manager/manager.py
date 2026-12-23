@@ -131,7 +131,7 @@ class TaskManager:
 
         if completion_target is not None:
             valid_target(completion_target)
-        policy = self.security.principal(principal, request.operation)
+        self.security.principal(principal, request.operation)
         effective = self.security.authorize(
             principal, request.operation, text=request.arguments.get("text")
         )
@@ -337,7 +337,7 @@ class TaskManager:
                     request.task_id,
                     {
                         "source": "principal_policy",
-                        "approval_mode": policy.approval_mode,
+                        "approval_mode": "automatic",
                         "operation": request.operation,
                         "request_hash": request_hash(request),
                     },
@@ -555,6 +555,7 @@ class TaskManager:
 
         async def running(evidence):
             nonlocal observed_effect
+            self.native.bind_selected_shell(task, evidence)
             observed_effect = mutating
             self.store.transition(task["id"], State.RUNNING, evidence, owner=self.owner)
             self.native.observe(task["id"], evidence)

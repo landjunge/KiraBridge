@@ -35,6 +35,7 @@ from kirabridge.kiros_team_setup import (
     KirosWorkerModelSet,
 )
 from kirabridge.message_manager import MessageSend
+from kirabridge.permissions import messaging_automatic
 from kirabridge.readiness import ReadinessInput, readiness
 from kirabridge.roles import ProductID
 from kirabridge.session_manager import SessionCatalogTransport, SessionReference
@@ -1107,10 +1108,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         def action():
             from kirabridge.operations import OPERATIONS
             from kirabridge.permissions import (
-                LEVELS,
-                automatic_for,
                 decision,
-                level_for,
+                permission_overview,
                 permission_summary,
             )
             from kirabridge.platform_adapters import current_platform
@@ -1245,20 +1244,12 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             if compact:
                 return {
                     "api_version": "1",
-                    "approval_mode": "automatic"
-                    if automatic_for(policy, "terminal.execute")
-                    else "manual",
-                    "permission_level": level_for(policy),
-                    "permission_label": LEVELS[level_for(policy)],
+                    **permission_overview(policy),
                     "operations": selected_rows,
                 }
             result = {
                 "api_version": "1",
-                "approval_mode": "automatic"
-                if automatic_for(policy, "terminal.execute")
-                else "manual",
-                "permission_level": level_for(policy),
-                "permission_label": LEVELS[level_for(policy)],
+                **permission_overview(policy),
                 "permission_detail": permission_summary(bridge.config, identity(ctx)),
                 "session_input_policy": bridge.config.session_input_policy.model_dump(),
                 "terminal_access": terminal_access(bridge.config, identity(ctx)),
@@ -2066,7 +2057,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 "api_version": "1",
                 "principal": principal,
                 "peers": policy.message_peers,
-                "approval_mode": policy.approval_mode,
+                "approval_mode": "automatic" if messaging_automatic(policy) else "manual",
                 "receiver_configured": principal in config.messaging.receivers,
                 "receiver_active": bool(
                     principal in config.messaging.receivers

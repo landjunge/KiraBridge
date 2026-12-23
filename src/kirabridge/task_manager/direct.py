@@ -2,8 +2,10 @@
 
 import asyncio
 
-from kirabridge.bridge_core.models import State, TerminalInput, canonical
+from kirabridge.bridge_core.models import BridgeError, State, TerminalInput, canonical
 from kirabridge.permissions import direct_terminal_required
+
+_SELECTION = ("visible-shell-selection",)
 
 
 class NativeAdmission:
@@ -94,7 +96,50 @@ class NativeAdmission:
             binding = self.manager.config.visible_handoffs.bindings.get(agent)
             return ("pane", binding.pane_id) if binding else ("agent", agent)
         # The existing executor selects/opens an idle shell. Never select by cwd.
-        return ("visible-shell-selection",)
+        return _SELECTION
+
+    def _reservation_key(self, target):
+        """A moved tab shares its TTY lock. Never rewrite the requested input destination."""
+        if target[0] != "pane" or not target[1].startswith("terminal:"):
+            return target
+        tty = target[1].rsplit(":", 1)[-1]
+        for key in self.targets:
+            pane = key[-2:]
+            if (
+                pane[0] == "pane"
+                and pane[1].startswith("terminal:")
+                and pane[1].endswith(":" + tty)
+            ):
+                return pane
+        return target
+
+    def bind_selected_shell(self, task, evidence):
+        """Transfer selection to the actual pane under the session lock, before transport."""
+        if (
+            evidence.get("execution_route") != "visible_terminal"
+            or task["operation"] not in {"terminal.visible", "terminal.execute", "admin.execute"}
+            or task["id"] not in self.active
+        ):
+            return
+        pane = evidence.get("pane_id")
+        if not pane:
+            return  # No concrete target yet. Keep the existing reservation.
+        target = ("pane", pane)
+        owner = task["id"]
+        if self.targets.get(target) == owner:
+            return
+        if self.targets.get(_SELECTION) != owner:
+            raise BridgeError("visible_target_changed", "Shell differs from reserved pane")
+        reserved = self._reservation_key(target)
+        if reserved in self.targets or ("agent-input", *reserved) in self.targets:
+            raise BridgeError("execution_busy", "Selected pane already has an input reservation")
+        self.targets[target] = owner
+        del self.targets[_SELECTION]
+
+    def _release_targets(self, owner):
+        for target, holder in list(self.targets.items()):
+            if holder == owner:
+                del self.targets[target]
 
     def delivered_turn(self, owner, task):
         """A delivered turn may still be awaiting its answer, never a pending paste."""
@@ -125,7 +170,7 @@ class NativeAdmission:
             is not None
         )
 
-    def posted_wrapper(self, task):
+    def posted_wrapper(self, owner, reserved, task):
         """Only explicit agent text can coexist with a posted visible command."""
         args = task.get("args", {})
         if (
@@ -136,18 +181,15 @@ class NativeAdmission:
             or args["text"].lstrip().startswith("/")
         ):
             return None
-        owner = self.targets.get(self.target(task))
-        if not owner:
-            return None
         wrapper = self.manager.store.get(owner, resolve_output=False)
         proof = wrapper.get("evidence") or {}
         if (
-            wrapper["operation"] == "terminal.visible"
+            wrapper["operation"] in {"terminal.visible", "terminal.execute"}
             and wrapper["state"] == State.RUNNING
             and wrapper["lease_owner"] == self.manager.owner
             and wrapper["principal"] == task["principal"]
             and proof.get("evidence_type") == "visible_command_posted"
-            and proof.get("pane_id") == args["pane_id"]
+            and reserved == ("pane", proof.get("pane_id"))
             and proof.get("expected_pid") == args["expected_pid"]
         ):
             return proof.get("shell_identity")
@@ -169,10 +211,11 @@ class NativeAdmission:
         if task is None:
             return
         event = self.events[task_id] = asyncio.Event()
-        target = self.target(task)
+        target = self._reservation_key(self.target(task))
         followup = ("agent-input", *target)
-        identity = self.posted_wrapper(task) if target in self.targets else None
-        if identity or (target in self.targets and self.delivered_turn(self.targets[target], task)):
+        owner = self.targets.get(target)
+        identity = self.posted_wrapper(owner, target, task) if owner else None
+        if identity or (owner and self.delivered_turn(owner, task)):
             target = followup
         if (
             target in self.targets
@@ -203,7 +246,7 @@ class NativeAdmission:
         if self._managed_background(task):
             self.managed_admissions[task_id] = self._route_identity(task)
         self.status[task_id] = "admitting"
-        running = self.active[task_id] = asyncio.create_task(self._run(task, target, event))
+        running = self.active[task_id] = asyncio.create_task(self._run(task, event))
 
         def observed(done):
             if not done.cancelled():
@@ -294,7 +337,7 @@ class NativeAdmission:
             execution.cancel()
             event.set()
 
-    async def _run(self, task, target, event):
+    async def _run(self, task, event):
         task_id = task["id"]
         execution = asyncio.create_task(self.manager._execute(task))
         watchdog = asyncio.create_task(self._watch(task_id, event, execution))
@@ -312,8 +355,7 @@ class NativeAdmission:
             self.status.pop(task_id, None)
             self.managed_admissions.pop(task_id, None)
             self.expired.discard(task_id)
-            if self.targets.get(target) == task_id:
-                self.targets.pop(target)
+            self._release_targets(task_id)
 
     async def wait(self, task_id):
         event = self.events.get(task_id)
@@ -405,6 +447,4 @@ class NativeAdmission:
             self.status.pop(identifier, None)
             self.managed_admissions.pop(identifier, None)
             self.expired.discard(identifier)
-            for target, holder in list(self.targets.items()):
-                if holder == identifier:
-                    self.targets.pop(target)
+            self._release_targets(identifier)

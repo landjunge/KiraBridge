@@ -279,6 +279,17 @@ class Fixture:
         )
 
 
+async def hold_action_queue(page):
+    # Doctor reads now run independently. Hold a real queued action until the
+    # test changes the selection, catalog or displayed observation.
+    await page.evaluate(
+        """() => {
+            perform(() => new Promise(resolve => { window.releaseQueuedAction = resolve; }));
+        }"""
+    )
+    await page.wait_for_function("typeof window.releaseQueuedAction === 'function'")
+
+
 async def check_catalog(page, fixture, field, refresh, observation, screenshot):
     native = fixture.name.endswith("_native")
     state = page.locator("#terminal-state")
@@ -377,6 +388,7 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
     fixture.doctor_gate.clear()
     await open_view("doctor")
     await wait_for(lambda: fixture.doctor_started)
+    await hold_action_queue(page)
     await open_view("terminals")
     await page.wait_for_function("!document.querySelector('#terminal-return').disabled")
     await field.press("Enter")
@@ -387,6 +399,7 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
         "document.querySelector('#terminal-state').textContent.includes('Check unknown')"
     )
     fixture.doctor_gate.set()
+    await page.evaluate("window.releaseQueuedAction()")
     await page.evaluate("actionQueue")
     assert not fixture.posts
     assert await field.input_value() == "keep this draft"
@@ -447,6 +460,8 @@ async def run_case(browser, engine, name, output):
             assert await page.evaluate("window.kbShowWorkspace('terminals', '', true)")
         else:
             await page.locator('[data-view="terminals"]').click()
+        assert await page.locator("#terminal-new-codex").is_visible()
+        assert not await page.locator("#terminal-new-grok").is_visible(), "Retired CLI offered"
         await page.wait_for_function(
             "document.querySelector('#terminal-output').textContent==="
             "'Wähle eine erreichbare Sitzung aus.'"
@@ -466,6 +481,7 @@ async def run_case(browser, engine, name, output):
             fixture.doctor_gate.clear()
             await page.locator('[data-view="doctor"]').click()
             await wait_for(lambda: fixture.doctor_started)
+            await hold_action_queue(page)
             await page.locator('[data-view="terminals"]').click()
             await page.wait_for_function(
                 "document.querySelector('#terminal-output').textContent==="
@@ -489,6 +505,7 @@ async def run_case(browser, engine, name, output):
             else:
                 await page.locator("#terminal-select").select_option(ALT_PANE)
             fixture.doctor_gate.set()
+            await page.evaluate("window.releaseQueuedAction()")
             await wait_for(lambda: len(fixture.posts) == 1)
             await idle()
             assert fixture.posts[0]["pane_id"] == PANE and fixture.posts[0]["expected_pid"] == 12345

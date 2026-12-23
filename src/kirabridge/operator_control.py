@@ -18,7 +18,13 @@ import kirabridge
 from kirabridge.agent_manager.cli_versions import cli_for_command, profiles_for_executable
 from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.operator_actions import action_identity
-from kirabridge.permissions import LEVELS, automatic_for, level_for, permission_summary
+from kirabridge.permissions import (
+    LEVELS,
+    automatic_for,
+    level_for,
+    messaging_automatic,
+    permission_summary,
+)
 from kirabridge.visible_binding import native_pane_matches
 
 # Status polling reuses one ps/launchctl observation for this long; actions and
@@ -380,8 +386,9 @@ class OperatorControl:
             "permission_details": {
                 name: permission_summary(config, name) for name in config.principals
             },
-            "settings_loaded": health.get("runtime", {}).get("config_sha256")
-            == config._source_sha256,
+            "settings_loaded": bool(config._source_sha256)
+            and not health.get("error")
+            and health.get("runtime", {}).get("config_sha256") == config._source_sha256,
             "permissions_consistent": len(set(levels.values())) == 1,
             "team_enabled": config.team.enabled,
             "level": levels.get("chatgpt", levels.get("local", "ask")),
@@ -1116,8 +1123,7 @@ class OperatorControl:
                 sender in config.principals[recipient].message_peers
                 and "message.read" in config.principals[recipient].capabilities
                 for sender, policy in config.principals.items()
-                if "message.send" in policy.capabilities
-                and (policy.permission_level is not None or policy.approval_mode == "automatic")
+                if "message.send" in policy.capabilities and messaging_automatic(policy)
                 for recipient in (set(policy.message_peers) & config.principals.keys()) - {sender}
             )
             noun_de = "Sender-Empfänger-Richtung" if routes == 1 else "Sender-Empfänger-Richtungen"

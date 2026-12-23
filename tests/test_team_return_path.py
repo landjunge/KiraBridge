@@ -261,3 +261,18 @@ async def test_public_pull_after_direct_claim_has_no_second_automatic_effect(del
     assert not direct.submit("chatgpt", sent["id"])
     assert not await MessageReceiver(bridge)._dispatch_next("grok", include_visible=False)
     assert transport["calls"] == []
+
+
+async def test_channel_reports_the_message_grant_independently_of_task_defaults(http_bridge):
+    bridge, _, pool = await gateway_team(http_bridge)
+    grant_message_read(bridge)
+    policy = bridge.config.principals["local"]
+    policy.approval_mode = "manual"
+    try:
+        for level, expected in [(None, "manual"), ("full", "automatic"), ("medium", "automatic")]:
+            policy.permission_level = level
+            result = await pool.call("owner", "message_channel_status", {})
+            assert not result.isError
+            assert result.structuredContent["approval_mode"] == expected
+    finally:
+        await pool.__aexit__(None, None, None)

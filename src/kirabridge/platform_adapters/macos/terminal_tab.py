@@ -4,6 +4,21 @@ import re
 
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 
+_VERIFY_GROUP = """
+const ax=Application("System Events").processes.byName("Terminal");
+const window=ax.windows[0];
+if(window.tabGroups().length!==1)throw Error("No unique tab group");
+const group=window.tabGroups[0];
+// Resolve by index. Name-based AX references expire when a CLI updates its title.
+const buttons=group.radioButtons().map((_,i)=>group.radioButtons[i]);
+function member(device,selected){
+ const names=b=>b.title().split(/[^a-zA-Z0-9]+/).includes(device.slice(5));
+ const matches=buttons.filter(names);
+ return matches.length===1 && matches[0].value()===selected && names(matches[0]);
+}
+if(!member(anchor,false)||!member(tty,true))throw Error("Tab membership unconfirmed");
+"""
+
 
 async def open_tab(terminal, parent, principal, on_created=None):
     pane, pid = parent["pane_id"], parent["expected_pid"]
@@ -55,16 +70,9 @@ if(found!==null && found!==JSON.stringify(added[0]))throw Error("New tab changed
 found=JSON.stringify(added[0]);
 if(!owner.frontmost() || app.windows()[0].id()!==id || front.selectedTab().tty()!==tty)
  throw Error("New tab not selected");
-const ax=Application("System Events").processes.byName("Terminal");
-const groups=ax.windows()[0].uiElements().filter(e=>e.role()==="AXTabGroup");
-if(groups.length!==1)throw Error("No unique tab group");
-const buttons=groups[0].uiElements().filter(e=>e.role()==="AXRadioButton")
- .map(e=>[e.title(),e.value()]);
-function member(device,selected){
- const matches=buttons.filter(b=>b[0].split(/[^a-zA-Z0-9]+/).includes(device.slice(5)));
- return matches.length===1 && Boolean(matches[0][1])===selected;
-}
-if(!member(anchor,false)||!member(tty,true))throw Error("Tab membership unconfirmed");
+"""
+        + _VERIFY_GROUP
+        + """
 checkTargetIdentity();
 return {window_id:id,tty:tty,owner_pid:owner.unixId(),bounds:front.bounds(),title:front.name()};
 }

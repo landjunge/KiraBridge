@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import Field, field_validator, model_validator
 
 from kirabridge.bridge_core.models import BridgeError, Input, canonical, digest
+from kirabridge.permissions import messaging_automatic
 from kirabridge.queue_management.message_archive import current_message_count
 
 
@@ -380,7 +381,7 @@ class MessageManager:
         if completion_target is not None:
             valid_target(completion_target)
         policy = self._identity(principal, "message.send")
-        if policy.permission_level is None and policy.approval_mode != "automatic":
+        if not messaging_automatic(policy):
             raise BridgeError(
                 "approval_required", "Messaging requires local automatic authorization"
             )

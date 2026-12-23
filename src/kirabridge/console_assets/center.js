@@ -188,8 +188,10 @@ function renderStatus(data){
   data.permissions_consistent?localized("Aktiv: ","Active: ")+level:
   localized("Die Zugänge haben unterschiedliche Freigaben.","Accounts use different access levels.");
  const permissionInputs=[...document.querySelectorAll('input[name="permission"]')];
- if(!permissionInputs.some(input=>input===document.activeElement||input.dataset.edited)){
-  permissionInputs.forEach(input=>{input.checked=input.value===data.level;});
+ if(!permissionInputs.some(input=>input.dataset.edited)){
+  // The selector applies to every account. Never preselect one account as the global grant.
+  const activeLevel=data.settings_loaded&&data.permissions_consistent?data.level:null;
+  permissionInputs.forEach(input=>{input.checked=input.value===activeLevel;});
  }
  if(data.bridge?.terminal_access){
   $("permission-detail").textContent+=" "+(data.bridge.terminal_access.policy_authorized?
@@ -1476,7 +1478,10 @@ $("terminal-select").addEventListener("change",()=>{
   if(selectedTerminal()?.pane_id===selection.pane_id&&selectedTerminal()?.expected_pid===selection.expected_pid)await readTerminal(selection);
  });
 });
-for(const name of ["codex","grok"])$("terminal-new-"+name).addEventListener("click",()=>perform(async()=>{await act(name,"start");await loadTerminals();}));
+$("terminal-new-codex").addEventListener("click",()=>perform(async()=>{
+ await act("codex","start");
+ await loadTerminals();
+}));
 for(const button of document.querySelectorAll("[data-details-clear]"))button.addEventListener("click",clearDetails);
 const properties=$("inline-agent-details"),tabButtons=[...properties.querySelectorAll("[data-agent-tab]")];
 for(const tab of tabButtons)tab.addEventListener("click",()=>selectPropertyTab(tab.dataset.agentTab));

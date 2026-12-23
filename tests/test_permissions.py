@@ -51,6 +51,12 @@ def test_effective_decision_matches_queue_and_terminal_display(
         "SELECT metadata FROM audit WHERE kind IN ('task.requested','task.queued')"
     ).fetchone()
     assert json.loads(audit[0])["permission_decision"] == effective
+    approvals = bridge.store.db.execute(
+        "SELECT metadata FROM audit WHERE kind='task.auto_approved'"
+    ).fetchall()
+    assert [json.loads(row[0])["approval_mode"] for row in approvals] == (
+        ["automatic"] if automatic else []
+    )
 
 
 def test_terminal_marker_does_not_replace_missing_capability_or_normal_approval(config):

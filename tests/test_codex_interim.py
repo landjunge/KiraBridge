@@ -491,7 +491,10 @@ async def test_explicit_interim_extends_draft_without_submit(literal_visible, mo
     assert transport["literal_calls"] == [("paste", arguments(row)["text"])]
 
 
-async def test_active_wrapper_does_not_consume_the_agent_input_slot(literal_visible, monkeypatch):
+@pytest.mark.parametrize("selection", ["explicit", "automatic", "execute", "moved", "replaced"])
+async def test_active_wrapper_does_not_consume_the_agent_input_slot(
+    literal_visible, monkeypatch, selection
+):
     import asyncio
 
     bridge, transport, row = literal_visible
@@ -499,15 +502,12 @@ async def test_active_wrapper_does_not_consume_the_agent_input_slot(literal_visi
     pane = row["pane_id"]
     terminal = bridge.sessions.terminal_app
     identity = await terminal.process_identity(900)
+    command = {"argv": ["/bin/echo", "fixture"], "cwd": "/tmp"}
+    if selection == "explicit":
+        command.update(pane_id=pane, expected_pid=900, create_if_needed=False)
     wrapper = request(
-        "terminal.visible",
-        {
-            "pane_id": pane,
-            "expected_pid": 900,
-            "argv": ["/bin/echo", "fixture"],
-            "cwd": "/tmp",
-            "create_if_needed": False,
-        },
+        "terminal.execute" if selection == "execute" else "terminal.visible",
+        command,
         task_id="wrapper",
     )
     posted, release, finish = asyncio.Event(), asyncio.Event(), asyncio.Event()
@@ -516,7 +516,7 @@ async def test_active_wrapper_does_not_consume_the_agent_input_slot(literal_visi
     async def executor(task, running, progress):
         if task["id"] != "wrapper":
             return await real(task, running, progress)
-        await running({"execution_route": "visible_terminal"})
+        await running({"execution_route": "visible_terminal", "pane_id": pane, "expected_pid": 900})
         await release.wait()
         await progress(
             {
@@ -542,13 +542,28 @@ async def test_active_wrapper_does_not_consume_the_agent_input_slot(literal_visi
         try:
             bridge.prepare("chatgpt", wrapper)
             await asyncio.wait_for(bridge.tasks.wait_delivery("wrapper"), 3)
+            if selection in {"moved", "replaced"}:
+                row["pane_id"] = "terminal:303:ttys006"
             assert submit("too-early")["error"]["code"] == "execution_busy"
             release.set()
             await asyncio.wait_for(posted.wait(), 3)
             assert submit("wrong-shell", expected_pid=899)["error"]["code"] == "execution_busy"
+            if selection == "replaced":
+                original = terminal.process_identity
+
+                async def replaced(pid, **kwargs):
+                    current = await original(pid, **kwargs)
+                    return current.replace("12:00:00", "12:01:00") if pid == 900 else current
+
+                monkeypatch.setattr(terminal, "process_identity", replaced)
             assert submit("follow")["state"] == "accepted"
+            assert submit("collision-old", pane_id=pane)["error"]["code"] == "execution_busy"
             assert submit("collision")["error"]["code"] == "execution_busy"
             result = await bridge.tasks.wait("chatgpt", "follow", 5)
+            if selection == "replaced":
+                assert result["error"]["code"] == "visible_target_changed"
+                assert not transport["literal_calls"]
+                return
             assert result["state"] == "completed", result
             assert bridge.store.get("wrapper")["state"] == "running"
             assert transport["literal_calls"] == [

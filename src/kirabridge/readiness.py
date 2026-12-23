@@ -213,7 +213,7 @@ def readiness(bridge, principal: str, requirements: ReadinessInput) -> dict:
         "principal": principal,
         "runtime": bridge.runtime,
         "dispatcher_active": health["dispatcher_active"],
-        "approval_mode": policy.approval_mode,
+        "approval_mode": health["approval_mode"],
         "roots": policy.roots,
         "read_roots": policy.read_roots,
         "allowed_executables": policy.executables,

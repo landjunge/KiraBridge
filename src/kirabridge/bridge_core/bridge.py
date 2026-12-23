@@ -62,9 +62,8 @@ from kirabridge.message_manager import MessageManager
 from kirabridge.message_manager.receiver import MessageReceiver
 from kirabridge.midi_operations import MIDI_INPUTS, MidiOperations
 from kirabridge.permissions import (
-    LEVELS,
     direct_terminal_required,
-    level_for,
+    permission_overview,
     state_exclusions,
     visible_execution,
 )
@@ -549,10 +548,12 @@ class Bridge:
         """
         policy = self.security.principal(principal, "bridge.health")
         from kirabridge.discovery import snapshot
-        from kirabridge.permissions import automatic_for, permission_summary
+        from kirabridge.permissions import permission_summary
         from kirabridge.terminal_access import terminal_access
         from kirabridge.workplan_loop import availability as workplan_availability
 
+        overview = permission_overview(policy)
+        automatic = overview["approval_mode"] == "automatic"
         result = {
             "name": "KiraBridge",
             "discovery": snapshot(self, principal),
@@ -576,22 +577,14 @@ class Bridge:
                 "mode": "durable_inbox_with_waiting_consumer",
                 "unsolicited_chatgpt_wakeup": "unavailable_on_current_transport",
             },
-            **(
-                {"local_approval_url": LOCAL_APPROVAL_URL}
-                if not automatic_for(policy, "terminal.execute")
-                else {}
-            ),
-            "approval_mode": "automatic" if automatic_for(policy, "terminal.execute") else "manual",
-            "permission_level": level_for(policy),
-            "permission_label": LEVELS[level_for(policy)],
+            **({"local_approval_url": LOCAL_APPROVAL_URL} if not automatic else {}),
+            **overview,
             "permission_detail": permission_summary(self.config, principal),
-            "approval_required": not automatic_for(policy, "terminal.execute"),
+            "approval_required": not automatic,
             "approval_required_scope": (
                 "default execution; inspect each operation permission_decision"
             ),
-            "effective_approval_mode": "automatic"
-            if automatic_for(policy, "terminal.execute")
-            else "per_operation",
+            "effective_approval_mode": "automatic" if automatic else "per_operation",
             "session_input_policy": self.config.session_input_policy.model_dump(),
             "terminal_access": terminal_access(self.config, principal),
             "automatic_operations": policy.automatic_operations,
