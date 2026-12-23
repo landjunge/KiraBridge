@@ -12,8 +12,8 @@
   ],
   "platforms": {
     "Darwin-x86_64": {
-      "commit": "38455e9bc833c934f8ee2db531d7564436ac4070",
-      "tree": "8d858320e64eabc89ca5d4d1194483e9dc71188b",
+      "commit": "3d681a267a10755ef0e2b151efe263df40987765",
+      "tree": "dad156cf1bd51bed319dba21107daab7ab9b1065",
       "release": {
         "schema": "kirabridge.release-versions.v1",
         "version": "0.8.0rc91",
@@ -24,24 +24,24 @@
         }
       },
       "files": {
-        "pyproject.toml": "bfd65e0941316997744a6f29668adf27135085d1ded40a00d549516343af98d0",
-        "uv.lock": "7f290ddc29af7beb4c5791347fdf044f98e80779c0cff350f317808b74aebec4",
+        "pyproject.toml": "90a81f5b70724b88ad944dabbdf21ca8aac7c79334f2ceec12d92b31ab446368",
+        "uv.lock": "fd9fa7a75848eff0fbb4c4c8add003bfad50cc3bc589501ac7dbf8df406d90dd",
         "src/kirabridge/release-versions.json": "f4807689bc4affd058c4313e07e8893e74fdc995c4fe824e9eae2c86388dad8e",
         "src/kirabridge/release_versions.py": "673d373923a1c93f4f60429b24163a021ffc2060c0d61f875fe141bbf25d6519",
-        "scripts/build_release.py": "30d604ac72fa9540642d4d876d0513c02554676227a78950180ca8c0338bc743",
-        "scripts/build_desktop_app.py": "7c50b73a63133fcd5f7bde21db6060bae1eab97d7cd8f71d2e0997830fce3ba4",
+        "scripts/build_release.py": "a585b542b2ad6ea7c38dad0225389c21f4c48dd143be80f398278a0fc9a3394a",
+        "scripts/build_desktop_app.py": "f16d84bcabbb79781f9f0164d3ac6b869684dc1480484516a0701adf984a9287",
         "scripts/release-install.sh": "0161c96953c4f08ae07ea12be8227c5a02654360f9141da814f71213e89b566e",
-        ".github/workflows/kiros-pin.yml": "4a903eb8da6daeed64ae44284f34d4aa2eacba513f3418406e8d8d0e49af16bd",
+        ".github/workflows/kiros-pin.yml": "2594497567893c7db1c58cd1b9518533b81ae810c65fa3a2f4f3c592b8009da1",
         ".github/workflows/macos-build-main.yml": "a1d9879d979be6425276eeba1fffdfd8b32acbbfd038e357d976f95a219d7f65",
         ".github/workflows/macos-package.yml": "802924eea9fed07c4323048488df505deddbab48c6dc479548922184f632ce59",
         ".github/workflows/native-macos-dmg.yml": "3fc2d6a5a2faad6e59861f28e4d5f51f712f80e45e83efa03b320b9f436048bd",
         ".github/workflows/release-candidate.yml": "0adb3f4c2135a4a0a455150fc2c2e4ee2e79c96d68077850276e64c712e62779"
       },
-      "projection_sha256": "08da62cd78c66f2159c0545b131ea5851f3bbadfb944fad29c93639c237f74e3"
+      "projection_sha256": "0b00901c27ce540e8f81e8ca2e20961e3ff772f685e2b312df4e96e3b6f9d412"
     },
     "Linux-x86_64": {
-      "commit": "38455e9bc833c934f8ee2db531d7564436ac4070",
-      "tree": "8d858320e64eabc89ca5d4d1194483e9dc71188b",
+      "commit": "3d681a267a10755ef0e2b151efe263df40987765",
+      "tree": "dad156cf1bd51bed319dba21107daab7ab9b1065",
       "release": {
         "schema": "kirabridge.release-versions.v1",
         "version": "0.8.0rc91",
@@ -52,20 +52,20 @@
         }
       },
       "files": {
-        "pyproject.toml": "bfd65e0941316997744a6f29668adf27135085d1ded40a00d549516343af98d0",
-        "uv.lock": "7f290ddc29af7beb4c5791347fdf044f98e80779c0cff350f317808b74aebec4",
+        "pyproject.toml": "90a81f5b70724b88ad944dabbdf21ca8aac7c79334f2ceec12d92b31ab446368",
+        "uv.lock": "fd9fa7a75848eff0fbb4c4c8add003bfad50cc3bc589501ac7dbf8df406d90dd",
         "src/kirabridge/release-versions.json": "f4807689bc4affd058c4313e07e8893e74fdc995c4fe824e9eae2c86388dad8e",
         "src/kirabridge/release_versions.py": "673d373923a1c93f4f60429b24163a021ffc2060c0d61f875fe141bbf25d6519",
-        "scripts/build_release.py": "30d604ac72fa9540642d4d876d0513c02554676227a78950180ca8c0338bc743",
-        "scripts/build_desktop_app.py": "7c50b73a63133fcd5f7bde21db6060bae1eab97d7cd8f71d2e0997830fce3ba4",
+        "scripts/build_release.py": "a585b542b2ad6ea7c38dad0225389c21f4c48dd143be80f398278a0fc9a3394a",
+        "scripts/build_desktop_app.py": "f16d84bcabbb79781f9f0164d3ac6b869684dc1480484516a0701adf984a9287",
         "scripts/release-install.sh": "0161c96953c4f08ae07ea12be8227c5a02654360f9141da814f71213e89b566e",
-        ".github/workflows/kiros-pin.yml": "4a903eb8da6daeed64ae44284f34d4aa2eacba513f3418406e8d8d0e49af16bd",
+        ".github/workflows/kiros-pin.yml": "2594497567893c7db1c58cd1b9518533b81ae810c65fa3a2f4f3c592b8009da1",
         ".github/workflows/macos-build-main.yml": "a1d9879d979be6425276eeba1fffdfd8b32acbbfd038e357d976f95a219d7f65",
         ".github/workflows/macos-package.yml": "802924eea9fed07c4323048488df505deddbab48c6dc479548922184f632ce59",
         ".github/workflows/native-macos-dmg.yml": "3fc2d6a5a2faad6e59861f28e4d5f51f712f80e45e83efa03b320b9f436048bd",
         ".github/workflows/release-candidate.yml": "0adb3f4c2135a4a0a455150fc2c2e4ee2e79c96d68077850276e64c712e62779"
       },
-      "projection_sha256": "08da62cd78c66f2159c0545b131ea5851f3bbadfb944fad29c93639c237f74e3"
+      "projection_sha256": "0b00901c27ce540e8f81e8ca2e20961e3ff772f685e2b312df4e96e3b6f9d412"
     },
     "Darwin-arm64": null
   },
