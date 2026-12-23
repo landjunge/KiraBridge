@@ -702,15 +702,17 @@ class TerminalAppTransport:
     def native_focus_check(pane_id):
         window, tty = pane_id.split(":")[1:]
         return f"""
-    function checkFocus() {{
+    function checkFocus(settle=false) {{
      const current=app.windows(),
       frontmost=Application("System Events").processes.byName("Terminal").frontmost();
      const windowID=current.length ? current[0].id() : null;
      const currentTTY=current.length ? current[0].selectedTab().tty() : null;
      // JXA tab references are positional. Reordering can change the referenced
      // tab while the selected TTY stays the same.
-     if(!frontmost || windowID!=={int(window)} || currentTTY!=={json.dumps("/dev/" + tty)}
-        || tab.tty()!==currentTTY)
+     const exact=windowID==={int(window)} && currentTTY==={json.dumps("/dev/" + tty)}
+        && tab.tty()===currentTTY;
+     if(settle && exact && frontmost===false) {{ delay(0.25); return checkFocus(); }}
+     if(!frontmost || !exact)
       throw Error("Selected terminal focus changed; do not repeat input " + JSON.stringify({{
        frontmost:frontmost, window_id:windowID, tty:currentTTY,
        expected_window:{int(window)}, expected_tty:{json.dumps("/dev/" + tty)}
@@ -1976,11 +1978,14 @@ JSON.stringify(detach());
         await self.verify_shell_readiness(row, screen)
         return await self.native(
             target
+            # Allow one transient app-focus loss before the final observations.
+            # Never reactivate, select another tab or retry a dispatch.
+            + TerminalAppTransport.native_focus_check(row["pane_id"])
+            + "\ncheckFocus(true);"
             + self.native_write_inventory(row["pane_id"])
             + identity_guard
             + own_boundary
             + identity_check
-            + TerminalAppTransport.native_focus_check(row["pane_id"])
             + "\ncheckFocus();"
             + (
                 self.native_window_surface_guard(surface_binding)

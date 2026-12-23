@@ -1484,7 +1484,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         if isinstance(task, dict) and task.get("id") and task.get("state"):
             task = {
                 **task,
-                "local_approval_url": LOCAL_APPROVAL_URL,
+                **(
+                    {"local_approval_url": LOCAL_APPROVAL_URL} if task["state"] == "created" else {}
+                ),
                 "approval_required": task["state"] == "created",
                 "approval_mode": config.principals[principal].approval_mode,
                 "completion_channel": {

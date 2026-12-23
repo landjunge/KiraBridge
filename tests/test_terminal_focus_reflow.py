@@ -32,11 +32,17 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
  if(request.focus_input)state.focusInput=true;
  if(request.focus_history)state.focusHistory=request.focus_history;
  if(request.change==='screen')state.history='installed\nKiraBridge visible % user input';
- if(request.change==='focus')state.foreground=false;
+ if(['focus','transient','transient-tab','transient-pid'].includes(request.change))
+  state.foreground=false;
+ const delay=()=>{if(request.change?.startsWith('transient')){
+  state.foreground=true;
+  if(request.change==='transient-tab')state.window=456;
+  if(request.change==='transient-pid')state.identity+=' changed';
+ }};
  if(request.change==='tab')state.window=456;
  if(request.change==='identity')state.identity+=' changed';
  if(request.change==='tty')state.tty='/dev/ttys999';
- try {const value=JSON.parse(vm.runInNewContext(request.source,{Application,delay:()=>{}}));
+ try {const value=JSON.parse(vm.runInNewContext(request.source,{Application,delay}));
  process.stdout.write(JSON.stringify({value,state})+'\n');}
  catch(error){process.stdout.write(JSON.stringify({error:error.message,state})+'\n');}
 });
@@ -44,7 +50,20 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
 
 
 @pytest.mark.parametrize(
-    "change", [None, "screen", "focus", "tab", "identity", "tty", "focus_input", "unicode"]
+    "change",
+    [
+        "transient",
+        "transient-tab",
+        "transient-pid",
+        None,
+        "screen",
+        "focus",
+        "tab",
+        "identity",
+        "tty",
+        "focus_input",
+        "unicode",
+    ],
 )
 async def test_shell_focus_precedes_fresh_buffer_and_final_checks_never_reacquire(change):
     node = shutil.which("node")
@@ -92,7 +111,7 @@ async def test_shell_focus_precedes_fresh_buffer_and_final_checks_never_reacquir
     leaf.native = native
     row = {"pane_id": "terminal:123:ttys004", "tty": "/dev/ttys004", "expected_pid": 345}
     try:
-        refused = change not in {None, "unicode"}
+        refused = change not in {None, "unicode", "transient"}
         if refused:
             with pytest.raises(BridgeError):
                 await leaf.send_confirmed(row, "/usr/bin/printf acceptance", observed_identity())
