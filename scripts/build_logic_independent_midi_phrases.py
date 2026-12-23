@@ -12,9 +12,12 @@ from kirabridge.logicgen.smf import PPQ, build_smf, compare_with_plan, read_smf
 # Relative quarter-note beats, not absolute positions in a Logic project.
 PHRASES = {
     "01-bankgrenzen": {
-        "T08": [(0, 48, 0.5, 65)], "T09": [(1, 52, 0.5, 65)],
-        "T16": [(2, 55, 0.5, 65)], "T17": [(3, 59, 0.5, 65)],
-        "T24": [(4, 60, 0.5, 65)], "T25": [(5, 64, 0.5, 65)],
+        "T08": [(0, 48, 0.5, 65)],
+        "T09": [(1, 52, 0.5, 65)],
+        "T16": [(2, 55, 0.5, 65)],
+        "T17": [(3, 59, 0.5, 65)],
+        "T24": [(4, 60, 0.5, 65)],
+        "T25": [(5, 64, 0.5, 65)],
         "T32": [(6, 67, 0.5, 65)],
     },
     "02-gruppe-t10-t11": {
@@ -40,8 +43,12 @@ def make_song(name: str, parts: dict) -> dict:
     tracks = []
     for channel, (label, events) in enumerate(parts.items(), 1):
         notes = [
-            {"tick": round(beat * PPQ), "length": round(duration * PPQ),
-             "pitch": pitch, "velocity": velocity}
+            {
+                "tick": round(beat * PPQ),
+                "length": round(duration * PPQ),
+                "pitch": pitch,
+                "velocity": velocity,
+            }
             for beat, pitch, duration, velocity in events
         ]
         tracks.append({"name": label, "midi_channel": channel, "notes": notes})
@@ -72,8 +79,12 @@ def main() -> None:
     for output, data in outputs.items():
         with output.open("xb") as stream:
             stream.write(data)
-    print(json.dumps({path.name: len(read_smf(data)["tracks"])
-                      for path, data in outputs.items()}, ensure_ascii=False))
+    print(
+        json.dumps(
+            {path.name: len(read_smf(data)["tracks"]) for path, data in outputs.items()},
+            ensure_ascii=False,
+        )
+    )
 
 
 if __name__ == "__main__":

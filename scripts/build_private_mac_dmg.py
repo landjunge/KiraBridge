@@ -1,4 +1,5 @@
 """Private, double-click Mac installer image. Never put an installer over the app."""
+
 import argparse
 import hashlib
 import subprocess
@@ -23,9 +24,21 @@ def main():
         app = stage / "KiraBridge installieren.app"
         print(build(app, args.archive.absolute(), args.cpu), flush=True)
         subprocess.run(
-            ["/usr/bin/hdiutil", "create", "-volname", "KiraBridge " + args.cpu,
-             "-srcfolder", stage, "-fs", "HFS+", "-format", "UDZO", image],
-            check=True, timeout=300,
+            [
+                "/usr/bin/hdiutil",
+                "create",
+                "-volname",
+                "KiraBridge " + args.cpu,
+                "-srcfolder",
+                stage,
+                "-fs",
+                "HFS+",
+                "-format",
+                "UDZO",
+                image,
+            ],
+            check=True,
+            timeout=300,
         )
     subprocess.run(["/usr/bin/hdiutil", "verify", image], check=True, timeout=120)
     print(hashlib.sha256(image.read_bytes()).hexdigest(), image.name)

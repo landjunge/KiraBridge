@@ -335,4 +335,6 @@ if __name__ == "__main__":
     parser.add_argument("--archive", type=Path, required=True, help="Exact KiraBridge-macos.tar.gz")
     parser.add_argument("--private-cpu", choices=("arm64", "x86_64"))
     args = parser.parse_args()
-    print(json.dumps(build(args.out.absolute(), args.archive.absolute(), args.private_cpu), indent=2))
+    print(
+        json.dumps(build(args.out.absolute(), args.archive.absolute(), args.private_cpu), indent=2)
+    )

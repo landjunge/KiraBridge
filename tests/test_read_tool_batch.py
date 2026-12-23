@@ -204,9 +204,7 @@ async def test_fresh_agent_discovers_bundled_logic_knowledge(bridge, monkeypatch
         {"tool": "logic_knowledge"},
         {"tool": "logic_knowledge", "arguments": {"full": True}},
         {"tool": "logic_knowledge", "arguments": {"card_id": "eq-resonanzsuche-sweep"}},
-    ] + [
-        {"tool": "logic_knowledge", "arguments": {"query": phrase}} for phrase in phrases
-    ]
+    ] + [{"tool": "logic_knowledge", "arguments": {"query": phrase}} for phrase in phrases]
     chunks = [calls[i : i + 8] for i in range(0, len(calls), 8)]
     replies = [await module.read_tool_batch(server, bridge, "local", chunk) for chunk in chunks]
     assert all(reply["all_succeeded"] for reply in replies)

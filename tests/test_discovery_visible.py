@@ -559,8 +559,6 @@ async def test_explicit_discovery_preserves_current_denial_without_stale_session
 async def test_named_model_inventory_tracks_only_the_authenticated_access(http_bridge, monkeypatch):
     from uuid import uuid4
 
-    from test_openrouter_adapter import _tollgate_catalog_reader
-
     from kirabridge.agent_manager.kiros_openrouter import KirosOpenRouterAuthority
     from kirabridge.bridge_core.config import AgentConfig, OpenRouterWorkerBudget
     from kirabridge.openrouter_models import OPENROUTER_DEFAULT_FALLBACKS, OPENROUTER_DEFAULT_MODEL
@@ -620,9 +618,23 @@ async def test_named_model_inventory_tracks_only_the_authenticated_access(http_b
     )
     prices = []
     for model in (first, second):
-        reader = _tollgate_catalog_reader(model, input_price="0", output_price="0")
-        (row,) = (await reader.read_openrouter([model]))["models"]
-        prices.append({**row, "capabilities": ["text"]})
+        prices.append(
+            {
+                "provider": "openrouter",
+                "model": model,
+                "capabilities": ["text"],
+                "prices": [
+                    {
+                        "component": component,
+                        "amount": "0",
+                        "currency": "USD",
+                        "unit": "1M_tokens",
+                        "status": "official",
+                    }
+                    for component in ("input", "output")
+                ],
+            }
+        )
     read_catalog = AsyncMock(
         return_value={
             "status": "available",

@@ -2118,7 +2118,6 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             expected_project=expected_project,
         )
 
-
     @server.tool(annotations=read)
     async def logic_status(ctx: Context) -> dict[str, Any]:
         """Read Logic project title, selected track, transport, mix and visible mixer slots.

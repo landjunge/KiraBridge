@@ -39,40 +39,61 @@ Karte mit `logic_knowledge(card_id="…")`. Nur für die komplette Übersicht:
 Belegtes Handbuchwissen ist keine Bestätigung der Logic-Steuerung oder Hörprobe.
 Nachschlagen ändert kein Projekt.
 """
-_STOP_WORDS = frozenset("""
+_STOP_WORDS = frozenset(
+    """
     aber als am an ans auch auf aus bei bis das dass dein deine dem den der des
     die dies diese durch ein eine einem einen einer er es fur habe haben ich ihr
     im in ist kann kein keine man mein meine mir mit nach nicht noch nur oder
     ob sich sie so soll sind um und vom von vor wann was welche welcher wenn
     wie wir wo zu zum zur
-""".split())
+""".split()
+)
 
 # Each group is an OR clause. All groups in a rule must match on word boundaries.
 # Rules resolve clear symptom/intention pairs; ordinary queries still use ranking.
 _INTENTS = (
-    ("workflow-bounce-abnahme-wav-mp3", (
-        r"mp3|wav|bounce|export|exportdatei|render",
-        r"endet|ende|abrupt|abgeschnitten|abgeschnittene|ausklang|hallfahne|gegenhoren|abnahme",
-    )),
-    ("audio-reparatur-einzelnes-fiepen", (
-        r"knacks\w*|knack\w*|klick\w*|pfiff\w*|quietschen|quietsch\w*",
-        r"stelle\w*|einmal(?:ig)?|einzeln\w*|kurz\w*|lokal\w*|punktuell\w*",
-    )),
-    ("mix-gain-staging-plugin-pegel", (
-        r"\w*kompressor\w*|compression|kompression",
-        r"fruh|packt|zupackt|eingangspegel|zu stark|zu viel|zu heiss",
-    )),
-    ("workflow-mix-check-referenz-mono", (
-        r"mono", r"verschwindet|verschluckt|fehlt|bricht|dunner|weg|zusammen",
-    )),
-    ("eq-resonanzsuche-sweep", (
-        r"fiep\w*|pfeif\w*|klingel\w*|resonanz\w*",
-        r"gesang\w*|vocal\w*|stimm\w*|gitarre\w*|aufnahme\w*|spur\w*",
-    )),
-    ("senior-zischlaute-selektiv", (
-        r"gesang\w*|vocal\w*|stimm\w*",
-        r"scharf\w*|zischel\w*|zischlaut\w*|ess\s+laut\w*",
-    )),
+    (
+        "workflow-bounce-abnahme-wav-mp3",
+        (
+            r"mp3|wav|bounce|export|exportdatei|render",
+            r"endet|ende|abrupt|abgeschnitten|abgeschnittene|ausklang|hallfahne|gegenhoren|abnahme",
+        ),
+    ),
+    (
+        "audio-reparatur-einzelnes-fiepen",
+        (
+            r"knacks\w*|knack\w*|klick\w*|pfiff\w*|quietschen|quietsch\w*",
+            r"stelle\w*|einmal(?:ig)?|einzeln\w*|kurz\w*|lokal\w*|punktuell\w*",
+        ),
+    ),
+    (
+        "mix-gain-staging-plugin-pegel",
+        (
+            r"\w*kompressor\w*|compression|kompression",
+            r"fruh|packt|zupackt|eingangspegel|zu stark|zu viel|zu heiss",
+        ),
+    ),
+    (
+        "workflow-mix-check-referenz-mono",
+        (
+            r"mono",
+            r"verschwindet|verschluckt|fehlt|bricht|dunner|weg|zusammen",
+        ),
+    ),
+    (
+        "eq-resonanzsuche-sweep",
+        (
+            r"fiep\w*|pfeif\w*|klingel\w*|resonanz\w*",
+            r"gesang\w*|vocal\w*|stimm\w*|gitarre\w*|aufnahme\w*|spur\w*",
+        ),
+    ),
+    (
+        "senior-zischlaute-selektiv",
+        (
+            r"gesang\w*|vocal\w*|stimm\w*",
+            r"scharf\w*|zischel\w*|zischlaut\w*|ess\s+laut\w*",
+        ),
+    ),
 )
 _INTENT_PATTERNS = tuple(
     (card_id, tuple(re.compile(r"(?<!\w)(?:" + group + r")(?!\w)") for group in groups))
@@ -227,5 +248,7 @@ def lookup(
     return {
         "query": query,
         "total": len(ranked),
-        "results": [{key: card[key] for key in fields} for card in ranked[:max(1, min(limit, 30))]],
+        "results": [
+            {key: card[key] for key in fields} for card in ranked[: max(1, min(limit, 30))]
+        ],
     }
