@@ -8,6 +8,8 @@ Es werden keine General-MIDI-Program-Changes geschrieben.
 
 Aufruf (im Repo): `PYTHONPATH=src .venv/bin/python -m kirabridge.logicgen <befehl>`
 In KiraBridge (MCP) dieselben Funktionen über `kirabridge.logicgen.api`.
+Die Grenzen der lesenden Werkzeuge und der Projektbedienung stehen in
+[Logic als KiraBridge-Modul](MODULE.md).
 
 | Befehl | Zweck |
 |---|---|

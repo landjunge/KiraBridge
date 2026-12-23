@@ -1700,81 +1700,16 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         except (ValueError, KeyError, TypeError) as exc:
             return {"error": str(exc)}
 
-    @server.tool(annotations=read)
-    async def logic_knowledge(
-        ctx: Context, query: str = "", card_id: str = "", limit: int = 8
-    ) -> dict[str, Any]:
-        """Start here for Logic Pro arrangement, sound design and production.
+    from kirabridge.logicgen.hosted import register_logic_read_tools
 
-        Call without arguments to load the bundled kira-logic skill and overview.
-        Search by musical goal (query), then read a selected card by card_id.
-        Results include original sources and verification status. Choose the
-        technique yourself and pass an explicit plan to logic_project_check.
-        """
-        from kirabridge.logicgen.knowledge import lookup
+    def logic_read_scope(actor: str):
+        from kirabridge.application_tasks import _logic_read_scope
 
-        identity(ctx)
-        try:
-            return await asyncio.to_thread(lookup, query, card_id, limit=limit)
-        except (OSError, ValueError) as exc:
-            return {"error": str(exc)}
+        return _logic_read_scope(bridge, actor)
 
-    @server.tool(annotations=read)
-    async def logic_library(
-        ctx: Context,
-        query: str = "",
-        catalog_id: str = "",
-        kind: str | None = None,
-        family: str | None = None,
-        samples: bool = False,
-        limit: int = 20,
-    ) -> dict[str, Any]:
-        """Search the local Apple Logic Sound Library catalog, or get one exact entry.
-
-        query: compact hits (id, kind, name, family, articulation, key range, status, path).
-        catalog_id: full entry with plug-in, preset refs, samples and missing files;
-        samples=true lists the sample files the preset really references.
-        Load the kira-logic skill via logic_knowledge for production and arrangement.
-        Facts only: you choose sounds yourself. Status found/resolved is file evidence;
-        loaded_in_logic and audible_verified are only set after confirmation in Logic.
-        """
-        from kirabridge.logicgen import api
-
-        identity(ctx)
-        if catalog_id:
-            call = api.catalog_samples if samples else api.catalog_get
-            return await asyncio.to_thread(call, catalog_id)
-        return await asyncio.to_thread(
-            api.catalog_search, query, kind, family, max(1, min(limit, 100))
-        )
-
-    @server.tool(annotations=read)
-    async def logic_plugin_controls(
-        ctx: Context,
-        plugin_id: str = "",
-        query: str = "",
-        kind: str | None = None,
-        offset: int = 0,
-        limit: int = 50,
-    ) -> dict[str, Any]:
-        """Built-in Logic 12.2 instruments, MIDI and audio effects with their controls.
-
-        Without plugin_id: list (kind instrument|midi_fx|audio_fx, query, paging).
-        With plugin_id (e.g. logic:compressor): controls with unit, range, choices,
-        dependencies, and separately documented / installed / KiraBridge readable,
-        settable, confirmable. Controls marked missing or unverified are not usable.
-        """
-        from kirabridge.logicgen import plugin_controls
-
-        identity(ctx)
-        try:
-            if plugin_id:
-                return await asyncio.to_thread(plugin_controls.get_plugin, plugin_id)
-            return await asyncio.to_thread(
-                plugin_controls.list_plugins, kind, query, max(0, offset), max(1, min(limit, 100))
-            )
-        except (KeyError, ValueError) as exc:
-            return {"error": str(exc)}
+    register_logic_read_tools(
+        server, identity=identity, read_scope=logic_read_scope, annotations=read
+    )
 
     @server.tool(annotations=read)
     async def logic_project_check(

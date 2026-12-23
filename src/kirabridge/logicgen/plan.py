@@ -673,6 +673,21 @@ class _Validator:
                     "missing_preset",
                 )
                 return out, None
+            if entry.get("kind") in {
+                "stock",
+                "sound_pack",
+                "apple_loop",
+                "midi_file",
+                "pattern",
+                "project_template",
+                "au_component",
+            }:
+                self.err(
+                    f"{path}.catalog_id",
+                    "Nur Katalog-Metadaten; für eine Spur ist eine Instrument-/Preset-ID nötig",
+                    "not_an_instrument_preset",
+                )
+                return out, None
             for key, msg in (("missing", "unvollständig"),):
                 missing = entry.get(key) or []
                 if missing:
