@@ -1,0 +1,215 @@
+{
+  "schema": "apple-pilot-result/1",
+  "reference": "735825b7e8027c03b23717196c7a042fd7a5cc50",
+  "cards_sha256": "5a247936e40d050bf378eb5328696510610d95fde89e48df12a69f7d03731363",
+  "utc": "2026-12-21T22:21:08.337404+00:00",
+  "mode": "synthetic",
+  "cards": [
+    {
+      "action": "finder.select_one",
+      "bundle": "com.apple.finder",
+      "input": {
+        "fixture": "pair-47",
+        "target": "A/Probe-47.txt",
+        "timeout_seconds": 5
+      },
+      "expected": {
+        "selection": [
+          "A/Probe-47.txt"
+        ],
+        "folder": "A",
+        "identity": "same",
+        "visible": true
+      },
+      "interface": "NSWorkspace.activateFileViewerSelecting · KirOSResultsView.showInFinder",
+      "adapter": "KirOSResultsView · Teilweg",
+      "requires": "Dateizugriff, genehmigter Finder-Wechsel, Automation für Auswahlkontrolle",
+      "mac": {
+        "status": "blockiert",
+        "reason": "Kein freigegebenes Testfenster oder sichtbarer Wechsel. Kein Finder-Aufruf.",
+        "observed": null,
+        "attempts": 0,
+        "permissions": "nicht abgefragt"
+      },
+      "app": {
+        "version": "15.5",
+        "build": "1732.6.4.1"
+      },
+      "sdk": "MacOSX26.2.sdk",
+      "prior": {
+        "date": "2026-12-14",
+        "same_build": true,
+        "other_actions": [
+          "file.size",
+          "menu.inspect"
+        ]
+      },
+      "discovery": {
+        "status": "gefunden",
+        "sources": {
+          "Finder.sdef": true,
+          "NSWorkspace.h": true,
+          "KirOSResultsView.swift:230-237": true
+        }
+      },
+      "synthetic": {
+        "status": "synthetisch geprüft",
+        "observed": {
+          "selection": [
+            "A/Probe-47.txt"
+          ],
+          "folder": "A",
+          "identity": "same",
+          "visible": true
+        },
+        "checks": {
+          "folder_only": true,
+          "same_name_elsewhere": true,
+          "wrong_parent": true,
+          "multiple": true,
+          "no_visual_proof": true,
+          "late": true,
+          "alias": true,
+          "missing": true,
+          "replacement": true,
+          "symbolic_link": true,
+          "exact_result": true
+        },
+        "details": {
+          "selection_source": "simulated",
+          "elapsed_simulated_ms": 250
+        },
+        "duration_us": 2558
+      },
+      "macos": "15.7.4 (24G517)"
+    },
+    {
+      "action": "notes.find",
+      "bundle": "com.apple.Notes",
+      "input": {
+        "fixture": "notes-47",
+        "account": "test",
+        "folder": "A",
+        "keyword": "küstenprobe-47"
+      },
+      "expected": {
+        "title": "Nordlicht 47",
+        "modified": "2027-01-11T16:35:00+01:00"
+      },
+      "interface": "Notes.sdef · AppleScript, nur direkte Notizen im bestätigten Konto und Ordner",
+      "adapter": "kein passender Leseadapter im Referenzstand gefunden",
+      "requires": "Bestehende Automation für Notizen, isoliertes Testkonto und Ordner-ID",
+      "mac": {
+        "status": "blockiert",
+        "reason": "Testkonto und Ordner nicht bestätigt. Kein Zugriff auf Notizen.",
+        "observed": null,
+        "attempts": 0,
+        "permissions": "nicht abgefragt"
+      },
+      "app": {
+        "version": "4.12.7",
+        "build": "2998.63.0.1"
+      },
+      "prior": {
+        "date": "2026-12-14",
+        "same_build": true,
+        "other_actions": [
+          "document.html"
+        ]
+      },
+      "discovery": {
+        "status": "gefunden",
+        "sources": {
+          "Notes.sdef": true
+        }
+      },
+      "synthetic": {
+        "status": "synthetisch geprüft",
+        "observed": {
+          "title": "Nordlicht 47",
+          "modified": "2027-01-11T16:35:00+01:00"
+        },
+        "checks": {
+          "identity": true,
+          "skipped_protected_shared_unknown": true,
+          "title_search": true,
+          "empty": true,
+          "multiple": true,
+          "scope": true,
+          "exact_result": true
+        },
+        "details": {
+          "skipped": 3
+        },
+        "duration_us": 109
+      },
+      "macos": "15.7.4 (24G517)"
+    },
+    {
+      "action": "calendar.next",
+      "bundle": "com.apple.iCal",
+      "input": {
+        "fixture": "week-47",
+        "calendar": "A",
+        "at": "2027-01-12T10:00:00+01:00",
+        "zone": "Europe/Berlin",
+        "days": 7
+      },
+      "expected": {
+        "title": "KB-47",
+        "start": "2027-01-12T10:15:00+01:00",
+        "end": "2027-01-12T10:40:00+01:00"
+      },
+      "interface": "EventKit · calendar(withIdentifier:), predicateForEvents und events(matching:)",
+      "adapter": "kein passender Leseadapter im Referenzstand gefunden",
+      "requires": "Bestehender EventKit-Vollzugriff und bestätigter Testkalender",
+      "mac": {
+        "status": "blockiert",
+        "reason": "Kein isoliertes Profil mit bestätigter Kalender-ID. Keine EventKit-Abfrage.",
+        "observed": null,
+        "attempts": 0,
+        "permissions": "nicht abgefragt"
+      },
+      "app": {
+        "version": "15.0",
+        "build": "2995.7.1"
+      },
+      "sdk": "MacOSX26.2.sdk",
+      "prior": {
+        "date": "2026-12-14",
+        "same_build": true,
+        "other_actions": [
+          "document.ics"
+        ]
+      },
+      "discovery": {
+        "status": "gefunden",
+        "sources": {
+          "iCal.sdef": true,
+          "EKEventStore.h": true
+        }
+      },
+      "synthetic": {
+        "status": "synthetisch geprüft",
+        "observed": {
+          "title": "KB-47",
+          "start": "2027-01-12T10:15:00+01:00",
+          "end": "2027-01-12T10:40:00+01:00"
+        },
+        "checks": {
+          "calendar_and_occurrence": true,
+          "running_other_calendar_cancelled_boundary": true,
+          "tie": true,
+          "unconfirmed": true,
+          "excluded_occurrence": true,
+          "exact_result": true
+        },
+        "details": {
+          "source": "synthetic occurrences"
+        },
+        "duration_us": 297
+      },
+      "macos": "15.7.4 (24G517)"
+    }
+  ]
+}
