@@ -474,3 +474,67 @@ async def test_owned_session_load_ack_stops_admission_without_claiming_model_sta
     finally:
         finish.set()
         await bridge.tasks.stop()
+
+
+async def test_only_exact_interim_can_follow_a_delivered_turn(bridge):
+    import json
+
+    setup_native(bridge)
+    bridge.config.principals["local"].capabilities.append("session.inspect")
+    binding = bridge.config.visible_handoffs.bindings["codex"]
+    finish = asyncio.Event()
+    entered = []
+
+    async def executor(task, running, progress):
+        entered.append(task["id"])
+        await running({"handoff_id": task["id"], "state": "sent"})
+        if task["id"] == "active":
+            await finish.wait()
+        return {"success": True}
+
+    def interim(key, pid):
+        value = request(
+            "session.input",
+            {
+                "pane_id": binding.pane_id,
+                "expected_pid": binding.expected_pid,
+                "expected_agent_pid": pid,
+                "intent": "interim",
+                "text": "Follow up",
+            },
+            task_id=key,
+        )
+        return bridge.tasks.enqueue("local", value, bridge.security.grant("local", value))
+
+    bridge.tasks.executor = executor
+    await bridge.tasks.start()
+    try:
+        enqueue(bridge, "active")
+        await bridge.tasks.wait_delivery("active")
+        bridge.store.db.execute(
+            "INSERT INTO visible_handoffs VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (
+                "active",
+                "local",
+                "codex",
+                "hash",
+                binding.model_dump_json(),
+                "message",
+                "sent",
+                1,
+                1,
+                "{}",
+            ),
+        )
+        assert interim("unproven", binding.agent_pid)["state"] == "failed"
+        bridge.store.db.execute(
+            "INSERT INTO visible_handoff_events(id,at,state,evidence) VALUES(?,?,?,?)",
+            ("active", 1, "sent", json.dumps({"return_sent": True, "input_field_cleared": True})),
+        )
+        assert interim("wrong-agent", binding.agent_pid + 1)["state"] == "failed"
+        assert interim("exact-agent", binding.agent_pid)["state"] == "accepted"
+        await bridge.tasks.wait_delivery("exact-agent")
+        assert entered == ["active", "exact-agent"]
+    finally:
+        finish.set()
+        await bridge.tasks.stop()

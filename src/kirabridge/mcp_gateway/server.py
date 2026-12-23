@@ -37,7 +37,7 @@ from kirabridge.kiros_team_setup import (
 from kirabridge.message_manager import MessageSend
 from kirabridge.readiness import ReadinessInput, readiness
 from kirabridge.roles import ProductID
-from kirabridge.session_manager import SessionCatalogTransport
+from kirabridge.session_manager import SessionCatalogTransport, SessionReference
 from kirabridge.team_manager.models import (
     TeamCoordinatorHandoff,
     TeamCreate,
@@ -143,7 +143,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         "This direct-control rule does not prescribe Codex/Grok internal workflows. "
         "ThreadDesk is a separate access path. Refresh tools/list and operation_catalog after "
         "connection, version or session changes; compare discovery.revision. API v1. "
-        "Check per-operation permission_decision; approval_mode is legacy policy metadata. "
+        "Check per-operation permission_decision. For a new tab use session_open with tab_of. "
         "Use task_request: automatic mode admits permitted work without a browser click. "
         "Use keyboard_sequence for requested genuine individual keystrokes; "
         "use keyboard_control text for literal text. Keep adaptive steps separate. "
@@ -1106,7 +1106,13 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         def action():
             from kirabridge.operations import OPERATIONS
-            from kirabridge.permissions import LEVELS, decision, level_for, permission_summary
+            from kirabridge.permissions import (
+                LEVELS,
+                automatic_for,
+                decision,
+                level_for,
+                permission_summary,
+            )
             from kirabridge.platform_adapters import current_platform
             from kirabridge.terminal_access import terminal_access
             from kirabridge.terminal_queries import TERMINAL_QUERY_SECONDS
@@ -1239,14 +1245,18 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             if compact:
                 return {
                     "api_version": "1",
-                    "approval_mode": policy.approval_mode,
+                    "approval_mode": "automatic"
+                    if automatic_for(policy, "terminal.execute")
+                    else "manual",
                     "permission_level": level_for(policy),
                     "permission_label": LEVELS[level_for(policy)],
                     "operations": selected_rows,
                 }
             result = {
                 "api_version": "1",
-                "approval_mode": policy.approval_mode,
+                "approval_mode": "automatic"
+                if automatic_for(policy, "terminal.execute")
+                else "manual",
                 "permission_level": level_for(policy),
                 "permission_label": LEVELS[level_for(policy)],
                 "permission_detail": permission_summary(bridge.config, identity(ctx)),
@@ -1436,6 +1446,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         For session.input to a Terminal.app CLI use pane_id, expected_pid, text, optionally
         expected_agent_pid and expected_cursor from session_read.next_cursor. A draft needs
         separate consent and session_enter after reading the combined text.
+        For an active Codex turn use intent="interim", require_idle=false and the exact
+        expected_agent_pid. A running launch wrapper does not require another window.
         Cached clients without keyboard_sequence can submit operation=keyboard.sequence
         and args.steps here: ordered real key events in one request, not one call per key.
         An observation timeout never cancels work; inspect the same task ID.
@@ -1482,13 +1494,19 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 "automatic_retry": False,
             }
         if isinstance(task, dict) and task.get("id") and task.get("state"):
+            # Report the admission of this exact task, even after a policy change.
+            automatically_admitted = bridge.store.db.execute(
+                "SELECT 1 FROM events WHERE task_id=? AND state='queued' "
+                "AND json_extract(evidence,'$.approval_source')='principal_policy' LIMIT 1",
+                (task["id"],),
+            ).fetchone()
             task = {
                 **task,
                 **(
                     {"local_approval_url": LOCAL_APPROVAL_URL} if task["state"] == "created" else {}
                 ),
                 "approval_required": task["state"] == "created",
-                "approval_mode": config.principals[principal].approval_mode,
+                "approval_mode": "automatic" if automatically_admitted else "manual",
                 "completion_channel": {
                     "target": (
                         bridge.store.db.execute(
@@ -1671,9 +1689,12 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         ctx: Context,
         argv: list[str] | None = None,
         window_authorization: str = "",
+        tab_of: SessionReference | None = None,
     ) -> dict[str, Any]:
         """Open an owned Linux PTY or native Terminal.app window, preserving existing sessions.
 
+        On macOS use tab_of={pane_id, expected_pid} for a new empty tab in the exact
+        existing window. Supply its inherited cwd, omit argv. Never retry an uncertain tab.
         Optional argv runs a program in the new window. Read task_get for the resulting
         pane_id and expected_pid; session_read reads output, session.input sends input.
         Reuse task_id and idempotency_key for retries of this same request.
@@ -1687,6 +1708,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                     "cwd": cwd,
                     "argv": argv or [],
                     "window_authorization": window_authorization,
+                    **({"tab_of": tab_of.model_dump()} if tab_of else {}),
                 },
             ),
             ctx,

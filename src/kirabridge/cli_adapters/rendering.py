@@ -60,7 +60,7 @@ def _same_hint_warning_footer(before, after):
         len(old) < 2
         or len(old) != len(new)
         or old[:-1] != new[:-1]
-        or re.fullmatch(r"[ ]*GPT-\S+[^\n]*", old[-2]) is None
+        or not codex_model_footer(old[-2].lstrip(" "))
     ):
         return False
     if stalled_goal_footer(old[1:], hint=True) and stalled_goal_footer(new[1:]):

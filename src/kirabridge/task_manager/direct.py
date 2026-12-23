@@ -17,6 +17,7 @@ class NativeAdmission:
         self.active = {}
         self.events = {}
         self.targets = {}
+        self.followups = {}
         self.status = {}
         self.managed_admissions = {}
         self.expired = set()
@@ -95,6 +96,63 @@ class NativeAdmission:
         # The existing executor selects/opens an idle shell. Never select by cwd.
         return ("visible-shell-selection",)
 
+    def delivered_turn(self, owner, task):
+        """A delivered turn may still be awaiting its answer, never a pending paste."""
+        args = task["args"]
+        if task["operation"] != "session.input" or args.get("intent") != "interim":
+            return False
+        return (
+            self.manager.store.db.execute(
+                "SELECT 1 FROM tasks t JOIN visible_handoffs h ON h.id=t.id "
+                "JOIN visible_handoff_events e ON e.id=h.id AND e.state='sent' "
+                "WHERE t.id=? AND t.operation='agent.execute' AND t.state='running' "
+                "AND t.lease_owner=? AND t.principal=? AND h.principal=t.principal "
+                "AND h.state IN ('sent','confirmed') AND h.target='codex' "
+                "AND json_extract(h.binding,'$.pane_id')=? "
+                "AND json_extract(h.binding,'$.expected_pid')=? "
+                "AND json_extract(h.binding,'$.agent_pid')=? "
+                "AND json_extract(e.evidence,'$.return_sent')=1 "
+                "AND json_extract(e.evidence,'$.input_field_cleared')=1 LIMIT 1",
+                (
+                    owner,
+                    self.manager.owner,
+                    task["principal"],
+                    args["pane_id"],
+                    args["expected_pid"],
+                    args["expected_agent_pid"],
+                ),
+            ).fetchone()
+            is not None
+        )
+
+    def posted_wrapper(self, task):
+        """Only explicit agent text can coexist with a posted visible command."""
+        args = task.get("args", {})
+        if (
+            task["operation"] != "session.input"
+            or not args.get("expected_agent_pid")
+            or args.get("key")
+            or not args.get("text")
+            or args["text"].lstrip().startswith("/")
+        ):
+            return None
+        owner = self.targets.get(self.target(task))
+        if not owner:
+            return None
+        wrapper = self.manager.store.get(owner, resolve_output=False)
+        proof = wrapper.get("evidence") or {}
+        if (
+            wrapper["operation"] == "terminal.visible"
+            and wrapper["state"] == State.RUNNING
+            and wrapper["lease_owner"] == self.manager.owner
+            and wrapper["principal"] == task["principal"]
+            and proof.get("evidence_type") == "visible_command_posted"
+            and proof.get("pane_id") == args["pane_id"]
+            and proof.get("expected_pid") == args["expected_pid"]
+        ):
+            return proof.get("shell_identity")
+        return None
+
     def submit(self, task_id):
         manager = self.manager
         task = manager.store.get(task_id)
@@ -112,7 +170,15 @@ class NativeAdmission:
             return
         event = self.events[task_id] = asyncio.Event()
         target = self.target(task)
-        if target in self.targets or len(self.active) >= manager.config.max_native_active:
+        followup = ("agent-input", *target)
+        identity = self.posted_wrapper(task) if target in self.targets else None
+        if identity or (target in self.targets and self.delivered_turn(self.targets[target], task)):
+            target = followup
+        if (
+            target in self.targets
+            or followup in self.targets
+            or len(self.active) >= manager.config.max_native_active
+        ):
             manager.store.transition(
                 task_id,
                 State.FAILED,
@@ -131,6 +197,8 @@ class NativeAdmission:
             self.events.pop(task_id, None)
             self.status.pop(task_id, None)
             return
+        if identity:
+            self.followups[task_id] = identity
         self.targets[target] = task_id
         if self._managed_background(task):
             self.managed_admissions[task_id] = self._route_identity(task)
@@ -238,6 +306,7 @@ class NativeAdmission:
             if self.status.get(task_id) == "admitting":
                 self.status[task_id] = "finished"
             event.set()
+            self.followups.pop(task_id, None)
             self.active.pop(task_id, None)
             self.events.pop(task_id, None)
             self.status.pop(task_id, None)

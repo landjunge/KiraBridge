@@ -434,13 +434,23 @@ class VisibleTerminal:
             await running(
                 {"execution_route": "visible_terminal", **reference.model_dump(), "tty": row["tty"]}
             )
-            await bridge.sessions.terminal_app.send_confirmed(
+            posted = await bridge.sessions.terminal_app.send_confirmed(
                 current,
                 "/bin/zsh -f " + shlex.quote(str(script_path)),
                 identity,
                 require_physical_visibility=True,
                 principal=principal,
             )
+            if progress and isinstance(posted, dict) and posted.get("sent") is True:
+                await progress(
+                    {
+                        "execution_route": "visible_terminal",
+                        "evidence_type": "visible_command_posted",
+                        **reference.model_dump(),
+                        "tty": row["tty"],
+                        "shell_identity": identity,
+                    }
+                )
         deadline = time.monotonic() + args.timeout
         while time.monotonic() < deadline:
             if result_path.exists():

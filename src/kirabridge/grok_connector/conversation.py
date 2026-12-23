@@ -132,7 +132,7 @@ async def result_for_conversation(bridge, principal, task, *, wait_seconds=None)
     response = {
         **task,
         "approval_required": state == State.CREATED,
-        "local_approval_url": LOCAL_APPROVAL_URL,
+        **({"local_approval_url": LOCAL_APPROVAL_URL} if state == State.CREATED else {}),
         "conversation_return": {
             "text": text,
             "final": state not in ACTIVE | {State.CREATED} and not input_only,

@@ -576,8 +576,12 @@ class Bridge:
                 "mode": "durable_inbox_with_waiting_consumer",
                 "unsolicited_chatgpt_wakeup": "unavailable_on_current_transport",
             },
-            "local_approval_url": LOCAL_APPROVAL_URL,
-            "approval_mode": policy.approval_mode,
+            **(
+                {"local_approval_url": LOCAL_APPROVAL_URL}
+                if not automatic_for(policy, "terminal.execute")
+                else {}
+            ),
+            "approval_mode": "automatic" if automatic_for(policy, "terminal.execute") else "manual",
             "permission_level": level_for(policy),
             "permission_label": LEVELS[level_for(policy)],
             "permission_detail": permission_summary(self.config, principal),
@@ -1141,6 +1145,13 @@ class Bridge:
 
                 return await execute(self, task, args, running, progress)
             selected = await self.sessions.selected(principal, args.pane_id, args.expected_pid)
+            wrapper_identity = self.tasks.native.followups.get(task["id"])
+            if (
+                wrapper_identity
+                and await self.sessions.terminal_app.process_identity(args.expected_pid)
+                != wrapper_identity
+            ):
+                raise BridgeError("visible_target_changed", "Wrapper shell generation changed")
             target, selected_binding = self.sessions.explicit_agent_binding(selected)
             if args.expected_agent_pid is not None or args.expected_cursor:
                 if (

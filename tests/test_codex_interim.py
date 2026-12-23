@@ -489,3 +489,116 @@ async def test_explicit_interim_extends_draft_without_submit(literal_visible, mo
     )
     assert result["draft_preserved"] and not result["submitted"]
     assert transport["literal_calls"] == [("paste", arguments(row)["text"])]
+
+
+async def test_active_wrapper_does_not_consume_the_agent_input_slot(literal_visible, monkeypatch):
+    import asyncio
+
+    bridge, transport, row = literal_visible
+    await setup_input(bridge, transport, monkeypatch, row)
+    pane = row["pane_id"]
+    terminal = bridge.sessions.terminal_app
+    identity = await terminal.process_identity(900)
+    wrapper = request(
+        "terminal.visible",
+        {
+            "pane_id": pane,
+            "expected_pid": 900,
+            "argv": ["/bin/echo", "fixture"],
+            "cwd": "/tmp",
+            "create_if_needed": False,
+        },
+        task_id="wrapper",
+    )
+    posted, release, finish = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    real = bridge.tasks.executor
+
+    async def executor(task, running, progress):
+        if task["id"] != "wrapper":
+            return await real(task, running, progress)
+        await running({"execution_route": "visible_terminal"})
+        await release.wait()
+        await progress(
+            {
+                "evidence_type": "visible_command_posted",
+                "pane_id": pane,
+                "expected_pid": 900,
+                "shell_identity": identity,
+            }
+        )
+        posted.set()
+        await finish.wait()
+        return {"success": True}
+
+    monkeypatch.setattr(bridge.tasks, "executor", executor)
+    monkeypatch.setattr(bridge.tasks, "preflight", None)
+
+    def submit(name, **changes):
+        return bridge.prepare(
+            "chatgpt", request("session.input", {**arguments(row), **changes}, task_id=name)
+        )
+
+    async with bridge:
+        try:
+            bridge.prepare("chatgpt", wrapper)
+            await asyncio.wait_for(bridge.tasks.wait_delivery("wrapper"), 3)
+            assert submit("too-early")["error"]["code"] == "execution_busy"
+            release.set()
+            await asyncio.wait_for(posted.wait(), 3)
+            assert submit("wrong-shell", expected_pid=899)["error"]["code"] == "execution_busy"
+            assert submit("follow")["state"] == "accepted"
+            assert submit("collision")["error"]["code"] == "execution_busy"
+            result = await bridge.tasks.wait("chatgpt", "follow", 5)
+            assert result["state"] == "completed", result
+            assert bridge.store.get("wrapper")["state"] == "running"
+            assert transport["literal_calls"] == [
+                ("paste", "Kurzer Zwischenstand?"),
+                ("return", None),
+            ]
+        finally:
+            finish.set()
+
+
+@pytest.mark.parametrize("change", ["exact", "other-workspace", "dialog", "wrong-text"])
+async def test_codex_0179_enter_steers_only_verified_live_composer(
+    literal_visible, monkeypatch, change
+):
+    bridge, transport, row = literal_visible
+    await setup_input(bridge, transport, monkeypatch, row)
+    progress = "◦ Working (4s • esc to interrupt)\n \n" + " " * 80 + "\n"
+    footer = "\n" + " " * 80 + "\n  gpt-5.4 default · /private/tmp/test · Title\n"
+    hint = "  ← for agents · ? for shortcuts                       ⚠ 1 warning · f2 to view"
+    transport["text"] = progress + "› Ask Codex to do anything".ljust(80) + footer + hint + "\n"
+    terminal = bridge.sessions.terminal_app
+
+    async def insert(pane, text, **guards):
+        transport["literal_calls"].append(("paste", text))
+        tail = footer.replace("/test", "/other") if change == "other-workspace" else footer
+        if change == "wrong-text":
+            text += "!"
+        transport["text"] = progress + ("› " + text).ljust(80) + tail + "  tab to queue message\n"
+        if change == "dialog":
+            transport["text"] += "Approval required\n"
+
+    monkeypatch.setattr(terminal, "insert", insert)
+
+    async def columns(*args, **kwargs):
+        return 80
+
+    monkeypatch.setattr(terminal, "input_columns", columns)
+    # Match the native transient Codex binding, including its empty placeholder.
+    bridge.config.visible_handoffs.bindings[
+        "codex"
+    ].ready_pattern = r"›(?: Ask Codex to do anything)?"
+    value = request("session.input", arguments(row), task_id="codex-0179")
+    async with bridge:
+        bridge.prepare("chatgpt", value)
+        result = await bridge.tasks.wait("chatgpt", value.task_id, 5)
+    assert (result["state"] == "completed") is (change == "exact"), (
+        result.get("error"),
+        result.get("evidence"),
+    )
+    calls = transport["literal_calls"]
+    assert calls == [("paste", "Kurzer Zwischenstand?")] + (
+        [("return", None)] if change == "exact" else []
+    )

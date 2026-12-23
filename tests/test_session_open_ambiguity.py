@@ -467,3 +467,41 @@ async def test_first_catalog_must_match_created_window(
     assert error.value.code == "visible_target_changed"
     native.send_confirmed.assert_not_awaited()
     manager.read.assert_not_awaited()
+
+
+@pytest.mark.parametrize("change", ["reordered", "closed", "pid", "reused-tty", "cwd"])
+async def test_existing_tab_open_tracks_external_changes_without_fallback(
+    tmp_path, native_session_platform, monkeypatch, change
+):
+    parent = dict(
+        row(window=111, pid=777), pane_id="terminal:111:ttys003", tty="/dev/ttys003", window_id=111
+    )
+    child = row(window_id=123)
+    manager, native, authorization = manager_for_open(tmp_path, [parent])
+    args = SessionOpen(
+        cwd=str(tmp_path), tab_of={"pane_id": parent["pane_id"], "expected_pid": 777}
+    )
+    initial = (
+        [] if change == "closed" else [{**parent, "expected_pid": 778 if change == "pid" else 777}]
+    )
+    new_rows = [{**child, "tab_index": 3}, parent]
+    if change == "reused-tty":
+        new_rows[0].update(window_id=555, pane_id="terminal:555:ttys004")
+    if change == "cwd":
+        native.process_working_directory.return_value = "/another"
+    native.available = True
+    native.catalog.side_effect = [initial, new_rows]
+    opened = AsyncMock(
+        return_value={"window_id": 123, "tty": child["tty"], "separate_window": False}
+    )
+    monkeypatch.setattr("kirabridge.platform_adapters.macos.terminal_tab.open_tab", opened)
+    if change == "reordered":
+        result = await manager.open("chatgpt", args, task_id="new-tab")
+        assert result["pane_id"] == child["pane_id"] and result["expected_pid"] == 345
+        assert not result["separate_window"]
+    else:
+        with pytest.raises(BridgeError):
+            await manager.open("chatgpt", args, task_id="new-tab")
+    assert opened.await_count == int(change not in {"closed", "pid"})
+    native.open.assert_not_awaited()
+    native.send_confirmed.assert_not_awaited()

@@ -26,7 +26,7 @@ def codex_model_footer(line):
     return bool(
         re.fullmatch(r"GPT-\S+[^\n]*", line)
         or re.fullmatch(
-            r"gpt-[0-9][a-z0-9.-]* (?:minimal|low|medium|high|xhigh) · [~/][^\n]*", line
+            r"gpt-[0-9][a-z0-9.-]* (?:default|minimal|low|medium|high|xhigh) · [~/][^\n]*", line
         )
     )
 
@@ -49,7 +49,10 @@ def _codex_standalone_warning_footer(lines):
     """
     return bool(
         len(lines) == 2
-        and re.fullmatch(r"GPT-\S+ [^·\n]+ · [^\n]+", lines[0])
+        and (
+            re.fullmatch(r"GPT-\S+ [^·\n]+ · [^\n]+", lines[0])
+            or (lines[0].startswith("gpt-") and codex_model_footer(lines[0]))
+        )
         and re.fullmatch(r"⚠ [1-9][0-9]* warnings? · f2 to view", lines[1])
     )
 

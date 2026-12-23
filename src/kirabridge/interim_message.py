@@ -51,7 +51,11 @@ def queue_frame(before, after):
         if len(new[-1]) != len(new[-3]) - 1 or old[-1] != expected:
             return None
     elif old[-1].strip() != hint:
-        return None
+        # 0.179 replaces the entire shortcut row including its warning count.
+        if not re.fullmatch(
+            r"  ← for agents · \? for shortcuts +⚠ [1-9][0-9]* warnings? · f2 to view", old[-1]
+        ):
+            return None
     # Undo only that known hint transition for the exact payload comparator.
     # The native key guard still receives the untouched, current screen.
     return "\n".join([*new[:-1], old[-1]])
@@ -234,7 +238,15 @@ async def execute(
                 raise UncertainExecution(
                     "visible_insert_unknown", "Interim paste unverified; no Return"
                 )
-            if queued:
+            if queued and not (
+                explicit_edit
+                and args.intent == "interim"
+                and state.get("input_empty")
+                and state.get("interim_ready")
+                and state.get("state") == "working"
+                and re.fullmatch(r" {20,4096}", queued.splitlines()[-3])
+                and after.rstrip().endswith("\n  tab to queue message")
+            ):
                 raise UncertainExecution(
                     "visible_insert_unknown", "Codex offers only a queue. No Tab or Return sent"
                 )
@@ -255,7 +267,7 @@ async def execute(
             guards = {
                 "identity_guard": selection[2],
                 "expected_screen": after,
-                "composer_only": guard,
+                "composer_only": True if queued else guard,
             }
             terminal = bridge.sessions.terminal_app
             await terminal.press_return(binding.pane_id, **guards)

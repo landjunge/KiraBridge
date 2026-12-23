@@ -59,6 +59,14 @@ async def test_real_http_initialization_and_fresh_catalog_agree_with_grants(
         ).structuredContent
         inventory = (await pool.call("local", "agent_inventory", {})).structuredContent
         assert not health["approval_required"]
+        assert catalog_result["approval_mode"] == health["approval_mode"] == "automatic"
+        assert "local_approval_url" not in health
+        task = request("file.list", {"path": policy.roots[0]}, task_id="full-legacy-manual")
+        response = (
+            await pool.call("local", "task_request", {"request": task.model_dump()})
+        ).structuredContent
+        assert response["approval_mode"] == "automatic" and not response["approval_required"]
+        assert "local_approval_url" not in response
         assert not catalog_result["operations"]["session.open"]["approval_required"]
         assert not catalog_result["operations"]["terminal.visible"]["approval_required"]
         assert health["discovery"]["revision"] == catalog_result["discovery"]["revision"]

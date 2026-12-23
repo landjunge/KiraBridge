@@ -246,6 +246,19 @@ class CardLaunchProfile(Input):
 
 
 class SessionOpen(Input):
+    tab_of: SessionReference | None = None
+
+    @model_validator(mode="after")
+    def tab_request(self):
+        if self.tab_of and (
+            not self.tab_of.pane_id.startswith("terminal:")
+            or self.argv
+            or self.controlled_shell
+            or self.launch_profile
+        ):
+            raise ValueError("A new tab takes a native source and no startup program")
+        return self
+
     controlled_shell: bool = False
     cwd: str = Field(min_length=1, max_length=4096)
     argv: list[str] = Field(default_factory=list, max_length=256)
@@ -1552,6 +1565,15 @@ class SessionManager:
                     + " /bin/zsh -f"
                 )
         async with self.lock:
+            if args.tab_of:
+                if sys.platform != "darwin":
+                    raise BridgeError("unsupported_platform", "Tabs require Terminal.app")
+                self.authorization.principal(principal, "session.inspect")
+                self.authorization.principal(principal, "session.input")
+                parent = await self.selected(
+                    principal, args.tab_of.pane_id, args.tab_of.expected_pid
+                )
+                self.require_current_catalog(parent["pane_id"])
             self.authorization.check_window(principal, task_id, args)
             if sys.platform.startswith("linux"):
                 return await self._open_owned_linux(principal, task_id, cwd, argv)
@@ -1567,12 +1589,17 @@ class SessionManager:
                     + " /bin/zsh -d -i"
                 )
             try:
-                result = await self.terminal_app.open(
-                    command,
-                    on_created=on_created,
-                    principal=principal,
-                    custom_title=(zle_shell["tag"] if zle_shell else None),
-                )
+                if args.tab_of:
+                    from kirabridge.platform_adapters.macos.terminal_tab import open_tab
+
+                    result = await open_tab(self.terminal_app, parent, principal, on_created)
+                else:
+                    result = await self.terminal_app.open(
+                        command,
+                        on_created=on_created,
+                        principal=principal,
+                        custom_title=(zle_shell["tag"] if zle_shell else None),
+                    )
             except BaseException:
                 if zle_shell is not None:
                     await self.zle_readiness.close_session(zle_shell["generation"])
@@ -1642,6 +1669,16 @@ class SessionManager:
                                 "visible_target_changed",
                                 "The observed Terminal window no longer matches the created shell",
                             )
+                        if args.tab_of:
+                            pid = selected["expected_pid"]
+                            identity = await self.terminal_app.process_identity(pid, detailed=True)
+                            actual = await self.terminal_app.process_working_directory(
+                                pid, expected_identity=identity
+                            )
+                            if actual != cwd:
+                                raise BridgeError(
+                                    "tab_cwd_changed", "New tab did not inherit requested directory"
+                                )
                         if zle_shell is not None:
                             await self.zle_readiness.bind(zle_shell, selected)
                             self.require_current_catalog(selected["pane_id"])
