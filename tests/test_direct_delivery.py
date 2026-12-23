@@ -535,8 +535,7 @@ async def test_watchdog_grants_a_fresh_window_once_a_message_is_claimed(delivery
 
 
 async def test_delivery_deadline_does_not_cancel_a_sent_reply_waiter(delivery, monkeypatch):
-    bridge, _, direct, _, _ = delivery
-    direct.delivery_timeout = 0.02
+    bridge, _, direct, connected, _ = delivery
     release = asyncio.Event()
 
     async def pending_reply(pool, message, run_id, *, delivery_event, delivery_binding=None):
@@ -546,9 +545,14 @@ async def test_delivery_deadline_does_not_cancel_a_sent_reply_waiter(delivery, m
 
     monkeypatch.setattr(bridge.message_receiver, "_process", pending_reply)
     sent = new_message(bridge)
-    direct.submit("chatgpt", sent["id"])
-    await direct.wait_delivery(sent["id"])
-    await asyncio.sleep(0.04)
+    assert direct.submit("chatgpt", sent["id"])
+    # The deadline also gates admission. Observe the actual watchdog exiting
+    # while the reply is blocked instead of racing readiness against a sleep.
+    watchdog = direct._watchdogs[sent["id"]]
+    async with asyncio.timeout(3):
+        await direct.wait_delivery(sent["id"])
+        await asyncio.shield(watchdog)
+    assert connected == ["grok"]
     assert sent["id"] in direct.active and job(bridge, sent)["state"] == "running"
     release.set()
     await settled(direct)
