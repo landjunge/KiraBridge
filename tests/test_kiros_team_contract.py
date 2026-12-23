@@ -10,9 +10,9 @@ from unittest.mock import patch
 
 import pytest
 from jsonschema import validate
-from test_release_package_contract import script
 
 from kirabridge.mcp_gateway.server import create_server
+from kirabridge.release_versions import load_release_versions
 
 STATUS = "team_coordinator_status"
 HANDOFF = "team_coordinator_handoff"
@@ -59,7 +59,7 @@ def pinned_cli(catalog, tmp_path, monkeypatch):
     repo = os.environ.get("KIROS_REPO")
     if not repo:
         pytest.skip("Set KIROS_REPO for the offline pinned-source CLI check")
-    pin = script("build_release").KIROS
+    pin = load_release_versions()["KIROS"]
     # Import the exact release tree, independent of the checkout's HEAD or installed CLI.
     source = tmp_path / "source.zip"
     source.write_bytes(

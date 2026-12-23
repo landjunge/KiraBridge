@@ -331,6 +331,7 @@ async function check(browser, name) {
     const json = value => route.fulfill({ json: value });
     if (url.pathname === "/api/cli") return json({ agents: [] });
     if (url.pathname === "/api/team") return json({ teams: [] });
+    if (url.pathname === "/api/control/workers" && request.method() === "GET") return json({ workers: [] });
     if (url.pathname === "/api/control/status") return json(status);
     if (url.pathname === "/api/tasks") return json({ tasks: [] });
     if (url.pathname === "/api/control/connections") return json({ chatgpt_url: "https://chatgpt.invalid", grok_url: "https://grok.invalid", checks: [], grok: { url: "", pending: [] } });

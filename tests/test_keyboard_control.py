@@ -5,6 +5,7 @@ import base64
 from unittest.mock import AsyncMock
 
 import pytest
+from macos_provider_fixture import bind_keyboard_provider
 from pydantic import ValidationError
 
 from kirabridge import keyboard_control as control_module
@@ -31,6 +32,7 @@ TARGET = {
 
 
 def setup(bridge, config, *, active=True):
+    bind_keyboard_provider(bridge)
     config.principals["local"].capabilities += ["keyboard.execute"]
     app = {**APP, "active": active}
     calls, state = [], {"chunks": 0, "units": 0}

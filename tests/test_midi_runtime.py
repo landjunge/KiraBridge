@@ -112,20 +112,25 @@ class FakeBackend:
         return next(p for p in self.virtuals if p.kind == kind and p.open)
 
 
-def runtime(backend=None, state_file=None):
-    backend = backend or FakeBackend()
-    system = MidiSystem(backend)
-    rt = MidiRuntime(lambda: system, state_file)
-    backend.flush = rt.poller.flush
-    return backend, rt
+@pytest.fixture
+def make_runtime(request):
+    def create(backend=None, state_file=None):
+        backend = backend or FakeBackend()
+        system = MidiSystem(backend)
+        rt = MidiRuntime(lambda: system, state_file)
+        request.addfinalizer(rt.stop)
+        backend.flush = rt.poller.flush
+        return backend, rt
+
+    return create
 
 
 def rule(**kw):
     return RouteRule(**{"id": "keys-synth", "source": "Keys", "target": "Synth", **kw})
 
 
-def test_route_forwards_transformed_messages_and_counts():
-    backend, rt = runtime()
+def test_route_forwards_transformed_messages_and_counts(make_runtime):
+    backend, rt = make_runtime()
     status = rt.set_rule(rule(transpose=12, channels=(1,)))
     assert status["open_inputs"] == ["Keys"] and status["open_outputs"] == ["Synth"]
     keys, synth = backend.input_for("Keys"), backend.output_for("Synth")
@@ -136,16 +141,18 @@ def test_route_forwards_transformed_messages_and_counts():
     assert rt.status()["rules"][0]["stats"]["filtered"] == 1
 
 
-def test_sysex_input_is_only_requested_for_routes_that_need_it_by_default_off():
-    backend, rt = runtime()
+def test_sysex_input_is_only_requested_for_routes_that_need_it_by_default_off(make_runtime):
+    backend, rt = make_runtime()
     rt.set_rule(rule())
     assert backend.input_for("Keys").ignored == (True, True, True)
 
 
-def test_input_is_opened_with_sysex_when_a_rule_lists_it_and_the_message_arrives_unchanged():
+def test_input_is_opened_with_sysex_when_a_rule_lists_it_and_the_message_arrives_unchanged(
+    make_runtime,
+):
     """CoreMIDI drops SysEx at an input opened without sysex=True; a rule asking for
     "sysex" must therefore make the router open that input with it."""
-    backend, rt = runtime()
+    backend, rt = make_runtime()
     rt.set_rule(rule(kinds=("note", "sysex")))
     keys, synth = backend.input_for("Keys"), backend.output_for("Synth")
     assert keys.ignored == (False, True, True)
@@ -156,8 +163,8 @@ def test_input_is_opened_with_sysex_when_a_rule_lists_it_and_the_message_arrives
     assert rt.status()["rules"][0]["stats"]["forwarded"] == 2
 
 
-def test_changing_whether_a_rule_wants_sysex_reopens_the_input():
-    backend, rt = runtime()
+def test_changing_whether_a_rule_wants_sysex_reopens_the_input(make_runtime):
+    backend, rt = make_runtime()
     rt.set_rule(rule())
     first = backend.input_for("Keys")
     assert first.ignored == (True, True, True)
@@ -171,8 +178,8 @@ def test_changing_whether_a_rule_wants_sysex_reopens_the_input():
     assert third.ignored == (True, True, True)
 
 
-def test_one_input_with_a_sysex_rule_and_a_plain_rule_keeps_each_rules_filter():
-    backend, rt = runtime()
+def test_one_input_with_a_sysex_rule_and_a_plain_rule_keeps_each_rules_filter(make_runtime):
+    backend, rt = make_runtime()
     rt.set_rule(rule(id="plain", target="Synth"))
     rt.set_rule(rule(id="with-sysex", target="Drums", kinds=("sysex",)))
     keys = backend.input_for("Keys")
@@ -185,8 +192,8 @@ def test_one_input_with_a_sysex_rule_and_a_plain_rule_keeps_each_rules_filter():
     assert stats["with-sysex"]["forwarded"] == 1 and stats["plain"]["filtered"] == 1
 
 
-def test_one_input_feeds_several_outputs_and_disabled_rules_close_ports():
-    backend, rt = runtime()
+def test_one_input_feeds_several_outputs_and_disabled_rules_close_ports(make_runtime):
+    backend, rt = make_runtime()
     rt.set_rule(rule())
     rt.set_rule(rule(id="keys-drums", target="Drums", kinds=("note",)))
     backend.input_for("Keys").fire([0x90, 36, 100])
@@ -198,8 +205,8 @@ def test_one_input_feeds_several_outputs_and_disabled_rules_close_ports():
     assert not any(p.open and p.kind == "out" and p.index == 1 for p in backend.created)
 
 
-def test_remove_rule_releases_ports_and_unknown_rule_is_an_error():
-    backend, rt = runtime()
+def test_remove_rule_releases_ports_and_unknown_rule_is_an_error(make_runtime):
+    backend, rt = make_runtime()
     rt.set_rule(rule())
     assert rt.remove_rule("keys-synth")["open_inputs"] == []
     assert not any(p.open for p in backend.created)
@@ -207,8 +214,8 @@ def test_remove_rule_releases_ports_and_unknown_rule_is_an_error():
         rt.remove_rule("keys-synth")
 
 
-def test_missing_and_ambiguous_ports_are_reported_not_raised():
-    backend, rt = runtime(FakeBackend(inputs=("Keys", "Dup", "Dup")))
+def test_missing_and_ambiguous_ports_are_reported_not_raised(make_runtime):
+    backend, rt = make_runtime(FakeBackend(inputs=("Keys", "Dup", "Dup")))
     status = rt.set_rule(rule(id="a", source="Absent"))
     assert "input:Absent" in status["problems"]
     status = rt.set_rule(rule(id="b", source="Dup"))
@@ -221,8 +228,8 @@ def test_missing_and_ambiguous_ports_are_reported_not_raised():
     assert backend.output_for("Synth").sent == [[0x90, 1, 1]]
 
 
-def test_send_failure_is_counted_and_callback_never_raises():
-    backend, rt = runtime()
+def test_send_failure_is_counted_and_callback_never_raises(make_runtime):
+    backend, rt = make_runtime()
     rt.set_rule(rule())
     backend.fail_send = True
     backend.input_for("Keys").fire([0x90, 60, 1])
@@ -240,14 +247,14 @@ def test_missing_backend_is_a_problem_not_a_crash():
     assert status["rules"][0]["id"] == "keys-synth"
 
 
-def test_rules_and_mcu_choice_survive_a_restart(tmp_path):
+def test_rules_and_mcu_choice_survive_a_restart(make_runtime, tmp_path):
     state = tmp_path / "midi" / "runtime.json"
-    backend, first = runtime(state_file=state)
+    backend, first = make_runtime(state_file=state)
     first.set_rule(rule(transpose=-12))
     first.mcu_start("Surface A")
     assert oct(state.stat().st_mode & 0o777) == "0o600"
     first.stop()
-    backend2, second = runtime(state_file=state)
+    backend2, second = make_runtime(state_file=state)
     status = second.start()
     assert status["rules"][0]["transpose"] == -12 and status["open_inputs"] == ["Keys"]
     assert status["mcu"]["running"] is True and status["mcu"]["name"] == "Surface A"
@@ -259,7 +266,7 @@ def own_port_rule():
     return rule(id="keys-pult", target=MCU_PORT_NAME, kinds=("note",))
 
 
-def test_saved_rule_to_the_surfaces_own_port_is_live_after_start(tmp_path):
+def test_saved_rule_to_the_surfaces_own_port_is_live_after_start(make_runtime, tmp_path):
     """The surface's virtual port does not exist until the MCU opens; the router must pick it
     up then instead of keeping a rule without an output."""
     state = tmp_path / "runtime.json"
@@ -271,7 +278,7 @@ def test_saved_rule_to_the_surfaces_own_port_is_live_after_start(tmp_path):
     first.set_rule(own_port_rule())
     first.stop()
 
-    backend, second = runtime(FakeBackend(), state)
+    backend, second = make_runtime(FakeBackend(), state)
     backend.publish_virtuals = True
     status = second.start()
     assert status["problems"] == {} and MCU_PORT_NAME in status["open_outputs"]
@@ -281,8 +288,8 @@ def test_saved_rule_to_the_surfaces_own_port_is_live_after_start(tmp_path):
     assert stats["forwarded"] == 1 and stats["errors"] == 0
 
 
-def test_rule_to_the_surfaces_port_starts_working_when_the_surface_is_started_later():
-    backend, rt = runtime()
+def test_rule_to_the_surfaces_port_starts_working_when_the_surface_is_started_later(make_runtime):
+    backend, rt = make_runtime()
     backend.publish_virtuals = True
     status = rt.set_rule(own_port_rule())
     assert f"output:{MCU_PORT_NAME}" in status["problems"]  # the port is not there yet
@@ -295,8 +302,8 @@ def test_rule_to_the_surfaces_port_starts_working_when_the_surface_is_started_la
 
 
 @pytest.mark.parametrize("restart", [False, True], ids=["resize", "stop-start"])
-def test_router_reconnects_only_recreated_surface_ports(restart):
-    backend, rt = runtime()
+def test_router_reconnects_only_recreated_surface_ports(make_runtime, restart):
+    backend, rt = make_runtime()
     backend.publish_virtuals = True
     try:
         rt.mcu_start("Pult", blocks=2)
@@ -326,26 +333,26 @@ def test_router_reconnects_only_recreated_surface_ports(restart):
         rt.stop()
 
 
-def test_unreadable_state_is_reported_and_left_untouched(tmp_path):
+def test_unreadable_state_is_reported_and_left_untouched(make_runtime, tmp_path):
     state = tmp_path / "runtime.json"
     state.write_text("{not json")
-    _, rt = runtime(state_file=state)
+    _, rt = make_runtime(state_file=state)
     status = rt.start()
     assert status["load_error"] and status["rules"] == []
     assert state.read_text() == "{not json"
 
 
-def test_state_with_an_invalid_rule_loads_nothing(tmp_path):
+def test_state_with_an_invalid_rule_loads_nothing(make_runtime, tmp_path):
     state = tmp_path / "runtime.json"
     state.write_text(json.dumps({"version": 1, "rules": [{"id": "x"}], "mcu": None}))
-    _, rt = runtime(state_file=state)
+    _, rt = make_runtime(state_file=state)
     assert rt.start()["load_error"]
 
 
-def test_failed_save_rolls_back_the_rule(tmp_path):
+def test_failed_save_rolls_back_the_rule(make_runtime, tmp_path):
     blocker = tmp_path / "blocked"
     blocker.write_text("a file where a directory is needed")
-    _, rt = runtime(state_file=blocker / "runtime.json")
+    _, rt = make_runtime(state_file=blocker / "runtime.json")
     with pytest.raises(OSError):
         rt.set_rule(rule())
     assert rt.status()["rules"] == []
@@ -355,8 +362,8 @@ def first_block(state):
     return state["blocks"][0]
 
 
-def test_mcu_publishes_virtual_ports_and_answers_the_handshake():
-    backend, rt = runtime()
+def test_mcu_publishes_virtual_ports_and_answers_the_handshake(make_runtime):
+    backend, rt = make_runtime()
     status = rt.mcu_start()
     assert status["running"] and status["name"] == MCU_PORT_NAME and status["block_count"] == 1
     outs = [p for p in backend.virtuals if p.kind == "out"]
@@ -379,8 +386,8 @@ def ports_by_name(backend, kind):
     return {p.virtual: p for p in backend.virtuals if p.kind == kind and p.open}
 
 
-def test_four_blocks_give_32_faders_with_xt_identity():
-    backend, rt = runtime()
+def test_four_blocks_give_32_faders_with_xt_identity(make_runtime):
+    backend, rt = make_runtime()
     status = rt.mcu_start("Pult", blocks=4)
     assert status["fader_count"] == 32 and status["block_count"] == 4
     names = ["Pult", "Pult XT 1", "Pult XT 2", "Pult XT 3"]
@@ -394,8 +401,8 @@ def test_four_blocks_give_32_faders_with_xt_identity():
     assert len(rt.mcu_status()["faders"]) == 33  # 32 strips plus master
 
 
-def test_global_fader_numbers_map_to_blocks_without_the_caller_knowing():
-    backend, rt = runtime()
+def test_global_fader_numbers_map_to_blocks_without_the_caller_knowing(make_runtime):
+    backend, rt = make_runtime()
     rt.mcu_start("Pult", blocks=4)
     outs = ports_by_name(backend, "out")
     rt.mcu_act("fader", fader=0, position=1.0)
@@ -412,8 +419,8 @@ def test_global_fader_numbers_map_to_blocks_without_the_caller_knowing():
     assert outs["Pult XT 3"].sent[-2:] == [[0x90, 16, 0x7F], [0x90, 16, 0x00]]
 
 
-def test_faders_beyond_the_running_blocks_are_refused():
-    _, rt = runtime()
+def test_faders_beyond_the_running_blocks_are_refused(make_runtime):
+    _, rt = make_runtime()
     rt.mcu_start("Pult", blocks=2)
     with pytest.raises(ValueError, match="block 2"):
         rt.mcu_act("fader", fader=16, position=0.5)
@@ -423,9 +430,9 @@ def test_faders_beyond_the_running_blocks_are_refused():
         rt.mcu_act("button", name="play", block=2)
 
 
-def test_changing_the_block_count_reopens_the_surface_and_is_saved(tmp_path):
+def test_changing_the_block_count_reopens_the_surface_and_is_saved(make_runtime, tmp_path):
     state = tmp_path / "runtime.json"
-    backend, rt = runtime(state_file=state)
+    backend, rt = make_runtime(state_file=state)
     rt.mcu_start("Pult", blocks=1)
     assert rt.mcu_start("Pult", blocks=1)["block_count"] == 1  # same layout: untouched
     assert rt.mcu_start("Pult", blocks=3)["block_count"] == 3
@@ -437,8 +444,8 @@ def test_changing_the_block_count_reopens_the_surface_and_is_saved(tmp_path):
     assert rt.status()["mcu"]["block_count"] == 3  # a refused layout changes nothing
 
 
-def test_mcu_gestures_reach_the_host_and_are_validated():
-    backend, rt = runtime()
+def test_mcu_gestures_reach_the_host_and_are_validated(make_runtime):
+    backend, rt = make_runtime()
     with pytest.raises(RuntimeError):
         rt.mcu_act("button", name="play")
     rt.mcu_start()
@@ -462,8 +469,8 @@ def test_mcu_gestures_reach_the_host_and_are_validated():
         rt.mcu_act("unknown")
 
 
-def test_sent_and_reported_are_shown_apart():
-    backend, rt = runtime()
+def test_sent_and_reported_are_shown_apart(make_runtime):
+    backend, rt = make_runtime()
     rt.mcu_start()
     dest = backend.virtual("in")
     rt.mcu_act("fader", fader=2, position=0.5)
@@ -484,8 +491,8 @@ def test_sent_and_reported_are_shown_apart():
     assert rt.mcu_status()["faders"][2]["state"] == "reported_different"
 
 
-def test_mcu_start_twice_and_stop():
-    backend, rt = runtime()
+def test_mcu_start_twice_and_stop(make_runtime):
+    backend, rt = make_runtime()
     rt.mcu_start()
     assert rt.mcu_start()["running"] is True
     assert len([p for p in backend.virtuals if p.open]) == 3  # in, out and the keys port
@@ -493,21 +500,21 @@ def test_mcu_start_twice_and_stop():
     assert not any(p.open for p in backend.virtuals)
 
 
-def test_mcu_start_failure_is_reported_and_not_remembered(tmp_path):
+def test_mcu_start_failure_is_reported_and_not_remembered(make_runtime, tmp_path):
     class Broken(FakeBackend):
         def MidiOut(self, *_):
             raise OSError("CoreMIDI refused")
 
     state = tmp_path / "runtime.json"
-    _, rt = runtime(Broken(), state)
+    _, rt = make_runtime(Broken(), state)
     with pytest.raises(RuntimeError, match="CoreMIDI refused"):
         rt.mcu_start()
     assert rt.mcu_status()["running"] is False
     assert not state.exists()
 
 
-def test_router_can_use_the_mcu_ports_by_name():
-    backend, rt = runtime()
+def test_router_can_use_the_mcu_ports_by_name(make_runtime):
+    backend, rt = make_runtime()
     rt.mcu_start()
     backend.inputs.append(MCU_PORT_NAME)
     rt.set_rule(rule(id="mcu-tee", source=MCU_PORT_NAME, target="Drums", kinds=("note",)))
@@ -515,8 +522,8 @@ def test_router_can_use_the_mcu_ports_by_name():
     assert backend.output_for("Drums").sent == [[0x90, 94, 127]]
 
 
-def test_routes_switch_on_and_off_without_redefinition():
-    backend, rt = runtime()
+def test_routes_switch_on_and_off_without_redefinition(make_runtime):
+    backend, rt = make_runtime()
     rt.set_rule(rule(transpose=2))
     status = rt.enable_rule("keys-synth", False)
     assert status["rules"][0]["enabled"] is False and status["open_inputs"] == []
@@ -528,8 +535,8 @@ def test_routes_switch_on_and_off_without_redefinition():
         rt.enable_rule("absent", True)
 
 
-def test_keys_trigger_mcu_functions_and_learned_messages():
-    backend, rt = runtime()
+def test_keys_trigger_mcu_functions_and_learned_messages(make_runtime):
+    backend, rt = make_runtime()
     rt.key_set("sichern", "mcu", "Sichern", "save")
     learn = rt.key_set("neues-projekt", "learn", "Neues leeres Projekt")
     assert learn["note"] == 0
@@ -551,24 +558,24 @@ def test_keys_trigger_mcu_functions_and_learned_messages():
         rt.key_remove("sichern")
 
 
-def test_keys_curves_and_layout_survive_a_restart(tmp_path):
+def test_keys_curves_and_layout_survive_a_restart(make_runtime, tmp_path):
     state = tmp_path / "runtime.json"
-    _, first = runtime(state_file=state)
+    _, first = make_runtime(state_file=state)
     first.key_set("neues-projekt", "learn")
     first.curve_set(Curve("swell", ((0, 0.0), (1000, 1.0))))
     first.mcu_start("Pult", blocks=2)
     first.stop()
-    _, second = runtime(state_file=state)
+    _, second = make_runtime(state_file=state)
     status = second.start()
     assert status["mcu"]["block_count"] == 2
     assert second.key_status()["keys"][0]["note"] == 0
     assert second.automation_status()["curves"][0]["name"] == "swell"
 
 
-def test_failed_saves_roll_back_keys_and_curves(tmp_path):
+def test_failed_saves_roll_back_keys_and_curves(make_runtime, tmp_path):
     blocker = tmp_path / "blocked"
     blocker.write_text("a file where a directory is needed")
-    _, rt = runtime(state_file=blocker / "runtime.json")
+    _, rt = make_runtime(state_file=blocker / "runtime.json")
     with pytest.raises(OSError):
         rt.key_set("k", "learn")
     with pytest.raises(OSError):
@@ -586,8 +593,8 @@ def wait_for_pass(rt, state="finished", timeout=5.0):
     raise AssertionError(rt.automation_status())
 
 
-def test_a_pass_moves_several_faders_in_one_run_with_touch_brackets():
-    backend, rt = runtime()
+def test_a_pass_moves_several_faders_in_one_run_with_touch_brackets(make_runtime):
+    backend, rt = make_runtime()
     rt.mcu_start("Pult", blocks=2)
     rt.curve_set(Curve("up", ((0, 0.0), (60, 1.0))))
     rt.curve_set(Curve("down", ((0, 1.0), (60, 0.0))))
@@ -606,8 +613,8 @@ def test_a_pass_moves_several_faders_in_one_run_with_touch_brackets():
     assert rt.mcu_status()["faders"][1]["state"] == "sent_not_reported"  # Logic said nothing
 
 
-def test_a_pass_without_touch_sends_only_moves():
-    backend, rt = runtime()
+def test_a_pass_without_touch_sends_only_moves(make_runtime):
+    backend, rt = make_runtime()
     rt.mcu_start()
     rt.curve_set(Curve("c", ((0, 0.0), (30, 1.0))))
     rt.automation_play([FaderRun(0, "c")], rate_hz=100, touch=False)
@@ -615,8 +622,8 @@ def test_a_pass_without_touch_sends_only_moves():
     assert {m[0] for m in ports_by_name(backend, "out")[MCU_PORT_NAME].sent} == {0xE0}
 
 
-def test_stopping_a_pass_releases_touched_faders():
-    backend, rt = runtime()
+def test_stopping_a_pass_releases_touched_faders(make_runtime):
+    backend, rt = make_runtime()
     rt.mcu_start()
     rt.curve_set(Curve("slow", ((0, 0.0), (5000, 1.0))))
     rt.automation_play([FaderRun(0, "slow")], rate_hz=50)
@@ -627,8 +634,8 @@ def test_stopping_a_pass_releases_touched_faders():
     assert ports_by_name(backend, "out")[MCU_PORT_NAME].sent[-1] == [0x90, 104, 0x00]
 
 
-def test_a_failed_pass_still_lifts_the_touch():
-    backend, rt = runtime()
+def test_a_failed_pass_still_lifts_the_touch(make_runtime):
+    backend, rt = make_runtime()
     rt.mcu_start()
     rt.curve_set(Curve("c", ((0, 0.0), (200, 1.0))))
     rt.automation_play([FaderRun(0, "c")], rate_hz=50)
@@ -647,8 +654,8 @@ def test_a_failed_pass_still_lifts_the_touch():
     assert out.sent[-1] == [0x90, 104, 0x00]
 
 
-def test_pass_validation_and_single_pass_rule():
-    _, rt = runtime()
+def test_pass_validation_and_single_pass_rule(make_runtime):
+    _, rt = make_runtime()
     rt.curve_set(Curve("slow", ((0, 0.0), (5000, 1.0))))
     with pytest.raises(RuntimeError, match="not running"):
         rt.automation_play([FaderRun(0, "slow")])
@@ -667,8 +674,8 @@ def test_pass_validation_and_single_pass_rule():
     assert rt.curve_remove("slow")["curves"] == []
 
 
-def test_curves_work_with_any_number_of_faders():
-    backend, rt = runtime()
+def test_curves_work_with_any_number_of_faders(make_runtime):
+    backend, rt = make_runtime()
     rt.mcu_start("Pult", blocks=4)
     rt.curve_set(Curve("c", ((0, 0.0), (20, 1.0))))
     rt.automation_play([FaderRun(i, "c") for i in range(33)], rate_hz=100)

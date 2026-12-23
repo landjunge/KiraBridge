@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sys
 
 import pytest
 from conftest import request
@@ -448,6 +449,6 @@ def test_inline_grace_covers_general_operations_and_respects_desktop_and_long_wo
     assert inline_task_timeout("keyboard.control") == 13
     assert inline_task_timeout("keyboard.sequence") == 13
     assert inline_task_timeout("apps.launch") == 13
-    assert inline_task_timeout("session.read") == 9
+    assert inline_task_timeout("session.read") == (30 if sys.platform == "darwin" else 9)
     assert inline_task_timeout("agent.execute") == 1
     assert inline_task_timeout("terminal.execute") == 1
