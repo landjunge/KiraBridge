@@ -1,5 +1,6 @@
 """team send is the one send path: it hands a ticket to the delivery machine, once."""
 
+import json
 import time
 
 import pytest
@@ -76,14 +77,46 @@ def test_coordinator_without_a_terminal_binding_keeps_the_message_in_the_inbox(d
     assert domain.messages("chatgpt", "test-team")["messages"][-1]["id"] == sent["id"]
 
 
-def test_ticket_and_coordinator_notification_never_both_fire(domain, monkeypatch):
+def _available_coordinator(domain):
+    from kirabridge.bridge_core.models import canonical
+
     wire(domain, "chatgpt")
-    calls = []
-    monkeypatch.setattr(
-        type(domain.coordinator_roles), "queue_notification", lambda *a, **k: calls.append(a)
+    binding = domain.config.visible_handoffs.bindings["chatgpt"]
+    domain.store.db.execute(
+        "INSERT INTO receiver_presence VALUES(?,?,?,?,?)",
+        ("chatgpt", "available", canonical(binding.model_dump()), "{}", time.time()),
     )
-    to_coordinator(domain, "k5")
-    assert calls == [] and len(tickets(domain)) == 1
+
+
+def _record_admissions(receiver, monkeypatch):
+    admitted = []
+
+    def submit(principal, message_id):
+        admitted.append((principal, message_id))
+        return True
+
+    monkeypatch.setattr(receiver.direct, "submit", submit)
+    return admitted
+
+
+async def test_ticket_and_coordinator_notification_never_both_fire(domain, monkeypatch):
+    _available_coordinator(domain)
+    receiver = domain.bridge.message_receiver
+    admitted = _record_admissions(receiver, monkeypatch)
+    await receiver.start()
+    try:
+        sent = to_coordinator(domain, "k5")
+        assert to_coordinator(domain, "k5")["id"] == sent["id"]
+        (ticket,) = tickets(domain)
+        assert ticket["idem"] == "team:" + sent["id"]
+        assert ticket["recipient"] == "chatgpt"
+        assert admitted == [("grok", ticket["id"])]
+        assert not domain.store.db.execute(
+            "SELECT 1 FROM team_coordinator_notifications"
+        ).fetchone()
+        assert not domain.store.db.execute("SELECT 1 FROM team_work").fetchone()
+    finally:
+        await receiver.stop()
 
 
 def test_non_members_get_no_message_and_no_ticket(domain):
@@ -224,8 +257,6 @@ def test_message_ack_on_a_team_message_is_the_team_ack(domain):
 
 
 def test_terminal_bound_coordinator_route_validates_and_still_detects_a_change(domain):
-    import json
-
     wire(domain, "grok")
     role(domain, "grok", "coordinator")
     domain.send("chatgpt", message(recipient="coordinator", idempotency_key="v1"))
@@ -306,39 +337,80 @@ def test_replay_restores_a_ticket_lost_in_the_install_or_drain_window(domain, mo
     assert len(tickets(domain)) == 1  # never a second one
 
 
-def test_restore_tickets_at_start_is_idempotent_and_skips_acknowledged_and_old(domain, monkeypatch):
+async def test_restart_never_retries_failed_open_acknowledged_or_old_messages(domain, monkeypatch):
     wire(domain, "chatgpt")
     real = _fail_ticket_once(domain, monkeypatch)
-    open_one = to_coordinator(domain, "r-open")
-    acked = to_coordinator(domain, "r-acked")
-    old = to_coordinator(domain, "r-old")
-    monkeypatch.setattr(domain.bridge.messages, "send", real)
-    domain.alias_ack("chatgpt", acked["id"])
-    domain.store.db.execute(
-        "UPDATE team_messages SET created=? WHERE id=?", (time.time() - 10**6, old["id"])
+    keys = ("r-open", "r-acked", "r-old")
+    sent = [to_coordinator(domain, key) for key in keys]
+    assert all(
+        (m["wake_state"], m["wake_reason"]) == ("failed", "receiver_unavailable") for m in sent
     )
-    domain.restore_tickets()
-    domain.restore_tickets()
-    assert [t["idem"] for t in tickets(domain)] == ["team:" + open_one["id"]]
+    monkeypatch.setattr(domain.bridge.messages, "send", real)
+    domain.alias_ack("chatgpt", sent[1]["id"])
+    domain.store.db.execute(
+        "UPDATE team_messages SET created=? WHERE id=?", (time.time() - 10**6, sent[2]["id"])
+    )
+    receiver = domain.bridge.message_receiver
+    admitted = _record_admissions(receiver, monkeypatch)
+    for _ in range(2):
+        await receiver.start()
+        try:
+            for key, original in zip(keys, sent, strict=True):
+                assert to_coordinator(domain, key)["id"] == original["id"]
+        finally:
+            await receiver.stop()
+    assert not admitted and not tickets(domain)
+    assert not domain.store.db.execute("SELECT 1 FROM message_jobs").fetchone()
+    rows = domain.store.db.execute(
+        "SELECT id,acknowledged FROM team_messages ORDER BY seq"
+    ).fetchall()
+    assert [row["id"] for row in rows] == [m["id"] for m in sent]
+    assert [row["acknowledged"] is not None for row in rows] == [False, True, False]
+    failures = domain.store.db.execute(
+        "SELECT object_id,metadata FROM team_events "
+        "WHERE kind='team.message_delivery_failed' ORDER BY seq"
+    ).fetchall()
+    assert [row["object_id"] for row in failures] == [m["id"] for m in sent]
+    assert all(json.loads(row["metadata"])["automatic_retry"] is False for row in failures)
 
 
-def test_start_admits_a_pristine_queued_ticket_once_not_a_waiting_one(domain, monkeypatch):
-    wire(domain, "chatgpt")
+async def test_start_discards_pristine_and_waiting_tickets_without_replay(domain, monkeypatch):
+    _available_coordinator(domain)
+    # Simulate a stop after the insert hook but before either job was claimed.
+    inserted = []
+    monkeypatch.setattr(domain.bridge.messages, "delivery_hook", lambda p, m: inserted.append(m))
     to_coordinator(domain, "pristine")
     to_coordinator(domain, "waiting")
     pristine, waiting = tickets(domain)
+    assert inserted == [pristine["id"], waiting["id"]]
     domain.store.db.execute(
-        "INSERT OR IGNORE INTO message_jobs(message_id,state) VALUES(?,'queued')", (pristine["id"],)
+        "UPDATE message_jobs SET evidence=? WHERE message_id=? AND state='queued'",
+        ('{"waiting_for_visible_target": true}', waiting["id"]),
     )
-    domain.store.db.execute(
-        "INSERT OR REPLACE INTO message_jobs(message_id,state,evidence) VALUES(?,'queued',?)",
-        (waiting["id"], '{"waiting_for_visible_target": true}'),
+    assert (
+        domain.store.db.execute(
+            "SELECT count(*) FROM message_jobs WHERE state='queued'"
+        ).fetchone()[0]
+        == 2
     )
-    submitted = []
     receiver = domain.bridge.message_receiver
-    monkeypatch.setattr(receiver, "_submit_new", lambda p, m: submitted.append(m))
-    receiver._admit_pristine_tickets()
-    assert submitted == [pristine["id"]]
+    admitted = _record_admissions(receiver, monkeypatch)
+    await receiver.start()
+    try:
+        jobs = domain.store.db.execute("SELECT * FROM message_jobs").fetchall()
+        assert {job["message_id"] for job in jobs} == set(inserted)
+        for job in jobs:
+            assert (job["state"], job["error"]) == ("failed", "queue_disabled")
+            evidence = json.loads(job["evidence"])
+            assert evidence["discarded"] is True
+            assert evidence["automatic_retry"] is False
+            assert evidence["terminal_input_attempted"] is False
+        assert not admitted
+        fresh = to_coordinator(domain, "fresh")
+        assert tickets(domain)[-1]["idem"] == "team:" + fresh["id"]
+        assert admitted == [("grok", tickets(domain)[-1]["id"])]
+    finally:
+        await receiver.stop()
 
 
 def test_team_prefix_idempotency_key_is_reserved_for_internal_tickets(domain):
