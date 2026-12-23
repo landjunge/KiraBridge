@@ -44,7 +44,7 @@ async def test_production_logic_read_routes_preserve_schema_and_scope(
     before = bridge.store.db.execute("select count(*) from tasks").fetchone()[0]
 
     defaults = {
-        "logic_knowledge": {"query": "", "card_id": "", "limit": 8},
+        "logic_knowledge": {"query": "", "card_id": "", "limit": 8, "full": False},
         "logic_library": {
             "query": "",
             "catalog_id": "",

@@ -112,6 +112,7 @@ def cmd_knowledge(args: argparse.Namespace) -> int:
                 args.card or "",
                 limit=args.limit,
                 include_user=args.user,
+                full=args.full,
             )
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
@@ -371,6 +372,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--query", help="Klangziel oder Stichwörter suchen")
     mode.add_argument("--card", help="Karte über ihre stabile ID lesen")
     mode.add_argument("--index", action="store_true", help="JSON aus Markdown ableiten")
+    mode.add_argument("--full", action="store_true", help="vollständigen Skill und Katalogübersicht ausgeben")
     p.add_argument("--user", action="store_true", help="lokale Nutzerkarten einbeziehen")
     p.add_argument("--limit", type=int, default=8)
     p.set_defaults(func=cmd_knowledge)

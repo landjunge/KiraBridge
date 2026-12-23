@@ -2,18 +2,29 @@
 
 Karten zu Klanggestaltung, Mix und Arrangement. Quellenbeleg, abgeleitete Umsetzung und eigene Hörabnahme stehen jeweils in eigenen Abschnitten.
 
+**Einstieg:** [Komposition](#komposition) · [Mixing](#mixing) · [Mastering](#mastering)
+
+Für ein bestimmtes Instrument oder Plug-in direkt im [Logic-Werksregister](#logic-pro-122--mitgelieferte-werkzeuge) nachschlagen. Jede Karte bleibt einmal im Katalog; Querbezüge führen in die passenden Themen.
+
+## Komposition
+
+Von Motiv, Groove und Arrangement bis zur Klangwahl und Musik zum Bild.
+
+### Arbeitsabläufe
+
+- [Filmmusik: Bildmomente, Dialog und bewusst gesetzte Stille](cards/workflow-filmmusik-bildmomente.md)
+- [Synth-Werkstatt · Den Patch nach seiner Aufgabe wählen](cards/workflow-synth-klangwahl.md)
+- [Live-Filter · Hörbare Vier-Takt-Automation planen](cards/workflow-live-filter-automation.md)
+
+### Kompositions- und Arrangement-Techniken
+
 - [Hans Zimmer · Filmisches Motiv statt dichter Fläche](cards/hz-motiv.md)
 - [Hans Zimmer · Synth-Klang nachbauen](cards/hz-klang.md)
-- [Hans Zimmer · Mehr Druck ohne flache Drums](cards/hz-drums.md)
 - [Robert Hood · Spannung mit einer Hi-Hat](cards/hood-minimal-hihat.md)
 - [Richie Hawtin · Techno-Übergang mit versetzten Loops](cards/hawtin-loop-uebergang.md)
 - [El Choop · Dub-Akkorde und Echo](cards/el-choop-dub-echo.md)
-- [Infected Mushroom · Kick und Bass trennen](cards/infected-mushroom-kick-bass.md)
-- [Noisia · Hörbare Obertöne über stabilem Subbass](cards/noisia-bass-obertoene.md)
 - [James Holden · Gemeinsame Timing-Abweichungen](cards/holden-groove-timing.md)
-- [Tony Maserati · Gesang mit Clip Gain nach vorne holen](cards/maserati-gesang-clip-gain.md)
 - [Imogen Heap · Arrangement um die Stimmen herum bauen](cards/heap-gesang-zuerst.md)
-- [Bruce Swedien · Trockene Pop-Drums mit Druck](cards/swedien-trockene-pop-drums.md)
 - [Rod Temperton · Dramatischer Wechsel zur Sprechstimme](cards/temperton-gesang-sprechstimme.md)
 - [Chic · Gitarre und Bass als Rhythmusgruppe](cards/chic-gitarre-bass-groove.md)
 - [Adrian Utley · Eigene Synth-Experimente sampeln](cards/utley-eigene-synth-samples.md)
@@ -21,16 +32,7 @@ Karten zu Klanggestaltung, Mix und Arrangement. Quellenbeleg, abgeleitete Umsetz
 - [Pink Floyd · Überblendung als Arrangement](cards/pink-floyd-album-ueberblendung.md)
 - [Conrad Pope · Motiv vom Cello ans Horn übergeben](cards/pope-instrumentenuebergabe.md)
 
-## Mikrofonie und Gesang
-
-- [Bruce Kaphan · Popps vor dem Mikro abfangen](cards/kaphan-mikrofon-plosive.md)
-- [Paul White · Weniger Zimmer auf der Gesangsspur](cards/white-mikrofon-raumreflexion.md)
-- [Shure-Anwendungstechnik · Abstand als Klangregler](cards/shure-mikrofonabstand-gesang.md)
-- [Sylvia Massy · Gesang nach Phrasen compen](cards/massy-gesang-takes-comping.md)
-- [Mike Senior · Zischlaute behandeln, Stimme hell lassen](cards/senior-zischlaute-selektiv.md)
-- [Julian Rodgers · Untergehende Wörter gezielt anheben](cards/rodgers-gesang-wortautomation.md)
-
-## Synthese nach Klangaufgabe
+### Synthese nach Klangaufgabe
 
 - [Logic · Eigene Instrumente und Lieblingssounds als Kanalzug sichern](cards/logic-eigenes-instrument-kanalzug.md)
 
@@ -43,15 +45,7 @@ Karten zu Klanggestaltung, Mix und Arrangement. Quellenbeleg, abgeleitete Umsetz
 - [Kilbourne · Klang-Akzente statt mehr Noten](cards/kilbourne-taktmodulation.md)
 - [Gordon Reid · Synth-Kick aus Pitch-Abfall und Ausklang](cards/reid-synth-kick-pitch.md)
 
-## Sidechain und Aux-Sounddesign
-
-- [Sidechain · Kick und Bass trennen oder bewusst pumpen](cards/sidechain-kick-bass-pumpen.md)
-- [Paul White · Eine Fläche mit einem Gate rhythmisch aufschneiden](cards/white-sidechain-gate-pad.md)
-- [Sidechain · Hall und Echo erst zwischen den Worten](cards/sidechain-hall-echo-ducking.md)
-- [Sounddesign · Gitarrenanschläge öffnen einen Synth-Filter](cards/alchemy-sidechain-filter-follower.md)
-- [Aux-Trick · Bass verzerren, ohne den Sub anzutasten](cards/aux-parallel-bass-obertoene.md)
-
-## Filter und Automation fürs Live-Set
+### Filter und Automation fürs Live-Set
 
 - [Live-Filter · Tiefpass für Bass und Analog-Lead](cards/live-filter-tiefpass-bass-lead.md)
 - [Live-Filter · Hochpass, Bandpass und Notch für Flächen](cards/live-filter-hochpass-bandpass-notch.md)
@@ -59,13 +53,65 @@ Karten zu Klanggestaltung, Mix und Arrangement. Quellenbeleg, abgeleitete Umsetz
 - [Korg MS-20 Mini · Hoch- und Tiefpass als Klangkontur](cards/live-filter-ms20-kontur.md)
 - [dc11 · Ein klarer Live-Filtergriff mit Rückkehr](cards/live-filter-makro-kurve-rueckkehr.md)
 
-## Kurze Arbeitsabläufe
+### Sounddesign: Sidechain, Resampling und Synth-Schichten
 
+Nach Absicht auswählen: Gate öffnet, Compressor dämpft, Follower moduliert, Vocoder überträgt spektrale Artikulation, Ultrabeat nimmt Audio als Klangquelle. Step FX folgt dagegen dem Takt, nicht dem Eingangspegel. Routing und Quellmaterial separat zum Benutzer-Preset vermerken.
+
+- [Umgebungsgeräusch wird zur zweiten Drum-Haut](cards/machinedrum-umgebungsgeraesch-gate.md)
+- [Stimme oder Drums formen einen Synth per Vocoder](cards/vocoder-stimme-formt-synth.md)
+- [Ultrabeat: Gitarre als Audioquelle eines Drum-Synths](cards/ultrabeat-gitarre-als-oszillator.md)
+- [Bearbeiteten Gitarrenklang aufnehmen und wieder spielbar machen](cards/zuli-resampling-als-instrument.md)
+- [Tiefer Bass bleibt stabil, nur die obere Synth-Schicht pumpt](cards/pythius-synth-hoehenschicht.md)
+- [Kick oder Stimme räumt nur im kollidierenden Frequenzband Platz](cards/sidechain-frequenz-ducking-detektor.md)
+- [Gitarrendynamik steuert einen Effekt auf jeder geeigneten Audiospur](cards/phat-fx-live-gitarrenkey.md)
+- [Filterrhythmus ohne Sidechain: Step FX und Akzente](cards/step-fx-rhythmus-ohne-trigger.md)
+
+Für die Mischung verwandter Klänge siehe [Sidechain und Aux-Sounddesign](#sidechain-und-aux-sounddesign).
+
+## Mixing
+
+Einzelspuren aufnehmen, reparieren und in der Mischung aufeinander abstimmen.
+
+### Kurze Arbeitsabläufe
+
+- [Mix-Check: Referenz, Mono und leises Hören](cards/workflow-mix-check-referenz-mono.md)
 - [Vocal Genie · Aufnehmen, Comping und verständlich mischen](cards/workflow-vocal-genie.md)
-- [Synth-Werkstatt · Den Patch nach seiner Aufgabe wählen](cards/workflow-synth-klangwahl.md)
-- [Live-Filter · Hörbare Vier-Takt-Automation planen](cards/workflow-live-filter-automation.md)
 
-## Plug-in-Regler und Belegungen
+- [Gain-Staging: Pegel vor und nach Plug-ins richtig setzen](cards/mix-gain-staging-plugin-pegel.md)
+
+### Mix-Techniken aus Produktionen
+
+- [Hans Zimmer · Mehr Druck ohne flache Drums](cards/hz-drums.md)
+- [Infected Mushroom · Kick und Bass trennen](cards/infected-mushroom-kick-bass.md)
+- [Noisia · Hörbare Obertöne über stabilem Subbass](cards/noisia-bass-obertoene.md)
+- [Tony Maserati · Gesang mit Clip Gain nach vorne holen](cards/maserati-gesang-clip-gain.md)
+- [Bruce Swedien · Trockene Pop-Drums mit Druck](cards/swedien-trockene-pop-drums.md)
+
+### Mikrofonie und Gesang
+
+- [Bruce Kaphan · Popps vor dem Mikro abfangen](cards/kaphan-mikrofon-plosive.md)
+- [Paul White · Weniger Zimmer auf der Gesangsspur](cards/white-mikrofon-raumreflexion.md)
+- [Shure-Anwendungstechnik · Abstand als Klangregler](cards/shure-mikrofonabstand-gesang.md)
+- [Sylvia Massy · Gesang nach Phrasen compen](cards/massy-gesang-takes-comping.md)
+- [Mike Senior · Zischlaute behandeln, Stimme hell lassen](cards/senior-zischlaute-selektiv.md)
+- [Julian Rodgers · Untergehende Wörter gezielt anheben](cards/rodgers-gesang-wortautomation.md)
+
+### Mixing: Störfrequenzen
+
+- [Fiepen und Klingeln mit EQ-Sweep finden](cards/eq-resonanzsuche-sweep.md)
+- [Resonanz nur bei lauten Noten oder Silben absenken](cards/eq-dynamische-resonanz-einzeln.md)
+- [Netzbrumm erkennen statt den ganzen Bass herausdrehen](cards/eq-brummen-obertoene-kerbfilter.md)
+- [Ein kurzes Fiepen lokal reparieren statt die ganze Spur filtern](cards/audio-reparatur-einzelnes-fiepen.md)
+
+### Sidechain und Aux-Sounddesign
+
+- [Sidechain · Kick und Bass trennen oder bewusst pumpen](cards/sidechain-kick-bass-pumpen.md)
+- [Paul White · Eine Fläche mit einem Gate rhythmisch aufschneiden](cards/white-sidechain-gate-pad.md)
+- [Sidechain · Hall und Echo erst zwischen den Worten](cards/sidechain-hall-echo-ducking.md)
+- [Sounddesign · Gitarrenanschläge öffnen einen Synth-Filter](cards/alchemy-sidechain-filter-follower.md)
+- [Aux-Trick · Bass verzerren, ohne den Sub anzutasten](cards/aux-parallel-bass-obertoene.md)
+
+### Plug-in-Regler und Belegungen
 
 Pro Frage nur die passende Karte laden: Die Kurzfassung funktioniert ohne Internet. Handbuchtitel, Link und Prüfdatum belegen die Herkunft; ein später geänderter Link ändert den lokal gespeicherten Stand nicht. Technische Belegung und Hörurteil separat prüfen.
 
@@ -73,6 +119,33 @@ Pro Frage nur die passende Karte laden: Die Kurzfassung funktioniert ohne Intern
 - [Stereo Delay · Linke und rechte Echo-Regler auseinanderhalten](cards/logic-stereo-delay-mapping.md)
 - [ChromaVerb · Raum am Phrasenende ohne verwaschenen Anschlag](cards/logic-chromaverb-hall-send.md)
 - [Plug-in-Belegung · Bekannte Regler laden, unbekannte anlernen](cards/logic-plugin-regler-anlernen.md)
+
+Für musikalische Filterbewegungen siehe [Filter und Automation fürs Live-Set](#filter-und-automation-fürs-live-set).
+
+## Mastering
+
+Den fertigen Mix als Ganzes beurteilen, Lautheit und Spitzen prüfen und die Ausgabedateien abnehmen.
+
+### Export und Abnahme
+
+- [Bounce-Abnahme: WAV und MP3 wirklich gegenhören](cards/workflow-bounce-abnahme-wav-mp3.md)
+
+Vor der Endabnahme lohnt sich der [Mixing-Referenzcheck](#kurze-arbeitsabläufe) bei vergleichbarer Lautheit.
+
+### Zehn Mastering-Flaggschiffe: Werkzeuge nach Aufgabe
+
+Redaktionelle Auswahl, kein Markt-Ranking und keine Kaufliste. Zuerst klären: Einzelspurproblem oder Problem im Stereo-Mix? Dann Pegelabgleich, Hörvergleich und Lieferformat. Apple [Mastering Assistant](https://support.apple.com/en-sa/108294) ist die native Vergleichsbasis, kein Nachbau der Fremdprodukte.
+
+- [iZotope Ozone 12 Advanced: Assistent als Vorschlag](cards/mastering-ozone-12.md)
+- [Waves Abbey Road TG: Klangfarbe von Pegel trennen](cards/mastering-waves-abbey-road-tg.md)
+- [FabFilter Pro-L 2: True Peak und Transienten](cards/mastering-fabfilter-pro-l2.md)
+- [IK T-RackS 6 MAX: Referenz übernehmen, nicht kopieren](cards/mastering-ik-master-match.md)
+- [Tokyo Dawn Limiter 6 GE: Spitzenarbeit aufteilen](cards/mastering-tdr-limiter6.md)
+- [Softube Weiss DS1-MK3: Bandselektive Dynamik](cards/mastering-softube-weiss.md)
+- [sonible smart:limit: Lautheit gegen Dynamik abwägen](cards/mastering-sonible-smart-limit.md)
+- [Brainworx bx_masterdesk PRO: Stereo prüfen statt aufblasen](cards/mastering-brainworx-masterdesk.md)
+- [Sonnox Oxford Limiter: Enhance getrennt abhören](cards/mastering-sonnox-oxford-limiter.md)
+- [Leapwing DynOne: Parallelkompression nach Frequenzband](cards/mastering-leapwing-dynone.md)
 
 ## Logic Pro 12.2 · Mitgelieferte Werkzeuge
 

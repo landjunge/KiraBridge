@@ -186,28 +186,48 @@ async def test_fresh_agent_discovers_bundled_logic_knowledge(bridge, monkeypatch
     monkeypatch.setenv("KIRABRIDGE_FAMILY_HOME", str(tmp_path / "empty-family"))
     server = create_server(bridge)
     tools = {tool.name: tool for tool in await server.list_tools()}
-    assert "Call without arguments to load" in tools["logic_knowledge"].description
+    assert "short entry point" in tools["logic_knowledge"].description
 
     phrases = {
         "trockene Pop-Drums": "swedien-trockene-pop-drums",
         "Techno-Übergang": "hawtin-loop-uebergang",
         "Motiv vom Cello ans Horn": "pope-instrumentenuebergabe",
+        "Gesang fiept": "eq-resonanzsuche-sweep",
+        "mein MP3 endet zu abrupt": "workflow-bounce-abnahme-wav-mp3",
+        "Gitarrenkompressor packt zu früh zu": "mix-gain-staging-plugin-pegel",
+        "Knacks nur an einer Stelle": "audio-reparatur-einzelnes-fiepen",
+        "Film vertonen": "workflow-filmmusik-bildmomente",
+        "der Bass verschwindet in Mono": "workflow-mix-check-referenz-mono",
+        "Bounce gegenhören": "workflow-bounce-abnahme-wav-mp3",
     }
-    calls = [{"tool": "logic_knowledge"}] + [
+    calls = [
+        {"tool": "logic_knowledge"},
+        {"tool": "logic_knowledge", "arguments": {"full": True}},
+        {"tool": "logic_knowledge", "arguments": {"card_id": "eq-resonanzsuche-sweep"}},
+    ] + [
         {"tool": "logic_knowledge", "arguments": {"query": phrase}} for phrase in phrases
     ]
-    reply = await module.read_tool_batch(server, bridge, "local", calls)
-
-    assert reply["all_succeeded"]
-    skill, *searches = [item["result"]["structuredContent"] for item in reply["results"]]
+    chunks = [calls[i : i + 8] for i in range(0, len(calls), 8)]
+    replies = [await module.read_tool_batch(server, bridge, "local", chunk) for chunk in chunks]
+    assert all(reply["all_succeeded"] for reply in replies)
+    skill, full, card, *searches = [
+        item["result"]["structuredContent"] for reply in replies for item in reply["results"]
+    ]
     assert skill["skill"] == "kira-logic"
-    assert "(README.md)" in skill["markdown"]
-    assert "(cards/" in skill["overview"]
+    assert "overview" not in skill and len(skill["markdown"]) < 3000
+    assert all(phase in skill["markdown"] for phase in ("Komposition", "Mixing", "Mastering"))
+    assert "(README.md)" in full["markdown"] and "(cards/" in full["overview"]
+    assert card["verification"] == {
+        "documentation": "documented",
+        "logic_control": "not_verified",
+        "listening": "not_verified",
+    }
     for search, expected in zip(searches, phrases.values(), strict=True):
         first = search["results"][0]
         assert first["id"] == expected
         assert first["sources"]
         assert first["status"]
+        assert first["verification"] == card["verification"]
 
 
 async def test_application_read_uses_the_same_registered_handler_and_read_batch_path(bridge):

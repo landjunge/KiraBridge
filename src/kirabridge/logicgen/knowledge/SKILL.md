@@ -1,15 +1,23 @@
 ---
 name: kira-logic
-description: Musikproduktion in Logic Pro mit KiraBridge. Verwenden für Klanggestaltung, Arrangement, Instrumente, Plug-ins, Automation, Mix und Logic-Projekte.
+description: Musikproduktion in Logic Pro mit KiraBridge. Verwenden für Komposition, Filmmusik, Sounddesign, Mixing, Mastering und Export-Abnahme in Logic Pro; findet die passende Klangkarte für Instrumente, Plug-ins und Automation.
 ---
 
 # Logic Pro mit KiraBridge
 
-Lies die [Klangwissen-Übersicht](README.md) für Gestaltung und Arrangement. Mit
-`logic_knowledge(query="Kick und Bass trennen")` findest du passende Karten.
-Lade nur die zum Auftrag passende Karte über `logic_knowledge(card_id="…")`. Die Kurzfassung für Plug-in-Regler steht lokal in den Karten; öffne das Handbuch nur bei einer Lücke oder Versionsabweichung. Prüfe Quellenbeleg,
-Logic-Umsetzung und Hörkriterium. Ein offener Prüfstatus bleibt offen, bis der
-Versuch in Logic durchgeführt und hörend beurteilt wurde.
+## Passende Klangkarte finden
+
+Ordne den Auftrag nach Ziel ein, nicht nach Plug-in-Namen. Die [Katalogübersicht](README.md) hat drei Einstiege:
+
+- **Komposition:** Motiv, Groove, Sounds, Arrangement oder Musik zum Bild. „Film vertonen“ → `workflow-filmmusik-bildmomente`.
+- **Mixing:** Stimme oder Instrument aufnehmen, Störung auf einer Spur beseitigen, Mix vergleichen. „Gesang fiept“ → `eq-resonanzsuche-sweep`; „Mix gegen Referenz hören“ → `workflow-mix-check-referenz-mono`.
+- **Mastering:** Fertigen Stereo-Mix und Lieferdateien beurteilen. „Bounce gegenhören“ oder „WAV und MP3 prüfen“ → `workflow-bounce-abnahme-wav-mp3`.
+
+Ist der Fall bekannt, lade direkt `logic_knowledge(card_id="…")`; sonst suche mit einem kurzen Ziel wie `logic_knowledge(query="Resonanzsuche", limit=3)` und lade anschließend nur die passende Karte. Ohne das Werkzeug nutze den verlinkten Katalog und öffne nur die verlinkte Karte. Bei Überschneidungen zuerst das eigentliche Problem lösen: Eine einzelne störende Spur ist Mixing, auch wenn am Ende gemastert werden soll.
+
+Der kurze Einstieg lädt nicht den ganzen Katalog. Nur bei Bedarf `logic_knowledge(full=true)` für den vollständigen Skill und die Übersicht verwenden. In Treffern und Karten unterscheiden die Prüffelder `verification.documentation`, `verification.logic_control` und `verification.listening` dokumentiertes Wissen, Steuerungsnachweis und Hörprobe.
+
+Kurzfassungen funktionieren lokal. Öffne das Handbuch nur bei einer Lücke oder Versionsabweichung. Unterscheide Quellenbeleg, Logic-Umsetzung, bestätigte Steuerbarkeit und tatsächlich abgehörtes Ergebnis. Klangwissen nachschlagen verändert kein Projekt.
 
 ## Im geöffneten Projekt arbeiten
 

@@ -30,20 +30,21 @@ def register_logic_read_tools(
 ) -> None:
     @server.tool(annotations=annotations)
     async def logic_knowledge(
-        ctx: Context, query: str = "", card_id: str = "", limit: int = 8
+        ctx: Context, query: str = "", card_id: str = "", limit: int = 8, full: bool = False
     ) -> dict[str, Any]:
         """Start here for Logic Pro arrangement, sound design and production.
 
-        Call without arguments to load the bundled kira-logic skill and overview.
+        Call without arguments for the short entry point. Use full=true to load the complete
+        skill and overview.
         Search by musical goal (query), then read a selected card by card_id.
-        Results include original sources and verification status. Choose the
+        Results distinguish documentation, confirmed Logic control, and listening. Choose the
         technique yourself and pass an explicit plan to logic_project_check.
         """
         from kirabridge.logicgen.knowledge import lookup
 
         identity(ctx)
         try:
-            return await asyncio.to_thread(lookup, query, card_id, limit=limit)
+            return await asyncio.to_thread(lookup, query, card_id, limit=limit, full=full)
         except (OSError, ValueError) as exc:
             return {"error": str(exc)}
 

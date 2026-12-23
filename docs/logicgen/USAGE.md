@@ -39,8 +39,12 @@ Die Vorschau prüft Plan und Katalog. Die Vorlage prüft der konkrete Generatorl
 ## Klangwissen und Tastenkombinationen
 
 Ein neuer Agent findet den mitgelieferten Skill über `logic_knowledge` im
-MCP-Katalog oder im Lese-Batch. Ohne Argumente kommen Skill und Übersicht,
-per `query` passende Karten und per `card_id` eine vollständige Karte.
+MCP-Katalog oder im Lese-Batch. Ohne Argumente kommt ein kurzer Einstieg zu
+Komposition, Mixing und Mastering; `full=true` lädt bei Bedarf den vollständigen
+Skill und die Gesamtübersicht. `query` sucht nach einem Klangziel oder Symptom,
+`card_id` lädt genau eine vollständige Karte. `verification` trennt
+`documentation`, `logic_control` und `listening`. Dokumentation allein bestätigt
+weder Steuerbarkeit noch Hörprobe; `status` enthält den Kontext im Klartext.
 `python -m kirabridge.logicgen knowledge --index` schreibt den aktuell
 aus Markdown abgeleiteten Index als JSON auf die Standardausgabe.
 
