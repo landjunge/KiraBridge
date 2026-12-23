@@ -634,7 +634,17 @@ def test_linux_refuses_inconsistent_source_before_wheel(tmp_path, monkeypatch, b
         module.linux_kiros_pin(COMMIT, VERSION)
 
 
-def test_linux_bootstrap_hands_off_verified_pin_once(tmp_path):
+@pytest.mark.parametrize(
+    ("version", "valid_hash", "accepted"),
+    [
+        ("uv 0.11.6", True, True),
+        ("uv 0.11.6 (x86_64-unknown-linux-gnu)", True, True),
+        ("uv 0.11.60 (x86_64-unknown-linux-gnu)", True, False),
+        ("uv 0.11.6 (aarch64-unknown-linux-gnu)", True, False),
+        ("uv 0.11.6 (x86_64-unknown-linux-gnu)", False, False),
+    ],
+)
+def test_linux_bootstrap_hands_off_verified_pin_once(tmp_path, version, valid_hash, accepted):
     """Only shell control flow. Neither uv nor the release interpreter is real."""
     import os
     import platform
@@ -661,13 +671,10 @@ def test_linux_bootstrap_hands_off_verified_pin_once(tmp_path):
     )
     (bundle / "installer/install.py").write_text("raise AssertionError")
     (bundle / "installer/presentation.py").write_text("pass")
-    (bundle / "SHA256SUMS").write_text(
-        hashlib.sha256(script_path.read_bytes()).hexdigest() + "  install.sh\n"
-    )
     for name, body in {
-        "curl": "exit 90",
+        "curl": 'echo download >> "$HOME/trace"; exit 90',
         "python3": "exit 0",
-        "uv": """if [ "$1" = --version ]; then echo 'uv 0.11.6'; exit; fi
+        "uv": """if [ "$1" = --version ]; then echo "$TEST_VERSION"; exit; fi
 test "$1" = sync
 echo sync >> "$HOME/trace"
 mkdir -p "$3/.venv/bin"
@@ -681,6 +688,17 @@ touch "$HOME/runtime/release.json"
         tool = tools / name
         tool.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
         tool.chmod(0o700)
+    if valid_hash:
+        # Bind the synthetic bootstrap to this stub instead of the release executable.
+        script_path.write_text(
+            script_path.read_text().replace(
+                "c9f7ca00a5e1c4f2a6dd96db91097bec5b76a53a483818e8ee746e9c7440547a",
+                hashlib.sha256((tools / "uv").read_bytes()).hexdigest(),
+            )
+        )
+    (bundle / "SHA256SUMS").write_text(
+        hashlib.sha256(script_path.read_bytes()).hexdigest() + "  install.sh\n"
+    )
     env = dict(HOME=str(tmp_path), PATH=f"{tools}:/usr/bin:/bin", TMPDIR=str(tmp_path))
     command = [
         "/bin/sh",
@@ -691,6 +709,13 @@ touch "$HOME/runtime/release.json"
         "--install-dir",
         str(root),
     ]
+    env["TEST_VERSION"] = version
+    if not accepted:
+        result = subprocess.run(command, env=env, timeout=10, capture_output=True)
+        assert result.returncode != 0 and not root.exists()
+        assert (tmp_path / "trace").read_text().splitlines() == ["download"]
+        assert not (tmp_path / "runtime.installer-lock").exists()
+        return
     for action in (["--prepare-only"], []):
         subprocess.run(command + action, env=env, check=True, timeout=10, capture_output=True)
         assert not (tmp_path / "runtime.installer-lock").exists()

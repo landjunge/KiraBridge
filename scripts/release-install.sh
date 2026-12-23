@@ -90,7 +90,18 @@ mkdir "$lock" 2>/dev/null || fail 'Ein Installer läuft bereits. Zustand prüfen
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/kirabridge-install.XXXXXXXX")
 trap 'rm -rf "$scratch"; rmdir "$lock"' EXIT HUP INT TERM
 uv_bin=$(command -v uv || true)
-if [ -z "$uv_bin" ] || [ "$("$uv_bin" --version)" != 'uv 0.11.6' ]; then
+local_uv_matches() {
+  [ -n "$uv_bin" ] || return 1
+  if [ "$platform" = Linux-x86_64 ]; then
+    # Executable inside the pinned x86_64-unknown-linux-gnu archive below.
+    uv_digest=$(checksum "$uv_bin") || return 1
+    [ "${uv_digest%% *}" = c9f7ca00a5e1c4f2a6dd96db91097bec5b76a53a483818e8ee746e9c7440547a ] || return 1
+  fi
+  uv_version=$("$uv_bin" --version) || return 1
+  [ "$uv_version" = 'uv 0.11.6' ] ||
+    [ "$platform:$uv_version" = 'Linux-x86_64:uv 0.11.6 (x86_64-unknown-linux-gnu)' ]
+}
+if ! local_uv_matches; then
   command -v curl >/dev/null 2>&1 || fail 'curl fehlt. Bitte curl bereitstellen und erneut starten.' 'curl is missing. Provide curl and retry.'
   case "$platform" in
     Darwin-x86_64) target=x86_64-apple-darwin; uv_sha=8e0ed5035eaa28c7c8cd2a46b5b9a05bfff1ef01dbdc090a010eb8fdf193a457 ;;
