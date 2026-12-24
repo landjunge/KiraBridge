@@ -161,6 +161,58 @@ async def execute(
             before_transport=paste_attempted,
             **({"expected_edit": edit} if edit is not None else {}),
         )
+        if result.get("clipped_candidate"):
+            # A visible suffix never proves an insertion. Only the native bound
+            # two-end proof may submit this exact fully authorized payload.
+            if (
+                target != "claude"
+                or not args.submit
+                or args.intent != "literal"
+                or edit is None
+                or edit.working
+                or not literal
+            ):
+                raise UncertainExecution(
+                    "visible_insert_unknown",
+                    "Clipped draft needs full verification; no Return sent",
+                )
+            view = await bridge.visible_handoffs.check_target(principal, target, binding)
+            await progress(evidence(phase="verifying_clipped_draft", paste_event_sent=True))
+            proof = await bridge.sessions.press_verified_clipped_return(
+                principal, approved, expected_screen=view["text"]
+            )
+            await progress(
+                evidence(
+                    phase="sent",
+                    paste_event_sent=True,
+                    insertion_verified=True,
+                    return_sent=True,
+                    verification={
+                        "verifier_version": "claude-clipped-overlap-v1",
+                        "expected_payload_sha256": hashlib.sha256(
+                            approved.text.encode()
+                        ).hexdigest(),
+                        "full_clipped_payload_verified": True,
+                    },
+                )
+            )
+            bridge.tasks.input_policy.sent(principal, task["id"])
+            return {
+                **result,
+                **proof,
+                "pane_id": args.pane_id,
+                "expected_pid": args.expected_pid,
+                "input_handed_to_transport": True,
+                "submitted": True,
+                "draft_preserved": False,
+                "text_transferred": True,
+                "insertion_verified": True,
+                "requires_explicit_return": False,
+                "acceptance_observed": False,
+                "response_observed": False,
+                "execution_confirmed": False,
+                "scope": "verified full clipped input, one Return; no agent acknowledgement",
+            }
         if args.submit or draft:
             view = await bridge.visible_handoffs.check_target(principal, target, binding)
             # Claude Code only predicts a next prompt while it is idle.

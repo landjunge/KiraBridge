@@ -72,6 +72,26 @@ def atlas_modules():
         return None
 
 
+def atlas_apple_translation():
+    """Only the installed Atlas implementation, never code from card archives."""
+    if atlas_modules() is None:
+        return None
+    try:
+        return importlib.import_module(f"{ATLAS}.jxa")
+    except ImportError:
+        return None
+
+
+def apple_path_fingerprint(app_id: str) -> str | None:
+    modules = atlas_modules()
+    if modules is None or atlas_apple_translation() is None:
+        return None
+    try:
+        return modules[1].fingerprint("apple_event", app_id)
+    except (OSError, ImportError, ValueError, KeyError):
+        return None
+
+
 def runner_fingerprint() -> str | None:
     """Identifies the code that would run a system tool."""
     modules = atlas_modules()
@@ -190,7 +210,12 @@ def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
         "locale": lang,
         "app_id": card["app"]["id"],
         "adapter": adapter,
-        "path": {"cli": runner_fingerprint()},
+        "path": {
+            "cli": runner_fingerprint(),
+            "apple_event": apple_path_fingerprint(card["app"]["id"])
+            if second and "bundle" in app
+            else None,
+        },
         "version": app["version"],
         "build": app["build"],
     }

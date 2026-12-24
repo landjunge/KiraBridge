@@ -163,7 +163,7 @@ class SessionInput(SessionReference):
     submit: bool = True
     require_idle: bool = False
     intent: Literal["literal", "interim", "codex_model", "opencode_model"] = "literal"
-    key: Literal["enter", "escape", "up", "down", "session"] | None = None
+    key: Literal["enter", "escape", "up", "down", "right", "session"] | None = None
     expected_cursor: str = Field(default="", pattern=r"^$|^[0-9a-f]{64}$")
     expected_agent_pid: int | None = Field(default=None, gt=0)
 
@@ -225,6 +225,18 @@ class SessionInput(SessionReference):
                 "then": {
                     "required": ["expected_agent_pid"],
                     "properties": {"expected_agent_pid": agent},
+                },
+            },
+            {
+                "required": ["key", "expected_cursor", "expected_agent_pid", "submit"],
+                "properties": {
+                    **literal,
+                    "pane_id": native,
+                    "key": {"const": "right"},
+                    "text": empty,
+                    "submit": {"const": False},
+                    "expected_cursor": cursor,
+                    "expected_agent_pid": agent,
                 },
             },
             {
@@ -312,6 +324,16 @@ class SessionInput(SessionReference):
                 raise ValueError("Interim input requires text, submit=true and an exact agent PID")
             if not self.pane_id.startswith("terminal:") or self.require_idle:
                 raise ValueError("Interim input requires a native terminal and require_idle=false")
+            return self
+        if self.key == "right":
+            if (
+                self.text
+                or self.submit
+                or not self.expected_cursor
+                or self.expected_agent_pid is None
+                or not self.pane_id.startswith("terminal:")
+            ):
+                raise ValueError("Right requires a bound native view and submit=false")
             return self
         if self.key is not None:
             if self.text or not self.submit or not self.expected_cursor:
@@ -1119,6 +1141,7 @@ class SessionManager:
         self.authorization.principal(principal, "terminal.execute")
         if args.submit or "\x00" in args.text:
             raise BridgeError("invalid_arguments", "Insertion must not submit a line")
+        native_result = None
         async with self.input_selection(principal, args.pane_id, args.expected_pid) as selected:
             target = self.assigned_agent(selected)
             identities = self.selected_identities(selected)
@@ -1172,7 +1195,7 @@ class SessionManager:
                 if before_transport is not None:
                     await before_transport()
                     self.require_input_access(principal, args.pane_id)
-                await self.terminal_app.insert(
+                native_result = await self.terminal_app.insert(
                     args.pane_id,
                     args.text,
                     identity_guard=identities,
@@ -1186,7 +1209,55 @@ class SessionManager:
                     await before_transport()
                     self.require_input_access(principal, args.pane_id)
                 await self.transport(args.pane_id).insert(args.pane_id, args.text)
-        return {"paste_event_sent": True, "return_sent": False, "agent_confirmed": False}
+        return {
+            "paste_event_sent": True,
+            "return_sent": False,
+            "agent_confirmed": False,
+            **(
+                {"clipped_candidate": True}
+                if isinstance(native_result, dict)
+                and native_result.get("clipped_candidate") is True
+                else {}
+            ),
+        }
+
+    async def press_verified_clipped_return(self, principal, args, *, expected_screen):
+        self.authorization.principal(principal, "session.input")
+        self.authorization.principal(principal, "terminal.execute")
+        if not args.submit or not args.text or args.intent != "literal":
+            raise BridgeError(
+                "invalid_arguments", "Clipped submission requires authorized literal input"
+            )
+        async with self.input_selection(principal, args.pane_id, args.expected_pid) as selected:
+            target = self.assigned_agent(selected)
+            identities = self.selected_identities(selected)
+            selection = self.current_selection()
+            if (
+                target != "claude"
+                or not selection
+                or identities is None
+                or (
+                    args.expected_agent_pid is not None
+                    and args.expected_agent_pid != selection[1].agent_pid
+                )
+            ):
+                raise BridgeError("visible_target_changed", "Expected bound Claude session")
+            self.require_input_access(principal, args.pane_id)
+            result = await self.terminal_app.press_verified_clipped_return(
+                args.pane_id,
+                args.text,
+                identity_guard=identities,
+                expected_screen=expected_screen,
+            )
+            if (
+                not isinstance(result, dict)
+                or result.get("full_clipped_payload_verified") is not True
+                or result.get("return_sent") is not True
+            ):
+                raise UncertainExecution(
+                    "visible_insert_unknown", "Clipped submission unconfirmed; do not retry"
+                )
+            return result
 
     async def press_return(
         self,
@@ -1233,8 +1304,13 @@ class SessionManager:
         """One key for the separately authorized, observed view; never paste text."""
         self.authorization.principal(principal, "session.input")
         self.authorization.principal(principal, "terminal.execute")
-        if args.key not in {"enter", "escape"} or args.text or not args.submit:
-            raise BridgeError("invalid_arguments", "A standalone Return requires explicit key mode")
+        if (
+            args.key not in {"enter", "escape", "right"}
+            or args.text
+            or args.submit != (args.key != "right")
+            or (args.key == "right" and not composer_only)
+        ):
+            raise BridgeError("invalid_arguments", "A standalone key requires explicit bound mode")
         async with self.input_selection(principal, args.pane_id, args.expected_pid) as selected:
             if selected.get("transport") != "terminal_app":
                 raise BridgeError(
@@ -1272,11 +1348,11 @@ class SessionManager:
             if args.key == "enter":
                 await self.terminal_app.press_return(args.pane_id, **guards)
             else:
-                await self.terminal_app.press_key(args.pane_id, "escape", **guards)
+                await self.terminal_app.press_key(args.pane_id, args.key, **guards)
         return {
             "paste_event_sent": False,
             "return_sent": args.key == "enter",
-            "navigation_key_sent": args.key == "escape",
+            "navigation_key_sent": args.key in {"escape", "right"},
             "agent_confirmed": False,
         }
 

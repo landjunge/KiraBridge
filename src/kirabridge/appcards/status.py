@@ -14,6 +14,7 @@ ORDER = (
     "recheck",
     "unverified",
     "carried",
+    "tested_once",
     "reported",
     "native_verified",
     "approved",
@@ -40,20 +41,25 @@ def code_matches(receipt, card, route, host, carried):
     moved = receipt.get("carried") if carried else None
     moved = moved if isinstance(moved, dict) and moved.get("reason") else {}
     if route["kind"] == "apple_event":
-        # "path" of an Apple event receipt is Atlas' own translation; the library binds it here.
-        proven = [(receipt.get("adapter") or {}).get("sha256"), moved.get("adapter")]
-        # One library has two names for the same code; App Atlas records either.
+        used = receipt.get("adapter") or {}
+        proven = [used.get("sha256"), used.get("files"), moved.get("adapter"), moved.get("files")]
         current = host.get("adapter")
-    elif second:
+        names = current if isinstance(current, tuple) else (current,)
+        if not any(name is not None and name in proven for name in names):
+            return False
+        # Format 2 binds the app-specific translation AND the adapter.
+        # A match for the shared library alone proves nothing about the translator.
+        if not second:
+            return True
+    if second:
         proven = [receipt.get("path"), moved.get("path")]
         current = host.get("path", {}).get(route["kind"])
-    else:
-        return True
-    names = current if isinstance(current, tuple) else (current,)
-    return any(name is not None and name in proven for name in names)
+        names = current if isinstance(current, tuple) else (current,)
+        return any(name is not None and name in proven for name in names)
+    return True
 
 
-def passes(receipt, card, action, route, host, mode, carried=False):
+def passes(receipt, card, action, route, host, mode, carried=False, *, once=False):
     try:
         required = REQUIRED + (GUI_REQUIRED if route["kind"] in GUI_KINDS else ())
         return (
@@ -67,8 +73,11 @@ def passes(receipt, card, action, route, host, mode, carried=False):
             and code_matches(receipt, card, route, host, carried)
             and all(receipt["cases"].get(name) == "pass" for name in required)
             # Version 2 asks for differing situations.
-            and (card.get("format") != schema.FORMAT_2 or receipt["variants"] >= MIN_VARIANTS)
-            and receipt["runs"] >= MIN_REPEATS
+            and (
+                card.get("format") != schema.FORMAT_2
+                or receipt["variants"] >= (1 if once else MIN_VARIANTS)
+            )
+            and receipt["runs"] >= (1 if once else MIN_REPEATS)
             and receipt["passed"] == receipt["runs"]
         )
     except (KeyError, TypeError, AttributeError):
@@ -83,7 +92,11 @@ def route_status(card, action, route, receipts, host, revoked=False, trusted=Fal
     if state != "ok":
         return state
     if not any(passes(r, card, action, route, host, "native") for r in receipts):
-        moved = any(passes(r, card, action, route, host, "native", True) for r in receipts)
+        if any(passes(r, card, action, route, host, "native", once=True) for r in receipts):
+            return "tested_once"
+        moved = any(
+            passes(r, card, action, route, host, "native", True, once=True) for r in receipts
+        )
         # Never more than "carried", signed or not: nothing was run with this code.
         return "carried" if moved else "unverified"
     # Receipts are claims of whoever built the package until a reviewer signs it.
@@ -108,7 +121,15 @@ def missing_evidence(card, receipts):
             used = receipt.get("adapter") if isinstance(receipt, dict) else None
             code = used.get("sha256") if isinstance(used, dict) else None
             if any(
-                passes(receipt, card, action, route, {**host, "adapter": code}, "native")
+                passes(
+                    receipt,
+                    card,
+                    action,
+                    route,
+                    {**host, "adapter": code, "path": {route["kind"]: receipt.get("path")}},
+                    "native",
+                    once=True,
+                )
                 for route in action["routes"]
                 for host in hosts
             ):
@@ -124,9 +145,15 @@ def rank(card, action, receipts, host, **trust):
     for route in action["routes"]:
         state = route_status(card, action, route, receipts, host, **trust)
         fresh = [r for r in receipts if passes(r, card, action, route, host, "native")]
-        best = fresh or [
-            r for r in receipts if passes(r, card, action, route, host, "native", True)
-        ]
+        best = (
+            fresh
+            or [r for r in receipts if passes(r, card, action, route, host, "native", once=True)]
+            or [
+                r
+                for r in receipts
+                if passes(r, card, action, route, host, "native", True, once=True)
+            ]
+        )
         metrics = best[-1].get("metrics") if best else None
         metrics = metrics if isinstance(metrics, dict) else {}
         numbers = {

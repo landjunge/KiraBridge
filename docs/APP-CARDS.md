@@ -14,8 +14,9 @@ Format und Vertrag (`kb-appcard/1` und `/2`) gehören dem eigenständigen Werkze
   Version nimmt keinen anderen Inhalt an.
 - Der Status wird bei jedem Aufruf aus Belegen und Rechnerdaten berechnet, nie aus dem Paket
   übernommen. Ein Direktimport ist nie vertrauenswürdig: höchstens `reported`.
-- Belege für Apple Events gelten nur mit genau dem geprüften Stand von KiraBridge App
-  Adapters (siehe unten). Sonst `unverified`.
+- Belege für Apple Events gelten nur mit passendem App-Adapter; bei `/2` muss zusätzlich
+  der geprüfte Atlas-Übersetzungspfad passen. Sonst `unverified`, oder ausdrücklich
+  `carried` bei passendem begründetem Übertragungsnachweis.
 - Der Import erteilt keine Rechte.
 
 ## Automatische Übernahme
@@ -30,20 +31,26 @@ als Hinweis angezeigt. Ergänzt ein Paket bei gleicher Karte nur Nachweise, erse
 
 App Atlas kann einen bestandenen Lauf mit Begründung für neueren Ausführungscode übernehmen
 (`receipt.carried`). KiraBridge zeigt das als **übernommen** (`carried`): über „ohne Beleg“,
-unter „belegt“, auch mit Signatur nie als geprüft. Ein Lauf mit dem vorhandenen Code geht vor.
+unter „belegt“, auch mit Signatur nie als frisch geprüft. Ein Lauf mit dem vorhandenen Code
+geht vor. Ein erfolgreicher passender nativer Lauf mit mindestens einer Variante wird als
+**einmal geprüft** (`tested_once`) angezeigt. Auch signiert erhält er keinen höheren Status.
 
 ## Kartenstandard 2 und Systemwerkzeuge
 
-- `/2` nennt je Aktion `capability`, `effect` und `on_existing`; Belege verlangen mindestens
-  drei verschiedene Situationen. `/1` bleibt lesbar.
+- `/2` nennt je Aktion `capability`, `effect` und gegebenenfalls `on_existing`; vollständige
+  Belege verlangen fünf erfolgreiche Läufe und mindestens drei Situationen.
+  Ein-Lauf-Belege bleiben gesondert sichtbar; `/1` bleibt lesbar.
 - `cli`-Routen laufen nur mit dem Ausführer von App Atlas: im selben Python installiert oder
   als Ordner `appatlas` unter `<Datenordner>/appcards/atlas/`. Er enthält die Werkzeugtabelle
   und die Schalterregeln. Ein Beleg gilt nur für genau diesen Ausführungscode.
 - Werkzeugkarten gehören zum macOS-Stand, nicht zu einer App.
 - Pfade (auch in Textfeldern) müssen in den erlaubten Wurzeln liegen; `..` und Verknüpfungen
   werden abgewiesen. Das Werkzeug läuft, wie von App Atlas geprüft, in einem leeren Ordner.
-- Apple-Belege in `/2` gelten, wenn sie den 5-Dateien-Wert oder `execution_fingerprint` der
-  ausführenden App-Adapters-Bibliothek nennen.
+- Apple-Belege in `/2` gelten nur beim passenden Fingerabdruck der App-Adapters-Bibliothek
+  **und** des app-spezifischen Atlas-Übersetzungspfades. KiraBridge benutzt dafür Atlas
+  selbst, mit typisierten Eingabewerten, statt einer separaten Übersetzung.
+  Bei `/1` wird Atlas ebenfalls verwendet, wenn vorhanden; nur alte Installationen ohne
+  Atlas behalten die bisherige Übersetzung.
 
 ## Ausführen
 
@@ -57,8 +64,8 @@ In der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole unter **App-Ka
 - Recht: `accessibility.action`, Freigaben wie bei jedem Auftrag.
 - Finder-Objekte und Dateipfade müssen absolute Pfade in den erlaubten Wurzeln sein.
   Versteckte Systempfade wie `/private/tmp` findet der Finder nicht.
-- Andere App-Objekte (z. B. Notizen) werden über ihre **Objekt-ID** angesprochen, nicht über
-  den Namen. `script.make.note` liefert die ID der neuen Notiz. Eine gelöschte Notiz liegt in
+- Andere App-Objekte verwenden den in der Karte und ihrem app-spezifischen
+  Übersetzungsweg vorgesehenen Bezug, häufig eine **Objekt-ID**, manchmal einen Namen. `script.make.note` liefert die ID der neuen Notiz. Eine gelöschte Notiz liegt in
   „Zuletzt gelöscht“; ihre ID existiert dort weiter.
 - Der Kartenstatus steht im Ergebnis (`card_status`). Er sperrt nichts: Auch eine Karte
   ohne passenden Beleg läuft, wenn das Recht dafür da ist.
@@ -90,4 +97,9 @@ Die Schreibaktionen für Notizen sind nur durch erneutes Lesen in Notizen geprü
 Aus App Atlas `a5a3deb` (Zweig `feat/card-standard-2`): 22 Pakete `/2` mit 269 Aktionen,
 macOS 15.7.4 (24G517) x86_64, Deutsch. Alle 269 liefen am 24.12.2026 einmal über den
 Ausführungsweg von KiraBridge und wurden von den Prüfern aus App Atlas bestätigt.
-Apple-Karten in `/2` liegen noch nicht vor.
+## RC94-Kandidat (isolierter Katalog, noch nicht installiert)
+
+Atlas `409c70f`, Adapters v0.4.0: 36 Pakete, 800 Aktionen. In der isolierten Prüfung
+wurden 269 als `reported`, 303 als `carried` und 228 als `tested_once` erkannt.
+Alle 531 Apple-Ausführungspläne stimmten für typisierte Beispielparameter mit Atlas
+überein. Das ist eine Offline-Vertragsprüfung, kein neuer Live-Test aller Aktionen.

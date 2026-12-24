@@ -1,8 +1,9 @@
 """Explicit Return on one observed native view, with no paste or agent-work message."""
 
+import asyncio
 from contextlib import AsyncExitStack
 
-from kirabridge.bridge_core.models import BridgeError
+from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.cli_adapters import adapter_for
 from kirabridge.cli_adapters.editing import edit_state, same_field
 from kirabridge.visible_handoff import VisibleReadinessError
@@ -48,7 +49,7 @@ async def execute(bridge, task, args, running, progress):
             )
             current = edit_state(target, view["text"], binding, observed)
             if (
-                args.key == "enter"
+                args.key in {"enter", "right"}
                 and current
                 and current[0]
                 and not current[0].lstrip().startswith("/")
@@ -97,7 +98,88 @@ async def execute(bridge, task, args, running, progress):
                     "execution_confirmed": False,
                     "automatic_retry": False,
                 }
-            if readiness.get("return_requires_navigation"):
+            # Claude's suggested text and a real one-line draft can have identical
+            # plain terminal snapshots. Right is safe only on the exact idle,
+            # nonempty composer captured by the caller. Never overwrite either.
+            claude_right = (
+                target == "claude"
+                and edit is not None
+                and not edit.working
+                and len(edit.rows) == 1
+                and not edit.field.lstrip().startswith("[")
+                and args.expected_agent_pid is not None
+            )
+            if args.key == "right" and not claude_right:
+                raise BridgeError(
+                    "visible_navigation_unsupported",
+                    "Right requires the exact idle Claude composer",
+                )
+            if claude_right:
+                approved = bridge.tasks.input_policy.dispatch(principal, args, task["id"])
+                await bridge.visible_handoffs.reconcile_target_reservations(
+                    principal,
+                    target,
+                    binding,
+                    explicit_return_task_id=task["id"],
+                    explicit_edit=True,
+                )
+                nav = approved.model_copy(update={"key": "right", "submit": False})
+                status = {
+                    "evidence_type": "cli_navigation",
+                    "terminal_input_attempted": True,
+                    "pane_id": args.pane_id,
+                    "expected_pid": args.expected_pid,
+                    "agent_pid": args.expected_agent_pid,
+                    "key": "right",
+                    "navigation_key_sent": False,
+                    "return_sent": False,
+                    "automatic_retry": False,
+                }
+                await bridge.sessions.return_key(
+                    principal,
+                    nav,
+                    expected_screen=captured,
+                    before_transport=lambda: running(status),
+                    composer_only=target,
+                )
+                await progress({**status, "navigation_key_sent": True})
+                # Right may accept a suggestion or move a real draft's cursor.
+                # Neither observation proves submission. Recheck exact contents
+                # and the binding before doing anything further.
+                await asyncio.sleep(0.10)
+                after = await bridge.visible_handoffs.check_target(principal, target, binding)
+                state = await bridge.visible_handoffs.binding_readiness(
+                    principal, target, binding, after
+                )
+                after_edit = edit_state(target, after["text"], binding, state)
+                if (
+                    after_edit is None
+                    or after_edit.working
+                    or not same_field(target, captured, after_edit)
+                ):
+                    raise UncertainExecution(
+                        "visible_navigation_unknown",
+                        "Claude composer changed after Right; no Return",
+                    )
+                await progress({**status, "navigation_key_sent": True, "navigation_observed": True})
+                if args.key == "right":
+                    bridge.tasks.input_policy.sent(principal, task["id"])
+                    return {
+                        **status,
+                        "navigation_key_sent": True,
+                        "navigation_observed": True,
+                        "input_kind": "navigation",
+                        "semantic_action": "accept_suggestion_or_move_cursor",
+                        "submitted": False,
+                        "paste_event_sent": False,
+                        "execution_confirmed": False,
+                    }
+                expected = captured = after["text"]
+                view, observed, edit = after, state, after_edit
+                readiness = return_readiness(target, expected, binding, state.get("protocol"))
+                verified_frame = expected
+                navigation_dispatched = True
+            elif readiness.get("return_requires_navigation"):
                 from kirabridge.cli_navigation import return_to_input
 
                 bridge.tasks.input_policy.dispatch(principal, args, task["id"])
@@ -124,7 +206,7 @@ async def execute(bridge, task, args, running, progress):
                 explicit_return_task_id=task["id"],
                 explicit_edit=edit is not None,
             )
-        if args.key == "escape":
+        if args.key in {"escape", "right"}:
             raise BridgeError(
                 "visible_navigation_unsupported", "Navigation requires a program adapter"
             )
@@ -146,6 +228,11 @@ async def execute(bridge, task, args, running, progress):
                 "input_kind": input_kind,
                 "paste_event_sent": False,
                 "return_sent": return_sent,
+                **(
+                    {"navigation_key_sent": True, "navigation_observed": True}
+                    if target and claude_right
+                    else {}
+                ),
                 "agent_confirmed": False,
                 "automatic_retry": False,
             }
@@ -166,6 +253,11 @@ async def execute(bridge, task, args, running, progress):
     bridge.tasks.input_policy.sent(principal, task["id"])
     return {
         **result,
+        **(
+            {"navigation_key_sent": True, "navigation_observed": True}
+            if target and claude_right
+            else {}
+        ),
         "key": "enter",
         "input_kind": input_kind,
         "pane_id": args.pane_id,

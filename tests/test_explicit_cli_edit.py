@@ -55,12 +55,19 @@ async def test_exact_native_input_without_configured_template(key_visible, monke
         transport["text"] = frame(cli, combined, 2)
 
     async def enter(pane, **guards):
-        assert guards["expected_screen"] == frame(cli, combined, 2)
+        assert guards["expected_screen"] == frame(
+            cli, combined, 3 if draft and cli == "claude" else 2
+        )
         assert guards["composer_only"] == cli
         calls.append("Return")
 
+    async def press_key(pane, key, **guards):
+        assert key == "right" and guards["composer_only"] == "claude"
+        calls.append(key)
+
     monkeypatch.setattr(bridge.sessions.terminal_app, "insert", insert)
     monkeypatch.setattr(bridge.sessions.terminal_app, "press_return", enter)
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_key", press_key)
     result = await send(bridge, dict(pane_id=row["pane_id"], expected_pid=900, text="B"))
     assert result["submitted"] is (not draft)
     assert result["insertion_verified"]
@@ -70,7 +77,7 @@ async def test_exact_native_input_without_configured_template(key_visible, monke
         args = await observed(transport["text"])
         transport["text"] = frame(cli, combined, 3)
         await send(bridge, args)
-    assert calls == ["B", "Return"]
+    assert calls == (["B", "right", "Return"] if draft and cli == "claude" else ["B", "Return"])
 
 
 @pytest.mark.parametrize(
@@ -246,3 +253,108 @@ def test_a_real_draft_that_survives_the_paste_is_not_a_suggestion():
     assert not replaced_suggestion("claude", before, claude_frame("mein EntwurfB"), "B")
     assert replaced_suggestion("claude", before, claude_frame("B", 9), "B")
     assert not replaced_suggestion("codex", "› alt", "› B", "B")
+
+
+@pytest.mark.parametrize("key,changed", [("right", False), ("enter", False), ("enter", True)])
+async def test_idle_claude_suggestion_right_then_optional_return(
+    key_visible,  # noqa: F811
+    monkeypatch,
+    key,
+    changed,
+):
+    bridge, transport, row, observed = key_visible
+    configure(bridge, row, "claude")
+    screen = widget("claude", "Prepare the cards")
+    args = await observed(screen)
+    args.update(key=key, submit=key == "enter")
+    calls = []
+
+    async def press_key(pane, value, **guards):
+        assert guards["identity_guard"][901].endswith("/bin/claude")
+        assert guards["composer_only"] == "claude"
+        assert guards["expected_screen"] == screen
+        calls.append(value)
+        if changed:
+            transport["text"] = widget("claude", "Different draft")
+
+    async def enter(pane, **guards):
+        assert guards["expected_screen"] == screen
+        calls.append("Return")
+
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_key", press_key)
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_return", enter)
+    if changed:
+        with pytest.raises(UncertainExecution):
+            await send(bridge, args)
+        assert calls == ["right"]
+    else:
+        result = await send(bridge, args)
+        assert result["submitted"] is (key == "enter")
+        assert result["navigation_key_sent"] is True
+        assert result["navigation_observed"] is True
+        assert calls == (["right", "Return"] if key == "enter" else ["right"])
+
+
+@pytest.mark.parametrize("screen", ["", "Other"])
+async def test_right_refuses_empty_or_changed_claude_field(key_visible, monkeypatch, screen):  # noqa: F811
+    bridge, transport, row, observed = key_visible
+    configure(bridge, row, "claude")
+    args = await observed(widget("claude", "Prepare the cards"))
+    args.update(key="right", submit=False)
+    transport["text"] = widget("claude", screen)
+    calls = []
+
+    async def press_key(*args, **kwargs):
+        calls.append(args)
+
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_key", press_key)
+    with pytest.raises(BridgeError):
+        await send(bridge, args)
+    assert not calls
+
+
+@pytest.mark.parametrize("valid", [False, True])
+async def test_literal_clipped_never_returns_without_full_native_proof(
+    key_visible,  # noqa: F811
+    monkeypatch,
+    valid,
+):
+    bridge, transport, row, observed = key_visible
+    configure(bridge, row, "claude")
+    screen = widget("claude", "")
+    transport["text"] = screen
+    payload = "Full prompt with a longer prefix and exact tail"
+    clipped = "─── ↑ 1 more ───\n  and exact tail\n─────────────\n  ⏵⏵ auto mode on"
+    calls = []
+
+    async def insert(pane, text, **guards):
+        assert text == payload
+        calls.append("paste")
+        transport["text"] = clipped
+        return {"clipped_candidate": True}
+
+    async def verify(pane, text, **guards):
+        assert text == payload and guards["expected_screen"] == clipped
+        assert guards["identity_guard"][901].endswith("/bin/claude")
+        calls.append("verify")
+        if not valid:
+            raise UncertainExecution("visible_insert_unknown", "prefix changed")
+        calls.append("Return")
+        return {"full_clipped_payload_verified": True, "return_sent": True}
+
+    async def forbidden(*args, **kwargs):
+        raise AssertionError("Never submit clipped draft via ordinary Return")
+
+    monkeypatch.setattr(bridge.sessions.terminal_app, "insert", insert)
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_verified_clipped_return", verify)
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_return", forbidden)
+    args = dict(pane_id=row["pane_id"], expected_pid=900, expected_agent_pid=901, text=payload)
+    if valid:
+        result = await send(bridge, args)
+        assert result["submitted"] is True and result["insertion_verified"] is True
+        assert result["execution_confirmed"] is False
+        assert calls == ["paste", "verify", "Return"]
+    else:
+        with pytest.raises(UncertainExecution):
+            await send(bridge, args)
+        assert calls == ["paste", "verify"]
