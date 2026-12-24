@@ -127,6 +127,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 #endif
     var mainNavigationGeneration: UInt64 = 0
     private var workspaceDestination: ConsoleDestination = .overview
+    private var workspacePropertiesPending = false
     private var workspaceFocusPending = false
     private var workspaceAgentFocusPending = false
     private var consoleNavigationID: UUID?
@@ -197,7 +198,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     private func receiveWorkspace(_ body: [String: Any]) {
         switch body["type"] as? String {
         case "view":
-            if let id = body["view"] as? String, let destination = ConsoleDestination(viewID: id) {
+            if body["view"] as? String == "status" {
+                mainSplit?.main.showStatus()
+            } else if let id = body["view"] as? String, let destination = ConsoleDestination(viewID: id) {
                 openConsoleView(destination)
             }
         case "selection":
@@ -429,6 +432,10 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         split.onPanelsChanged = { [weak self] in self?.syncPanels() }
         split.main.onConsoleRetry = { [weak self] in self?.retryConsole() }
         split.inspector.onTerminals = { [weak self] in self?.openConsoleView(.terminals) }
+        split.inspector.onSettings = { [weak self] in
+            self?.workspacePropertiesPending = true
+            self?.openConsoleView(.overview)
+        }
         if !FamilyHostProduct.isKirOS { split.main.startPolling(sample: snapshot?.scenario) }
         let frame = NSRect(x: 0, y: 0, width: width, height: height)
         let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
@@ -880,9 +887,11 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         if focus && split.main.page == .workspace {
             web.window?.makeFirstResponder(web)
         }
-        web.callAsyncJavaScript("window.kbSetWorkspaceAgent?.(agentID, inspectorVisible, focus);",
+        let open = workspacePropertiesPending
+        workspacePropertiesPending = false
+        web.callAsyncJavaScript("window.kbSetWorkspaceAgent?.(agentID, inspectorVisible, focus, open);",
             arguments: ["agentID": selectedWorkspaceAgent as Any? ?? NSNull(),
-                        "inspectorVisible": split.inspectorVisible, "focus": focus],
+                        "inspectorVisible": split.inspectorVisible, "focus": focus || open, "open": open],
             in: nil, in: .page, completionHandler: nil)
     }
 

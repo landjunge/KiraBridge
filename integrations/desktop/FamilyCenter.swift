@@ -145,6 +145,7 @@ final class CenterViewController: NSViewController {
     private var workspaceTeamID: UUID?
     private var unlinked: Bool { hasSelectedWorkspaceTeam && selectedBridgeTeam == nil }
     private var refreshButton: NSButton!
+    private var doctorButton: NSButton!, protocolButton: NSButton!
     private var webRetry: NSButton!
     private var cards: [MetricCard] = []
     private let agentList = ListPage(frame: .zero), inboxList = ListPage(frame: .zero)
@@ -181,6 +182,10 @@ final class CenterViewController: NSViewController {
         toolsMenu.controlSize = .small
         toolsMenu.target = self; toolsMenu.action = #selector(toolChanged)
         refreshButton = compactButton(L("center.refresh"), target: self, action: #selector(refreshPressed), symbol: "arrow.clockwise")
+        doctorButton = compactButton(L("workspace.doctor"), target: self, action: #selector(doctorPressed), symbol: "stethoscope")
+        protocolButton = compactButton(L("workspace.protocol"), target: self, action: #selector(protocolPressed), symbol: "list.bullet.rectangle")
+        root.addSubview(doctorButton)
+        root.addSubview(protocolButton)
         for index in 0..<3 {
             let card = MetricCard(frame: .zero)
             card.actionButton.tag = index
@@ -250,6 +255,13 @@ final class CenterViewController: NSViewController {
         }
         heading.frame = NSRect(x: pad, y: top, width: w, height: 22)
         top += 30
+        if page == .status {
+            let h = FamilyLayout.buttonHeight
+            doctorButton.frame = NSRect(x: pad, y: top, width: doctorButton.fittingSize.width, height: h)
+            protocolButton.frame = NSRect(x: doctorButton.frame.maxX + 8, y: top,
+                                          width: protocolButton.fittingSize.width, height: h)
+            top += h + 10
+        }
         let gap: CGFloat = 10, cw = (w - 2 * gap) / 3
         let cardHeight: CGFloat = 90
         for (i, c) in cards.enumerated() {
@@ -268,6 +280,8 @@ final class CenterViewController: NSViewController {
     func show(_ p: Page) {
         page = p; tabs.selectedSegment = p.rawValue
         let native = p == .status
+        doctorButton.isHidden = !native
+        protocolButton.isHidden = !native
         cards.forEach { $0.isHidden = !native }
         heading.isHidden = p == .workspace
         updateHeading()
@@ -288,16 +302,24 @@ final class CenterViewController: NSViewController {
             refresh()
         }
     }
+    @objc private func doctorPressed() { onDestination?(.doctor) }
+    @objc private func protocolPressed() { onProtocol?() }
+    func showStatus() {
+        show(.status)
+        showWorkspaceDestination(nil)
+        refresh()
+    }
     @objc private func toolChanged() {
         let index = toolsMenu.indexOfSelectedItem - 1
         if ConsoleDestination.tools.indices.contains(index) { onDestination?(ConsoleDestination.tools[index]) }
-        else if index == ConsoleDestination.tools.count { onProtocol?() }
         toolsMenu.selectItem(at: 0)
     }
     func showWorkspaceDestination(_ destination: ConsoleDestination?) {
         let title = destination.flatMap {
             ConsoleDestination.tools.contains($0) ? $0.label : nil
         } ?? L("workspace.tools")
+        // Diagnostics belong to Status; its segment leads back there.
+        if destination == .doctor { tabs.selectedSegment = Page.status.rawValue }
         toolsMenu.item(at: 0)?.title = title
         toolsMenu.synchronizeTitleAndSelectedItem()
         toolsMenu.setAccessibilityLabel(L("workspace.tools"))
@@ -325,9 +347,11 @@ final class CenterViewController: NSViewController {
         inboxPicker.itemArray.first?.title = L("center.chooseInbox")
         tabs.setLabel(L("center.inbox"), forSegment: Page.inbox.rawValue)
         toolsMenu.removeAllItems()
-        toolsMenu.addItems(withTitles: [L("workspace.tools")] + ConsoleDestination.tools.map(\.label) + [L("workspace.protocol")])
+        toolsMenu.addItems(withTitles: [L("workspace.tools")] + ConsoleDestination.tools.map(\.label))
         showWorkspaceDestination(nil)
         refreshButton.title = L("center.refresh")
+        doctorButton.title = L("workspace.doctor")
+        protocolButton.title = L("workspace.protocol")
         refreshButton.toolTip = refreshButton.title
         webRetry.title = L("center.retryConsole")
         webRetry.toolTip = webRetry.title

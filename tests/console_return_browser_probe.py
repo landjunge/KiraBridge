@@ -321,8 +321,11 @@ async def check_catalog(page, fixture, field, refresh, observation, screenshot):
     async def open_view(view):
         if native:
             assert await page.evaluate("view => window.kbShowWorkspace(view, '', true)", view)
+        elif view == "doctor":
+            await page.locator('nav [data-view="status"]').click()
+            await page.locator('#status [data-go="doctor"]').click()
         else:
-            await page.locator(f'[data-view="{view}"]').click()
+            await page.locator(f'nav [data-view="{view}"]').click()
 
     fixture.catalog = {
         **CATALOG,
@@ -506,7 +509,8 @@ async def run_case(browser, engine, name, output):
         )
         if name in {"freeze_displayed_view_before_queue", "freeze_selection_before_queue"}:
             fixture.doctor_gate.clear()
-            await page.locator('[data-view="doctor"]').click()
+            await page.locator('nav [data-view="status"]').click()
+            await page.locator('#status [data-go="doctor"]').click()
             await wait_for(lambda: fixture.doctor_started)
             await hold_action_queue(page)
             await page.locator('[data-view="terminals"]').click()

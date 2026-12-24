@@ -44,7 +44,9 @@ async function probe(browser, native) {
   await page.goto(origin+(native?"/?shell=native":"/"));
   assert.equal(requests.length,0);
   const root = page.locator("#apple-catalog"), rows = page.locator("#apple-results details");
-  await root.locator(":scope > summary").click();
+  // Apple apps are a view of their own; showing it loads the catalog.
+  if (native) await page.evaluate(() => window.kbShowWorkspace("appleapps", "", true));
+  else await page.locator('nav [data-view="appleapps"]').click();
   await rows.nth(2).waitFor();
   assert.equal(await rows.count(),3);
   assert.equal(await root.locator("img").count(),0);

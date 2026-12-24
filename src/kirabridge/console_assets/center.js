@@ -3,7 +3,7 @@
 // the details column itself, so the console keeps only its middle part.
 const nativeConsole=typeof location!=="undefined"&&new URLSearchParams(location.search).get("shell")==="native";
 if(nativeConsole)document.documentElement.classList.add("native-shell");
-const consoleViews=new Set(["overview","status","inbox","kiros","terminals","agents","keyboard","doctor","permissions","settings","appcards"]);
+const consoleViews=new Set(["overview","status","inbox","kiros","terminals","agents","keyboard","doctor","permissions","settings","appcards","appleapps"]);
 function reportWorkspace(event){
  const bridge=nativeConsole&&window.webkit?.messageHandlers?.workspace;
  if(!bridge)return false;
@@ -98,6 +98,8 @@ async function loadInbox(){
  }finally{button.disabled=false;}
 }
 function showView(name, fromHost=false){
+ // Status is a native page; the Mac app switches to it itself.
+ if(nativeConsole&&!fromHost&&name==="status")return reportWorkspace({type:"view",view:name});
  if(nativeConsole&&(name==="status"||name==="inbox"))return false;
  if(!consoleViews.has(name)||!$(name))return false;
  if(!fromHost&&reportWorkspace({type:"view",view:name}))return true;
@@ -114,9 +116,11 @@ function showView(name, fromHost=false){
   }
  }
  document.querySelectorAll(".view").forEach(n=>n.hidden=n.id!==name);
- document.querySelectorAll("[data-view]").forEach(n=>n.setAttribute("aria-selected",String(n.dataset.view===name)));
+ document.querySelectorAll("[data-view]").forEach(n=>n.setAttribute("aria-selected",String(n.dataset.view===(name==="doctor"?"status":name))));
  if(name==="keyboard")window.dispatchEvent(new Event("kb-keyboard-open"));
  if(name==="appcards")window.dispatchEvent(new Event("kb-cards-open"));
+ if(name==="appleapps")window.dispatchEvent(new Event("kb-apple-open"));
+ if(name==="doctor")$("doctor-back").textContent=localized("‹ Zurück zum Status","‹ Back to status");
  if(name==="status")refresh();
  if(name==="inbox")loadInbox();
  if(name==="terminals")loadTerminals();
@@ -584,6 +588,41 @@ function agentFacts(values){
   localized("Nicht ermittelt","Not available"):String(value)));
  return list;
 }
+function sandboxText(mode){
+ return {"read-only":localized("Nur lesen","Read-only"),
+  "workspace-write":localized("Schreiben im Arbeitsbereich","Workspace writes"),
+  "danger-full-access":localized("Ohne CLI-Sandbox","No CLI sandbox")}[mode];
+}
+function valueList(values){
+ const list=node("ul",undefined,"small agent-property-list");
+ for(const value of values)list.append(node("li",value));
+ return list;
+}
+// What KiraBridge itself allows the accounts bound to this profile.
+function appendAccess(panel,agent,principal){
+ const names=[...new Set([principal,...(agent.worker_principals||[])])]
+  .filter(name=>name&&agentCatalog?.access?.[name]);
+ if(!names.length){
+  panel.append(node("p",localized("Diesem Profil ist kein KiraBridge-Zugang fest zugeordnet.",
+   "No KiraBridge account is bound to this profile."),"small"));
+  return;
+ }
+ for(const name of names){
+  const access=agentCatalog.access[name];
+  panel.append(node("h3",localized("Zugang ","Account ")+name),agentFacts([
+   [localized("Freigabestufe","Approval level"),{full:localized("Voll erlaubt","Full access"),
+    medium:localized("Mittel: Lesen ohne Nachfrage","Medium: reads without asking"),
+    ask:localized("Nur mit Erlaubnis","Approval required")}[access.level]],
+  ]));
+  for(const [values,de,en] of [[access.capabilities,"Fähigkeiten","Capabilities"],
+   [access.roots,"Ordner","Folders"],[access.read_roots,"Nur lesbare Ordner","Read-only folders"]]){
+   if(!values.length)continue;
+   const group=node("details");
+   group.append(node("summary",localized(de,en)+" ("+values.length+")"),valueList(values));
+   panel.append(group);
+  }
+ }
+}
 function agentPropertyAction(label,action){
  const button=node("button",label,"np-button");
  button.type="button";button.addEventListener("click",action);return button;
@@ -675,6 +714,11 @@ function renderAgentDetails(){
    [localized("Schnittstelle","Interface"),agent.kind],
    [localized("Teamrolle","Team role"),describeTeamRole(role)],
   ]));
+  const actions=node("div",undefined,"agent-actions");
+  actions.append(agentPropertyAction(localized("Terminal öffnen","Open terminal"),()=>showView("terminals")),
+   agentPropertyAction(localized("Einstellungen","Settings"),()=>selectPropertyTab("configuration",true)),
+   agentPropertyAction(localized("Rechte & Fähigkeiten","Rights & capabilities"),()=>selectPropertyTab("permissions",true)));
+  panel.append(actions);
   const installations=group?.installations||[];
   if(installations.length){
    const paths=node("ul",undefined,"small agent-property-list");
@@ -687,8 +731,16 @@ function renderAgentDetails(){
   panel.append(agentFacts([
    [localized("Eingerichtetes Modell","Configured model"),agent.model],
    [localized("Eingerichtete Denkstufe","Configured reasoning effort"),agent.effort],
+   [localized("CLI-Sandbox","CLI sandbox"),sandboxText(agent.sandbox_mode)],
+   [localized("Programm","Program"),agent.executable],
   ]));
+  for(const [kind,values] of Object.entries(agent.tool_grants||{}))panel.append(
+   node("h3",{tools:localized("Freigegebene Werkzeuge","Granted tools"),
+    operations:localized("Freigegebene Vorgänge","Granted operations"),
+    read_roots:localized("Lesbare Ordner","Readable folders")}[kind]),valueList(values));
   appendLaunchOptions(["model","effort"]);
+  message("Dauerhafte Werte stehen in der KiraBridge-Konfiguration und werden hier nur angezeigt.",
+   "Permanent values live in the KiraBridge configuration and are only shown here.");
   break;
  case "sessions": {
   const availability=propertyTeamStatus(team)||reason;
@@ -713,12 +765,9 @@ function renderAgentDetails(){
  case "permissions":
   panel.append(agentFacts([
    [localized("Teamrolle","Team role"),describeTeamRole(role)],
-   [localized("CLI-Sandbox","CLI sandbox"),{
-    "read-only":localized("Nur lesen","Read-only"),
-    "workspace-write":localized("Schreiben im Arbeitsbereich","Workspace writes"),
-    "danger-full-access":localized("Ohne CLI-Sandbox","No CLI sandbox"),
-   }[agent.sandbox_mode]],
+   [localized("CLI-Sandbox","CLI sandbox"),sandboxText(agent.sandbox_mode)],
   ]));
+  appendAccess(panel,agent,binding.principal);
   appendLaunchOptions(["permission"]);
   message("Die Teamrolle legt keine Systemfreigaben fest.","System permissions are configured separately from team roles.");
   panel.append(agentPropertyAction(localized("KiraBridge-Rechte öffnen","Open KiraBridge permissions"),()=>showView("permissions")));
@@ -789,7 +838,7 @@ function clearDetails(){
  reportWorkspace({type:"selection",id:null});
  closeAgentProperties();
 }
-if(nativeConsole)window.kbSetWorkspaceAgent=(id,inspectorVisible,focus)=>{
+if(nativeConsole)window.kbSetWorkspaceAgent=(id,inspectorVisible,focus,open)=>{
  const wasInspectorVisible=document.documentElement.classList.contains("native-inspector-visible");
  document.documentElement.classList.toggle("native-inspector-visible",inspectorVisible===true);
  const previous=selectedAgent;
@@ -800,6 +849,7 @@ if(nativeConsole)window.kbSetWorkspaceAgent=(id,inspectorVisible,focus)=>{
  }else if(selectedAgent&&wasInspectorVisible&&!inspectorVisible){
   propertiesOpen=true;
  }
+ if(open&&selectedAgent){propertiesOpen=true;propertyTab="configuration";}
  const group=agentCatalog?.cli_cards?.find(item=>item.profiles.includes(selectedAgent));
  if(group&&selectedCLIProfiles.get(group.cli)!==selectedAgent){
   selectedCLIProfiles.set(group.cli,selectedAgent);
@@ -1870,6 +1920,7 @@ function bindAppleCatalog(){
  function translate(){
   labels={live:localized("Live geprüft","Live check"),adapter:localized("Adaptertest","Adapter test"),
    resources:localized("Ressourcen","Resources"),blocked:localized("Blockiert","Blocked")};
+  $("apple-tab").textContent=localized("Apple-Apps","Apple apps");
   $("apple-heading").textContent=localized("Apple-Apps","Apple apps");
   $("apple-hint").textContent=localized("Aktionen und Nachweise auf diesem Mac","Actions and evidence on this Mac");
   $("apple-search-label").textContent=localized("App oder Aktion suchen","Find an app or action");
@@ -1900,7 +1951,7 @@ function bindAppleCatalog(){
   }
  }
  translate();
- root.addEventListener("toggle",()=>{if(root.open&&!apps)load();});
+ window.addEventListener("kb-apple-open",()=>{root.open=true;if(!apps)load();});
  reload.addEventListener("click",load);
  search.addEventListener("input",render);
  filter.addEventListener("change",render);

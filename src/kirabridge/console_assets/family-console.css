@@ -495,4 +495,5 @@
 #cards-results .cards-app { margin: 0 8px 8px 0; }
 .cards-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 #cards-more[hidden] { display: none; }
-#appcards > [data-go] { justify-self: start; align-self: flex-start; width: auto; margin-block-end: 10px; }
+.view > .view-back { justify-self: start; align-self: flex-start; width: auto; margin-block-end: 10px; }
+.status-tools, .agent-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 10px; }

@@ -352,7 +352,8 @@ async def run():
                         f"{errors=} status={await page.locator('#cli-status').text_content()}"
                     ) from error
                 assert await page.locator(".np-appbar-button").count() == 5
-                await expect(page.locator("#protocol-open")).to_be_visible()
+                # The activity log belongs to Status.
+                await expect(page.locator("#status #protocol-open")).to_be_attached()
                 await expect(page.locator(".main-panel>.tabs")).to_be_visible()
                 assert (
                     "Koordinator: local" in await page.locator("#coordinator-summary").inner_text()
@@ -626,7 +627,8 @@ async def run():
 
                 doctor_route = "**/api/control/doctor"
                 await page.route(doctor_route, observed_doctor)
-                await page.locator('[data-view="doctor"]').click()
+                await page.locator('nav [data-view="status"]').click()
+                await page.locator('#status [data-go="doctor"]').click()
                 await expect(page.locator("#doctor-repair")).to_be_enabled()
                 await page.route(doctor_route, unavailable)
                 await page.locator("#doctor-check").click()

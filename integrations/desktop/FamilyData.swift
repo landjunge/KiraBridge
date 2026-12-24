@@ -36,16 +36,17 @@ enum ConsoleRead<Value: Equatable>: Equatable {
 }
 
 enum ConsoleDestination: Equatable {
-    case overview, cards, appCards, team, terminals, keyboard, doctor, permissions, settings
+    case overview, cards, appCards, appleApps, team, terminals, keyboard, doctor, permissions, settings
 
-    /// The tools menu. Workspace and agent sessions have their own places (the Workspace
-    /// tab and the status cards), so they are not listed a second time.
-    static let tools: [Self] = [.appCards, .terminals, .keyboard, .doctor]
+    /// The tools menu: things to operate. Workspace and agent sessions have their own places
+    /// (the Workspace tab and the status cards); diagnostics and the log belong to Status.
+    static let tools: [Self] = [.appCards, .appleApps, .terminals, .keyboard]
 
     var viewID: String {
         switch self {
         case .overview, .cards: return "overview"
         case .appCards: return "appcards"
+        case .appleApps: return "appleapps"
         case .team: return "agents"
         case .terminals: return "terminals"
         case .keyboard: return "keyboard"
@@ -61,10 +62,16 @@ enum ConsoleDestination: Equatable {
         default: return ""
         }
     }
-    var label: String { L(self == .appCards ? "workspace.appCards" : "workspace." + viewID) }
+    var label: String {
+        switch self {
+        case .appCards: return L("workspace.appCards")
+        case .appleApps: return L("workspace.appleApps")
+        default: return L("workspace." + viewID)
+        }
+    }
 
     init?(viewID: String) {
-        guard let destination = ([Self.overview, .team, .settings, .permissions] + Self.tools)
+        guard let destination = ([Self.overview, .team, .doctor, .settings, .permissions] + Self.tools)
             .first(where: { $0.viewID == viewID }) else { return nil }
         self = destination
     }

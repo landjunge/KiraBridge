@@ -139,9 +139,19 @@ Die Schreibaktionen für Notizen sind nur durch erneutes Lesen in Notizen geprü
 Aus App Atlas `a5a3deb` (Zweig `feat/card-standard-2`): 22 Pakete `/2` mit 269 Aktionen,
 macOS 15.7.4 (24G517) x86_64, Deutsch. Alle 269 liefen am 24.12.2026 einmal über den
 Ausführungsweg von KiraBridge und wurden von den Prüfern aus App Atlas bestätigt.
-## RC94-Kandidat (isolierter Katalog, noch nicht installiert)
 
-Atlas `409c70f`, Adapters v0.4.0: 36 Pakete, 800 Aktionen. In der isolierten Prüfung
-wurden 269 als `reported`, 303 als `carried` und 228 als `tested_once` erkannt.
-Alle 531 Apple-Ausführungspläne stimmten für typisierte Beispielparameter mit Atlas
-überein. Das ist eine Offline-Vertragsprüfung, kein neuer Live-Test aller Aktionen.
+## Installierter Stand RC94, 24.12.2026
+
+KiraBridge 0.8.0rc94 (`cb1f9c532c08`), privat auf einem Intel-Mac installiert, mit Atlas
+`409c70f` (Ausführer und Karten) und App Adapters v0.4.0: 36 Pakete, 800 Aktionen ohne
+Kartenprobleme, davon 269 `reported`, 303 `carried` und 228 `tested_once`.
+Vor der Installation stimmten alle 531 Apple-Ausführungspläne für typisierte Beispielwerte
+mit Atlas überein (Offline-Vertragsprüfung). Nach der Installation wurde nicht jede Aktion
+erneut ausgeführt.
+
+## RC95, noch nicht gebaut oder installiert
+
+Finden, Ansehen, Prüfen, die eigene Kartenansicht und die ergänzten Ergebnisangaben stehen
+nur im Quelltext. Sie sind mit gezielten Tests und in einer Testkonsole geprüft; eine Abnahme
+in der Mac-App und echte Kartenausführungen über die neue Ansicht stehen aus. Die PhotoKit-Karten
+(Route `adapter`) sind nicht eingebunden.

@@ -71,11 +71,12 @@ def test_native_navigation_opens_existing_console_destinations():
         "keyboard": "",
         "doctor": "",
         "appcards": "",
+        "appleapps": "",
         "permissions": "",
         "settings": "",
     }
     for view, section in views.items():
-        attribute = "go" if view == "settings" else "view"
+        attribute = "go" if view in ("settings", "doctor") else "view"
         assert f'data-{attribute}="{view}"' in html and f'id="{view}"' in html
         if section:
             assert f'id="{section}"' in html

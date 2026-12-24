@@ -108,3 +108,25 @@ async def test_clients_reach_the_catalog_through_read_query(bridge, config, tmp_
         await read_query_async(bridge, "local", query)
     with pytest.raises(ValueError):
         ReadQuery(operation="appcard.find", path="/tmp")
+
+
+async def test_console_shows_real_access_without_token_names(bridge, config):
+    import httpx
+
+    from kirabridge.approval_console import ORIGIN, ApprovalConsole, signed_token
+    from kirabridge.operator_application import operator_application
+
+    key = "card-console-test-" + "x" * 48
+    config.principals["local"].token_env = "KB_SECRET_TOKEN_NAME"
+    app = ApprovalConsole(operator_application(bridge), key)
+    headers = {"Authorization": "Bearer " + signed_token(key, "session"), "Origin": ORIGIN}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
+        reply = await client.get("/api/cli", headers=headers)
+    access = reply.json()["access"]["local"]
+    assert access["capabilities"] and set(access) == {
+        "level",
+        "capabilities",
+        "roots",
+        "read_roots",
+    }
+    assert "KB_SECRET_TOKEN_NAME" not in reply.text
