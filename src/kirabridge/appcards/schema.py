@@ -59,9 +59,25 @@ ADAPTER_OPS = {
         "parameters": ("read", ("window", "plugin"), ()),
         "set_parameter": ("write", ("window", "plugin", "parameter", "raw"), ()),
         "set_strip": ("write", ("project", "strip", "name", "control", "value"), ()),
-        "set_bypass": ("write", ("project", "strip", "name", "slot", "bypassed"), ()),
+        "set_bypass": ("write", ("project", "strip", "name", "slot", "plugin", "bypassed"), ()),
         "insert_effect": ("write", ("project", "strip", "name", "path"), ()),
-        "remove_effect": ("destructive", ("project", "strip", "name", "slot"), ()),
+        "remove_effect": ("destructive", ("project", "strip", "name", "slot", "plugin"), ()),
+        "add_track": ("write", ("project",), ()),
+        "rename_track": ("write", ("project", "track", "name", "new_name"), ()),
+        "delete_track": ("destructive", ("project", "track", "name"), ()),
+        "automation_points": ("read", ("project", "track", "name"), ()),
+        "create_automation": ("write", ("project", "track", "name"), ()),
+        "set_automation_value": (
+            "write",
+            ("project", "track", "name", "parameter", "position", "value"),
+            (),
+        ),
+        "move_automation_point": (
+            "write",
+            ("project", "track", "name", "parameter", "position", "to"),
+            (),
+        ),
+        "clear_automation": ("destructive", ("project", "track", "name"), ()),
     },
 }
 # Optional fields per kind. Apple events are limited to these verbs; no script text anywhere.
