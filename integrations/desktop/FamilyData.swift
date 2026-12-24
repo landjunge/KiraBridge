@@ -38,9 +38,9 @@ enum ConsoleRead<Value: Equatable>: Equatable {
 enum ConsoleDestination: Equatable {
     case overview, cards, appCards, appleApps, team, terminals, keyboard, doctor, permissions, settings
 
-    /// The tools menu: things to operate. Workspace and agent sessions have their own places
-    /// (the Workspace tab and the status cards); diagnostics and the log belong to Status.
-    static let tools: [Self] = [.appCards, .appleApps, .terminals, .keyboard]
+    /// The tools menu names every place directly, in the order users know it. The activity
+    /// log opens its own window and follows as the last menu entry.
+    static let tools: [Self] = [.overview, .appCards, .appleApps, .terminals, .team, .keyboard, .doctor]
 
     var viewID: String {
         switch self {

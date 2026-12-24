@@ -47,7 +47,7 @@ def probe(browser, native):
     expect(cards).to_have_count(5)
     expect(cards.first).to_be_visible()
     expect(cards.locator(".worker-state")).to_have_text(
-        ["Bereit", "Arbeitet", "Blockiert", "Fertig", "Unklar"]
+        ["Bereit", "Arbeitet", "Blockiert", "Fertig", "Zustand nicht erkannt"]
     )
     expect(cards.nth(1)).to_contain_text("Auftrag: <b>Test</b>")
     assert cards.locator("b").count() == 0
@@ -91,13 +91,16 @@ def probe(browser, native):
     snapshot["workers"] = []
     snapshot["complete"] = False
     # The normal polling tick must refresh the visible section without a manual reload.
-    expect(cards.nth(1)).to_be_disabled(timeout=7000)
+    expect(cards.nth(1)).to_contain_text("Status unconfirmed", timeout=7000)
+    # A proven session stays reachable; the server checks its generation on the click.
+    expect(cards.nth(1)).to_be_enabled()
     expect(cards.nth(1)).to_contain_text("Working")
-    expect(cards.nth(1)).to_contain_text("Status unconfirmed")
     expect(cards.nth(1)).to_contain_text("<b>Test</b>")
     expect(cards.nth(1)).to_be_focused()
     cards.nth(1).press("Enter")
-    assert len(posts) == 2
+    page.wait_for_function("!workerFocusPending")
+    assert len(posts) == 3
+    expect(page.locator("#worker-error")).to_be_visible()
     assert lights.evaluate_all(animations) == ["none"] * 5
     snapshot["workers"] = workers
     snapshot["complete"] = True
@@ -107,21 +110,23 @@ def probe(browser, native):
     page.evaluate("loadWorkers()")
     expect(cards).to_have_count(5)
     expect(cards.first).to_be_enabled()
-    expect(cards.nth(1)).to_be_disabled()
+    expect(cards.nth(1)).to_contain_text("Status unconfirmed")
     snapshot["workers"] = [workers[0], dict(workers[1], state="unknown", assignment=None)]
     page.evaluate("loadWorkers()")
-    expect(cards.nth(1)).to_contain_text("Working")
+    # A proven session whose screen is unreadable says so and stays confirmed.
+    expect(cards.nth(1)).to_contain_text("State not recognised")
+    expect(cards.nth(1)).to_contain_text("Confirmed")
     expect(cards.nth(1)).to_contain_text("<b>Test</b>")
     snapshot["workers"] = workers
     page.evaluate("loadWorkers()")
     expect(cards.nth(1)).to_be_enabled()
     page.evaluate("invalidateWorkers()")
-    expect(cards.nth(1)).to_be_disabled()
+    expect(cards.nth(1)).to_contain_text("Status unconfirmed")
     assert lights.evaluate_all(animations) == ["none"] * 5
     page.evaluate("workerVisibilityChanged()")
     expect(cards.nth(1)).to_be_enabled()
     assert page.evaluate("originalWorker === document.activeElement && workerBlurs === 0")
-    assert len(posts) == 2
+    assert len(posts) == 3
     page.evaluate("showView('settings',true)")
     count = len(reads)
     connection_count = len(connections)
@@ -135,7 +140,7 @@ def probe(browser, native):
     expect(cards).to_have_count(1)
     snapshot.clear()
     page.evaluate("loadWorkers()")
-    expect(cards.first).to_be_disabled()
+    expect(cards.first).to_contain_text("Status unconfirmed")
     # Same numeric PID, different kernel birth: never inherit focus or assignment.
     page.evaluate("""() => {
         const first = {agent_pid: 999, expected_pid: 77, pane_id: "terminal:1:ttys009",

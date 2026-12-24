@@ -57,6 +57,8 @@ struct OverviewState: Equatable {
     var pending: ConsoleRead<Int> = .loading
     var coordinator: ConsoleRead<String> = .loading
     var agents: ConsoleRead<[AgentInfo]> = .loading
+    /// Agent CLI sessions observed in terminals, not configured profiles or services.
+    var sessions: ConsoleRead<Int> = .loading
     var inbox: ConsoleRead<[InboxItem]> = .loading
 }
 
@@ -312,6 +314,7 @@ final class CenterViewController: NSViewController {
     @objc private func toolChanged() {
         let index = toolsMenu.indexOfSelectedItem - 1
         if ConsoleDestination.tools.indices.contains(index) { onDestination?(ConsoleDestination.tools[index]) }
+        else if index == ConsoleDestination.tools.count { onProtocol?() }
         toolsMenu.selectItem(at: 0)
     }
     func showWorkspaceDestination(_ destination: ConsoleDestination?) {
@@ -334,7 +337,7 @@ final class CenterViewController: NSViewController {
     }
     @objc private func retryConsole() { onConsoleRetry?() }
     @objc private func openCard(_ sender: NSButton) {
-        let destinations: [ConsoleDestination] = [.team, .cards, .permissions]
+        let destinations: [ConsoleDestination] = [.team, .team, .permissions]
         guard destinations.indices.contains(sender.tag) else { return }
         onDestination?(destinations[sender.tag])
     }
@@ -347,7 +350,8 @@ final class CenterViewController: NSViewController {
         inboxPicker.itemArray.first?.title = L("center.chooseInbox")
         tabs.setLabel(L("center.inbox"), forSegment: Page.inbox.rawValue)
         toolsMenu.removeAllItems()
-        toolsMenu.addItems(withTitles: [L("workspace.tools")] + ConsoleDestination.tools.map(\.label))
+        toolsMenu.addItems(withTitles: [L("workspace.tools")] + ConsoleDestination.tools.map(\.label)
+                           + [L("workspace.protocol")])
         showWorkspaceDestination(nil)
         refreshButton.title = L("center.refresh")
         doctorButton.title = L("workspace.doctor")
@@ -375,7 +379,8 @@ final class CenterViewController: NSViewController {
             refreshID = nil
             if state == .unavailable {
                 apply(OverviewState(bridge: .unknown, pending: self.state.pending.read(nil), coordinator: self.state.coordinator.read(nil),
-                                    agents: self.state.agents.read(nil), inbox: self.state.inbox.read(nil)))
+                                    agents: self.state.agents.read(nil), sessions: self.state.sessions.read(nil),
+                                    inbox: self.state.inbox.read(nil)))
             }
             refreshButton.isEnabled = true
         }
@@ -429,7 +434,7 @@ final class CenterViewController: NSViewController {
         guard isViewLoaded else { return }
         let cardData: [(String, String, String, String?)] = [
             ("center.coordinator", unlinked ? L("center.unlinked") : metric(state.coordinator, format: coordinatorName), "center.openTeam", state.coordinator.notice),
-            ("center.agents", metric(state.agents) { "\($0.filter(\.active).count) / \($0.count)" }, "center.openCards", state.agents.notice),
+            ("center.agents", metric(state.sessions) { String($0) }, "center.openSessions", state.sessions.notice),
             ("center.pending", metric(state.pending) { String($0) }, "center.openApprovals", state.pending.notice),
         ]
         for (card, data) in zip(cards, cardData) {
@@ -469,10 +474,11 @@ final class CenterViewController: NSViewController {
             switch sample {
             case .overview:
                 apply(OverviewState(bridge: .working, pending: .available(1), coordinator: .available("claude"),
-                                    agents: .available(AgentInfo.sample), inbox: .available(InboxItem.sample)))
+                                    agents: .available(AgentInfo.sample), sessions: .available(2),
+                                    inbox: .available(InboxItem.sample)))
             case .empty:
                 apply(OverviewState(pending: .available(0), coordinator: .available(""),
-                                    agents: .available([]), inbox: .available([])))
+                                    agents: .available([]), sessions: .available(0), inbox: .available([])))
             case .unavailable: setConsoleState(.unavailable, newPage: true)
             case .loading, .workspace: break
             }
@@ -571,6 +577,21 @@ final class CenterViewController: NSViewController {
                 var next = self.state
                 next.agents = next.agents.read(AgentInfo.parse(payload))
                 self.apply(next)
+            }
+        }
+        if page == .status {
+            requests.enter()
+            api.get("/api/control/workers") { [weak self] payload in
+                DispatchQueue.main.async {
+                    defer { requests.leave() }
+                    guard let self, self.refreshID == id else { return }
+                    var next = self.state
+                    let data = payload as? [String: Any]
+                    // A partial inventory proves no count.
+                    let workers = data?["complete"] as? Bool == true ? data?["workers"] as? [[String: Any]] : nil
+                    next.sessions = next.sessions.read(workers?.count)
+                    self.apply(next)
+                }
             }
         }
         // Bridge and CLI state feed the persistent header and sidebar.
