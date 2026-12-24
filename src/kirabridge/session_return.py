@@ -228,6 +228,11 @@ async def execute(bridge, task, args, running, progress):
                 "input_kind": input_kind,
                 "paste_event_sent": False,
                 "return_sent": return_sent,
+                **(
+                    {"navigation_key_sent": True, "navigation_observed": True}
+                    if target and claude_right
+                    else {}
+                ),
                 "agent_confirmed": False,
                 "automatic_retry": False,
             }
@@ -248,6 +253,11 @@ async def execute(bridge, task, args, running, progress):
     bridge.tasks.input_policy.sent(principal, task["id"])
     return {
         **result,
+        **(
+            {"navigation_key_sent": True, "navigation_observed": True}
+            if target and claude_right
+            else {}
+        ),
         "key": "enter",
         "input_kind": input_kind,
         "pane_id": args.pane_id,

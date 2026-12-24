@@ -290,6 +290,8 @@ async def test_idle_claude_suggestion_right_then_optional_return(
     else:
         result = await send(bridge, args)
         assert result["submitted"] is (key == "enter")
+        assert result["navigation_key_sent"] is True
+        assert result["navigation_observed"] is True
         assert calls == (["right", "Return"] if key == "enter" else ["right"])
 
 
