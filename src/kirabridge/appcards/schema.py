@@ -60,6 +60,8 @@ ADAPTER_OPS = {
         "set_parameter": ("write", ("window", "plugin", "parameter", "raw"), ()),
         "set_strip": ("write", ("project", "strip", "name", "control", "value"), ()),
         "set_bypass": ("write", ("project", "strip", "name", "slot", "bypassed"), ()),
+        "insert_effect": ("write", ("project", "strip", "name", "path"), ()),
+        "remove_effect": ("destructive", ("project", "strip", "name", "slot"), ()),
     },
 }
 # Optional fields per kind. Apple events are limited to these verbs; no script text anywhere.

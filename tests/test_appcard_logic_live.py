@@ -28,12 +28,12 @@ def plan(reply):
 
 def test_reads_and_writes_are_named_with_their_effect():
     operations = schema.ADAPTER_OPS["macos.logic.live"]
-    assert {n for n, o in operations.items() if o[0] == "write"} == {
-        "set_parameter",
-        "set_strip",
-        "set_bypass",
-    }
-    assert all(o[0] in ("read", "write") for o in operations.values())
+    by_effect = {}
+    for name, operation in operations.items():
+        by_effect.setdefault(operation[0], set()).add(name)
+    assert by_effect["write"] == {"set_parameter", "set_strip", "set_bypass", "insert_effect"}
+    assert by_effect["destructive"] == {"remove_effect"}
+    assert set(by_effect) == {"read", "write", "destructive"}
 
 
 @pytest.mark.parametrize(
