@@ -51,6 +51,16 @@ ADAPTER_OPS = {
             "track_list",
         )
     },
+    # The open Logic project through Accessibility; App Atlas reads back every write.
+    "macos.logic.live": {
+        "tracks": ("read", ("project",), ()),
+        "mixer": ("read", ("project",), ()),
+        "transport": ("read", ("project",), ()),
+        "parameters": ("read", ("window", "plugin"), ()),
+        "set_parameter": ("write", ("window", "plugin", "parameter", "raw"), ()),
+        "set_strip": ("write", ("project", "strip", "name", "control", "value"), ()),
+        "set_bypass": ("write", ("project", "strip", "name", "slot", "bypassed"), ()),
+    },
 }
 # Optional fields per kind. Apple events are limited to these verbs; no script text anywhere.
 # cli "stdout": output_file parameter that receives what the tool prints.
