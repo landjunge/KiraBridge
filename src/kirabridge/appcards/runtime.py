@@ -1,4 +1,9 @@
-"""What this host can do with stored cards: installed apps, adapter code and action status."""
+"""What this host can do with stored cards: installed apps, executing code and action status.
+
+Apple events run through KiraBridge App Adapters, system tools through the runner of KiraBridge
+App Atlas. Both are used as installed, else from a copy the user placed in the data folder, so
+the code a receipt names is the code that runs.
+"""
 
 import hashlib
 import importlib
@@ -15,6 +20,8 @@ from . import library, schema, status
 
 ARCH = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "arm64", "aarch64": "arm64"}
 ADAPTERS = "kirabridge_app_adapters"
+ATLAS = "appatlas"
+SYSTEM_VERSION = Path("/System/Library/CoreServices/SystemVersion.plist")
 # Same files and formula as App Atlas: a receipt is bound to the adapter code it was verified with.
 ADAPTER_FILES = (
     "core.py",
@@ -33,17 +40,47 @@ def host_platform() -> str:
     return {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
 
 
-def _adapter_root() -> Path | None:
-    """The installed library, else a copy the user placed under <data>/appcards/adapters."""
-    spec = importlib.util.find_spec(ADAPTERS)
+def _package_root(name: str, folder: str) -> Path | None:
+    """The installed package, else a copy the user placed under <data>/appcards/<folder>."""
+    spec = importlib.util.find_spec(name)
     if spec is None:
-        local = store() / "adapters"
-        if not (local / ADAPTERS / "__init__.py").is_file():
+        local = store() / folder
+        if not (local / name / "__init__.py").is_file():
             return None
         sys.path.append(str(local))
         importlib.invalidate_caches()
-        spec = importlib.util.find_spec(ADAPTERS)
+        spec = importlib.util.find_spec(name)
     return Path(spec.origin).parent if spec and spec.origin else None
+
+
+def _adapter_root() -> Path | None:
+    return _package_root(ADAPTERS, "adapters")
+
+
+def atlas_modules():
+    """(runner, its fingerprint module) of App Atlas, or None when it is not installed."""
+    if _package_root(ATLAS, "atlas") is None:
+        return None
+    # The runner imports the adapter library lazily; make a local copy of it findable.
+    _adapter_root()
+    try:
+        return (
+            importlib.import_module(f"{ATLAS}.runners"),
+            importlib.import_module(f"{ATLAS}.execpath"),
+        )
+    except ImportError:
+        return None
+
+
+def runner_fingerprint() -> str | None:
+    """Identifies the code that would run a system tool."""
+    modules = atlas_modules()
+    if modules is None:
+        return None
+    try:
+        return modules[1].fingerprint("cli")
+    except OSError:
+        return None
 
 
 def adapter_fingerprint() -> str | None:
@@ -56,6 +93,19 @@ def adapter_fingerprint() -> str | None:
             {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in ADAPTER_FILES}
         )
     except OSError:
+        return None
+
+
+def execution_fingerprint(bundle: str) -> str | None:
+    """The `/2` value: the library's own fingerprint of the adapter that serves this app."""
+    modules = adapter_modules()
+    if modules is None:
+        return None
+    try:
+        code = importlib.import_module(f"{ADAPTERS}.fingerprint")
+        adapter = modules[1].AppleEventsAdapter.for_app(bundle)
+        return code.execution_fingerprint(adapter)["fingerprint"]
+    except (ImportError, OSError, ValueError, KeyError, modules[0].AdapterError):
         return None
 
 
@@ -103,19 +153,44 @@ def installed(app_id: str) -> dict | None:
     return None
 
 
+def tool_card(card: dict) -> bool:
+    """A card for system tools: it has no app bundle and belongs to the macOS build."""
+    return all(r["kind"] == "cli" for a in card["actions"] for r in a["routes"])
+
+
+def system() -> dict | None:
+    if sys.platform != "darwin":
+        return None
+    try:
+        info = plistlib.loads(SYSTEM_VERSION.read_bytes())
+        return {"version": info["ProductVersion"], "build": info["ProductBuildVersion"]}
+    except (OSError, KeyError, ValueError):
+        return None
+
+
 def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
-    """(installed app, routes per action best first). Empty routes: status cannot be told."""
+    """(installed app or system, routes per action best first). No routes: status unknown."""
     card = item["card"]
-    app = installed(card["app"]["id"]) if card["platform"] == "macos" else None
+    app = None
+    if card["platform"] == "macos":
+        app = system() if tool_card(card) else installed(card["app"]["id"])
     lang = language()
     if not app or not lang:
         return app, {}
+    second = card["format"] == schema.FORMAT_2
+    if "bundle" not in app:
+        adapter = None
+    elif second:
+        adapter = (adapter_fingerprint(), execution_fingerprint(app["bundle"]))
+    else:
+        adapter = adapter_fingerprint()
     host = {
         "platform": host_platform(),
         "arch": ARCH.get(platform.machine().lower()),
         "locale": lang,
         "app_id": card["app"]["id"],
-        "adapter": adapter_fingerprint(),
+        "adapter": adapter,
+        "path": {"cli": runner_fingerprint()},
         "version": app["version"],
         "build": app["build"],
     }
@@ -126,6 +201,7 @@ def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
 
 
 def find(card_id: str) -> dict:
+    library.sync(store())
     for item in library.cards(store(), host_platform()):
         if "card" in item and item["card"]["id"] == card_id:
             return item
@@ -134,6 +210,7 @@ def find(card_id: str) -> dict:
 
 def catalog() -> dict:
     """Everything the console shows. Status is computed now, never stored."""
+    problems = library.sync(store())
     cards = []
     for item in library.cards(store(), host_platform()):
         if "error" in item:
@@ -145,18 +222,29 @@ def catalog() -> dict:
             {
                 "id": card["id"],
                 "version": card["version"],
+                "format": card["format"],
                 "app": card["app"]["name"],
                 "app_version": app and f"{app['version']} ({app['build']})",
+                "tool": tool_card(card),
                 "actions": [
                     {
                         "id": a["id"],
                         "title": a["title"],
                         "effect": a.get("effect", "read"),
+                        "capability": a.get("capability"),
+                        "intents": a.get("intents", {}),
+                        "on_existing": a.get("on_existing"),
                         "params": a["params"],
+                        "kinds": sorted({r["kind"] for r in a["routes"]}),
                         "status": routes[a["id"]][0]["status"] if routes else "unknown",
                     }
                     for a in card["actions"]
                 ],
             }
         )
-    return {"cards": cards, "adapters": adapter_fingerprint() is not None}
+    return {
+        "cards": cards,
+        "adapters": adapter_fingerprint() is not None,
+        "runner": runner_fingerprint() is not None,
+        "problems": problems,
+    }

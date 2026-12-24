@@ -1322,6 +1322,9 @@ def main() -> None:
         "import", help="Store .kbcard packages locally; grants no permissions"
     ).add_argument("packages", nargs="+")
     appcards_actions.add_parser("list", help="Stored cards with computed status")
+    appcards_actions.add_parser(
+        "source", help="Take new card versions from a folder automatically; grants no permissions"
+    ).add_argument("packages", nargs="*", metavar="folder")
     openrouter = sub.add_parser("openrouter", help="Manage local OpenRouter credentials")
     openrouter_actions = openrouter.add_subparsers(dest="action", required=True)
     openrouter_actions.add_parser(

@@ -1918,6 +1918,7 @@ function bindAppCards(){
  let data=null,busy=false,message="";
  const statusText=key=>({
   reported:localized("Belegt, unsigniert","Evidence, unsigned"),
+  carried:localized("Übernommen, nicht neu geprüft","Carried over, not re-tested"),
   native_verified:localized("Signiert belegt","Signed evidence"),
   approved:localized("Freigegeben","Approved"),
   unverified:localized("Ohne passenden Beleg","No matching evidence"),
@@ -1942,12 +1943,26 @@ function bindAppCards(){
  function form(card,action){
   const box=node("form"),fields={};
   for(const [name,spec] of Object.entries(action.params)){
-   const label=node("label",undefined,"np-field"),input=node("input");
-   input.type=spec.type==="integer"?"number":spec.type==="boolean"?"checkbox":"text";
-   input.required=spec.type!=="boolean"&&spec.type!=="text";
-   // Finder objects are paths; every other app object is addressed by its id.
-   const hint=spec.type!=="app_object"?"":card.id==="macos.com.apple.finder"?
+   const label=node("label",undefined,"np-field");
+   const input=node(spec.type==="choice"?"select":"input");
+   if(spec.type==="choice"){
+    for(const choice of spec.choices){const option=node("option",choice);option.value=choice;input.append(option);}
+   }else{
+    input.type=spec.type==="integer"?"number":spec.type==="boolean"?"checkbox":"text";
+    input.required=spec.type!=="boolean"&&spec.type!=="text";
+    if(spec.min!==undefined)input.min=spec.min;
+    if(spec.max!==undefined)input.max=spec.max;
+   }
+   // Finder objects and files are paths; every other app object is addressed by its id.
+   const folder=spec.kind==="directory";
+   let hint="";
+   if(spec.type==="input_file"||spec.type==="output_file")hint=" ("+[
+     spec.type==="input_file"?localized("Quelle","source"):localized("Ziel","target"),
+     folder?localized("Ordner","folder"):localized("Datei","file"),
+     localized("absoluter Pfad","absolute path")].join(", ")+")";
+   else if(spec.type==="app_object")hint=card.id==="macos.com.apple.finder"?
     localized(" (absoluter Pfad)"," (absolute path)"):localized(" (Objekt-ID)"," (object id)");
+   else if(spec.unit)hint=" ("+spec.unit+")";
    label.append(node("span",name+hint),input);
    fields[name]={input,type:spec.type};
    box.append(label);
@@ -1984,27 +1999,38 @@ function bindAppCards(){
   const rows=document.createDocumentFragment();
   for(const card of data.cards){
    if(card.error){rows.append(node("p",card.error,"apple-limit"));continue;}
-   const actions=card.actions.filter(a=>!query||[card.app,a.id,a.title].join(" ").toLocaleLowerCase().includes(query));
+   const actions=card.actions.filter(a=>!query||[card.app,a.id,a.title,a.capability,
+    ...Object.values(a.intents||{}).flat()].join(" ").toLocaleLowerCase().includes(query));
    if(!actions.length)continue;
    const row=node("details"),summary=node("summary"),meta=node("span",undefined,"apple-meta");
-   meta.append(node("strong",card.app),node("span",[card.app_version,
+   meta.append(node("strong",card.app),node("span",[card.tool?"macOS "+(card.app_version||""):card.app_version,
     actions.length+" "+localized("Aktionen","actions")].filter(Boolean).join(" · "),"small"));
    summary.append(meta);
    row.append(summary);
    for(const action of actions){
     const item=node("details"),head=node("summary",action.title);
     head.append(node("span",statusText(action.status),"apple-mark"));
-    item.append(head,node("p",action.id+" · "+effectText(action.effect),"small"));
+    item.append(head,node("p",[action.id,effectText(action.effect),action.capability,
+     action.on_existing==="fail"?localized("überschreibt nicht","never overwrites"):
+     action.on_existing==="replace"?localized("ersetzt Vorhandenes","replaces existing"):""]
+     .filter(Boolean).join(" · "),"small"));
     // Fields are built on first opening; a catalog has many actions.
     item.addEventListener("toggle",()=>{if(item.open&&!item.querySelector("form"))item.append(form(card,action));});
     row.append(item);
    }
    rows.append(row);
   }
+  for(const problem of data.problems||[])rows.append(node("p",problem,"apple-limit"));
   results.replaceChildren(rows);
+  const missing=[];
+  if(!data.adapters&&data.cards.some(c=>c.tool===false))missing.push(localized(
+   "Adapterbibliothek fehlt: App-Aktionen lassen sich nicht ausführen.",
+   "Adapter library missing: app actions cannot run."));
+  if(!data.runner&&data.cards.some(c=>c.tool))missing.push(localized(
+   "Werkzeug-Ausführer fehlt: Systemwerkzeuge lassen sich nicht ausführen.",
+   "Tool runner missing: system tools cannot run."));
   status.textContent=message||(!data.cards.length?localized("Noch keine Karte importiert.","No card imported yet."):
-   data.adapters?"":localized("Adapterbibliothek fehlt: Aktionen lassen sich nicht ausführen.",
-    "Adapter library missing: actions cannot run."));
+   missing.join(" "));
  }
  function translate(){
   $("cards-heading").textContent=localized("App-Karten","App cards");

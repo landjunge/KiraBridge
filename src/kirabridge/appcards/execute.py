@@ -5,6 +5,11 @@ the caller's KiraBridge permissions do.
 """
 
 import asyncio
+import inspect
+import os
+import stat
+import tempfile
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 
@@ -17,6 +22,7 @@ TIMEOUT = 20
 # Finder objects are files and folders. Anything but a path would escape the root check.
 PATH_APPS = ("com.apple.finder",)
 TYPES = {"integer": int, "boolean": bool}
+RUNNABLE = ("apple_event", "cli")
 
 
 class AppCardRunInput(BaseModel):
@@ -28,26 +34,50 @@ class AppCardRunInput(BaseModel):
     )
 
 
+def check_path(value: str, scope: PathScope) -> None:
+    """Refuse relative paths, anything outside the caller's roots and any symlink on the way."""
+    root, relative = scope.split(value)
+    if not relative.parts:
+        with scope.directory(str(root)):
+            return
+    with scope.directory(str((root / relative).parent)) as folder:
+        try:
+            found = os.stat(relative.name, dir_fd=folder, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        if stat.S_ISLNK(found.st_mode):
+            raise BridgeError("path_denied", "Symlinks are not followed")
+
+
 def check_params(card: dict, action: dict, values: dict, scope: PathScope) -> None:
     if set(values) != set(action["params"]):
         raise BridgeError(
             "invalid_arguments", f"Parameters required: {', '.join(sorted(action['params']))}"
         )
+    tool = any(r["kind"] == "cli" for r in action["routes"])
     for name, spec in action["params"].items():
         value, kind = values[name], TYPES.get(spec["type"], str)
         if type(value) is not kind or (spec["type"] == "choice" and value not in spec["choices"]):
             raise BridgeError("invalid_arguments", f"{name}: expected {spec['type']}")
-        if spec["type"] not in ("app_object", "input_file", "output_file"):
-            continue
-        if value.startswith("/") or spec["type"] != "app_object" or card["app"]["id"] in PATH_APPS:
-            # Refuses relative paths and anything outside the caller's roots, without symlinks.
-            root, relative = scope.split(value)
-            with scope.directory(str((root / relative).parent if relative.parts else root)):
-                pass
+        if spec["type"] == "integer" and not (
+            spec.get("min", value) <= value <= spec.get("max", value)
+        ):
+            raise BridgeError("invalid_arguments", f"{name}: outside the allowed range")
+        if spec["type"] in ("input_file", "output_file"):
+            check_path(value, scope)
+        elif spec["type"] == "app_object":
+            if value.startswith("/") or card["app"]["id"] in PATH_APPS:
+                check_path(value, scope)
+        elif tool and kind is str:
+            # A tool may open any argument as a file, whatever the card calls it.
+            if ".." in Path(value).parts:
+                raise BridgeError("path_denied", f"{name}: '..' is not allowed here")
+            if value.startswith(("/", "~")):
+                check_path(value, scope)
 
 
 def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
-    """Resolve card, app, route and adapter. Nothing is sent to the app here."""
+    """Resolve card, app, route and executing code. Nothing is run here."""
     try:
         item = runtime.find(args.card_id)
         card = item["card"]
@@ -60,28 +90,67 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         raise BridgeError("not_found", str(exc)) from None
     if app is None:
         raise BridgeError("app_unavailable", "The card's app is not installed on this computer")
+    kinds = {r["id"]: r["kind"] for r in action["routes"]}
+    order = [r["route"] for r in routes.get(action["id"], [])] or list(kinds)
+    chosen = next((i for i in order if kinds[i] in RUNNABLE), None)
+    if chosen is None:
+        raise BridgeError("unsupported_route", "No route of this action has a reviewed runner")
+    route = next(r for r in action["routes"] if r["id"] == chosen)
+    plan = {
+        "kind": route["kind"],
+        "status": next((r["status"] for r in routes.get(action["id"], [])), "unknown"),
+        "version": card["version"],
+    }
+    if route["kind"] == "cli":
+        modules = runtime.atlas_modules()
+        if modules is None:
+            raise BridgeError("runner_unavailable", "KiraBridge App Atlas runner is not installed")
+        values = {k: str(v).lower() if type(v) is bool else str(v) for k, v in args.params.items()}
+        return {
+            **plan,
+            "runner": modules[0],
+            "card": card,
+            "route": route,
+            "values": values,
+        }
     modules = runtime.adapter_modules()
     if modules is None:
         raise BridgeError("adapter_unavailable", "KiraBridge App Adapters is not installed")
-    kinds = {r["id"]: r["kind"] for r in action["routes"]}
-    order = [r["route"] for r in routes.get(action["id"], [])] or list(kinds)
-    chosen = next((i for i in order if kinds[i] == "apple_event"), None)
-    if chosen is None:
-        raise BridgeError("unsupported_route", "No route of this action has a reviewed runner")
     shared, apple_events = modules
     try:
         adapter = apple_events.AppleEventsAdapter.for_app(app["bundle"])
     except shared.AdapterError as exc:
         raise BridgeError("adapter_unavailable", exc.code) from None
-    status = next((r["status"] for r in routes.get(action["id"], [])), "unknown")
-    route = next(r for r in action["routes"] if r["id"] == chosen)
-    return {
-        "shared": shared,
-        "adapter": adapter,
-        "status": status,
-        "version": card["version"],
-        "steps": [("launch", {}), apple_events.from_atlas_route(route, args.params)],
-    }
+    translate = apple_events.from_atlas_route
+    extra = (
+        {"bundle_id": card["app"]["id"]}
+        if "bundle_id" in inspect.signature(translate).parameters
+        else {}
+    )
+    try:
+        step = translate(route, args.params, **extra)
+    except (KeyError, ValueError, shared.AdapterError):
+        raise BridgeError(
+            "unsupported_route", "The installed adapters cannot translate this action"
+        ) from None
+    return {**plan, "shared": shared, "adapter": adapter, "steps": [("launch", {}), step]}
+
+
+def run_tool(plan: dict) -> dict:
+    """One program call through the tested runner, in an empty private folder."""
+    runner = plan["runner"]
+    with tempfile.TemporaryDirectory(prefix="kirabridge-card-") as folder:
+        try:
+            reply = runner.run(plan["card"], plan["route"], plan["values"], Path(folder))
+        except runner.Uncertain:
+            raise UncertainExecution(
+                "appcard_outcome_unknown", "Check the files; do not repeat"
+            ) from None
+        except runner.Blocked as exc:
+            return {"success": False, "error": str(exc), "outcome": "rejected"}
+    if not reply["accepted"]:
+        return {"success": False, "error": reply.get("error"), "outcome": "failed"}
+    return {"success": True, "value": reply.get("value")}
 
 
 def dispatch(plan: dict) -> dict:
@@ -108,13 +177,14 @@ def dispatch(plan: dict) -> dict:
 
 async def execute_appcard(args, scope, running):
     plan = await asyncio.to_thread(prepare, args, scope)
+    tool = plan["kind"] == "cli"
     await running(
         {
-            "evidence_type": "appcard_apple_event",
+            "evidence_type": "appcard_tool" if tool else "appcard_apple_event",
             "card": args.card_id,
             "action": args.action_id,
             "automatic_retry": False,
         }
     )
-    result = await asyncio.to_thread(dispatch, plan)
+    result = await asyncio.to_thread(run_tool if tool else dispatch, plan)
     return {**result, "card_status": plan["status"], "card_version": plan["version"]}
