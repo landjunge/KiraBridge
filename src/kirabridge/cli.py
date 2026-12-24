@@ -361,6 +361,14 @@ def parse_request(path: str) -> TaskRequest:
 
 
 async def execute(args) -> None:
+    if args.command == "appcards":
+        from kirabridge.appcards.cli import execute as execute_appcards
+
+        result = execute_appcards(args)
+        emit(result)
+        if result.get("failed"):
+            raise SystemExit(1)
+        return
     if args.command == "hardware":
         from kirabridge.hardware.cli import execute as execute_hardware
 
@@ -1308,6 +1316,12 @@ def main() -> None:
         workplan_actions.add_parser(
             f"{agent}-hook", help=f"Relay one native {agent} hook from stdin"
         )
+    appcards = sub.add_parser("appcards", help="Import and list App Atlas cards")
+    appcards_actions = appcards.add_subparsers(dest="action", required=True)
+    appcards_actions.add_parser(
+        "import", help="Store .kbcard packages locally; grants no permissions"
+    ).add_argument("packages", nargs="+")
+    appcards_actions.add_parser("list", help="Stored cards with computed status")
     openrouter = sub.add_parser("openrouter", help="Manage local OpenRouter credentials")
     openrouter_actions = openrouter.add_subparsers(dest="action", required=True)
     openrouter_actions.add_parser(
