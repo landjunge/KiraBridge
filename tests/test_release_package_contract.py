@@ -123,6 +123,17 @@ def test_smoke_reaches_correct_isolated_preparation_for_actual_bundle_layout(
         module.smoke(artifacts)
 
 
+def uv_lock(version):
+    return f'version = 1\n\n[[package]]\nname = "kirabridge"\nversion = "{version}"\n'.encode()
+
+
+def version_sources(root, manifest, version):
+    path = root / "src/kirabridge/release-versions.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(manifest)
+    (root / "uv.lock").write_bytes(uv_lock(version))
+
+
 @pytest.mark.parametrize("fault", ["manifest", "version"])
 def test_intel_rejects_mismatched_pin_source_before_output(tmp_path, monkeypatch, fault):
     module = script("build_release")
@@ -130,11 +141,18 @@ def test_intel_rejects_mismatched_pin_source_before_output(tmp_path, monkeypatch
     monkeypatch.setattr(module.sys, "platform", "darwin")
     monkeypatch.setattr(module.platform, "machine", lambda: "x86_64")
     monkeypatch.setattr(module, "git", lambda *args: "" if args[0] == "status" else COMMIT)
-    monkeypatch.setattr(module, "git_blob", lambda *_: data + b" " if fault == "manifest" else data)
     monkeypatch.chdir(tmp_path)
-    version = VERSION if fault == "version" else "0.8.0rc91"
-    Path("pyproject.toml").write_text(f'[project]\nversion="{version}"\n')
-    with pytest.raises(SystemExit, match="versions differ" if fault == "version" else "manifest"):
+    current = json.loads(data)["version"]
+    version_sources(tmp_path, data, current)
+    Path("pyproject.toml").write_text(
+        f'[project]\nversion = "{VERSION if fault == "version" else current}"\n'
+    )
+    monkeypatch.setattr(
+        module,
+        "git_blob",
+        lambda _, name: (tmp_path / name).read_bytes() + (b" " if fault == "manifest" else b""),
+    )
+    with pytest.raises(SystemExit, match="differ" if fault == "version" else "from the commit"):
         module.build(tmp_path / "out")
     assert not (tmp_path / "out").exists()
 
@@ -155,7 +173,7 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(
     intel = host == "darwin" and cpu == "x86_64"
     manifest = "src/kirabridge/release-versions.json"
     data = (Path(__file__).parents[1] / manifest).read_bytes()
-    version = "0.8.0rc91" if intel else VERSION
+    version = json.loads(data)["version"] if intel else VERSION
     expected = (
         json.loads(data)["repositories"]
         if intel
@@ -199,6 +217,7 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(
     }
     if intel:
         inputs[manifest] = data
+        inputs["uv.lock"] = uv_lock(version)
     if host == "linux":
         linux_metadata(inputs)
         for name in ("README.md", "prepare.py", "pyproject.toml", "serve.py", "uv.lock"):
@@ -278,7 +297,9 @@ def test_builder_emits_license_asset_and_matching_manifest_for_host(
 
 
 def test_explicit_linux_server_includes_only_pinned_headless_wheel(tmp_path, monkeypatch):
-    version = "0.8.0rc91"
+    version = json.loads(
+        (Path(__file__).parents[1] / "src/kirabridge/release-versions.json").read_text()
+    )["version"]
     module = script("build_release")
     original_platform = module.sys.platform
     monkeypatch.setattr(module.sys, "platform", "darwin")

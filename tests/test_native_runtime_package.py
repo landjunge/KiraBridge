@@ -569,7 +569,7 @@ def builder_fixture(tmp_path, monkeypatch, host):
     monkeypatch.setattr(module, "build_native_app", native_build)
     # This legacy native fixture exercises signed members, not RC91 manifest loading.
     pins = {"THREADDESK": "b" * 40, "KIROS": module.KIROS, "TOLLGATE": module.TOLLGATE}
-    monkeypatch.setattr(module, "intel_release_pins", lambda *_: pins)
+    monkeypatch.setattr(module, "committed_versions", lambda *_: pins)
     # The ThreadDesk library has its own builder test; no real ThreadDesk checkout here.
     monkeypatch.setattr(module, "threaddesk_library", lambda repo, *, pin: (pin, {}))
     monkeypatch.setattr(

@@ -22,6 +22,7 @@ from kirabridge.cli_adapters.rendering import (  # legacy imports, not dispatch 
     codex_wrap_words,
     codex_wrapped_renderings,
     insertion_matches,
+    replaced_suggestion,
     single_line_renderings,
 )
 
@@ -162,7 +163,16 @@ async def execute(
         )
         if args.submit or draft:
             view = await bridge.visible_handoffs.check_target(principal, target, binding)
-            exact = (
+            # Claude Code only predicts a next prompt while it is idle.
+            suggestion = (
+                draft
+                and not edit.working
+                and replaced_suggestion(target, before["text"], view["text"], approved.text)
+            )
+            if suggestion:
+                # What looked like a draft was never typed: finish as requested.
+                draft, submit = False, args.submit
+            exact = suggestion or (
                 (literal or draft)
                 and edit is not None
                 and insertion_matches(target, before["text"], view["text"], approved.text)
@@ -230,7 +240,11 @@ async def execute(
                     verified = False
             verification = {
                 "verifier_version": verifier_version,
-                "reason": "exact_widget_match" if verified else "exact_widget_mismatch",
+                "reason": "exact_widget_mismatch"
+                if not verified
+                else "suggestion_replaced"
+                if suggestion
+                else "exact_widget_match",
                 "before_screen_sha256": hashlib.sha256(before["text"].encode()).hexdigest(),
                 "after_screen_sha256": hashlib.sha256(view["text"].encode()).hexdigest(),
                 "expected_payload_sha256": hashlib.sha256(approved.text.encode()).hexdigest(),

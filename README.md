@@ -449,7 +449,7 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 Local paid execution requires macOS, a pinned reservation contract and an unambiguous worker account. Catalog hosts cannot change local budget limits.
 
 **App cards — development source.** Card packages from KiraBridge App Atlas can be
-imported, listed and run: in the console under **App cards** or with the `appcard.run`
+imported, listed and run: in the Mac app under **Tools → App cards**, in the console, or with the `appcard.run`
 task, under the normal KiraBridge permissions. Running them needs the separate
 KiraBridge App Adapters library. Not part of a published release. Details (German):
 [App cards](docs/APP-CARDS.md).

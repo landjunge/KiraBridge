@@ -124,9 +124,11 @@ function showView(name, fromHost=false){
  return true;
 }
 if(nativeConsole)window.kbShowWorkspace=(name,section,focus)=>{
- if((section!==""&&(name!=="overview"||section!=="cli-cards"))||!showView(name,true))return false;
+ if((section!==""&&(name!=="overview"||!["cli-cards","app-cards"].includes(section)))||!showView(name,true))return false;
  const target=name==="overview"&&propertiesOpen&&!$("inline-agent-details").hidden?
   $("inline-agent-heading"):section?$(section):$(name).querySelector("h2");
+ // App cards are a collapsed section; opening it also loads the cards.
+ if(section==="app-cards"&&target===$(section))target.open=true;
  if(section&&target)target.scrollIntoView({block:"start"});
  if(focus&&target){target.setAttribute("tabindex","-1");target.focus({preventScroll:Boolean(section)});}
  return !$(name).hidden;
@@ -1943,7 +1945,10 @@ function bindAppCards(){
    const label=node("label",undefined,"np-field"),input=node("input");
    input.type=spec.type==="integer"?"number":spec.type==="boolean"?"checkbox":"text";
    input.required=spec.type!=="boolean"&&spec.type!=="text";
-   label.append(node("span",name),input);
+   // Finder objects are paths; every other app object is addressed by its id.
+   const hint=spec.type!=="app_object"?"":card.id==="macos.com.apple.finder"?
+    localized(" (absoluter Pfad)"," (absolute path)"):localized(" (Objekt-ID)"," (object id)");
+   label.append(node("span",name+hint),input);
    fields[name]={input,type:spec.type};
    box.append(label);
   }

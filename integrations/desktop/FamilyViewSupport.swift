@@ -131,7 +131,7 @@ enum FamilyLocalization {
         "workspace.tools": ("Werkzeuge", "Tools"), "workspace.protocol": ("Protokoll", "Activity log"),
         "workspace.overview": ("Arbeitsfläche", "Workspace"), "workspace.terminals": ("Terminals", "Terminals"),
         "workspace.agents": ("Agentensitzungen", "Agent sessions"), "workspace.keyboard": ("Tastatur", "Keyboard"),
-        "workspace.doctor": ("Diagnose", "Diagnostics"), "workspace.permissions": ("Rechte", "Permissions"),
+        "workspace.doctor": ("Diagnose", "Diagnostics"), "workspace.appCards": ("App-Karten", "App cards"), "workspace.permissions": ("Rechte", "Permissions"),
         "workspace.settings": ("Einstellungen", "Settings"),
         "center.workspace": ("Arbeitsfläche", "Workspace"), "center.inbox": ("Postfach", "Inbox"),
         "center.status": ("Status", "Status"), "center.refresh": ("Aktualisieren", "Refresh"),

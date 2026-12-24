@@ -44,7 +44,7 @@ jobs:
         env:
           APPROVED_SHA: ${{ vars[matrix.approval] }}
         run: bash scripts/check_build_source.sh Darwin ${{ matrix.arch }}
-      - uses: ./.github/actions/rc91-source
+      - uses: ./.github/actions/build-source
         id: family
       - name: Build and validate native drag-and-drop DMG
         run: |
