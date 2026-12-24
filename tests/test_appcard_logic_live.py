@@ -42,6 +42,7 @@ def test_reads_and_writes_are_named_with_their_effect():
         "presets",
         "regions",
         "markers",
+        "dialogs",
     }
     assert by_effect["destructive"] == {
         "remove_effect",
@@ -50,6 +51,7 @@ def test_reads_and_writes_are_named_with_their_effect():
         "move_effect",
         "delete_region",
         "delete_marker",
+        "answer_dialog",
         "delete_track",
         "clear_automation",
     }

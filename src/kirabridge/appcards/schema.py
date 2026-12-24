@@ -72,6 +72,12 @@ ADAPTER_OPS = {
         "set_playhead": ("write", ("project", "bar", "beat"), ()),
         "set_cycle": ("write", ("project", "on"), ()),
         "set_playback": ("write", ("project", "playing"), ()),
+        "dialogs": ("read", (), ()),
+        "answer_dialog": ("destructive", ("title", "button"), ()),
+        "export_midi": ("write", ("project", "file_name"), ()),
+        "export_track": ("write", ("project", "track", "name"), ()),
+        "bounce_project": ("write", ("project", "file_name", "end_bar"), ()),
+        "bounce_track": ("write", ("project", "track", "name", "new_name"), ()),
         "insert_effect_at": ("write", ("project", "strip", "name", "path", "position"), ()),
         "replace_effect": (
             "destructive",

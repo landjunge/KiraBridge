@@ -2,30 +2,31 @@
  "schema": "kirabridge.logic-live-pin/1",
  "atlas": {
   "repository": "landjunge/KiraBridge-App-Atlas",
-  "commit": "9675c167bfabf41246e1dd593bc4c9832c30be26"
+  "commit": "ed83408a3e0d59332f636b3d2fb7a42a5d158ee3"
  },
  "adapter": {
   "name": "macos.logic.live",
-  "fingerprint": "0f4f85e25e2bc4f659e926a7722d890b0b14f9d04916ffe11e5bda56474f3c52",
+  "fingerprint": "b647e6db1e2e1bbc970936f618711c9d289602277edceb67c3986fe1b190c39e",
   "modules": {
-   "appatlas/logic_adapter.py": "ab40fa3f69a5402d39c790ca0ed6710379e8625b9d8de4e0d91bb2cc457d2821",
-   "appatlas/logic_live.py": "7cddbbca101d92618716d3f277033b1ced3bf3d7f62b95e0a8b23da6110eadc6",
+   "appatlas/logic_adapter.py": "e11e0ddd7b1c6c5629404c53e06bd48604e8a25a11067eb6cb31bb67775c2bd0",
+   "appatlas/logic_live.py": "f82b725fb0552a9d2cf425e94cf137896d2ddf31dedf82c574cb577832a1cd42",
    "appatlas/logic_write.py": "f0835ad64ff583e30e2436bcf265e93305434c69a2df2b23e20b4e01d4c8661f",
-   "appatlas/logic_tracks.py": "792d5609bb5137dcc36525a677f38cbbd19c3968dbef8ba46471ed32a2df7791",
-   "appatlas/logic_automation.py": "4535ee8b998329849f7fd9e5ab835f37b6548169569f30a001fbac73eddc3068",
-   "appatlas/logic_project.py": "f1a879b77d90c06611cd5527b858c89c57452733d4d3ce3f8418c3358dcc56de",
-   "appatlas/logic_routing.py": "21b065ad1c1436aa79f6a635fe338c50a83b85829d09b152def533f7b71fd2d0",
-   "appatlas/logic_effects.py": "cf044dae1ca1223ab384aa1f3712992f694204cd13f8630685f53f7eab39cc83",
-   "appatlas/logic_timeline.py": "de399bb9ef494116f247e7fc34f259b3f345654b5d397e76dd720c2c2fb2b24e"
+   "appatlas/logic_tracks.py": "4afda5ee6f36ef074a55701b4f4a0e0060f49a0c0b5a6c2f244ed29e38729d94",
+   "appatlas/logic_automation.py": "0c5328b2877fd11590cdc6af83d8ffae2c5c0f2dbd1927ec04eed76ea6f0c3cd",
+   "appatlas/logic_project.py": "4cbb146df91e4ad17a09d58d4f137629e63841755577d598e091313a111ac0b6",
+   "appatlas/logic_routing.py": "6bf1a1ec8ae900a9915390560fd18b2202bc58b73ca24179565641b239f5e110",
+   "appatlas/logic_effects.py": "e20e4dab0f20229ef1a70039ca0401dce8f7781bf677d12bda5341827ff2c48c",
+   "appatlas/logic_timeline.py": "8f5d80869a6eedb222bc7fe2a20f2b3a51edaec4a9b958a95f839fb4cccbc30c",
+   "appatlas/logic_render.py": "a248f936f01e599e45c0dbc9b7947fa0bc5cb4f4bb7a0cf2b4c0c663f73c1c11"
   }
  },
  "card": {
   "id": "macos.com.apple.logic10.live",
-  "version": 7,
-  "actions": 45,
-  "card_json_sha256": "dbb712cc9a56ee76b868dbb016a7dce821d60a6afbf1a3bd9ebad052101c2f38",
-  "package": "macos.com.apple.logic10.live-7.kbcard",
-  "package_sha256": "b10388392bc65f97572bf0154990d1cb1d0271a291c1cce6c4b10ad0ad634e35",
+  "version": 8,
+  "actions": 51,
+  "card_json_sha256": "86de43f60295cf314080797805af591b833a5334775fb9c64a1dfcf29eef5184",
+  "package": "macos.com.apple.logic10.live-8.kbcard",
+  "package_sha256": "a96f958f756b7f7835c158323db79ce9148a12bb4b780dd030496c23f09430c8",
   "action_digests": {
    "tracks": "e2080630d1d460232a1bd5e498a56d89cd0ef83ebfed298b3d30178b0d50e24b",
    "mixer": "d81af766663172fdef1d03a5f4d0640781c307625a710ee2bbc30a1cd0922e31",
@@ -71,7 +72,13 @@
    "delete_marker": "ee019a525b4fe06b042321d5034fa7e73d9f543311843277341a5f4ffdee22eb",
    "set_playhead": "0aa1774354675d9b58d2fda572540d9e6ebec2f796f04cf08de9fb66aa582e6f",
    "set_cycle": "6b109482e548a6ddab1dc34f23518210caf3df2d61c7d0cf5ca421250016bf93",
-   "set_playback": "40446acddadfa45b07ce0e1ff5a9ff1d84876ba9bfabd6c3cc6fda212f8ed639"
+   "set_playback": "40446acddadfa45b07ce0e1ff5a9ff1d84876ba9bfabd6c3cc6fda212f8ed639",
+   "dialogs": "0d1a16089eb912beab20d68489d9e7365699e555fd73c3ee7adb24abebc60acf",
+   "answer_dialog": "dd21080cff516dc2530fbe2226ea649ee91f8f2fade90dfdb2b390dc1e3e843d",
+   "export_midi": "a70bda0ccc58c83f76514126f344b24c8b58e1620e6f10e5f891510e4c1727ab",
+   "export_track": "5291403ea7207bf906051450c6de02a8afc9df1adcbcad6015e7b504457de3ef",
+   "bounce_project": "ff3ceff7a12b9edc7ccb7ecd86dd92dc3b9bbad8e710cb7e8a899cb928cf5a06",
+   "bounce_track": "a3a540b622752cdbd90badc6329759f82351defac16a0dafe585f498239438b4"
   }
  }
 }
