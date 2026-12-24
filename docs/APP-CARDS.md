@@ -203,7 +203,7 @@ nach [CLAUDE-APP-DIALOG.md](CLAUDE-APP-DIALOG.md) gebunden bedienen. Das gehört
 Kartenlauf, erteilt keine Rechte und ist live noch nicht abgenommen.
 
 
-## RC96, noch nicht gebaut oder installiert
+## RC96, noch nicht installiert
 
 Festgelegter Kartenstand für den nächsten Build: App Atlas `01c8d0f` (main, PR10), 56 Pakete
 mit 901 Aktionen, Prüfsummen in [appcards-rc96.sha256](appcards-rc96.sha256). Das sind die 54
