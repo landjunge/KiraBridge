@@ -35,7 +35,8 @@ def test_points_are_not_a_surface_function_and_live_modes_are_separate(daw):
     profile = daw_profiles.PROFILES[daw]
     for capability in daw_profiles.POINTS:
         assert profile.surface_status(capability) == daw_profiles.NOT_IN_PROTOCOL
-        assert profile.status(capability) == daw_profiles.UNVERIFIED
+        expected = daw_profiles.PARTIAL if daw == "logic" else daw_profiles.UNVERIFIED
+        assert profile.status(capability) == expected
     for capability in daw_profiles.LIVE_AUTOMATION:
         assert profile.status(capability) == daw_profiles.UNVERIFIED
 
@@ -77,7 +78,7 @@ def test_every_points_request_stops_without_changing_anything(daw):
     result = automation_points.check(request(daw=daw, dry_run=False))
     assert (result["status"], result["evidence"], result["changed"]) == (
         "refused",
-        "unverified",
+        "observed_partially" if daw == "logic" else "unverified",
         False,
     )
 

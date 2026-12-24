@@ -12,8 +12,9 @@ from dataclasses import dataclass, field
 UNVERIFIED = "unverified"
 OBSERVED = "observed_once"  # seen once in the application itself
 DISPLAY_ONLY = "display_only"  # only the surface display answered
+PARTIAL = "observed_partially"  # a narrow case was seen; not enough to run it
 NOT_IN_PROTOCOL = "not_in_protocol"  # the protocol has no message for it
-STATUSES = (UNVERIFIED, OBSERVED, DISPLAY_ONLY, NOT_IN_PROTOCOL)
+STATUSES = (UNVERIFIED, OBSERVED, PARTIAL, DISPLAY_ONLY, NOT_IN_PROTOCOL)
 
 # Over a control surface protocol. The live write modes make the DAW record automation
 # while it plays; that is not the same as editing points.
@@ -67,14 +68,23 @@ LOGIC = Profile(
         "plugin_parameter": DISPLAY_ONLY,
         "sixteen_channels": OBSERVED,
         "track_list_complete": OBSERVED,  # from the project file, not over MCU
+        # Menu and event list, not MCU: one point, volume and pan, edited in unit steps.
+        "automation_points_read": PARTIAL,
+        "automation_points_create": PARTIAL,
+        "automation_points_edit": PARTIAL,
     },
     mapping={
         "identity": "surface position and shown label; hidden and collapsed tracks are absent",
         "labels": "six characters, abbreviated by the application, not reversible",
         "sixteen_channels": "bank offsets 0 and 8 set by hand in the control surface setup",
         "fader": "pitch bend echo, quantised",
+        "automation_points": (
+            "menu creates one point of the shown parameter (worked once), event list reads it "
+            "and steps position and value by one; no second point, no plug-in parameter"
+        ),
     },
-    evidence="App Atlas kb-logicroutes/1, Logic Pro 12.2 (Intel), one run each",
+    evidence="App Atlas kb-logicroutes/1, Logic Pro 12.2 (Intel), one run each; "
+    "automation points: docs/logic-control 7258753",
 )
 
 PROFILES: dict[str, Profile] = {

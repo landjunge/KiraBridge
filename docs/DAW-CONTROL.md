@@ -24,13 +24,16 @@ einzelne Funktion.
 | Plug-in-Parameter | nur Display | ? | ? | ? | ? | ? | ? | ? |
 | 16 Kanäle | beobachtet | ? | ? | ? | ? | ? | ? | ? |
 | Live-Schreibmodi Touch, Latch, Write | ? | ? | ? | ? | ? | ? | ? | ? |
-| Automationspunkte lesen, anlegen, ändern | ? | ? | ? | ? | ? | ? | ? | ? |
+| Automationspunkte lesen, anlegen, ändern | teilweise | ? | ? | ? | ? | ? | ? | ? |
 | Vollständige Spurliste | beobachtet (Projektdatei) | ? | ? | ? | ? | ? | ? | ? |
 | Stabile Spurkennung | ? | ? | ? | ? | ? | ? | ? | ? |
 
 `?` heißt `unverified`. „Beobachtet“ heißt `observed_once`: einmal in der Anwendung selbst
 gesehen (Logic: App Atlas `kb-logicroutes/1`, Logic Pro 12.2, Intel). Der Batch als Ganzes ist
-auch für Logic noch nicht gelaufen.
+auch für Logic noch nicht gelaufen. „Teilweise“ heißt `observed_partially` und erlaubt keine
+Ausführung: In Logic wurde einmal **ein** Punkt per Menü angelegt, in der Ereignisliste gelesen
+und in Einerschritten auf Position und Wert gestellt (Lautstärke und Panorama, nach Speichern
+und Neuöffnen erhalten). Ein zweiter Punkt, Plug-in-Parameter und Schreibmodi sind nicht belegt.
 
 Ein Batch für eine DAW ohne Beleg läuft nur als Simulation und nennt die unbelegten
 Fähigkeiten unter `unverified`; geschrieben wird nicht.
@@ -49,7 +52,8 @@ und wird nur eingetragen, wenn sie beobachtet wurde.
 
 - **Punkte** an vorgegebenen Zeitpositionen lesen, anlegen und ändern, ohne Wiedergabe. Die
   Surface-Protokolle haben dafür keine Nachricht (`not_in_protocol`); es braucht je DAW einen
-  eigenen Weg (Projektdatei oder Skriptschnittstelle). Keiner ist belegt, deshalb gibt es
+  eigenen Weg (Projektdatei, Skriptschnittstelle oder Bedienung der Oberfläche). Keiner ist
+  ausreichend belegt, deshalb gibt es
   keinen Ausführer: Jede Anfrage wird geprüft und mit `changed: false` abgewiesen.
 - **Live-Schreibmodi** (Touch, Latch, Write): Die DAW zeichnet während der Wiedergabe auf, was
   die Fader tun. Das braucht Transport und ist nicht Teil des Batch-Formats.
