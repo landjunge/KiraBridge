@@ -285,6 +285,82 @@ def test_idle_guard_still_blocks_every_other_active_work_item(
             pytest.fail("other active work must block activation")
 
 
+@pytest.mark.parametrize("defect", [None, "shell", "agent", "different-parent", "generic-command"])
+def test_standalone_native_agent_launch_proof(installer, monkeypatch, defect):
+    monkeypatch.setattr(installer.sys, "platform", "darwin")
+    uid = os.getuid()
+    cli = "/private/test/bin/claude"
+    args = {"argv": [cli], "pane_id": "terminal:41:ttys004", "expected_pid": 222}
+    identity = f"{uid} ttys004 Thu Dec 24 00:24:57 2026"
+    evidence = {
+        "evidence_type": "visible_command_posted",
+        "execution_route": "visible_terminal",
+        "pane_id": args["pane_id"],
+        "expected_pid": 222,
+        "tty": "/dev/ttys004",
+        "shell_identity": identity,
+    }
+    if defect == "generic-command":
+        args["argv"] = ["/bin/zsh", "-c", "echo hi"]
+
+    def fake_ps(argv, **kwargs):
+        if "-p" in argv:
+            stdout = identity + "\n" if defect != "shell" else f"{uid} ttys005 invalid\n"
+        else:
+            parent = 999 if defect == "different-parent" else 223
+            executable = "/private/test/bin/other" if defect == "agent" else cli
+            stdout = (
+                f"222 111 {uid} ttys004 -zsh\n"
+                f"223 222 {uid} ttys004 /bin/zsh\n"
+                f"224 {parent} {uid} ttys004 {executable}\n"
+            )
+        return subprocess.CompletedProcess(argv, 0, stdout, "")
+
+    monkeypatch.setattr(installer.subprocess, "run", fake_ps)
+    assert installer._native_cli_launch_is_live(args, evidence) is (defect is None)
+
+
+@pytest.mark.parametrize("defect", [None, "event", "lease", "other-work"])
+def test_installer_preserves_verified_cli_but_not_bridge_work(
+    installer, monkeypatch, tmp_path, defect
+):
+    config, task_id = _idle_guard_fixture(tmp_path, other_task=True)
+    _authorize_current_terminal_task(installer, monkeypatch, task_id)
+    monkeypatch.setattr(installer.sys, "platform", "darwin")
+    args = {"pane_id": "terminal:43:ttys004", "expected_pid": 444}
+    evidence = {"execution_route": "visible_terminal"}
+    with sqlite3.connect(tmp_path / "state/bridge.sqlite3") as db:
+        db.execute(
+            "UPDATE tasks SET operation='terminal.visible', state='running', args=?, "
+            "evidence=?, lease_owner='core-owner', lease_until=? WHERE id='unrelated-task'",
+            (json.dumps(args), json.dumps(evidence), 1 if defect == "lease" else 4_000_000_000),
+        )
+        db.execute(
+            "INSERT INTO events(task_id,state,evidence) VALUES('unrelated-task','running',?)",
+            (json.dumps({} if defect == "event" else evidence),),
+        )
+        if defect == "other-work":
+            db.execute(
+                "INSERT INTO tasks VALUES('bridge-work','codex','file.write','running',"
+                "'{}','{}',NULL,NULL)"
+            )
+    monkeypatch.setattr(
+        installer, "_native_cli_launch_is_live", lambda a, e: a == args and e == evidence
+    )
+    if defect is None:
+        with installer.idle_guard(config):
+            pass
+    else:
+        with pytest.raises(RuntimeError, match="BUSY"):
+            with installer.idle_guard(config):
+                pytest.fail("unverified or active Bridge work must not be skipped")
+    with sqlite3.connect(tmp_path / "state/bridge.sqlite3") as db:
+        assert (
+            db.execute("SELECT state FROM tasks WHERE id='unrelated-task'").fetchone()[0]
+            == "running"
+        )
+
+
 async def test_task_manager_running_event_is_accepted_by_installer_idle_guard(
     installer, bridge, config, monkeypatch, tmp_path
 ):

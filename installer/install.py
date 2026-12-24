@@ -588,6 +588,144 @@ def _verified_terminal_task_id(db, *, environ=None, tty=None, process_ids=None, 
     return task_id
 
 
+def _native_cli_launch_is_live(args, evidence):
+    """Recognize a native agent process independent of the Bridge service lifetime."""
+    if sys.platform != "darwin" or not isinstance(args, dict) or not isinstance(evidence, dict):
+        return False
+    argv = args.get("argv")
+    shell = evidence.get("expected_pid")
+    tty = evidence.get("tty")
+    pane = evidence.get("pane_id")
+    if (
+        evidence.get("evidence_type") != "visible_command_posted"
+        or evidence.get("execution_route") != "visible_terminal"
+        or type(shell) is not int
+        or shell <= 1
+        or not isinstance(tty, str)
+        or not re.fullmatch(r"/dev/ttys[0-9]+", tty)
+        or not isinstance(pane, str)
+        or not re.fullmatch(r"terminal:[0-9]+:" + re.escape(os.path.basename(tty)), pane)
+        or args.get("pane_id") != pane
+        or args.get("expected_pid") != shell
+        or not isinstance(argv, list)
+        or not argv
+        or not isinstance(argv[0], str)
+        or not os.path.isabs(argv[0])
+        or Path(argv[0]).name not in {"claude", "codex", "grok", "opencode", "qwen", "gemini"}
+        or not isinstance(evidence.get("shell_identity"), str)
+    ):
+        return False
+    try:
+        env = dict(os.environ, LC_ALL="C", LANG="C")
+        identity = subprocess.run(
+            ["/bin/ps", "-p", str(shell), "-o", "uid=", "-o", "tty=", "-o", "lstart="],
+            check=True,
+            text=True,
+            capture_output=True,
+            timeout=3,
+            env=env,
+        ).stdout.split()
+        if identity != evidence["shell_identity"].split() or identity[:2] != [
+            str(os.getuid()),
+            os.path.basename(tty),
+        ]:
+            return False
+        rows = subprocess.run(
+            ["/bin/ps", "-axo", "pid=,ppid=,uid=,tty=,comm="],
+            check=True,
+            text=True,
+            capture_output=True,
+            timeout=3,
+            env=env,
+        ).stdout.splitlines()
+        processes = {}
+        for line in rows:
+            fields = line.strip().split(None, 4)
+            if len(fields) == 5 and fields[2:4] == identity[:2]:
+                processes[int(fields[0])] = (int(fields[1]), fields[4])
+        target = os.path.realpath(argv[0])
+        matches = []
+        for pid, (parent, executable) in processes.items():
+            if pid == shell or not os.path.isabs(executable):
+                continue
+            if os.path.realpath(executable) != target:
+                continue
+            seen = {pid}
+            while parent in processes and parent not in seen:
+                if parent == shell:
+                    matches.append(pid)
+                    break
+                seen.add(parent)
+                parent = processes[parent][0]
+        if len(matches) != 1:
+            return False
+        # The agent is an actual descendant of the exact native terminal shell.
+        # It is not a Bridge-owned subprocess; restarting Bridge does not stop it.
+        final_identity = subprocess.run(
+            ["/bin/ps", "-p", str(shell), "-o", "uid=", "-o", "tty=", "-o", "lstart="],
+            check=True,
+            text=True,
+            capture_output=True,
+            timeout=3,
+            env=env,
+        ).stdout.split()
+        return final_identity == identity
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def _verified_persistent_cli_tasks(db):
+    """Exclude only proven live interactive launches, never a generic terminal command."""
+    if sys.platform != "darwin":
+        return []
+    try:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(tasks)")}
+        required = {
+            "id",
+            "principal",
+            "operation",
+            "state",
+            "args",
+            "evidence",
+            "lease_owner",
+            "lease_until",
+        }
+        if not required.issubset(columns):
+            return []
+        rows = db.execute(
+            "SELECT id, principal, args, evidence, lease_owner, lease_until FROM tasks "
+            "WHERE operation='terminal.visible' AND state='running'"
+        ).fetchall()
+        found = []
+        for task_id, principal, raw_args, raw_evidence, owner, lease in rows:
+            if (
+                not principal
+                or not owner
+                or type(lease) not in (int, float)
+                or not math.isfinite(lease)
+                or lease <= time.time()
+            ):
+                continue
+            try:
+                args, evidence = json.loads(raw_args), json.loads(raw_evidence)
+                event = db.execute(
+                    "SELECT evidence FROM events WHERE task_id=? AND state='running' "
+                    "ORDER BY seq DESC LIMIT 1",
+                    (task_id,),
+                ).fetchone()
+                if (
+                    event
+                    and json.loads(event[0]) == evidence
+                    and _native_cli_launch_is_live(args, evidence)
+                ):
+                    found.append(task_id)
+            except (TypeError, ValueError):
+                continue
+        return found
+    except sqlite3.Error:
+        return []
+
+
 IDLE_GUARD_TIMEOUT = 30
 LOCK_RETRY_SECONDS = 600
 
@@ -628,16 +766,30 @@ def idle_guard(config, *, retry_seconds=0):
     try:
         tables = {r[0] for r in db.execute("select name from sqlite_master where type='table'")}
         current_task_id = _verified_terminal_task_id(db)
+        persistent_cli = _verified_persistent_cli_tasks(db) if "tasks" in tables else []
+        excluded_tasks = sorted(
+            set(persistent_cli + ([current_task_id] if current_task_id else []))
+        )
         tasks = (
             db.execute(
                 "select count(*) from tasks "
                 "where state in ('created','queued','accepted','running')"
-                + (" and id<>?" if current_task_id else ""),
-                (current_task_id,) if current_task_id else (),
+                + (
+                    " and id not in (" + ",".join("?" for _ in excluded_tasks) + ")"
+                    if excluded_tasks
+                    else ""
+                ),
+                excluded_tasks,
             ).fetchone()[0]
             if "tasks" in tables
             else 0
         )
+        if persistent_cli:
+            report(
+                "ok",
+                "Eigenständige CLI-Sitzungen bleiben geöffnet",
+                detail=f"{len(persistent_cli)} nachgewiesene native Agentenstarts",
+            )
         # Queued jobs with an unresolved (unknown) handoff or a withdrawal are
         # dead reservations: reported, never blocking. Nothing is changed.
         dead = []
