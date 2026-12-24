@@ -26,6 +26,12 @@ KiraBridge liest beim Öffnen der Ansicht, bei `list` und vor jeder Ausführung 
 die Datei dazu passen. Derselbe Versionsstand mit anderem Inhalt wird nicht übernommen und
 als Hinweis angezeigt. Signierte Kataloge gibt es noch nicht.
 
+## Übernommene Belege
+
+App Atlas kann einen bestandenen Lauf mit Begründung für neueren Ausführungscode übernehmen
+(`receipt.carried`). KiraBridge zeigt das als **übernommen** (`carried`): über „ohne Beleg“,
+unter „belegt“, auch mit Signatur nie als geprüft. Ein Lauf mit dem vorhandenen Code geht vor.
+
 ## Kartenstandard 2 und Systemwerkzeuge
 
 - `/2` nennt je Aktion `capability`, `effect` und `on_existing`; Belege verlangen mindestens
@@ -36,7 +42,8 @@ als Hinweis angezeigt. Signierte Kataloge gibt es noch nicht.
 - Werkzeugkarten gehören zum macOS-Stand, nicht zu einer App.
 - Pfade (auch in Textfeldern) müssen in den erlaubten Wurzeln liegen; `..` und Verknüpfungen
   werden abgewiesen. Das Werkzeug läuft, wie von App Atlas geprüft, in einem leeren Ordner.
-- Apple-Belege in `/2` binden an `execution_fingerprint` aus App Adapters ab 0.3.0.
+- Apple-Belege in `/2` gelten, wenn sie den 5-Dateien-Wert oder `execution_fingerprint` der
+  ausführenden App-Adapters-Bibliothek nennen.
 
 ## Ausführen
 

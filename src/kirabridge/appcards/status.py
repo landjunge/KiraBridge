@@ -13,6 +13,7 @@ ORDER = (
     "incompatible",
     "recheck",
     "unverified",
+    "carried",
     "reported",
     "native_verified",
     "approved",
@@ -31,7 +32,28 @@ def compatibility(card, host):
     return "ok" if exact else "recheck"
 
 
-def passes(receipt, card, action, route, host, mode):
+def code_matches(receipt, card, route, host, carried):
+    """Was this run made with the code here? With carried=True, an App Atlas maintainer may
+    instead have recorded, with a reason, that the run also counts for the code here.
+    """
+    second = card.get("format") == schema.FORMAT_2
+    moved = receipt.get("carried") if carried else None
+    moved = moved if isinstance(moved, dict) and moved.get("reason") else {}
+    if route["kind"] == "apple_event":
+        # "path" of an Apple event receipt is Atlas' own translation; the library binds it here.
+        proven = [(receipt.get("adapter") or {}).get("sha256"), moved.get("adapter")]
+        # One library has two names for the same code; App Atlas records either.
+        current = host.get("adapter")
+    elif second:
+        proven = [receipt.get("path"), moved.get("path")]
+        current = host.get("path", {}).get(route["kind"])
+    else:
+        return True
+    names = current if isinstance(current, tuple) else (current,)
+    return any(name is not None and name in proven for name in names)
+
+
+def passes(receipt, card, action, route, host, mode, carried=False):
     try:
         required = REQUIRED + (GUI_REQUIRED if route["kind"] in GUI_KINDS else ())
         return (
@@ -41,24 +63,11 @@ def passes(receipt, card, action, route, host, mode):
             and receipt["host"]["build"] == host["build"]
             and receipt["host"]["arch"] == host["arch"]
             and receipt["host"]["locale"] == host["locale"]
-            # Apple events run through the shared adapter library: same code, or recheck.
-            and (
-                route["kind"] != "apple_event"
-                or receipt.get("adapter", {}).get("sha256") == host.get("adapter")
-            )
+            # Executing code: the same as tested, or visibly carried over. Else unverified.
+            and code_matches(receipt, card, route, host, carried)
             and all(receipt["cases"].get(name) == "pass" for name in required)
-            # Version 2 asks for differing situations and binds the code that runs a tool.
-            # Apple events are bound by the adapter fingerprint above; "path" is Atlas' own.
-            and (
-                card.get("format") != schema.FORMAT_2
-                or (
-                    receipt["variants"] >= MIN_VARIANTS
-                    and (
-                        route["kind"] == "apple_event"
-                        or receipt["path"] == host.get("path", {}).get(route["kind"])
-                    )
-                )
-            )
+            # Version 2 asks for differing situations.
+            and (card.get("format") != schema.FORMAT_2 or receipt["variants"] >= MIN_VARIANTS)
             and receipt["runs"] >= MIN_REPEATS
             and receipt["passed"] == receipt["runs"]
         )
@@ -74,7 +83,9 @@ def route_status(card, action, route, receipts, host, revoked=False, trusted=Fal
     if state != "ok":
         return state
     if not any(passes(r, card, action, route, host, "native") for r in receipts):
-        return "unverified"
+        moved = any(passes(r, card, action, route, host, "native", True) for r in receipts)
+        # Never more than "carried", signed or not: nothing was run with this code.
+        return "carried" if moved else "unverified"
     # Receipts are claims of whoever built the package until a reviewer signs it.
     if not trusted:
         return "reported"
@@ -112,7 +123,10 @@ def rank(card, action, receipts, host, **trust):
     rows = []
     for route in action["routes"]:
         state = route_status(card, action, route, receipts, host, **trust)
-        best = [r for r in receipts if passes(r, card, action, route, host, "native")]
+        fresh = [r for r in receipts if passes(r, card, action, route, host, "native")]
+        best = fresh or [
+            r for r in receipts if passes(r, card, action, route, host, "native", True)
+        ]
         metrics = best[-1].get("metrics") if best else None
         metrics = metrics if isinstance(metrics, dict) else {}
         numbers = {

@@ -174,3 +174,48 @@ def test_new_versions_are_taken_over_from_a_source_folder(tmp_path):
     problems = library.sync(root)
     assert [c["card"]["version"] for c in library.cards(root, "macos")] == [2]
     assert problems == ["bad-3.kbcard: does not match SHA256SUMS"]
+
+
+def test_carried_evidence_is_never_shown_as_freshly_tested():
+    subject = tool_card()
+    action = subject["actions"][0]
+    route = action["routes"][0]
+    host = {
+        "platform": "macos",
+        "app_id": "com.apple.cp",
+        "arch": "x86_64",
+        "locale": "de",
+        "version": "1",
+        "build": "2",
+        "path": {"cli": "new-code"},
+    }
+    receipt = {
+        "format": "kb-receipt/1",
+        "mode": "native",
+        "digest": schema.action_digest(subject, action, route),
+        "host": {"build": "2", "arch": "x86_64", "locale": "de"},
+        "cases": dict.fromkeys(status.REQUIRED, "pass"),
+        "path": "old-code",
+        "variants": 3,
+        "runs": 5,
+        "passed": 5,
+    }
+
+    def state(carried, **trust):
+        value = [{**receipt, "carried": carried}]
+        return status.route_status(subject, action, route, value, host, **trust)
+
+    moved = {"path": "new-code", "reason": "unchanged"}
+    assert state(moved) == state(moved, trusted=True) == "carried"
+    assert state({"path": "new-code"}) == state({"path": "x", "reason": "r"}) == "unverified"
+    assert status.ORDER.index("unverified") < status.ORDER.index("carried")
+    assert status.ORDER.index("carried") < status.ORDER.index("reported")
+
+
+@pytest.mark.parametrize("recorded", ["five-files", "library-value"])
+def test_version_2_apple_receipts_may_name_the_library_either_way(recorded):
+    receipt = {"adapter": {"sha256": recorded}}
+    subject, route = {"format": schema.FORMAT_2}, {"kind": "apple_event"}
+    host = {"adapter": ("five-files", "library-value")}
+    assert status.code_matches(receipt, subject, route, host, False)
+    assert not status.code_matches(receipt, subject, route, {"adapter": ("other", None)}, False)

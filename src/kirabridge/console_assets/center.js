@@ -1918,6 +1918,7 @@ function bindAppCards(){
  let data=null,busy=false,message="";
  const statusText=key=>({
   reported:localized("Belegt, unsigniert","Evidence, unsigned"),
+  carried:localized("Übernommen, nicht neu geprüft","Carried over, not re-tested"),
   native_verified:localized("Signiert belegt","Signed evidence"),
   approved:localized("Freigegeben","Approved"),
   unverified:localized("Ohne passenden Beleg","No matching evidence"),

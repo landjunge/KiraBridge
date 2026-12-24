@@ -181,7 +181,7 @@ def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
     if "bundle" not in app:
         adapter = None
     elif second:
-        adapter = execution_fingerprint(app["bundle"])
+        adapter = (adapter_fingerprint(), execution_fingerprint(app["bundle"]))
     else:
         adapter = adapter_fingerprint()
     host = {
