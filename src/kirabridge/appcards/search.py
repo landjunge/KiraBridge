@@ -223,6 +223,10 @@ def available(app, action: dict) -> tuple[bool, str | None]:
     if any(r["kind"] == "cli" for r in action["routes"]):
         if runtime.atlas_modules() is None:
             return False, "tool_runner_missing"
+    elif any(r["kind"] == "adapter" for r in action["routes"]):
+        why = runtime.photos()[0]
+        if why is not None:
+            return False, why
     elif runtime.adapter_modules() is None:
         return False, "adapter_library_missing"
     return True, None

@@ -92,7 +92,7 @@ ohne Einzelfreigabe). Die Konsole nutzt dieselben Antworten.
 - **Image Events `script.exists.image`:** Fehlt die Datei, kommt statt `false` ein
   Fehlschlag `target_missing`. „Nicht ausgeführt“ heißt hier also meist „nicht vorhanden“,
   ist aber nicht als solches belegt. preflight meldet bei Pfaden das Vorhandensein selbst.
-- Keine Bedeutungssuche; PhotoKit-Route noch nicht eingebunden.
+- Keine Bedeutungssuche.
 
 ## Ausführen
 
@@ -112,7 +112,7 @@ In der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole unter **App-Ka
 - Der Kartenstatus steht im Ergebnis (`card_status`). Er sperrt nichts: Auch eine Karte
   ohne passenden Beleg läuft, wenn das Recht dafür da ist.
 - Unklarer Ausgang bleibt `unknown` und wird nicht wiederholt.
-- Ausgeführt werden `apple_event`- und `cli`-Routen. Apple-Ereignisse brauchen KiraBridge App Adapters: im selben
+- Ausgeführt werden `apple_event`-, `cli`- und `adapter`-Routen (PhotoKit, siehe unten). Apple-Ereignisse brauchen KiraBridge App Adapters: im selben
   Python installiert oder als Ordner `kirabridge_app_adapters` unter
   `<KiraBridge-Datenordner>/appcards/adapters/`. KiraBridge liefert die Bibliothek nicht mit.
 - macOS fragt je App nach der Freigabe „Automation“.
@@ -121,6 +121,33 @@ In der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole unter **App-Ka
 
 Noch nicht vorhanden: signierte Kataloge (Community, Sperrliste, Rücknahme), andere
 Routenarten und Belege `mode: "kirabridge"`.
+
+## Fotos über PhotoKit (`adapter`-Routen, RC95)
+
+Die Karte `macos.com.apple.photos.photokit` hat 12 Aktionen. Eine Route nennt nur den Adapter
+`macos.photos`, eine freigegebene Operation und Platzhalter für Parameter. Unbekannte
+Operationen und Felder, feste Werte und eine abweichende Wirkung werden beim Import abgewiesen;
+`request_access` kann keine Karte nennen.
+
+Voraussetzungen auf dem Mac, alle nur lesend geprüft:
+
+- macOS 13 oder neuer und App Atlas mit `appatlas/photokit.py`,
+- App Adapters 0.5.0 **mit** `photos_install` (Installer-Vertrag aus App Adapters PR #9),
+- die dort gebaute, gültig signierte und aktuelle Hilfs-App unter
+  `~/Library/Application Support/KiraBridge App Adapters/KBAAPhotos.app`.
+
+Fehlt etwas, nennt die Aktion den Grund. KiraBridge baut die Hilfs-App nicht, startet sie zur
+Prüfung nicht und fragt die Fotos-Freigabe weder an noch ab; ob sie besteht, zeigt erst
+`status`. Dateiziele müssen in den erlaubten Wurzeln liegen. Löschen zeigt immer einen
+Systemdialog, den nur ein Mensch bestätigt. Ein abgelehnter oder unbeantworteter Dialog ist
+`unknown` und wird nicht wiederholt.
+
+**Belege erhalten:** Geprüft am 24.12.2026 nur durch Statusberechnung, ohne Fotoaktion. Atlas
+`409c70f`, ergänzt um `photokit.py` und `execpath.py` aus Atlas `d0006dd`, mit App Adapters
+`7fd4b36`: 37 Pakete, 812 Aktionen, davon unverändert 269 `reported`, 303 `carried`, 228
+`tested_once` und neu 12 `tested_once` für Fotos. Ein vollständiger Wechsel auf einen neueren
+Atlas-Stand ändert dagegen den Ausführer-Fingerabdruck der Werkzeugkarten: Mit den alten
+Paketen würden 269 Aktionen `unverified`.
 
 ## Importierter Stand 24.12.2026
 
@@ -153,8 +180,8 @@ erneut ausgeführt.
 
 Finden, Ansehen, Prüfen, die eigene Kartenansicht und die ergänzten Ergebnisangaben stehen
 nur im Quelltext. Sie sind mit gezielten Tests und in einer Testkonsole geprüft; eine Abnahme
-in der Mac-App und echte Kartenausführungen über die neue Ansicht stehen aus. Die PhotoKit-Karten
-(Route `adapter`) sind nicht eingebunden.
+in der Mac-App und echte Kartenausführungen über die neue Ansicht stehen aus. Auch die
+PhotoKit-Route ist über KiraBridge noch nicht mit echten Fotos gelaufen.
 
 Fragt Claude Code in seinem Terminal nach Zugriff auf eine App, lässt sich dieser Dialog
 nach [CLAUDE-APP-DIALOG.md](CLAUDE-APP-DIALOG.md) gebunden bedienen. Das gehört nicht zum

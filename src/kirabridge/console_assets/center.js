@@ -1987,6 +1987,14 @@ function bindAppCards(){
   app_not_installed:localized("App ist nicht installiert","App is not installed"),
   tool_runner_missing:localized("Werkzeug-Ausführer fehlt","Tool runner is missing"),
   adapter_library_missing:localized("Adapterbibliothek fehlt","Adapter library is missing"),
+  adapter_library_outdated:localized("Adapterbibliothek ist zu alt für Fotos",
+   "Adapter library is too old for Photos"),
+  photos_runner_missing:localized("App Atlas ist zu alt für Fotos","App Atlas is too old for Photos"),
+  macos_too_old:localized("macOS 13 oder neuer nötig","macOS 13 or newer required"),
+  helper_missing:localized("Fotos-Hilfs-App ist nicht eingerichtet","Photos helper app is not set up"),
+  helper_outdated:localized("Fotos-Hilfs-App muss neu gebaut werden","Photos helper app needs a rebuild"),
+  helper_invalid:localized("Signatur der Fotos-Hilfs-App ist ungültig",
+   "Photos helper app has an invalid signature"),
  }[key]||key);
  function outcome(reply){
   if(reply.state==="completed"){

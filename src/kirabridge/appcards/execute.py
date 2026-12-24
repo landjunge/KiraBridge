@@ -23,7 +23,7 @@ TIMEOUT = 20
 # Finder objects are files and folders. Anything but a path would escape the root check.
 PATH_APPS = ("com.apple.finder",)
 TYPES = {"integer": int, "boolean": bool}
-RUNNABLE = ("apple_event", "cli")
+RUNNABLE = ("apple_event", "cli", "adapter")
 
 
 class AppCardRunInput(BaseModel):
@@ -123,6 +123,12 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
             "route": route,
             "values": values,
         }
+    if route["kind"] == "adapter":
+        plan["values"] = dict(args.params)
+        why, photokit, helper = runtime.photos()
+        if why is not None:
+            raise BridgeError("adapter_unavailable", f"PhotoKit is not available: {why}")
+        return {**plan, "card": card, "route": route, "photokit": photokit, "helper": helper}
     modules = runtime.adapter_modules()
     if modules is None:
         raise BridgeError("adapter_unavailable", "KiraBridge App Adapters is not installed")
@@ -187,6 +193,23 @@ def run_tool(plan: dict) -> dict:
             return {"success": False, "error": str(exc), "outcome": "rejected"}
     if not reply["accepted"]:
         return {"success": False, "error": reply.get("error"), "outcome": "failed"}
+    return {"success": True, "value": reply.get("value")}
+
+
+def run_adapter(plan: dict) -> dict:
+    """One PhotoKit operation through the tested Atlas module. Never retried."""
+    photokit = plan["photokit"]
+    try:
+        reply = photokit.run(plan["route"], plan["values"], helper=plan["helper"])
+    except photokit.Uncertain:
+        # Includes a declined or unanswered system dialog: no other way is tried.
+        raise UncertainExecution("appcard_outcome_unknown", "Check Photos; do not repeat") from None
+    except photokit.Blocked as exc:
+        # Only the code: the detail may quote library content.
+        return {"success": False, "error": str(exc).split(":")[0], "outcome": "unavailable"}
+    if not reply["accepted"]:
+        error = str(reply.get("error")).split(":")[0]
+        return {"success": False, "error": error, "outcome": "rejected"}
     return {"success": True, "value": reply.get("value")}
 
 
@@ -279,17 +302,17 @@ def preflight(args: AppCardRunInput, scope: PathScope) -> dict:
 
 async def execute_appcard(args, scope, running):
     plan = await asyncio.to_thread(prepare, args, scope)
-    tool = plan["kind"] == "cli"
     await running(
         {
-            "evidence_type": "appcard_tool" if tool else "appcard_apple_event",
+            "evidence_type": f"appcard_{ {'cli': 'tool'}.get(plan['kind'], plan['kind']) }",
             "card": args.card_id,
             "action": args.action_id,
             "automatic_retry": False,
         }
     )
     begun = time.monotonic()
-    result = await asyncio.to_thread(run_tool if tool else dispatch, plan)
+    runners = {"cli": run_tool, "adapter": run_adapter}
+    result = await asyncio.to_thread(runners.get(plan["kind"], dispatch), plan)
     return {
         **result,
         "card_id": args.card_id,
