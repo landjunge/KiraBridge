@@ -44,6 +44,29 @@ def tokens(text: str) -> list[str]:
     return re.findall(r"[^\W_]+", fold(text))
 
 
+def _nouns(table: dict) -> frozenset:
+    return frozenset(fold(german) for german, _ in table.values() if " " not in german)
+
+
+def query_words(text: str) -> list[str]:
+    """Search words: without fillers, "Dateigröße" as "datei" and "groesse"."""
+    things, properties = _nouns(words.THINGS), _nouns(words.PROPERTIES)
+    found = [t for t in tokens(text) if t not in words.FILLERS] or tokens(text)
+    result = []
+    for token in found:
+        parts = next(
+            (
+                (token[:cut], token[cut:])
+                for cut in range(3, len(token) - 2)
+                if token[cut:] in properties
+                and (token[:cut] in things or token[:cut].removesuffix("s") in things)
+            ),
+            None,
+        )
+        result += [parts[0].removesuffix("s"), parts[1]] if parts else [token]
+    return result
+
+
 def _stamp(path):
     found = os.stat(path)
     return found.st_mtime_ns, found.st_size
@@ -235,7 +258,7 @@ def available(app, action: dict) -> tuple[bool, str | None]:
 def find(root, query="", *, app=None, effect=None, language="de", limit=10, offset=0) -> dict:
     cards = index(root)
     language = "en" if language == "en" else "de"
-    wanted = tokens(query)
+    wanted = query_words(query)
     chosen = fold(app) if app else ""
     cards = [
         (item, docs)
@@ -265,7 +288,18 @@ def find(root, query="", *, app=None, effect=None, language="de", limit=10, offs
     # Actions that match every word come alone; only without any, partial matches are shown.
     complete = [row for row in scored if row[0] == len(wanted)]
     rows = complete or scored
-    rows.sort(key=lambda r: (-r[0], -r[1], r[2]["card"]["id"], r[3]["action"]["id"]))
+    # Among equal matches reading comes first, then the plainer title:
+    # "size" before "physical size".
+    rows.sort(
+        key=lambda r: (
+            -r[0],
+            -r[1],
+            r[3]["action"].get("effect", "read") != "read",
+            len(r[3]["words"]["title"]),
+            r[2]["card"]["id"],
+            r[3]["action"]["id"],
+        )
+    )
     limit, offset = max(1, min(int(limit), PAGE)), max(0, int(offset))
     ranked, results = {}, []
     for _, total, item, doc, why in rows[offset : offset + limit]:

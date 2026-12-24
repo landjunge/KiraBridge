@@ -29,6 +29,12 @@ einen belegten Regler änderst. Prüfe danach erneut aus Logic.
 `logic_plugin_controls` unterscheidet dokumentierte Parameter, installierte
 Plug-ins und bestätigte Steuerbarkeit.
 
+Gib bei `logic_control` neben `track` immer die `track_number` mit. Dann wird genau
+diese Spur über die Bedienungshilfen gewählt, auch bei gleichem Instrumentennamen;
+`select_track` wählt sie nur. `volume` und `pan` bewegen den Regler schrittweise und
+lesen den Wert zurück. Panorama steht roh bei 64 in der Mitte. Bei
+`verified: false` nennt das Ergebnis den erreichten Wert; fahre mit neuer
+`request_id` fort. `insert`, `load_patch` und `bypass` öffnen den Mixer selbst.
 `logic_control` überprüft mit `previous_track` und `next_track` die
 Spurnummer und den Spurnamen nach dem Wechsel. `mixer` erhält die gewünschte
 Sichtbarkeit als Boolean und prüft Schaltfläche und Mixer. Verwende für

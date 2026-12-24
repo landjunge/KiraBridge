@@ -125,6 +125,7 @@ SYNONYMS = (
     ("umwandeln", "konvertieren", "wandeln", "convert"),
     ("pruefsumme", "checksum", "hash"),
     ("groesse", "size"),
+    ("speicherplatz", "belegte"),
     ("datei", "file"),
     ("ordner", "folder", "verzeichnis", "directory"),
     ("bild", "image", "foto", "photo", "picture"),
@@ -135,4 +136,10 @@ SYNONYMS = (
     ("wiedergabeliste", "playlist"),
     ("ton", "audio", "sound"),
     ("komprimieren", "packen", "zip", "compress", "archive"),
+)
+
+# Words a sentence needs but a card never is about. Folded.
+FILLERS = frozenset(
+    "am an auf bei das dem den der des die ein eine einem einen einer im in ist mit "
+    "vom von wie zu zum zur a at for from is of on the to with".split()
 )

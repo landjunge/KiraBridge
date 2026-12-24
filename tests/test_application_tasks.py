@@ -79,7 +79,7 @@ async def test_logic_control_dispatches_each_write_through_native_guards(monkeyp
     events = []
 
     class FakeLogic:
-        def __init__(self, read, submit, project, track, request_id):
+        def __init__(self, read, submit, project, track, request_id, number):
             self.read, self.submit, self.steps = read, submit, ["logic-test-0"]
 
         async def run(self, *_args):

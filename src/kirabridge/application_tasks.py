@@ -22,9 +22,11 @@ class LogicControlInput(Input):
         "load_patch",
         "bypass",
         "parameter",
+        "select_track",
     ]
     project: str = Field(min_length=1, max_length=512)
     track: str = Field(min_length=1, max_length=256)
+    track_number: int | None = Field(default=None, ge=1, le=9999)
     request_id: str = Field(min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9_-]+$")
     value: bool | int | float | None = None
     editor: str = Field(default="", max_length=512)
@@ -122,7 +124,9 @@ async def execute_logic_control(bridge, task, args, running):
         return {"state": "completed", "result": await execute_native()}
 
     async with bridge.logic_lock:
-        logic = Logic(native_read, submit, args.project, args.track, args.request_id)
+        logic = Logic(
+            native_read, submit, args.project, args.track, args.request_id, args.track_number
+        )
         return {
             **await logic.run(
                 args.command,

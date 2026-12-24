@@ -154,3 +154,12 @@ def test_real_atlas_companion_titles_the_finder_size_action(tmp_path, monkeypatc
     monkeypatch.setattr(runtime, "ranked", lambda item: (None, {}))
     described = search.describe(store, "macos.com.apple.finder", "get.file.size")
     assert described["title"] == "Datei: Größe lesen · Finder"
+    # The logical length comes before the space the file occupies on disk.
+    found = search.find(store, "Dateigröße im Finder", limit=5)["results"]
+    assert [r["action_id"] for r in found[:2]] == ["get.file.size", "get.file.physical-size"]
+
+
+def test_compound_query_words_are_split_and_fillers_dropped():
+    assert search.query_words("Dateigröße im Finder") == ["datei", "groesse", "finder"]
+    assert search.query_words("Erstellungsdatum der Datei") == ["erstellungsdatum", "datei"]
+    assert search.query_words("im") == ["im"]

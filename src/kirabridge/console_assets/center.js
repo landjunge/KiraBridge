@@ -41,7 +41,7 @@ const propertyTabs={
 };
 const selectedCLIProfiles=new Map();
 const launchChoices=new Map(),startingAgents=new Set(),uncertainLaunches=new Set(),approvingConnections=new Set();
-const names={local:"Du",chatgpt:"Kira · ChatGPT",grok_app:"Grok Chat",codex:"Codex",grok:"Grok Build (CLI)"};
+const names={local:"Du",chatgpt:"Kira · ChatGPT",grok_app:"Grok Chat",codex:"Codex",grok:"Grok Build (CLI)",claude:"Claude",qwen:"Qwen",gemini:"Gemini",opencode:"OpenCode"};
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function notice(text,error=false){$("notice").textContent=text;$("notice").classList.toggle("error",error);}
 async function api(path,options={}){
@@ -1608,7 +1608,7 @@ async function loadApprovals(){
 }
 const workerLabels={
  working:["Arbeitet","Working"],ready:["Bereit","Ready"],blocked:["Blockiert","Blocked"],
- done:["Fertig","Done"],unknown:["Unklar","Unknown"]
+ done:["Fertig","Done"],unknown:["Zustand nicht erkannt","State not recognised"]
 };
 const workerCards=new Map();
 let workerComplete=false,workerRequest=null,workerExpiry=null,workerFocusPending=false;
@@ -1617,7 +1617,8 @@ function workersVisible(){
 }
 async function focusWorker(pid){
  const worker=workerCards.get(pid);
- if(workerFocusPending||!workerComplete||!worker?.live||!workersVisible())return;
+ // The server checks this exact process generation again before it switches tabs.
+ if(workerFocusPending||!worker?.generation||!workersVisible())return;
  const {pane_id,expected_pid,agent_pid,cli}=worker;
  const target={pane_id,expected_pid,agent_pid,cli,generation:worker.generation};
  workerFocusPending=true;
@@ -1650,11 +1651,14 @@ function reconcileWorkers(data){
    old.live=false;
    continue;
   }
-  const live=Boolean(item.generation)&&item.state!=="unknown"&&Object.hasOwn(workerLabels,item.state);
+  // A proven process is a confirmed session, also when its screen could not be read.
+  const live=Boolean(item.generation);
+  const known=live&&item.state!=="unknown"&&Object.hasOwn(workerLabels,item.state);
   // Never transfer a previous assignment to a different shell or CLI.
-  const retain=!live&&old&&old.expected_pid===item.expected_pid&&old.cli===item.cli;
+  const same=old&&old.expected_pid===item.expected_pid&&old.cli===item.cli;
   workerCards.set(pid,{...item,live,card:old?.card,
-   state:retain?old.state:live?item.state:"unknown",assignment:retain?old.assignment:item.assignment});
+   state:known?item.state:!live&&same?old.state:"unknown",
+   assignment:!known&&same?old.assignment:item.assignment});
  }
  const ended=new Set(data.ended);
  for(const [pid,worker] of workerCards){
@@ -1686,9 +1690,9 @@ function renderWorkers(){
    host.append(card);
   }
   // Native disabled blurs the selected button. Guard activation in focusWorker instead.
-  card.setAttribute("aria-disabled",String(!live));
+  card.setAttribute("aria-disabled",String(!worker.generation));
   const stale=localized("Stand unbestätigt","Status unconfirmed");
-  card.title=live?localized("Terminal-Tab öffnen","Open Terminal tab"):stale;
+  card.title=worker.generation?localized("Terminal-Tab öffnen","Open Terminal tab"):stale;
   card.dataset.state=live?state:"unknown";
   const update=(selector,value)=>{
    const field=card.querySelector(selector);
@@ -1720,7 +1724,8 @@ async function loadWorkers(){
   if(data.complete!==true){invalidateWorkers();return;}
   reconcileWorkers(data);
   clearTimeout(workerExpiry);
-  workerExpiry=setTimeout(invalidateWorkers,12000);
+  // Longer than the request deadline: one slow read must not void the cards.
+  workerExpiry=setTimeout(invalidateWorkers,40000);
   renderWorkers();
  }catch{if(workerRequest===request)invalidateWorkers();}
  finally{
