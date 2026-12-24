@@ -24,6 +24,7 @@ _FIELDS = {
     "Suchbegriffe": "keywords",
 }
 _ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+_CONTROL = re.compile(r"^- (logic:[a-z0-9-]+): (\S.*)$", re.MULTILINE)
 _CARD_LINK = re.compile(r"\]\(cards/([a-z0-9-]+)\.md\)")
 _URL = re.compile(r"\]\((https?://[^\s)]+)\)")
 
@@ -122,6 +123,11 @@ def _parse(card: Traversable, collection: str) -> dict:
     result = {key: text[heading] for heading, key in _FIELDS.items()}
     result["title"] = title.strip().removeprefix("# ")
     result["sources"] = _URL.findall(result["reference"])
+    # Optional: parameter keys of the existing control cards (logic_plugin_controls).
+    result["controls"] = [
+        {"plugin_id": plugin, "keys": [key.strip() for key in keys.split(",")]}
+        for plugin, keys in _CONTROL.findall(text.get("Reglerkarten", ""))
+    ]
     result["collection"] = collection
     # The required references and evidence section describe a technique, not a
     # verified runtime binding. User-authored assertions do not grant verification.
@@ -244,7 +250,17 @@ def lookup(
             raise ValueError(f"Unbekannte Klangkarte: {card_id}")
         return card
     ranked = _matches(cards, _normalize(query))
-    fields = ("id", "title", "goal", "reference", "sources", "status", "collection", "verification")
+    fields = (
+        "id",
+        "title",
+        "goal",
+        "reference",
+        "sources",
+        "status",
+        "collection",
+        "verification",
+        "controls",
+    )
     return {
         "query": query,
         "total": len(ranked),

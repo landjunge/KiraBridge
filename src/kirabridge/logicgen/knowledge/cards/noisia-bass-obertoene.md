@@ -22,6 +22,10 @@ Sub-Synth, Bass-Synth, Overdrive, Channel EQ
 
 [Nik Roos über Verzerrung und Obertöne · MusicRadar](https://www.musicradar.com/news/tech/noisias-nik-roos-talks-software-studios-and-the-business-of-being-a-band-588767)
 
+[Noisia · iZotope](https://izotope.com/community/blog/noisia)
+
+[Meet Noisia · Toontrack](https://www.toontrack.com/news/meet-noisia/)
+
 ## Quellenbeleg
 
 Nik Roos beschreibt, wie er Verzerrung zum Stück passend auswählt und dabei die entstehenden Obertöne beurteilt. Das VISION-Tutorial behandelt Bass-Obertöne.
@@ -29,6 +33,8 @@ Nik Roos beschreibt, wie er Verzerrung zum Stück passend auswählt und dabei di
 ## Logic-Umsetzung
 
 Verteile eine eigene Bassfigur auf zwei Spuren. Halte den Sub schlicht. Forme auf der zweiten Spur mit moderater Verzerrung Obertöne und beschneide dort konkurrierende Tiefe mit Channel EQ. Prüfe anschließend die Summe in Mono und im Kontext der Kick.
+
+**Ergänzung (Recherche 24.12.2026, Tipp 14; ungeprüfte Startwerte):** Klang und Mix früh gemeinsam formen: eigene Drums schichten und Verzerrung oder Bandaufteilung gezielt zur Färbung nutzen (Drum Machine Designer oder Quick Sampler, Overdrive, Channel EQ, parallele Aux-Kette).
 
 ## Hörkriterium
 
@@ -40,4 +46,9 @@ Quellenbeleg recherchiert. Umsetzung in Logic ungeprüft. Eigene Hörabnahme off
 
 ## Suchbegriffe
 
-Bass-Obertöne, Subbass, harmonische Verzerrung, kleine Lautsprecher
+Bass-Obertöne, Subbass, harmonische Verzerrung, kleine Lautsprecher, Drum Layering, Bandsplitting, parallele Verzerrung
+
+## Reglerkarten
+
+- logic:overdrive: drive, tone, output
+- logic:channel-eq: low_cut_on, low_cut_freq_hz

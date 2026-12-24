@@ -68,6 +68,45 @@ Nach Absicht auswählen: Gate öffnet, Compressor dämpft, Follower moduliert, V
 
 Für die Mischung verwandter Klänge siehe [Sidechain und Aux-Sounddesign](#sidechain-und-aux-sounddesign).
 
+### Klangrezepte: Synth
+
+- [Alchemy VA · Breite analoge Filmfläche](cards/rezept-alchemy-va-filmflaeche.md)
+- [Alchemy/ES2 · Treibender EDM- und Trance-Bass](cards/rezept-trance-bass-sidechain.md)
+- [Retro Synth · Expressiver warmer Lead](cards/rezept-retro-warmer-lead.md)
+- [Sculpture · Ungewöhnliche Techno-Kick](cards/rezept-sculpture-techno-kick.md)
+
+### Raum, Routing und Künstlerpraxis
+
+- [Armin van Buuren · Gruppenbusse und wechselnde Abhöre](cards/kuenstler-armin-gruppenbusse.md)
+- [Mike Senior · Gefiltertes Delay vor dem Hall](cards/praxis-delay-vor-hall.md)
+- [Paul White · Tiefenstaffelung im Mix](cards/praxis-tiefenstaffelung.md)
+
+### Genres und Beat-Aufbau
+
+- [Charlotte de Witte · Kick zuerst, wenige Elemente](cards/kuenstler-dewitte-reduktion.md)
+- [Techno · Rumble unter trockener Kick](cards/genre-techno-rumble.md)
+- [Psytrance und Goa · Kurzer Mono-Bass zur Kick](cards/genre-psytrance-bass.md)
+- [Psytrance · Psy-FX und Atmosphären](cards/genre-psy-fx.md)
+- [Drum & Bass und Jungle · Beat-Aufbau](cards/genre-drum-and-bass-beat.md)
+- [House, Deep House und Tech House · Groove](cards/genre-house-groove.md)
+- [Melodic Techno · Sägezahn-Pluck mit Raum](cards/genre-melodic-techno-pluck.md)
+- [Acid, Minimal und Dub Techno · Monophone Linie](cards/genre-acid-dub-techno.md)
+- [Dubstep und Neuro · Modulierter Mid-Bass](cards/genre-dubstep-neuro.md)
+- [Weitere elektronische Stile · Klangmerkmale](cards/genre-weitere-stile.md)
+
+### Massive und Massive X
+
+- [Massive (Original) · Signalfluss und Voicing](cards/massive-signalfluss.md)
+- [Massive X · Reese und Neurofunk-Bass](cards/massive-x-reese.md)
+- [Mr. Bill · Schnelle Mikromodulation](cards/massive-mrbill-mikromodulation.md)
+- [Kilbourne · Harte elektronische Kick](cards/massive-kilbourne-hardkick.md)
+- [AYA · Experimenteller Bass durch Cross-Modulation](cards/massive-aya-crossmod.md)
+- [Badsista · Club- und Trance-Synth](cards/massive-badsista-clubsynth.md)
+- [Swagg R'Celious · Tragender Sub-Bass](cards/massive-swagg-sub.md)
+- [Nömak · Pulsierendes Pad per Performer](cards/massive-nomak-performerpad.md)
+- [Massive X · Semi-modulares Routing](cards/massive-x-routing.md)
+- [Massive X · Weiches Pad](cards/massive-x-pad.md)
+
 ## Mixing
 
 Einzelspuren aufnehmen, reparieren und in der Mischung aufeinander abstimmen.

@@ -26,6 +26,8 @@ Transport mit dem Auftrag ab. Bei laufender oder unklarer Aufnahme warte mit
 Eingriffen. Stelle im Mixer die Zielspur und den betreffenden Effekt sicher.
 Lies mit `logic_editor` den aktuellen Reglerwert, bevor du über `logic_control`
 einen belegten Regler änderst. Prüfe danach erneut aus Logic.
+Klangrezepte nennen im Feld `controls` je Plug-in die passenden Parameterschlüssel. Lade Einheit, Bereich und Teststand mit `logic_plugin_controls`; die Rezeptwerte sind ungeprüfte Startwerte. Massive und Massive X haben keine Reglerkarte.
+
 `logic_plugin_controls` unterscheidet dokumentierte Parameter, installierte
 Plug-ins und bestätigte Steuerbarkeit.
 
