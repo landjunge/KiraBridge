@@ -36,13 +36,13 @@ enum ConsoleRead<Value: Equatable>: Equatable {
 }
 
 enum ConsoleDestination: Equatable {
-    case overview, cards, team, terminals, keyboard, doctor, permissions, settings
+    case overview, cards, appCards, team, terminals, keyboard, doctor, permissions, settings
 
-    static let tools: [Self] = [.overview, .terminals, .team, .keyboard, .doctor]
+    static let tools: [Self] = [.overview, .appCards, .terminals, .team, .keyboard, .doctor]
 
     var viewID: String {
         switch self {
-        case .overview, .cards: return "overview"
+        case .overview, .cards, .appCards: return "overview"
         case .team: return "agents"
         case .terminals: return "terminals"
         case .keyboard: return "keyboard"
@@ -52,8 +52,14 @@ enum ConsoleDestination: Equatable {
         }
     }
 
-    var sectionID: String { self == .cards ? "cli-cards" : "" }
-    var label: String { L("workspace." + viewID) }
+    var sectionID: String {
+        switch self {
+        case .cards: return "cli-cards"
+        case .appCards: return "app-cards"
+        default: return ""
+        }
+    }
+    var label: String { L(self == .appCards ? "workspace.appCards" : "workspace." + viewID) }
 
     init?(viewID: String) {
         guard let destination = ([Self.settings, .permissions] + Self.tools)

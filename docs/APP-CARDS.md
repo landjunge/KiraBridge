@@ -19,7 +19,7 @@ Format und Vertrag (`kb-appcard/1`) gehören dem eigenständigen Werkzeug KiraBr
 
 ## Ausführen
 
-In der Konsole unter **App-Karten**, oder als Auftrag (auch für Kira über `action_request`):
+In der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole unter **App-Karten**, oder als Auftrag (auch für Kira über `action_request`):
 
 ```json
 {"operation": "appcard.run", "arguments": {"card_id": "macos.com.apple.finder",
@@ -29,6 +29,9 @@ In der Konsole unter **App-Karten**, oder als Auftrag (auch für Kira über `act
 - Recht: `accessibility.action`, Freigaben wie bei jedem Auftrag.
 - Finder-Objekte und Dateipfade müssen absolute Pfade in den erlaubten Wurzeln sein.
   Versteckte Systempfade wie `/private/tmp` findet der Finder nicht.
+- Andere App-Objekte (z. B. Notizen) werden über ihre **Objekt-ID** angesprochen, nicht über
+  den Namen. `script.make.note` liefert die ID der neuen Notiz. Eine gelöschte Notiz liegt in
+  „Zuletzt gelöscht“; ihre ID existiert dort weiter.
 - Der Kartenstatus steht im Ergebnis (`card_status`). Er sperrt nichts: Auch eine Karte
   ohne passenden Beleg läuft, wenn das Recht dafür da ist.
 - Unklarer Ausgang bleibt `unknown` und wird nicht wiederholt.
@@ -36,6 +39,8 @@ In der Konsole unter **App-Karten**, oder als Auftrag (auch für Kira über `act
   Python installiert oder als Ordner `kirabridge_app_adapters` unter
   `<KiraBridge-Datenordner>/appcards/adapters/`. KiraBridge liefert die Bibliothek nicht mit.
 - macOS fragt je App nach der Freigabe „Automation“.
+- Die Bibliotheksfassung muss zu den Belegen passen: Die Karten unten gelten nur mit
+  **v0.1.0** (`712f44c`). Eine andere Fassung setzt alle Aktionen auf `unverified`.
 
 Noch nicht vorhanden: signierte Kataloge (Community, Sperrliste, Rücknahme), andere
 Routenarten und Belege `mode: "kirabridge"`.

@@ -93,6 +93,26 @@ def _compact(text):
     return re.sub(r"\s+", "", text)
 
 
+# Below the composer only the permission mode says something about the input. The
+# background agent list and its counters tick every second and are not part of it.
+AGENT_ROW = r"^\s*[⏺◯●]\s"
+VOLATILE_HINT = r"^(?:esc to interrupt|\? for shortcuts|↓ to manage|← .*agents?|\d+ .*tasks?)$"
+MODE_ROW = r"^\s*(?:⏵⏵|⏸)"
+
+
+def stable_footer(rows):
+    """The footer rows that must not change between reading and typing."""
+    kept = []
+    for row in rows:
+        if not row.strip() or re.match(AGENT_ROW, row):
+            continue
+        first = row.strip().split(" · ")[0].replace(" (shift+tab to cycle)", "")
+        if re.match(VOLATILE_HINT, first):
+            continue
+        kept.append(first if re.match(MODE_ROW, row) else row.rstrip())
+    return kept
+
+
 _FOLDED = re.compile(r"\[Pastedtext#\d+(?:\+(\d+)lines?)?\]")
 
 
@@ -174,7 +194,7 @@ class ClaudeCodeAdapter:
     def input_view(self, raw):
         text, unknown = legacy.display_text(raw)
         found = None if unknown else composer(text)
-        return "" if found is None else "\n".join(found[1] + found[2])
+        return "" if found is None else "\n".join(found[1] + stable_footer(found[2]))
 
     def observe(self, raw, binding, protocol=None):
         text, controls = legacy.display_text(raw)

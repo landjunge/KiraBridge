@@ -62,7 +62,9 @@ def test_preserve_draft_across_dynamic_chrome(target, frame):
     )
     result = subprocess.run([node, "-"], input=program, text=True, capture_output=True, timeout=5)
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == [True, True, False, False, True, False]
+    # Claude alone: a one-line field that becomes exactly the pasted text was a predicted
+    # prompt, not a draft. Everywhere else a vanished draft stays a failed insertion.
+    assert json.loads(result.stdout) == [True, True, False, False, True, target == "claude"]
 
 
 @pytest.mark.parametrize("model", ["GPT-6", "gpt-6"])
@@ -87,3 +89,42 @@ def test_dynamic_codex_guard_keeps_queue_hint_and_rejects_ambiguous_continuation
     result = subprocess.run([node, "-"], input=script, text=True, capture_output=True, timeout=5)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [True, False, False, False]
+
+
+def test_claude_guard_ignores_background_agents_but_not_mode_draft_or_dialog():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node unavailable")
+    rule = "─" * 20
+
+    def frame(text, tasks=5, seconds=6, mode="auto mode on"):
+        return (
+            f"⏺ Fertig.\n{rule}\n❯ {text}\n{rule}\n"
+            f"  ⏵⏵ {mode} (shift+tab to cycle) · {tasks} background tasks · ← 2 agents\n"
+            f"  ⏺ main\n  ◯ general-purpose  Retesting   1h 6m {seconds}s · ↓ 163.7k tokens"
+        )
+
+    old = frame("Führe die Tests aus")
+    ticked = frame("Führe die Tests aus", tasks=4, seconds=7)
+    program = (
+        "function accepts(frame){try{"
+        + native_composer_guard("claude", old, "frame")
+        + "return true;}catch(e){return false;}}"
+        + native_paste_source("claude", old, "Bitte weiter")
+        + "console.log(JSON.stringify(["
+        + ",".join(
+            f"accepts({json.dumps(value)})"
+            for value in (
+                ticked,
+                frame("Führe die Tests aus", mode="bypass permissions on"),
+                frame("Führe die Tests nicht aus"),
+                ticked + "\nApproval required",
+            )
+        )
+        + f",observedPaste({json.dumps(old)},{json.dumps(frame('Bitte weiter', 4, 8))},100)"
+        + f",observedPaste({json.dumps(old)},{json.dumps(frame('X Bitte weiter'))},100)"
+        + "]));"
+    )
+    result = subprocess.run([node, "-"], input=program, text=True, capture_output=True, timeout=5)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [True, False, False, False, True, False]

@@ -6,6 +6,7 @@ from test_session_return import key_visible, literal_visible, visible  # noqa: F
 from test_visible_handoff import callback
 
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
+from kirabridge.cli_adapters.rendering import replaced_suggestion
 
 
 def frame(cli, text, n=1):
@@ -98,7 +99,7 @@ async def test_no_return_for_failed_proof(key_visible, monkeypatch, change):  # 
 
     async def insert(*a, **kwargs):
         calls.append("paste")
-        transport["text"] = frame("claude", "B")
+        transport["text"] = frame("claude", "XB")
 
     monkeypatch.setattr(bridge.sessions.terminal_app, "insert", insert)
     with pytest.raises((BridgeError, UncertainExecution)):
@@ -186,3 +187,62 @@ def test_group_focus_is_distinct_from_the_explicit_window_and_tty(visible):  # n
     ):
         with pytest.raises(BridgeError):
             bridge.sessions.explicit_agent_binding({**row, **conflict})
+
+
+# Frames as Claude Code 2.x drew them on 2026-12-24: the predicted next prompt is plain
+# text in the composer, and background agents tick below it every second.
+def claude_frame(text, seconds=6):
+    return (
+        f"⏺ Fertig.\n{RULE}\n❯ {text}\n{RULE}\n"
+        "  ⏵⏵ auto mode on (shift+tab to cycle) · 5 background tasks · ← 2 agents · ↓ to manage\n"
+        "  ⏺ main\n"
+        "  ◯ general-purpose  Retesting Calendar card      "
+        f"1h 6m {seconds}s · ↓ 163.7k tokens"
+    )
+
+
+@pytest.mark.parametrize(
+    "old,submits",
+    [
+        ("Führe die Tests aus", True),
+        ("[Pasted text #1 +4 lines]", False),
+        ("erste Zeile\n  zweite Zeile", False),
+    ],
+)
+async def test_suggestion_vanishes_on_paste_and_return_is_sent_once(
+    key_visible,  # noqa: F811
+    monkeypatch,
+    old,
+    submits,
+):
+    bridge, transport, row, observed = key_visible
+    configure(bridge, row, "claude")
+    transport["text"] = claude_frame(old)
+    calls = []
+
+    async def insert(pane, text, **guards):
+        calls.append(text)
+        transport["text"] = claude_frame(text, 7)
+
+    async def enter(pane, **guards):
+        assert guards["expected_screen"] == claude_frame("Bitte weiter", 7)
+        calls.append("Return")
+
+    monkeypatch.setattr(bridge.sessions.terminal_app, "insert", insert)
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_return", enter)
+    args = dict(pane_id=row["pane_id"], expected_pid=900, text="Bitte weiter")
+    if submits:
+        result = await send(bridge, args)
+        assert result["submitted"] and result["return_sent"] and not result["draft_preserved"]
+        assert calls == ["Bitte weiter", "Return"]
+    else:
+        with pytest.raises(UncertainExecution):
+            await send(bridge, args)
+        assert calls == ["Bitte weiter"]
+
+
+def test_a_real_draft_that_survives_the_paste_is_not_a_suggestion():
+    before = claude_frame("mein Entwurf")
+    assert not replaced_suggestion("claude", before, claude_frame("mein EntwurfB"), "B")
+    assert replaced_suggestion("claude", before, claude_frame("B", 9), "B")
+    assert not replaced_suggestion("codex", "› alt", "› B", "B")

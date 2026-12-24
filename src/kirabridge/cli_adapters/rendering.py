@@ -619,13 +619,19 @@ function widget(screen) {
      .map(s=>kind==='codex'&&(/^[ \t]*(?:GPT-|gpt-)/.test(s)||navigation.test(s.trim()))?
          s.replace(/[ \t]+⚠ \d+ warnings? · f2 to view$/,''):s);
  const content=field.map(s=>s.replace(/ \u200b$/,'').trimEnd()).join('\n');
- return {raw:rows.slice(start,end),footer,field:content};
+ // Claude: background agents and counters tick below the composer all the time.
+ const steady=kind!=='claude'?footer:footer.filter(s=>!(new RegExp(__AGENT__)).test(s))
+     .map(s=>[s,s.trim().split(' · ')[0].replace(' (shift+tab to cycle)','')])
+     .filter(([s,first])=>!(new RegExp(__VOLATILE__)).test(first))
+     .map(([s,first])=>(new RegExp(__MODE__)).test(s)?first:s);
+ return {raw:rows.slice(start,end),footer:steady,field:content};
 }
 """
 
 
 def _widget_source(target):
     from ._legacy_readiness import _DIALOG, STATUS_ROW
+    from .claude import AGENT_ROW, MODE_ROW, VOLATILE_HINT
 
     if target in {"gemini", "copilot"}:
         from .extra_tui import field_source
@@ -634,9 +640,16 @@ def _widget_source(target):
             "\nfunction widget(screen){const field=extraField(screen);"
             "return field===null?null:{field};}\n"
         )
-    return _NATIVE_FIELD.replace("__STATUS__", json.dumps("^" + STATUS_ROW + "$")).replace(
-        "__DIALOG__", json.dumps(_DIALOG.pattern)
-    )
+    source = _NATIVE_FIELD
+    for marker, pattern in (
+        ("__STATUS__", "^" + STATUS_ROW + "$"),
+        ("__DIALOG__", _DIALOG.pattern),
+        ("__AGENT__", AGENT_ROW),
+        ("__VOLATILE__", VOLATILE_HINT),
+        ("__MODE__", MODE_ROW),
+    ):
+        source = source.replace(marker, json.dumps(pattern))
+    return source
 
 
 def native_composer_guard(target, expected_screen, frame_expression):
@@ -662,10 +675,32 @@ def native_composer_guard(target, expected_screen, frame_expression):
     )
 
 
+# A suggestion is one plain line. Pasted blocks and images are always the user's own.
+_NEVER_SUGGESTED = r"\n|\[(?:Pasted text|Image) "
+
+
+def replaced_suggestion(target, before, after, text):
+    """Claude Code shows a predicted next prompt that reads exactly like a draft.
+
+    Typed input survives a paste, a suggestion vanishes. So when the field held
+    something before and now holds exactly the inserted text, nothing was typed there.
+    """
+    from ._legacy_readiness import composer_field
+    from .claude import _compact, folded_paste
+
+    if target not in {"claude", "local"}:
+        return False
+    old, new = composer_field(target, before), composer_field(target, after)
+    if not old or not new or not _compact(text) or re.search(_NEVER_SUGGESTED, old):
+        return False
+    return _compact(new) == _compact(text) or folded_paste(new, text)
+
+
 def native_paste_source(target, expected_screen, text):
     """Check a fresh insertion without matching output elsewhere on the screen."""
     from . import adapter_for
     from ._legacy_readiness import composer_field
+    from .claude import _folded_counts
 
     adapter = adapter_for(target)
     draft = composer_field(target, expected_screen)
@@ -687,6 +722,14 @@ def native_paste_source(target, expected_screen, text):
         + json.dumps(text)
         + ";"
         + "if(old&&old!==a.field)return false;"
+        # See replaced_suggestion: a real draft survives a paste, a suggestion does not.
+        + "if(old&&kind==='claude'&&!(new RegExp("
+        + json.dumps(_NEVER_SUGGESTED)
+        + ")).test(old)){const c=s=>s.replace(/\\s+/g,'');"
+        + "const m=/^\\[Pastedtext#\\d+(?:\\+(\\d+)lines?)?\\]$/.exec(c(b.field));"
+        + "if(c(b.field)===c(added)||m&&"
+        + json.dumps(sorted(_folded_counts(text)))
+        + ".includes(m[1]===undefined?0:Number(m[1])))return true;}"
         + "let i=0;while(i<old.length&&old[i]===b.field[i])i++;"
         + "let j=old.length;while(j&&old[j-1]===b.field[j-1+added.length])j--;"
         + "if(b.field.length===old.length+added.length&&"

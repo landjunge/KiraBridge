@@ -185,17 +185,16 @@ def git_blob(commit, name):
     return subprocess.check_output(["git", "show", f"{commit}:{name}"])
 
 
-def intel_release_pins(commit, version):
-    """Read the exact Intel RC91 source manifest before any output or wheel step."""
-    data = git_blob(commit, "src/kirabridge/release-versions.json")
-    if hashlib.sha256(data).hexdigest() != (
-        "f4807689bc4affd058c4313e07e8893e74fdc995c4fe824e9eae2c86388dad8e"
-    ):
-        raise SystemExit("Unexpected Intel RC91 release manifest")
-    manifest = json.loads(data)
-    if version != manifest["version"]:
-        raise SystemExit("Intel project and release manifest versions differ")
-    return manifest["repositories"]
+def committed_versions(commit, version):
+    """Validated version and Family pins of the commit, before any output or wheel step."""
+    path = Path(__file__).resolve().parent / "release_version.py"
+    spec = importlib.util.spec_from_file_location("_release_version", path)
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    pins = tool.committed(lambda name: git_blob(commit, name), Path.cwd())
+    if version != pins["version"]:
+        raise SystemExit("Project and release manifest versions differ")
+    return pins
 
 
 def git_blobs(commit, names):
@@ -497,7 +496,7 @@ def build(
     if sys.platform == "darwin" and target != "linux-server":
         desktop_pins = RELEASE_VERSIONS
         if macos_cpu() == "x86_64":
-            desktop_pins = intel_release_pins(commit, version)
+            desktop_pins = committed_versions(commit, version)
         elif version != RELEASE_VERSIONS["version"]:
             raise SystemExit("Project and desktop manifest versions differ")
     license_bytes = Path("LICENSE").read_bytes()
