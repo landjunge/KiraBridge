@@ -2,27 +2,28 @@
  "schema": "kirabridge.logic-live-pin/1",
  "atlas": {
   "repository": "landjunge/KiraBridge-App-Atlas",
-  "commit": "b40990f156b4ffdd40bdbe8d4f9bfb2c35923ec9"
+  "commit": "bae4a8cbfb89ca65462146f6da2e90923bd35557"
  },
  "adapter": {
   "name": "macos.logic.live",
-  "fingerprint": "5517a651a3b137091bc870e87b13e24cd0474730c951268f2d0b78774a026704",
+  "fingerprint": "5994933f274d833f79cba3a8b4521bf9670c51b603ef6f9239b0e310dbd6f7bf",
   "modules": {
-   "appatlas/logic_adapter.py": "c338a779aea0a9ebc555cdb191195ed916dd4ecb550f84eb6c01c8b1f0474162",
-   "appatlas/logic_live.py": "508fb2333d7dffac419aeb5488e0cdda90d0443fdbb7b71c54cd4eab80cc62fb",
+   "appatlas/logic_adapter.py": "f2dd352f99504d9fb60658bef561a73ff08f1c54e9895fe43725468ac620ff95",
+   "appatlas/logic_live.py": "7cddbbca101d92618716d3f277033b1ced3bf3d7f62b95e0a8b23da6110eadc6",
    "appatlas/logic_write.py": "b3bae887cfa9462a6d44a8c362131bfe46a95b1ba5d31a417bf3edacfbdf646d",
    "appatlas/logic_tracks.py": "792d5609bb5137dcc36525a677f38cbbd19c3968dbef8ba46471ed32a2df7791",
    "appatlas/logic_automation.py": "4535ee8b998329849f7fd9e5ab835f37b6548169569f30a001fbac73eddc3068",
-   "appatlas/logic_project.py": "f1a879b77d90c06611cd5527b858c89c57452733d4d3ce3f8418c3358dcc56de"
+   "appatlas/logic_project.py": "f1a879b77d90c06611cd5527b858c89c57452733d4d3ce3f8418c3358dcc56de",
+   "appatlas/logic_routing.py": "21b065ad1c1436aa79f6a635fe338c50a83b85829d09b152def533f7b71fd2d0"
   }
  },
  "card": {
   "id": "macos.com.apple.logic10.live",
-  "version": 4,
-  "actions": 22,
-  "card_json_sha256": "78e21d0b8097f0059eb17e4c354a8af05f935eeb9d89c75366dd771e833d7767",
-  "package": "macos.com.apple.logic10.live-4.kbcard",
-  "package_sha256": "c384221aeeb34554a6cb25d3f0a0bef76cde8f68b301124f4b277f71786151ec",
+  "version": 5,
+  "actions": 29,
+  "card_json_sha256": "77bf4bddb938feb7cb388df82c6986e66448f73ae6c1fcfa32899bf338d24bd6",
+  "package": "macos.com.apple.logic10.live-5.kbcard",
+  "package_sha256": "ff986e1966bbd8311f1c82ecdeaeb5c48e20c76305933cc393c9a099d98c324c",
   "action_digests": {
    "tracks": "e2080630d1d460232a1bd5e498a56d89cd0ef83ebfed298b3d30178b0d50e24b",
    "mixer": "d81af766663172fdef1d03a5f4d0640781c307625a710ee2bbc30a1cd0922e31",
@@ -45,7 +46,14 @@
    "save_project": "377f1921356104b83acbccbae770c7b463386080bf22e223bd217aa1c0fca91e",
    "save_project_as": "a9e12e575537817bf51316e16bd8964c471444a1d4948b90284e75c712e0875e",
    "close_project": "c4846de4f0efff81c877e60bba833b83d01d3faa89b30de360fa1e6b3ea1fc3b",
-   "open_project": "0cdf1b7529bc26647364ea40f046ede4caa1adecbacce11d1b406fe6be974e9b"
+   "open_project": "0cdf1b7529bc26647364ea40f046ede4caa1adecbacce11d1b406fe6be974e9b",
+   "add_send": "8b0a8370f9a6fac0919ff9c9abbdf457ae454e86bcc2835019a8accd23d6ec91",
+   "set_send_level": "3dbc0768a1f5846fc6355e68d7f7957e9097cb0b1822271e6502199c71212863",
+   "set_send_mode": "89b4a7a964004fcfd8e9c6e8070aad5664b39b16442df7fd7f13edc0ddadfe78",
+   "set_send_bypass": "7ea5099038fcf129cfcf96685579705363dd2eda7a9a8065807601b279bbf5a6",
+   "remove_send": "004ae9fcc931e22c02c0fa5d6b01d22d564e9add3e15c2c5669a4617c652754a",
+   "set_output": "ac41e797575335d9e51b105d20d8b89bee423d896e3f5098f2835ec0f73f32b1",
+   "set_input": "467b625bfd45a6fcb362f03bd19b370c7a5304b0a4ade4ad6f6e36d68904395a"
   }
  }
 }
