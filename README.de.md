@@ -38,7 +38,7 @@
 
 **Intel-Mac:** Der DMG-Knopf installiert nur die Desktop-App. Für die App **und** den KiraBridge-Dienst brauchst du `KiraBridge-macos.tar.gz` aus dem Intel-Release. Folge dafür der Anleitung weiter unten.
 
-**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Der Quellstand auf `main` ist derzeit **0.8.0rc88**; dafür ist kein Installer veröffentlicht. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
+**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Der Quellstand auf `main` ist derzeit **0.8.0rc91**; dies ist keine neue öffentliche Release. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
 
 Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Die veröffentlichte Windows-x64-Vorabversion ist ein eigenständiges ZIP. Folge zur Einrichtung der verlinkten Windows-Anleitung. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
 
@@ -60,7 +60,7 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 [ChatGPT verbinden](docs/CHATGPT.md) ist ein eigener Schritt nach der Installation. Der Download und die Installation verbinden dein Konto noch nicht.
 
 <!-- family-discovery-v1 -->
-### Die KiraBridge Family
+## Die KiraBridge Family
 
 **Sag, was erledigt werden soll. Lass mehrere KI-CLIs an einem gemeinsamen Auftrag arbeiten.**
 
@@ -384,7 +384,7 @@ Der Beobachtungsexport für Agent Authority enthält die Auftragskennung bei eig
 
 Speichere die Segmente für jede zurückgegebene `source_id` in einem eigenen Ordner. Exporte mit sichtbaren Teamreferenzen verwenden `kb-work-`, bisherige Exporte `kb-audit-`. Beginne bei geänderter Sichtbarkeit eine getrennte Sammlung. Bei verlorener Buchungsantwort bleibt das Ergebnis unbekannt. KiraBridge wiederholt die Buchung nicht automatisch.
 
-Der aktuelle macOS-Entwicklungsstand paketiert ein separat quellgepinntes **KirOS.app** neben KiraBridge in der versionierten Release; der veröffentlichte RC84 enthält diese Ergänzung noch nicht. Im aktualisierten Kandidaten öffnet das **KirOS**-Icon dieses Fenster; beide nativen Apps nutzen denselben Magneten in der Titelleiste, Teams und Layouts bleiben gespeichert. Eine unabhängig installierte KirOS-App und laufende KirOS-Sitzungen bleiben erhalten.
+Der aktuelle macOS-Entwicklungsstand paketiert ein separat quellgepinntes **KirOS.app** neben KiraBridge in der versionierten Release; der veröffentlichte RC84 enthält diese Ergänzung noch nicht. Im aktualisierten Kandidaten öffnet das **KirOS**-Icon dieses Fenster; beide nativen Apps nutzen denselben Magneten in der Titelleiste, Teams und Layouts bleiben gespeichert. Eine unabhängig installierte KirOS-App und laufende KirOS-Sitzungen bleiben erhalten. Der macOS-Installer lässt außerdem unabhängig nachgewiesene native CLI-Sitzungen beim Dienstupdate geöffnet. Tatsächliche Bridge-Zustellarbeit oder unklare Aufträge werden davon unterschieden. Der Debian-Installer führt keine macOS-LaunchAgent-Prüfungen aus.
 Im Entwicklungsstand bereitet der macOS-Installer den KiraBridge-Ordner unter
 dem von `kirabridge paths` gemeldeten Family-Stamm vor. Standard ist
 `~/Library/Application Support/KiraBridge Family/KiraBridge`; vorhandene Ordner
