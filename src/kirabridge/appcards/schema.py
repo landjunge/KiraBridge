@@ -1,8 +1,10 @@
-"""Strict validation of `kb-appcard/1` manifests. Cards are data, never code."""
+"""Strict validation of `kb-appcard/1` and `/2` manifests. Cards are data, never code."""
 
 import hashlib
 import json
 import re
+
+from .flags import FLAGS, REQUIRED
 
 FORMAT = "kb-appcard/1"
 PLATFORMS = ("macos", "windows", "linux")
@@ -19,7 +21,8 @@ ROUTES = {
     "visual": {"anchor", "action"},
 }
 # Optional fields per kind. Apple events are limited to these verbs; no script text anywhere.
-OPTIONAL = {"apple_event": {"property"}}
+# cli "stdout": output_file parameter that receives what the tool prints.
+OPTIONAL = {"apple_event": {"property"}, "cli": {"stdout"}}
 APPLE_EFFECTS = {
     "get": "read",
     "exists": "read",
@@ -28,6 +31,11 @@ APPLE_EFFECTS = {
     "duplicate": "write",
     "move": "write",
     "delete": "destructive",
+    # Group membership, and files into or out of an app's library.
+    "add": "write",
+    "remove": "write",
+    "import": "write",
+    "export": "write",
 }
 TERM = re.compile(r"[a-zA-Z][a-zA-Z ]{0,60}")
 PARAM_TYPES = ("input_file", "output_file", "text", "integer", "boolean", "choice", "app_object")
@@ -47,17 +55,21 @@ def digest(value):
     return hashlib.sha256(value if isinstance(value, bytes) else canonical(value)).hexdigest()
 
 
+FORMAT_2 = "kb-appcard/2"
+
+
 def action_digest(card, action, route):
     """Binds a receipt to app, parameters and one route. Any change voids the receipt."""
-    return digest(
-        {
-            "app": card["app"]["id"],
-            "platform": card["platform"],
-            "action": action["id"],
-            "params": action["params"],
-            "route": route,
-        }
-    )
+    bound = {
+        "app": card["app"]["id"],
+        "platform": card["platform"],
+        "action": action["id"],
+        "params": action["params"],
+        "route": route,
+    }
+    if card.get("format") == FORMAT_2:
+        bound.update(capability=action["capability"], on_existing=action.get("on_existing"))
+    return digest(bound)
 
 
 def need(condition, message):
@@ -103,7 +115,7 @@ def validate(card):
         card,
         ("format", "id", "version", "platform", "app", "compat", "layers", "actions", "origin"),
     )
-    need(card["format"] == FORMAT, "unsupported format")
+    need(card["format"] in (FORMAT, FORMAT_2), "unsupported format")
     ident(card["id"], "id")
     need(type(card["version"]) is int and card["version"] >= 1, "version: integer >= 1")
     need(card["platform"] in PLATFORMS, "platform: unsupported")
@@ -134,23 +146,58 @@ def validate(card):
     need(isinstance(card["actions"], list) and card["actions"], "actions: required")
     unique(card["actions"], "actions")
     for action in card["actions"]:
-        validate_action(action, layers)
+        validate_action(action, layers, card["format"] == FORMAT_2)
     return card
 
 
-def validate_action(action, layers):
+def validate_param(spec, where, second):
+    extra = ("choices", "kind", "min", "max", "unit") if second else ("choices",)
+    keys(spec, ("type",), extra, where)
+    need(spec["type"] in PARAM_TYPES, f"{where}: type")
+    if spec["type"] == "choice":
+        strings(spec.get("choices"), f"{where}.choices")
+    if not second:
+        return
+    is_file = spec["type"] in ("input_file", "output_file")
+    need(
+        ("kind" in spec) == is_file and spec.get("kind", "file") in ("file", "directory"),
+        f"{where}: files need a kind of file or directory",
+    )
+    bounds = [spec[k] for k in ("min", "max") if k in spec]
+    need(spec["type"] == "integer" or not (bounds or "unit" in spec), f"{where}: integers only")
+    need(all(type(b) is int for b in bounds) and bounds == sorted(bounds), f"{where}: bounds")
+    if "unit" in spec:
+        text(spec["unit"], f"{where}.unit", 20)
+
+
+def validate_action(action, layers, second=False):
     where = f"action {action.get('id')}"
-    keys(action, ("id", "title", "params", "routes"), ("layer", "effect"), where)
+    required = ("id", "title", "params", "routes") + (("capability", "effect") if second else ())
+    keys(
+        action,
+        required,
+        ("layer", "effect") + (("intents", "on_existing") if second else ()),
+        where,
+    )
     text(action["title"], where)
     need(action.get("effect", "read") in ("read", "write", "destructive"), f"{where}: effect")
     need("layer" not in action or action["layer"] in layers, f"{where}: unknown layer")
     need(isinstance(action["params"], dict), f"{where}: params")
     for name, spec in action["params"].items():
         need(re.fullmatch(r"[a-z_]+", name), f"{where}: param name {name!r}")
-        keys(spec, ("type",), ("choices",), f"{where}.{name}")
-        need(spec["type"] in PARAM_TYPES, f"{where}.{name}: type")
-        if spec["type"] == "choice":
-            strings(spec.get("choices"), f"{where}.{name}.choices")
+        validate_param(spec, f"{where}.{name}", second)
+    if second:
+        ident(action["capability"], f"{where}.capability")
+        writes = any(s["type"] == "output_file" for s in action["params"].values())
+        need(
+            ("on_existing" in action) == writes
+            and action.get("on_existing", "fail") in ("fail", "replace"),
+            f"{where}: actions with an output need on_existing fail or replace",
+        )
+        if "intents" in action:
+            keys(action["intents"], (), ("de", "en"), f"{where}.intents")
+            for language, phrases in action["intents"].items():
+                strings(phrases, f"{where}.intents.{language}")
     need(isinstance(action["routes"], list) and action["routes"], f"{where}: routes required")
     unique(action["routes"], f"{where}.routes")
     for route in action["routes"]:
@@ -184,3 +231,27 @@ def validate_action(action, layers):
         if kind == "cli":
             ident(route["tool"], f"{where}.tool")
             strings(route["args"], f"{where}.args")
+            for arg in route["args"]:
+                # Paths come only from parameters. A card must not name a place of its own,
+                # nor extend a given path to somewhere else.
+                literal = PLACEHOLDER.sub("", arg)
+                need(
+                    not any(mark in literal for mark in ("/", "\\", "..", "~")),
+                    f"{where}: literal path in argument {arg!r}",
+                )
+            tool = route["tool"]
+            if tool in FLAGS:
+                for arg in route["args"]:
+                    need(
+                        not arg.startswith("-") or arg in FLAGS[tool],
+                        f"{where}: {tool} switch {arg!r} is not reviewed",
+                    )
+                when, switch = REQUIRED.get(tool, (set(), None))
+                if switch and (when is None or when & set(route["args"])):
+                    need(switch in route["args"], f"{where}: {tool} requires {switch}")
+            if "stdout" in route:
+                found = PLACEHOLDER.fullmatch(str(route["stdout"]))
+                need(
+                    found and action["params"][found[1]]["type"] == "output_file",
+                    f"{where}: stdout must be an output_file placeholder",
+                )

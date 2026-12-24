@@ -450,8 +450,9 @@ Local paid execution requires macOS, a pinned reservation contract and an unambi
 
 **App cards — development source.** Card packages from KiraBridge App Atlas can be
 imported, listed and run: in the Mac app under **Tools → App cards**, in the console, or with the `appcard.run`
-task, under the normal KiraBridge permissions. Running them needs the separate
-KiraBridge App Adapters library. Not part of a published release. Details (German):
+task, under the normal KiraBridge permissions. App actions need the separate
+KiraBridge App Adapters library, system tools the App Atlas runner. New card versions can be
+taken over from a chosen folder. Not part of a published release. Details (German):
 [App cards](docs/APP-CARDS.md).
 
 ## Downloads

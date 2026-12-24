@@ -92,3 +92,59 @@ async def test_missing_adapter_fails_before_anything_is_sent(bridge, monkeypatch
         await execute.execute_appcard(args, scope, running)
     assert error.value.code == "adapter_unavailable" and sent == []
     assert capability_for("appcard.run") == "accessibility.action"
+
+
+def test_tool_arguments_stay_inside_the_callers_roots(tmp_path):
+    root = tmp_path.resolve() / "root"
+    root.mkdir()
+    (tmp_path / "secret").write_text("x")
+    (root / "leaf").symlink_to(tmp_path / "secret")
+    scope = PathScope([str(root)])
+    action = {
+        "params": {"source": {"type": "input_file"}, "text": {"type": "text"}},
+        "routes": [{"kind": "cli"}],
+    }
+    card = {"app": {"id": "com.apple.cp"}}
+    good = {"source": str(root / "a"), "text": "Guten Tag"}
+    execute.check_params(card, action, good, scope)
+    for changes in (
+        {"source": str(root / "leaf")},
+        {"text": str(tmp_path / "secret")},
+        {"text": "../secret"},
+        {"text": "~/secret"},
+    ):
+        with pytest.raises(BridgeError):
+            execute.check_params(card, action, {**good, **changes}, scope)
+    assert execute.working_folder(action, good, scope) is None
+    files = {"params": {"source": {"type": "input_file"}}}
+    assert execute.working_folder(files, good, scope) == str(root)
+
+
+@pytest.mark.parametrize("result", ["done", "failed", "blocked", "uncertain"])
+def test_tool_outcomes_keep_an_unclear_call_unknown(result):
+    class Blocked(Exception):
+        pass
+
+    class Uncertain(Exception):
+        pass
+
+    def run(card, route, values, cwd):
+        assert cwd.is_dir()
+        if result == "blocked":
+            raise Blocked("tool not available: x")
+        if result == "uncertain":
+            raise Uncertain("timeout")
+        return {"accepted": result == "done", "error": None}
+
+    plan = {
+        "runner": SimpleNamespace(run=run, Blocked=Blocked, Uncertain=Uncertain),
+        "card": {},
+        "route": {},
+        "values": {},
+        "cwd": None,
+    }
+    if result == "uncertain":
+        with pytest.raises(UncertainExecution):
+            execute.run_tool(plan)
+    else:
+        assert execute.run_tool(plan)["success"] is (result == "done")

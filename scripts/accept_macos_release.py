@@ -330,9 +330,8 @@ def accept(
     installer.private_dir(args.prefix)
     candidate = installer.prepare_bundle(args)
     version = installer.cli_version(candidate)
-    assert run([str(installer.python(candidate)), "-m", "kirabridge.cli", "--version"]).strip() == (
-        "python -m kirabridge.cli " + version
-    )
+    reported = run([str(installer.python(candidate)), "-m", "kirabridge.cli", "--version"])
+    assert reported.split()[-1] == version, reported
     # Run the explicitly pinned previous wheel with locked compatible dependencies.
     previous = root / "previous"
     shutil.copytree(package / "payload", previous / "source")

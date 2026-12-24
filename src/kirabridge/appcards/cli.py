@@ -34,12 +34,22 @@ def summary(item: dict) -> dict:
 
 
 def execute(args) -> dict:
+    if args.action == "source":
+        listed = [str(p) for p in library.sources(runtime.store())]
+        for name in args.packages:
+            try:
+                listed = library.add_source(runtime.store(), Path(name))
+            except (OSError, ValueError) as exc:
+                return {"sources": listed, "failed": [{"package": name, "error": str(exc)}]}
+        return {"sources": listed, "problems": library.sync(runtime.store())}
     if args.action == "list":
+        problems = library.sync(runtime.store())
         return {
+            "problems": problems,
             "cards": [
                 c if "error" in c else summary(c)
                 for c in library.cards(runtime.store(), runtime.host_platform())
-            ]
+            ],
         }
     imported, failed = [], []
     for name in args.packages:

@@ -87,3 +87,90 @@ def test_direct_import_is_never_trusted():
     assert status.rank(subject, action, [receipt], host)[0]["status"] == "reported"
     without_adapter = {**host, "adapter": None}
     assert status.rank(subject, action, [receipt], without_adapter)[0]["status"] == "unverified"
+
+
+def tool_card():
+    return {
+        "format": "kb-appcard/2",
+        "id": "macos.cp",
+        "version": 2,
+        "platform": "macos",
+        "app": {"id": "com.apple.cp", "name": "cp"},
+        "compat": {
+            "builds": [{"version": "1", "build": "2"}],
+            "archs": ["x86_64"],
+            "locales": ["de"],
+        },
+        "layers": [],
+        "origin": {"author": "test", "sources": ["test"]},
+        "actions": [
+            {
+                "id": "copy-file",
+                "capability": "file.copy",
+                "effect": "write",
+                "on_existing": "fail",
+                "title": "Copy",
+                "params": {
+                    "source": {"type": "input_file", "kind": "file"},
+                    "target": {"type": "output_file", "kind": "file"},
+                },
+                "routes": [
+                    {"id": "cli", "kind": "cli", "tool": "cp", "args": ["{source}", "{target}"]}
+                ],
+            }
+        ],
+    }
+
+
+def test_version_2_receipts_are_bound_to_the_running_code_and_varied_cases():
+    subject = tool_card()
+    schema.validate(subject)
+    action = subject["actions"][0]
+    route = action["routes"][0]
+    host = {
+        "platform": "macos",
+        "app_id": "com.apple.cp",
+        "arch": "x86_64",
+        "locale": "de",
+        "version": "1",
+        "build": "2",
+        "adapter": None,
+        "path": {"cli": "runner-code"},
+    }
+    receipt = {
+        "format": "kb-receipt/1",
+        "mode": "native",
+        "digest": schema.action_digest(subject, action, route),
+        "host": {"build": "2", "arch": "x86_64", "locale": "de"},
+        "cases": dict.fromkeys(status.REQUIRED, "pass"),
+        "path": "runner-code",
+        "variants": 3,
+        "runs": 5,
+        "passed": 5,
+    }
+
+    def state(**changes):
+        return status.route_status(subject, action, route, [{**receipt, **changes}], host)
+
+    assert state() == "reported"
+    assert state(path="other-code") == state(variants=2) == "unverified"
+    # Changing what an action promises voids its receipt.
+    action["on_existing"] = "replace"
+    assert state() == "unverified"
+    with pytest.raises(schema.CardError):
+        subject["actions"][0]["routes"][0]["args"] = ["-X", "{source}", "{target}"]
+        schema.validate(subject)
+
+
+def test_new_versions_are_taken_over_from_a_source_folder(tmp_path):
+    root, source = tmp_path / "store", tmp_path / "dist" / "macos"
+    source.mkdir(parents=True)
+    (source / "a-1.kbcard").write_bytes(package.build(card()))
+    library.add_source(root, source)
+    assert library.sync(root) == []
+    (source / "a-2.kbcard").write_bytes(package.build(card(version=2)))
+    (source / "bad-3.kbcard").write_bytes(package.build(card(version=3)))
+    (source / "SHA256SUMS").write_text(f"{'0' * 64}  bad-3.kbcard\n")
+    problems = library.sync(root)
+    assert [c["card"]["version"] for c in library.cards(root, "macos")] == [2]
+    assert problems == ["bad-3.kbcard: does not match SHA256SUMS"]

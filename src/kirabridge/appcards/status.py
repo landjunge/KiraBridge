@@ -3,6 +3,7 @@
 from . import schema
 
 MIN_REPEATS = 5
+MIN_VARIANTS = 3
 REQUIRED = ("positive", "negative", "control_unchanged")
 GUI_REQUIRED = ("wrong_window", "restart", "layout_change")
 # Routes that act on a window. CLI and Apple events address files and objects directly.
@@ -46,6 +47,18 @@ def passes(receipt, card, action, route, host, mode):
                 or receipt.get("adapter", {}).get("sha256") == host.get("adapter")
             )
             and all(receipt["cases"].get(name) == "pass" for name in required)
+            # Version 2 asks for differing situations and binds the code that runs a tool.
+            # Apple events are bound by the adapter fingerprint above; "path" is Atlas' own.
+            and (
+                card.get("format") != schema.FORMAT_2
+                or (
+                    receipt["variants"] >= MIN_VARIANTS
+                    and (
+                        route["kind"] == "apple_event"
+                        or receipt["path"] == host.get("path", {}).get(route["kind"])
+                    )
+                )
+            )
             and receipt["runs"] >= MIN_REPEATS
             and receipt["passed"] == receipt["runs"]
         )
@@ -118,10 +131,10 @@ def rank(card, action, receipts, host, **trust):
             }
         )
     big = float("inf")
+    # Beyond the required repeats, more runs say nothing about which route is better.
     rows.sort(
         key=lambda r: (
             -ORDER.index(r["status"]),
-            -r["runs"],
             r.get("p95_ms", big),
             r.get("cpu_ms", big),
             r.get("max_rss_kb", big),

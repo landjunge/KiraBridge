@@ -470,8 +470,9 @@ Lokale Bezahlaufträge erfordern macOS, einen geprüften Reservierungsvertrag un
 
 **App-Karten — Entwicklungsstand.** Kartenpakete aus KiraBridge App Atlas lassen sich
 importieren, auflisten und ausführen: in der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole oder als
-Auftrag `appcard.run`, mit den normalen KiraBridge-Rechten. Zum Ausführen ist die
-separate Bibliothek KiraBridge App Adapters nötig. In keinem veröffentlichten Release
+Auftrag `appcard.run`, mit den normalen KiraBridge-Rechten. App-Aktionen brauchen die
+separate Bibliothek KiraBridge App Adapters, Systemwerkzeuge den Ausführer aus App Atlas.
+Neue Kartenfassungen lassen sich aus einem gewählten Ordner übernehmen. In keinem veröffentlichten Release
 enthalten. Details: [App-Karten](docs/APP-CARDS.md).
 
 ## Downloads

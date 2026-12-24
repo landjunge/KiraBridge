@@ -3,9 +3,10 @@
 ```sh
 kirabridge appcards import PFAD.kbcard [WEITERE.kbcard …]
 kirabridge appcards list
+kirabridge appcards source ORDNER   # neue Kartenfassungen automatisch übernehmen
 ```
 
-Format und Vertrag (`kb-appcard/1`) gehören dem eigenständigen Werkzeug KiraBridge App Atlas.
+Format und Vertrag (`kb-appcard/1` und `/2`) gehören dem eigenständigen Werkzeug KiraBridge App Atlas.
 
 - Pakete werden nur im Speicher gelesen und vollständig geprüft. Unbekannte Felder, fremde
   Einträge und falsche Beleg-Prüfsummen führen zur Ablehnung.
@@ -16,6 +17,27 @@ Format und Vertrag (`kb-appcard/1`) gehören dem eigenständigen Werkzeug KiraBr
 - Belege für Apple Events gelten nur mit genau dem geprüften Stand von KiraBridge App
   Adapters (siehe unten). Sonst `unverified`.
 - Der Import erteilt keine Rechte.
+
+## Automatische Übernahme
+
+KiraBridge liest beim Öffnen der Ansicht, bei `list` und vor jeder Ausführung die mit
+`appcards source` gewählten Ordner und `<Datenordner>/appcards/incoming/`. Jede neue
+`card.version` wird gespeichert, die höchste gilt. Liegt im Ordner eine `SHA256SUMS`, muss
+die Datei dazu passen. Derselbe Versionsstand mit anderem Inhalt wird nicht übernommen und
+als Hinweis angezeigt. Signierte Kataloge gibt es noch nicht.
+
+## Kartenstandard 2 und Systemwerkzeuge
+
+- `/2` nennt je Aktion `capability`, `effect` und `on_existing`; Belege verlangen mindestens
+  drei verschiedene Situationen. `/1` bleibt lesbar.
+- `cli`-Routen laufen nur mit dem Ausführer von App Atlas: im selben Python installiert oder
+  als Ordner `appatlas` unter `<Datenordner>/appcards/atlas/`. Er enthält die Werkzeugtabelle
+  und die Schalterregeln. Ein Beleg gilt nur für genau diesen Ausführungscode.
+- Werkzeugkarten gehören zum macOS-Stand, nicht zu einer App.
+- Pfade (auch in Textfeldern) müssen in den erlaubten Wurzeln liegen; `..` und Verknüpfungen
+  werden abgewiesen. Ohne freien Text läuft das Werkzeug in der Wurzel der ersten
+  Quelldatei, sonst in einem leeren Ordner.
+- Apple-Belege in `/2` binden an `execution_fingerprint` aus App Adapters ab 0.3.0.
 
 ## Ausführen
 
@@ -35,7 +57,7 @@ In der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole unter **App-Ka
 - Der Kartenstatus steht im Ergebnis (`card_status`). Er sperrt nichts: Auch eine Karte
   ohne passenden Beleg läuft, wenn das Recht dafür da ist.
 - Unklarer Ausgang bleibt `unknown` und wird nicht wiederholt.
-- Ausgeführt werden nur `apple_event`-Routen, und nur mit KiraBridge App Adapters: im selben
+- Ausgeführt werden `apple_event`- und `cli`-Routen. Apple-Ereignisse brauchen KiraBridge App Adapters: im selben
   Python installiert oder als Ordner `kirabridge_app_adapters` unter
   `<KiraBridge-Datenordner>/appcards/adapters/`. KiraBridge liefert die Bibliothek nicht mit.
 - macOS fragt je App nach der Freigabe „Automation“.
@@ -56,3 +78,10 @@ Aus App Atlas `6c0ef66`, geprüft mit App Adapters v0.1.0 (`712f44c`), macOS x86
 
 Mit diesem Adapterstand im Python-Pfad stehen alle 53 Aktionen auf `reported` (unsigniert).
 Die Schreibaktionen für Notizen sind nur durch erneutes Lesen in Notizen geprüft.
+
+## Werkzeugkarten, Stand 24.12.2026
+
+Aus App Atlas `604cc58` (Zweig `feat/card-standard-2`): 22 Pakete `/2` mit 270 Aktionen,
+macOS 15.7.4 (24G517) x86_64, Deutsch. Alle 270 liefen am 24.12.2026 einmal über den
+Ausführungsweg von KiraBridge und wurden von den Prüfern aus App Atlas bestätigt.
+Apple-Karten in `/2` liegen noch nicht vor.
