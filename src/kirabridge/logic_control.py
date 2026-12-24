@@ -3,6 +3,7 @@
 import asyncio
 import math
 import re
+import time
 
 from . import logic_mixer as mixer
 from . import logic_patches as patches
@@ -14,9 +15,14 @@ class Halt(Exception):
 
 
 class Logic:
-    def __init__(self, read, submit, project, track, request_id):
+    number = None
+    # One call stays short; a long fader travel continues with the next request.
+    step_seconds = 20
+
+    def __init__(self, read, submit, project, track, request_id, number=None):
         self.read, self.submit = read, submit
         self.project, self.track, self.request_id = project, track, request_id
+        self.number = number
         self.target = {}
         self.steps = []
         self.editor = None
@@ -133,7 +139,8 @@ class Logic:
             self.track = original
         group = patches._one(await self.children(self.window), "AXGroup", "Mixer")
         area = patches._one(await self.children(group), "AXLayoutArea")
-        return patches._one(await self.children(area), "AXLayoutItem", name)
+        strips = mixer.strips_named(await self.children(area), name)
+        return patches._one(strips, "AXLayoutItem", name)
 
     async def write(self, node, operation, **args):
         await self.check()
@@ -200,6 +207,53 @@ class Logic:
         result = await self.submit(operation, args, step)
         if result.get("state") != "completed":
             raise Halt(result)
+
+    async def step_to(self, node, target):
+        """Move a Logic slider by its own steps, reading each result.
+
+        Logic accepts a written value but moves only one step, so the value is never
+        written. Stop as soon as a step does not bring it closer to the target.
+        """
+        deadline = time.monotonic() + self.step_seconds
+        value = (await self.inspect(node))["element"].get("value")
+        while value != target and time.monotonic() < deadline:
+            live = (await self.inspect(node))["element"]
+            value = live.get("value")
+            if type(value) not in (int, float) or value == target:
+                break
+            action = "increment" if target > value else "decrement"
+            step = f"logic-{self.request_id}-{len(self.steps)}"
+            self.steps.append(step)
+            result = await self.submit(
+                "accessibility.action",
+                {
+                    **self.target,
+                    "element_token": node["element_token"],
+                    "expected_revision": live["revision"],
+                    "action": action,
+                },
+                step,
+            )
+            if result.get("state") != "completed":
+                raise Halt(result)
+            moved = value
+            for _ in range(10):
+                moved = (await self.inspect(node))["element"].get("value")
+                if moved != value:
+                    break
+                await asyncio.sleep(0.03)
+            if type(moved) not in (int, float) or abs(target - moved) >= abs(target - value):
+                return moved
+            value = moved
+        return value
+
+    async def show_mixer(self):
+        """Channel strips exist only while the mixer is open."""
+        if patches._find(await self.children(self.window), "AXGroup", "Mixer"):
+            return
+        _, _, nodes = await self.transport()
+        if not (await self.toggle_mixer(True, nodes))["verified"]:
+            raise ValueError("Logic mixer could not be opened")
 
     async def press(self, node, action="press"):
         await self.write(node, "accessibility.action", action=action)
@@ -393,17 +447,35 @@ class Logic:
             raise ValueError("Recording active or unknown")
         if command in ("previous_track", "next_track"):
             return await mixer.select_neighbor(self, -1 if command == "previous_track" else 1)
+        if command == "select_track" and self.number is None:
+            raise ValueError("Provide track_number together with the track name")
+        if self.number is not None and command in (
+            "select_track",
+            "mute",
+            "solo",
+            "volume",
+            "pan",
+            "insert",
+            "load_patch",
+            "bypass",
+            "parameter",
+        ):
+            chosen = await mixer.select_track(self, self.number)
+            if command == "select_track" or not chosen["verified"]:
+                return chosen
         if command == "mixer":
             return await self.toggle_mixer(value, nodes)
         if command in ("reverb_automation", "pan_automation", "phrase_end_delay"):
             raise ValueError("Passage-based automation and phrase-end delay are unsupported")
         if command == "bypass":
+            await self.show_mixer()
             return await mixer.bypass(self, effect, value)
         if command in ("mute", "solo", "volume", "pan"):
             return {"verified": True, **await mixer.set_mix(self, command, value)}
         if command in ("insert", "load_patch"):
             if state["playing"] not in (False, 0):
                 raise ValueError("Stop playback first")
+            await self.show_mixer()
             if command == "insert":
                 return await patches.insert(self, category, effect, format_name)
             return await patches.load_patch(self, patch)

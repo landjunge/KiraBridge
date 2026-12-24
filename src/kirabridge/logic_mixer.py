@@ -65,14 +65,63 @@ async def selected(ui, headers=None):
         raise ValueError(f"Expected one selected Logic track; found {len(active)}")
     selected = active[0]
     number, name = _identity(selected)
-    if ui.track:
+    if ui.number is not None:
+        # Number and name together identify a track, also among equal names.
+        if number != ui.number or (ui.track and name != ui.track):
+            raise ValueError(f"Selected track is {number} {name!r}, not the requested track")
+    elif ui.track:
         if (
             name != ui.track
             or sum(_label(h).endswith((f"„{name}“", f"“{name}”", f'"{name}"')) for h in headers)
             != 1
         ):
-            raise ValueError("Selected track changed or name is ambiguous")
+            raise ValueError("Selected track changed or name is ambiguous; provide track_number")
     return number, name, selected
+
+
+def _focus_button(controls):
+    return [
+        c
+        for c in controls
+        if c["role"] == "AXRadioButton"
+        and _label(c) in ("Hat Fokus", "Has Focus", "Has focus")
+        and c.get("enabled") is not False
+        and "AXPress" in c.get("actions", ())
+    ]
+
+
+async def select_track(ui, number):
+    """Focus exactly one track by number and name through Accessibility, never the pointer."""
+    if not ui.track:
+        raise ValueError("An exact track name is required")
+    headers = await _headers(ui)
+    prefixes = (f"Spur {number} ", f"Track {number} ")
+    candidates = [h for h in headers if _label(h).startswith(prefixes)]
+    if len(candidates) != 1:
+        raise ValueError(f"No visible track {number}")
+    if _identity(candidates[0]) != (number, ui.track):
+        raise ValueError(f"Track {number} is {_identity(candidates[0])[1]!r}, not {ui.track!r}")
+    expected = {"track": ui.track, "number": number}
+    name, bound, ui.track, ui.number = ui.track, ui.number, None, None
+    try:
+        current, current_name, _ = await selected(ui, headers)
+        before = {"track": current_name, "number": current}
+        if before != expected:
+            radio = _focus_button(await ui.children(candidates[0]))
+            if len(radio) != 1:
+                raise ValueError(f"Track {number} offers no Accessibility focus control")
+            await ui.press(radio[0])
+        after = before
+        for _ in range(5):
+            await ui.check()
+            current, current_name, _ = await selected(ui)
+            after = {"track": current_name, "number": current}
+            if after == expected:
+                return {"verified": True, "before": before, "after": after}
+            await asyncio.sleep(0.1)
+        return {"verified": False, "before": before, "after": after, "expected": expected}
+    finally:
+        ui.track, ui.number = name, bound
 
 
 async def select_neighbor(ui, offset):
@@ -87,14 +136,7 @@ async def select_neighbor(ui, offset):
     )
     target_number, target_name = _identity(candidate)
     controls = await ui.children(candidate)
-    radio = [
-        c
-        for c in controls
-        if c["role"] == "AXRadioButton"
-        and _label(c) in ("Hat Fokus", "Has Focus", "Has focus")
-        and c.get("enabled") is not False
-        and "AXPress" in c.get("actions", ())
-    ]
+    radio = _focus_button(controls)
     if len(radio) == 1:
         await ui.press(radio[0])
     else:
@@ -105,7 +147,7 @@ async def select_neighbor(ui, offset):
     before = {"track": name, "number": number}
     expected = {"track": target_name, "number": target_number}
     after = before
-    ui.track = None
+    bound, ui.track, ui.number = ui.number, None, None
     try:
         for _ in range(5):
             await ui.check()
@@ -115,8 +157,16 @@ async def select_neighbor(ui, offset):
                 return {"verified": True, "before": before, "after": after}
             await asyncio.sleep(0.1)
     finally:
-        ui.track = before["track"]
+        ui.track, ui.number = before["track"], bound
     return {"verified": False, "before": before, "after": after, "expected": expected}
+
+
+def strips_named(strips, name):
+    """Channel strips carry only the name; among equal names use the selected one."""
+    named = [g for g in strips if _label(g) == name]
+    if len(named) > 1:
+        named = [g for g in named if g.get("selected") is True]
+    return named
 
 
 async def _header(ui):
@@ -150,7 +200,7 @@ async def _slots(ui, name):
     layouts = [g for g in await ui.children(mixers[0]) if g["role"] == "AXLayoutArea"]
     if len(layouts) != 1:
         return None
-    strips = [g for g in await ui.children(layouts[0]) if _label(g) == name]
+    strips = strips_named(await ui.children(layouts[0]), name)
     if len(strips) != 1:
         return None
     slots = []
@@ -194,7 +244,10 @@ async def set_mix(ui, control, value):
         if toggle:
             await ui.press(target)
         else:
-            await ui.set_value(target, value)
+            reached = await ui.step_to(target, value)
+            if reached != value:
+                after = await snapshot(ui)
+                return {**after, "verified": False, "requested": value, "before": before[control]}
     for _ in range(4):
         await ui.check()
         after = await snapshot(ui)

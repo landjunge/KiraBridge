@@ -1784,6 +1784,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         editor="",
         parameter="",
         current=None,
+        track_number=None,
         dialog_text="",
         choice=None,
         expected_project=None,
@@ -1817,6 +1818,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 project,
                 track,
                 request_id,
+                track_number,
             )
             try:
                 if command in ("editor", "parameter"):
@@ -2149,6 +2151,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "previous_track",
             "next_track",
             "mixer",
+            "select_track",
             "reverb_automation",
             "pan_automation",
             "phrase_end_delay",
@@ -2164,8 +2167,14 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         effect: str = "",
         format_name: str = "",
         patch: str = "",
+        track_number: int | None = None,
     ) -> dict[str, Any]:
         """Control foreground Logic using exact project and selected track from logic_status.
+        Pass track_number with the track name to bind both: that track is focused through
+        Accessibility first, also when another track has the same name. select_track only
+        focuses it. Volume and pan move by the fader's own steps and are read back; an
+        unverified result names the reached value, continue with a new request_id.
+        Insert, load_patch and bypass open the mixer themselves.
         Use a unique request_id (1-80 letters/digits/_/-). Boolean cycle/mute/solo,
         bypass uses effect and boolean value. Integer raw volume 0..173 or pan 0..128.
         For parameter use exact editor, effect, parameter name and current raw AX value
@@ -2192,6 +2201,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             editor,
             parameter,
             current,
+            track_number=track_number,
         )
 
     @server.tool(annotations=write)

@@ -10,13 +10,16 @@ Entwicklungsstand für Logic Pro 12.2 auf Intel, deutsche Oberfläche. Keine Ins
 |---|---|---|
 | play, stop | keine | Wiedergabeschalter |
 | cycle, mute, solo | value als Boolean | jeweiliger Schalter |
-| volume, pan | value als ganze Zahl 0–173 bzw. 0–128 | Rohwert im Spurkopf, keine dB |
+| select_track | track_number und track | Nummer und Name der gewählten Spur, ohne Maus |
+| volume, pan | value als ganze Zahl 0–173 bzw. 0–128 | Rohwert im Spurkopf, keine dB; schrittweise, jeder Schritt zurückgelesen |
 | insert | category, effect, format_name als exakte Menütexte | bisherige Kette plus Effekt |
 | load_patch | patch als exakter Bibliotheksname | neuer Spurname und geänderte Kette |
 
-Für die letzten beiden Befehle nur eine Software-Instrumentenspur mit sichtbarem Mixer und gestopptem Transport verwenden. Ein Patch kann die Kette ersetzen. Die Kontrolle vergleicht sichtbare Slotnamen zweimal, keine internen Parameter oder Audiosignale. Die Klickposition kommt aus dem aktuellen Bedienelement. Globale Mausklicks bleiben bei Fokuswechseln oder verzögerter Ausführung riskant. Nur im separaten Testprojekt erproben.
+`track_number` zusammen mit `track` bindet die Zielspur, auch wenn ein Name doppelt vorkommt; ohne Nummer bleibt ein doppelter Name mehrdeutig. Logic übernimmt bei Pegel und Panorama keinen geschriebenen Zielwert, sondern nur einzelne Schritte (beobachtet: Ziel 55, gelesen 63). Deshalb läuft ein Aufruf höchstens etwa 20 Sekunden; ein weiter Weg wird mit neuer request_id fortgesetzt. insert, load_patch und bypass öffnen den Mixer selbst.
 
-Live lesend mit nativen KiraBridge-Abfragen bestätigt: Spur 1 House Heads, Drum Machine Designer, Channel EQ, Bitcrusher. Schreibbefehle der neuen Integration noch nicht live abgenommen. Keine automatische Spurauswahl, Aufnahme, Speicherung oder MIDI-Steuerung.
+Für insert und load_patch nur eine Software-Instrumentenspur mit gestopptem Transport verwenden. Ein Patch kann die Kette ersetzen. Die Kontrolle vergleicht sichtbare Slotnamen zweimal, keine internen Parameter oder Audiosignale. Die Klickposition kommt aus dem aktuellen Bedienelement. Globale Mausklicks bleiben bei Fokuswechseln oder verzögerter Ausführung riskant. Nur im separaten Testprojekt erproben.
+
+Live lesend mit nativen KiraBridge-Abfragen bestätigt: Spur 1 House Heads, Drum Machine Designer, Channel EQ, Bitcrusher. Schreibbefehle der neuen Integration noch nicht live abgenommen. Keine Aufnahme, Speicherung oder MIDI-Steuerung. Spurwahl per Nummer, Schrittregler und Mixeröffnen sind bisher nur mit synthetischen Fällen getestet; die Bedienelemente dafür wurden in Logic 12 lesend bestätigt.
 
 ## Komposition, Plug-ins und Master
 

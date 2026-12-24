@@ -892,6 +892,8 @@ class Bridge:
         )
         scope = PathScope(roots, excluded=state_exclusions(self.config, policy))
         if operation in appcard_queries.OPERATIONS:
+            # A task may only complete from "running"; reads have to report it too.
+            await running({"evidence_type": "app_card_read", "operation": operation})
             return await appcard_queries.run(operation, args, scope)
         if operation == "appcard.run":
             from kirabridge.appcards.execute import execute_appcard
