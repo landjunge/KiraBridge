@@ -61,6 +61,9 @@ def code_matches(receipt, card, route, host, carried):
     if second:
         proven = [receipt.get("path"), moved.get("path")]
         current = host.get("path", {}).get(route["kind"])
+        # App Atlas binds system tools one by one.
+        if isinstance(current, dict):
+            current = current.get(route.get("tool"))
         names = current if isinstance(current, tuple) else (current,)
         return any(name is not None and name in proven for name in names)
     return True

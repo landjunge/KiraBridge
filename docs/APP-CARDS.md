@@ -160,6 +160,12 @@ neue Modul `tools/inspect.py` in den Fingerabdruck aller Werkzeugkarten eingehen
 bleiben in den Paketen; mit dem neuen Code wurde damit nicht erneut gelaufen, deshalb zeigt
 KiraBridge „übernommen“.
 
+**Besserer Stand, noch nicht freigegeben:** App Atlas `d930330` (PR #7, nicht auf `main`) bindet
+die Prüfwerkzeuge getrennt und hat ihre 53 Aktionen einmal neu geprüft. Gemessen mit App Adapters
+`7fd4b36`: 889 Aktionen, 269 `reported`, 303 `carried`, 317 `tested_once`. Nach der Übernahme in
+Atlas `main` wird der dortige Merge-Commit der Stand für RC95. Der Werkzeug-Fingerabdruck gilt
+dafür in KiraBridge je Werkzeug; ältere Atlas-Stände verhalten sich unverändert.
+
 ## Importierter Stand 24.12.2026
 
 Aus App Atlas `6c0ef66`, geprüft mit App Adapters v0.1.0 (`712f44c`), macOS x86_64, Deutsch.

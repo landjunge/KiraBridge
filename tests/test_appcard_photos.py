@@ -155,3 +155,15 @@ def test_real_photokit_package_is_accepted():
     actions = package.read(path)["card"]["actions"]
     assert len(actions) == 12
     assert {r["kind"] for a in actions for r in a["routes"]} == {"adapter"}
+
+
+def test_system_tool_evidence_is_bound_to_its_own_tool():
+    data = card()
+    action = data["actions"][0]
+    action["routes"] = [{"id": "cli", "kind": "cli", "tool": "grep", "args": ["-e"]}]
+    route = action["routes"][0]
+    receipt = {"path": "grep-code"}
+    host = {"path": {"cli": {"grep": "grep-code", "cp": "cp-code"}}}
+    assert status.code_matches(receipt, data, route, host, False)
+    host["path"]["cli"]["grep"] = "newer"
+    assert not status.code_matches(receipt, data, route, host, False)

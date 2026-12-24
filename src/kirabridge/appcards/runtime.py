@@ -138,13 +138,14 @@ def apple_path_fingerprint(app_id: str) -> str | None:
         return None
 
 
-def runner_fingerprint() -> str | None:
-    """Identifies the code that would run a system tool."""
+def runner_fingerprint(tool: str | None = None) -> str | None:
+    """Identifies the code that would run a system tool. An Atlas without per-tool
+    fingerprints returns the same value for every tool."""
     modules = atlas_modules()
     if modules is None:
         return None
     try:
-        return modules[1].fingerprint("cli")
+        return modules[1].fingerprint("cli", tool)
     except OSError:
         return None
 
@@ -258,7 +259,12 @@ def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
         "adapter": adapter,
         "adapters": {},
         "path": {
-            "cli": runner_fingerprint(),
+            "cli": {
+                tool: runner_fingerprint(tool)
+                for tool in {
+                    r["tool"] for a in card["actions"] for r in a["routes"] if r["kind"] == "cli"
+                }
+            },
             "apple_event": apple_path_fingerprint(card["app"]["id"])
             if second and "bundle" in app
             else None,

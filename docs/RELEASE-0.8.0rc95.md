@@ -18,5 +18,7 @@ Source candidate. Not built, installed or published.
 Targeted tests and lint. Import and status computation with App Atlas 6296433 and App
 Adapters 7fd4b36: 54 packages, 889 actions; 572 carried, 317 tested once. The 269 tool
 actions reported under RC94 show as carried because the tool fingerprint changed. No photo,
-Mail or Safari action was run through KiraBridge. Installed native acceptance of the new views, of a PhotoKit run and
+Mail or Safari action was run through KiraBridge. With App Atlas
+d930330 (PR #7, not merged) the same check gives 269 reported, 303 carried and 317 tested
+once; tool evidence is matched per tool. Installed native acceptance of the new views, of a PhotoKit run and
 of the app-access dialog is open.
