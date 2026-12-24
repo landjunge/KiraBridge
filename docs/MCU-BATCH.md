@@ -30,6 +30,8 @@ an eigenen Testkopien beobachtet (`kb-logicroutes/1`): Fader mit Pitchbend-Echo 
 Antwort 42–58 ms, quantisiert, etwa 9990 bei 10000), Mute und Solo über LEDs (24–26 ms),
 Pan über V-Pot und Display (3–12 ms), jeweils am Bildschirm gegengelesen; 16 Kanäle mit
 Mackie Control und Extender.
+In der Pan-Ansicht leuchtet die LED `assign_pan` (Note 42; Spur 40 und Instrument 45 lösen sie
+ab), und die untere Displayzeile zeigt je Kanal eine ganze Zahl (`0`, `+3`, `-4`).
 
 Grenzen: höchstens 32 Schritte und 32 Kanäle; je Schreibnachricht höchstens 0,5 s Warten auf die
 Rückmeldung; ein Pan-Schritt nutzt höchstens 16 Nachrichten zu je 15 Rastschritten und geht nur
@@ -71,9 +73,7 @@ Das Display zeigt je Streifen höchstens sechs Zeichen und keine Spurnummer. Des
 ## Offen vor einem Einsatz an Logic
 
 - Ein Lauf des Batches selbst gegen Logic, mit den Portpaaren von KiraBridge.
-- Ob Logic in der Pan-Ansicht die LED `assign_pan` setzt; daran erkennt der Weg die Ansicht.
-  Ohne sie wird `pan` abgewiesen, nicht geraten.
-- Genaues Displayformat der Pan-Werte und Wirkung mehrerer Rastschritte je Nachricht.
+- Wirkung mehrerer Rastschritte je Pan-Nachricht.
 - Plug-in-Parameter am Bildschirm gegengelesen.
 - Anschluss an die Laufzeit mit Sperre gegen gleichzeitige MCU-Befehle und eigener Berechtigung.
 
