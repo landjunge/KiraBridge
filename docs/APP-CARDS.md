@@ -23,8 +23,8 @@ Format und Vertrag (`kb-appcard/1` und `/2`) gehören dem eigenständigen Werkze
 KiraBridge liest beim Öffnen der Ansicht, bei `list` und vor jeder Ausführung die mit
 `appcards source` gewählten Ordner und `<Datenordner>/appcards/incoming/`. Jede neue
 `card.version` wird gespeichert, die höchste gilt. Liegt im Ordner eine `SHA256SUMS`, muss
-die Datei dazu passen. Derselbe Versionsstand mit anderem Inhalt wird nicht übernommen und
-als Hinweis angezeigt. Signierte Kataloge gibt es noch nicht.
+die Datei dazu passen. Derselbe Versionsstand mit anderer Karte wird nicht übernommen und
+als Hinweis angezeigt. Ergänzt ein Paket bei gleicher Karte nur Nachweise, ersetzt es das alte. Signierte Kataloge gibt es noch nicht.
 
 ## Übernommene Belege
 

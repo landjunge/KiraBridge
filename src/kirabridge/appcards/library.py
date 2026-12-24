@@ -19,16 +19,44 @@ def _order(path: Path) -> int:
     return int(path.stem) if path.stem.isdigit() else 0
 
 
+def _proofs(item: dict) -> dict[str, str]:
+    """Each run in the package, with the time it was last carried over."""
+    result = {}
+    for receipt in item["receipts"]:
+        run = {k: v for k, v in receipt.items() if k != "carried"}
+        result[schema.digest(run)] = str((receipt.get("carried") or {}).get("utc", ""))
+    return result
+
+
+def _content(card: dict) -> dict:
+    """What a card says, whatever order it lists its actions in."""
+    return {**card, "actions": {a["id"]: a for a in card["actions"]}}
+
+
+def _covers(new: dict, old: dict) -> bool:
+    """Same card, and every run of `old` is in `new`, carried no less recently."""
+    have = _proofs(new)
+    return _content(new["card"]) == _content(old["card"]) and all(
+        run in have and have[run] >= carried for run, carried in _proofs(old).items()
+    )
+
+
 def add(root: Path, data: bytes) -> dict:
-    """Validate in memory, then keep the exact bytes. A version never changes its content."""
+    """Validate in memory, then keep the exact bytes. A version never changes its card; only
+    a package that keeps every run and adds evidence replaces the stored one.
+    """
     item = package.load(data)
     card = item["card"]
     folder = root / card["platform"] / schema.ident(card["id"], "id")
     target = folder / f"{card['version']}.kbcard"
     if target.exists():
-        if target.read_bytes() != data:
+        if target.read_bytes() == data:
+            return {**item, "imported": False}
+        stored = package.read(target)
+        if _covers(stored, item):
+            return {**item, "imported": False}
+        if not _covers(item, stored):
             raise schema.CardError("this version already exists with different content")
-        return {**item, "imported": False}
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     temporary = folder / f".{card['version']}.{os.getpid()}.tmp"
     try:

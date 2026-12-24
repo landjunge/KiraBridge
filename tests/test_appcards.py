@@ -219,3 +219,19 @@ def test_version_2_apple_receipts_may_name_the_library_either_way(recorded):
     host = {"adapter": ("five-files", "library-value")}
     assert status.code_matches(receipt, subject, route, host, False)
     assert not status.code_matches(receipt, subject, route, {"adapter": ("other", None)}, False)
+
+
+def test_added_evidence_replaces_the_stored_package_but_never_the_card(tmp_path):
+    run = {"format": "kb-receipt/1", "action": "get.file.name"}
+    carried = {**run, "carried": {"utc": "2026-12-24", "reason": "unchanged"}}
+    old = package.build(card(), [run])
+    newer = package.build(card(), [carried])
+    assert library.add(tmp_path, old)["imported"] is True
+    assert library.add(tmp_path, newer)["imported"] is True
+    # An older copy in another source folder changes nothing and is no conflict.
+    assert library.add(tmp_path, old)["imported"] is False
+    assert library.add(tmp_path, package.build(card()))["imported"] is False
+    with pytest.raises(schema.CardError):
+        library.add(tmp_path, package.build(card(title="x"), [carried]))
+    stored = next(library.cards(tmp_path, "macos"))
+    assert stored["receipts"] == [carried]
