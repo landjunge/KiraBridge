@@ -1905,3 +1905,138 @@ function bindAppleCatalog(){
  window.addEventListener("np-kirabridge-language",translate);
 }
 bindAppleCatalog();
+
+// App cards: stored actions of one app each. Running one is an explicit click and
+// goes through the normal task, permission and root checks. All card text is plain text.
+function bindAppCards(){
+ const root=$("app-cards");
+ if(!root)return;
+ const search=$("cards-search"),file=$("cards-file"),reload=$("cards-reload");
+ const results=$("cards-results"),status=$("cards-status");
+ let data=null,busy=false,message="";
+ const statusText=key=>({
+  reported:localized("Belegt, unsigniert","Evidence, unsigned"),
+  native_verified:localized("Signiert belegt","Signed evidence"),
+  approved:localized("Freigegeben","Approved"),
+  unverified:localized("Ohne passenden Beleg","No matching evidence"),
+  recheck:localized("Anderer App-Stand","Different app build"),
+  incompatible:localized("Nicht passend","Incompatible"),
+  blocked:localized("Gesperrt","Revoked"),
+ }[key]||localized("Unbekannt","Unknown"));
+ const effectText=key=>({read:localized("liest","reads"),write:localized("ändert","changes"),
+  destructive:localized("löscht","deletes")}[key]||key);
+ function outcome(reply){
+  if(reply.state==="completed"){
+   const value=reply.result?.value;
+   return localized("Ausgeführt","Done")+(value===null||value===undefined?"":": "+
+    (typeof value==="string"?value:JSON.stringify(value)));
+  }
+  if(reply.state==="pending_approval")return localized("Wartet auf deine Freigabe.","Waiting for your approval.");
+  if(reply.state==="unknown")return localized("Ausgang unklar. In der App prüfen, nicht wiederholen.",
+   "Outcome unknown. Check the app; do not repeat.");
+  if(reply.state==="failed")return localized("Nicht ausgeführt","Not done")+": "+(reply.error||reply.result?.error||"");
+  return localized("Auftrag läuft","Task running")+": "+reply.task_id;
+ }
+ function form(card,action){
+  const box=node("form"),fields={};
+  for(const [name,spec] of Object.entries(action.params)){
+   const label=node("label",undefined,"np-field"),input=node("input");
+   input.type=spec.type==="integer"?"number":spec.type==="boolean"?"checkbox":"text";
+   input.required=spec.type!=="boolean"&&spec.type!=="text";
+   label.append(node("span",name),input);
+   fields[name]={input,type:spec.type};
+   box.append(label);
+  }
+  const run=node("button",localized("Ausführen","Run"),"np-button");
+  run.type="submit";
+  const note=node("p",undefined,"small");
+  note.setAttribute("role","status");
+  box.append(run,note);
+  box.addEventListener("submit",async event=>{
+   event.preventDefault();
+   run.disabled=true;
+   const params={};
+   for(const [name,field] of Object.entries(fields))params[name]=field.type==="integer"?
+    Number(field.input.value):field.type==="boolean"?field.input.checked:field.input.value;
+   note.textContent=localized("Wird ausgeführt …","Running …");
+   try{
+    note.textContent=outcome(await api("/api/app-cards/run",{method:"POST",body:JSON.stringify(
+     {request_id:uuid(),card_id:card.id,action_id:action.id,params})}));
+   }catch(error){
+    // A lost reply does not prove that nothing happened.
+    note.textContent=error.transport?localized("Keine Antwort. In der App prüfen, nicht wiederholen.",
+     "No reply. Check the app; do not repeat."):error.message;
+   }finally{run.disabled=false;}
+  });
+  return box;
+ }
+ function render(){
+  if(!data){
+   status.textContent=message||(busy?localized("App-Karten werden geladen …","Loading app cards …"):"");
+   return;
+  }
+  const query=search.value.trim().toLocaleLowerCase();
+  const rows=document.createDocumentFragment();
+  for(const card of data.cards){
+   if(card.error){rows.append(node("p",card.error,"apple-limit"));continue;}
+   const actions=card.actions.filter(a=>!query||[card.app,a.id,a.title].join(" ").toLocaleLowerCase().includes(query));
+   if(!actions.length)continue;
+   const row=node("details"),summary=node("summary"),meta=node("span",undefined,"apple-meta");
+   meta.append(node("strong",card.app),node("span",[card.app_version,
+    actions.length+" "+localized("Aktionen","actions")].filter(Boolean).join(" · "),"small"));
+   summary.append(meta);
+   row.append(summary);
+   for(const action of actions){
+    const item=node("details"),head=node("summary",action.title);
+    head.append(node("span",statusText(action.status),"apple-mark"));
+    item.append(head,node("p",action.id+" · "+effectText(action.effect),"small"));
+    // Fields are built on first opening; a catalog has many actions.
+    item.addEventListener("toggle",()=>{if(item.open&&!item.querySelector("form"))item.append(form(card,action));});
+    row.append(item);
+   }
+   rows.append(row);
+  }
+  results.replaceChildren(rows);
+  status.textContent=message||(!data.cards.length?localized("Noch keine Karte importiert.","No card imported yet."):
+   data.adapters?"":localized("Adapterbibliothek fehlt: Aktionen lassen sich nicht ausführen.",
+    "Adapter library missing: actions cannot run."));
+ }
+ function translate(){
+  $("cards-heading").textContent=localized("App-Karten","App cards");
+  $("cards-hint").textContent=localized("Geprüfte Aktionen ausführen","Run checked actions");
+  $("cards-search-label").textContent=localized("App oder Aktion suchen","Find an app or action");
+  $("cards-file-label").textContent=localized("Karte importieren","Import card");
+  reload.textContent=localized("Neu laden","Reload");
+  render();
+ }
+ async function load(){
+  if(busy)return;
+  busy=true;data=null;reload.disabled=true;
+  results.replaceChildren();
+  render();
+  try{
+   const reply=await observe("/api/app-cards",{cache:"no-store"});
+   if(!Array.isArray(reply.cards))throw Error();
+   data=reply;
+  }catch(_){message=localized("Karten nicht verfügbar. Bitte neu laden.","Cards unavailable. Try reloading.");}
+  finally{busy=false;reload.disabled=false;render();}
+ }
+ translate();
+ root.addEventListener("toggle",()=>{if(root.open&&!data)load();});
+ reload.addEventListener("click",()=>{message="";load();});
+ search.addEventListener("input",render);
+ file.addEventListener("change",async()=>{
+  const chosen=file.files[0];
+  if(!chosen)return;
+  try{
+   const reply=await api("/api/app-cards/import",{method:"POST",body:chosen,
+    headers:{"Content-Type":"application/octet-stream"}});
+   message=reply.imported?localized("Karte importiert.","Card imported."):
+    localized("Karte war schon vorhanden.","Card was already stored.");
+  }catch(error){message=error.message;}
+  file.value="";
+  await load();
+ });
+ window.addEventListener("np-kirabridge-language",translate);
+}
+bindAppCards();

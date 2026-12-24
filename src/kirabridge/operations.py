@@ -140,6 +140,7 @@ for _name in (
     "midi.mcu.act",
     "logic.control",
     "logic.project_generate",
+    "appcard.run",
     "etc.select_channel",
     "etc.record_group",
     "etc.select_group",
@@ -188,7 +189,7 @@ for _name in (
         else "bridge.health"
         if _name == "platform.status"
         else "accessibility.action"
-        if _name == "logic.control"
+        if _name in {"logic.control", "appcard.run"}
         else "admin.execute"
         if _name
         in {
