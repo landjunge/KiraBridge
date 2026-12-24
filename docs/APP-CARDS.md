@@ -226,8 +226,13 @@ bedient; gelesen wird der zuletzt gespeicherte Stand. KiraBridge nimmt nur diese
 Operationen mit genau dem Parameter `project` an. Der Projektordner und die darin gelesenen
 Dateien müssen innerhalb der Ordnergrenzen liegen, Symlinks werden nicht verfolgt. Die Karte
 braucht ein App Atlas, das `logic.py` enthält; sonst nennt sie das als fehlend. Spurnamen sind
-Nutzerinhalte und stehen nur im Ergebnis des Aufrufs. `missing_files` meldet, ob die im
-Projekt aufgeführten Dateien vorhanden sind, auch wenn sie außerhalb der Ordnergrenzen liegen.
+Nutzerinhalte und stehen nur im Ergebnis des Aufrufs.
+
+`missing_files` prüft aufgeführte Dateien nur innerhalb der Ordnergrenzen, auch auf
+freigegebenen externen Laufwerken. Verweise außerhalb der Grenzen, hinter einem Symlink, auf
+einem nicht angeschlossenen Laufwerk oder unter einem nicht lesbaren Ordner stehen unter
+`unresolved` und zählen weder als fehlend noch in `checked`. So verrät eine präparierte
+Projektdatei nicht, ob beliebige Dateien existieren.
 
 Geprüft mit synthetischen Projekten und dem Leser aus Atlas PR10 (`04f1a19`, noch nicht in
 Atlas main). Der festgelegte RC96-Kartenstand enthält die Karte deshalb noch nicht.

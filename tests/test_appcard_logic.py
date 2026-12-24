@@ -86,8 +86,8 @@ def reader(reply):
     return SimpleNamespace(run=run, Blocked=Blocked, seen=seen)
 
 
-def install(monkeypatch, module):
-    data = card()
+def install(monkeypatch, module, operation="tempo"):
+    data = card(operation)
     monkeypatch.setattr(runtime, "find", lambda _: {"card": data})
     monkeypatch.setattr(runtime, "ranked", lambda _: ({"version": "12.2"}, {}))
     monkeypatch.setattr(runtime, "atlas_modules", lambda: (object(), object()))
@@ -103,9 +103,9 @@ def project(folder: Path) -> Path:
     return found
 
 
-def arguments(path):
+def arguments(path, action="tempo"):
     return execute.AppCardRunInput(
-        card_id="macos.com.apple.logic10.project", action_id="tempo", params={"project": str(path)}
+        card_id="macos.com.apple.logic10.project", action_id=action, params={"project": str(path)}
     )
 
 
@@ -167,6 +167,91 @@ def test_evidence_is_bound_to_the_logic_reader_and_its_path():
     assert status.code_matches(receipt, data, route, host, False)
     host["path"]["adapter"]["macos.logic"] = "other"
     assert not status.code_matches(receipt, data, route, host, False)
+
+
+def file_reader(listed):
+    """A stand-in with the reader's interface; it records which paths it was asked about."""
+
+    class Blocked(Exception):
+        pass
+
+    asked = []
+
+    def judge(data, project):
+        paths = data["AudioFiles"]
+        asked.extend(paths)
+        absolute = [p for p in paths if os.path.isabs(p)]
+        return {
+            "missing": [p for p in absolute if not os.path.exists(p)],
+            "unresolved": [p for p in paths if not os.path.isabs(p)],
+            "checked": len(absolute),
+        }
+
+    return SimpleNamespace(
+        metadata=lambda project: {"AudioFiles": listed},
+        missing_files=judge,
+        Blocked=Blocked,
+        asked=asked,
+    )
+
+
+@posix
+def test_missing_files_probes_only_what_the_caller_may_see(tmp_path, monkeypatch):
+    base = tmp_path.resolve()
+    allowed, drive, outside = base / "allowed", base / "drive", base / "outside"
+    for folder in (allowed, drive, outside):
+        folder.mkdir()
+    (drive / "there.wav").write_bytes(b"x")
+    (outside / "secret.wav").write_bytes(b"x")
+    (allowed / "link").symlink_to(outside)
+    (allowed / "file-link.wav").symlink_to(outside / "secret.wav")
+    visible = [str(drive / "there.wav"), str(drive / "gone.wav"), str(allowed / "old/gone.wav")]
+    held = [
+        str(outside / "secret.wav"),
+        str(outside / "gone.wav"),
+        str(allowed / "link/secret.wav"),
+        str(allowed / "link/gone.wav"),
+        str(allowed / "file-link.wav"),
+        str(allowed / "../outside/secret.wav"),
+    ]
+    module = file_reader([*visible, *held, "relative.wav"])
+    install(monkeypatch, module, "missing_files")
+    plan = execute.prepare(
+        arguments(project(allowed), "missing-files"), PathScope([allowed, drive])
+    )
+    assert execute.run_adapter(plan)["value"] == {
+        "missing": visible[1:],
+        "unresolved": ["relative.wav", *held],
+        "checked": 3,
+    }
+    assert module.asked == [*visible, "relative.wav"]
+
+
+@posix
+def test_an_unattached_drive_or_root_is_unresolved_not_missing(tmp_path):
+    drive = "/Volumes/kirabridge-test-not-attached"
+    for roots in (["/"], [drive]):
+        assert not execute.may_probe(f"{drive}/Samples/a.wav", PathScope(roots))
+    gone = tmp_path.resolve() / "gone"
+    assert not execute.may_probe(str(gone / "a.wav"), PathScope([gone]))
+
+
+@posix
+async def test_the_result_keeps_the_card_status_and_claims_no_check(tmp_path, monkeypatch):
+    base = tmp_path.resolve()
+    install(monkeypatch, file_reader([str(base / "outside.wav")]), "missing_files")
+    routes = {"missing-files": [{"route": "files", "status": "tested_once"}]}
+    monkeypatch.setattr(runtime, "ranked", lambda _: ({"version": "12.2"}, routes))
+    allowed = base / "allowed"
+
+    async def running(_):
+        pass
+
+    result = await execute.execute_appcard(
+        arguments(project(allowed), "missing-files"), PathScope([allowed]), running
+    )
+    assert (result["card_status"], result["verification"]) == ("tested_once", "reply_only")
+    assert result["value"]["missing"] == [] and result["value"]["checked"] == 0
 
 
 @pytest.mark.skipif(
