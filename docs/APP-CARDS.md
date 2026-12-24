@@ -68,6 +68,11 @@ ohne Einzelfreigabe). Die Konsole nutzt dieselben Antworten.
   Suchbegriffen der Karten, mit einer kleinen Liste gleichbedeutender Wörter. Es ist eine
   Wortsuche, keine Bedeutungssuche. Treffer mit allen Wörtern stehen allein; sonst werden
   Teiltreffer als solche gemeldet. Filter: `app`, `effect`; Seiten über `offset`.
+- Füllwörter wie „im“ oder „der“ zählen nicht; Zusammensetzungen aus Objekt und Eigenschaft werden
+  getrennt („Dateigröße“ sucht „Datei“ und „Größe“). Bei gleich guten Treffern steht Lesen vor Ändern.
+- Der Finder kennt zwei Größen: **Größe** (`get.file.size`) ist die Dateilänge in Bytes,
+  **belegte Größe** (`get.file.physical-size`) der auf dem Datenträger belegte Platz. Beide können
+  sich unterscheiden, etwa durch Blockgrößen, Komprimierung oder Sparse-Dateien.
 - **describe** nennt Parameter mit Bezeichnung, Typ, Einheit, Grenzen und Art der Angabe
   (Pfad, Name, Kennung). Die Art wird aus Atlas' Übersetzer abgelesen.
 - **preflight** prüft wie `run` Parameter, Grenzen, Ordnergrenzen und vorhandene Ausführer und
@@ -196,3 +201,18 @@ PhotoKit-Route ist über KiraBridge noch nicht mit echten Fotos gelaufen.
 Fragt Claude Code in seinem Terminal nach Zugriff auf eine App, lässt sich dieser Dialog
 nach [CLAUDE-APP-DIALOG.md](CLAUDE-APP-DIALOG.md) gebunden bedienen. Das gehört nicht zum
 Kartenlauf, erteilt keine Rechte und ist live noch nicht abgenommen.
+
+
+## RC96, noch nicht gebaut oder installiert
+
+Festgelegter Kartenstand für den nächsten Build: App Atlas `d7aa2f2` (main), 55 Pakete mit
+894 Aktionen, Prüfsummen in [appcards-rc96.sha256](appcards-rc96.sha256). Das sind die 54
+Pakete von RC95, unverändert, und neu `macos.com.apple.terminal-1` mit fünf lesenden
+Aktionen (Fenstername, Tab: tty, Titel, Prozesse, beschäftigt). In einem Wegwerf-Speicher mit
+den App Adapters des RC95-Stands sind sie gültig, verfügbar und als `carried` geführt;
+ausgeführt wurden sie über KiraBridge noch nicht.
+
+Nicht enthalten ist die Logic-Projektkarte: Fassung 1 aus `d7aa2f2` weist KiraBridge ab
+(`adapter operation is not allowed`), Fassung 2 ist noch nicht in Atlas main. Wer die
+Kartenquelle auf den ganzen Ordner von `d7aa2f2` stellt, sieht für diese eine Datei eine
+Kartenmeldung; die übrigen werden übernommen.
