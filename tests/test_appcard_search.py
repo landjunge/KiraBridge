@@ -1,4 +1,6 @@
 import json
+import os
+from pathlib import Path
 
 import pytest
 from test_appcard_run import finder_card
@@ -37,7 +39,6 @@ def companion(store, card, folder, **entry):
         "actions": [
             {
                 "id": action["id"],
-                "route": {"id": "jxa"},
                 "digest": schema.action_digest(card, action, action["routes"][0]),
                 "title": {"de": "Datei in den Papierkorb legen"},
                 "keywords": {"de": ["wegwerfen"]},
@@ -110,7 +111,9 @@ async def test_clients_reach_the_catalog_through_read_query(bridge, config, tmp_
         ReadQuery(operation="appcard.find", path="/tmp")
 
 
-async def test_console_shows_real_access_without_token_names(bridge, config):
+async def test_console_shows_real_access_without_token_names(bridge, config, monkeypatch):
+    from unittest.mock import AsyncMock
+
     import httpx
 
     from kirabridge.approval_console import ORIGIN, ApprovalConsole, signed_token
@@ -119,6 +122,10 @@ async def test_console_shows_real_access_without_token_names(bridge, config):
     key = "card-console-test-" + "x" * 48
     config.principals["local"].token_env = "KB_SECRET_TOKEN_NAME"
     app = ApprovalConsole(operator_application(bridge), key)
+    # The service and process inventory is the host's business, not this test's.
+    control = app.control_center.service
+    monkeypatch.setattr(control, "snapshot", AsyncMock(return_value={"services": []}))
+    monkeypatch.setattr(app.control_center, "_cli_inventory", AsyncMock(return_value=([], None)))
     headers = {"Authorization": "Bearer " + signed_token(key, "session"), "Origin": ORIGIN}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
         reply = await client.get("/api/cli", headers=headers)
@@ -130,3 +137,20 @@ async def test_console_shows_real_access_without_token_names(bridge, config):
         "read_roots",
     }
     assert "KB_SECRET_TOKEN_NAME" not in reply.text
+
+
+@pytest.mark.skipif(
+    not os.environ.get("KIRABRIDGE_ATLAS_DIST"),
+    reason="needs a dist/macos folder of the separate App Atlas project",
+)
+def test_real_atlas_companion_titles_the_finder_size_action(tmp_path, monkeypatch):
+    dist = Path(os.environ["KIRABRIDGE_ATLAS_DIST"])
+    store = tmp_path / "store"
+    library.add(store, (dist / "macos.com.apple.finder-1.kbcard").read_bytes())
+    (store / "sources.json").write_text(json.dumps([str(dist)]))
+    monkeypatch.setattr(runtime, "store", lambda: store)
+    monkeypatch.setattr(runtime, "host_platform", lambda: "macos")
+    monkeypatch.setattr(runtime, "atlas_apple_translation", lambda: None)
+    monkeypatch.setattr(runtime, "ranked", lambda item: (None, {}))
+    described = search.describe(store, "macos.com.apple.finder", "get.file.size")
+    assert described["title"] == "Datei: Größe lesen · Finder"

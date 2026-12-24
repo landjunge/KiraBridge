@@ -113,10 +113,12 @@ def enrichment(card: dict, data: dict | None) -> dict:
     for entry in data.get("actions", []):
         try:
             action = actions[entry["id"]]
-            route = next(r for r in action["routes"] if r["id"] == entry["route"]["id"])
-            if entry["digest"] == schema.action_digest(card, action, route):
+            # The files name no route: the digest must be the one of a route of this card.
+            if entry["digest"] in {
+                schema.action_digest(card, action, route) for route in action["routes"]
+            }:
                 result[action["id"]] = entry
-        except (KeyError, TypeError, StopIteration):
+        except (KeyError, TypeError):
             continue
     return result
 
