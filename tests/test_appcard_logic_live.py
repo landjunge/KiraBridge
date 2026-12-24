@@ -1,5 +1,7 @@
 """The route to the open Logic project, against a synthetic App Atlas adapter."""
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -66,3 +68,10 @@ def test_outcomes(reply, expected):
 def test_an_error_after_writing_began_stays_unknown():
     with pytest.raises(UncertainExecution):
         execute.run_adapter(plan(Uncertain("lost")))
+
+
+def test_pin_names_every_operation_and_its_evidence():
+    pin = json.loads((Path(__file__).parents[1] / "docs/logic-live-pin.json").read_text("utf-8"))
+    assert set(pin["card"]["action_digests"]) == set(schema.ADAPTER_OPS["macos.logic.live"])
+    assert len(pin["atlas"]["commit"]) == 40
+    assert len(pin["adapter"]["fingerprint"]) == len(pin["card"]["package_sha256"]) == 64

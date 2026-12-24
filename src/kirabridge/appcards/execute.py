@@ -190,6 +190,9 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
             check_logic_project(plan["values"]["project"], scope)
             return {**plan, "reader": module, "scope": scope}
         if route["adapter"] == "macos.logic.live":
+            # The one operation that takes a file path stays inside the caller's roots.
+            if route["operation"] == "open_project":
+                check_logic_project(plan["values"]["path"], scope)
             return {**plan, "live": module}
         return {**plan, "photokit": module, "helper": helper}
     modules = runtime.adapter_modules()
