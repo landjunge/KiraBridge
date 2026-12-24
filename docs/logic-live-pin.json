@@ -2,28 +2,29 @@
  "schema": "kirabridge.logic-live-pin/1",
  "atlas": {
   "repository": "landjunge/KiraBridge-App-Atlas",
-  "commit": "bae4a8cbfb89ca65462146f6da2e90923bd35557"
+  "commit": "8211ce8d9afc4d941d2d0ad35fc79fefaf45034e"
  },
  "adapter": {
   "name": "macos.logic.live",
-  "fingerprint": "5994933f274d833f79cba3a8b4521bf9670c51b603ef6f9239b0e310dbd6f7bf",
+  "fingerprint": "c5a49dc32c15468eefdd481cf08fea318fa151f6c693160d95c9396303f96234",
   "modules": {
-   "appatlas/logic_adapter.py": "f2dd352f99504d9fb60658bef561a73ff08f1c54e9895fe43725468ac620ff95",
+   "appatlas/logic_adapter.py": "98f7633317a65b5c62b8d747808ceb4aac1fa447de3db5fdbc4950159f9ae55d",
    "appatlas/logic_live.py": "7cddbbca101d92618716d3f277033b1ced3bf3d7f62b95e0a8b23da6110eadc6",
-   "appatlas/logic_write.py": "b3bae887cfa9462a6d44a8c362131bfe46a95b1ba5d31a417bf3edacfbdf646d",
+   "appatlas/logic_write.py": "f0835ad64ff583e30e2436bcf265e93305434c69a2df2b23e20b4e01d4c8661f",
    "appatlas/logic_tracks.py": "792d5609bb5137dcc36525a677f38cbbd19c3968dbef8ba46471ed32a2df7791",
    "appatlas/logic_automation.py": "4535ee8b998329849f7fd9e5ab835f37b6548169569f30a001fbac73eddc3068",
    "appatlas/logic_project.py": "f1a879b77d90c06611cd5527b858c89c57452733d4d3ce3f8418c3358dcc56de",
-   "appatlas/logic_routing.py": "21b065ad1c1436aa79f6a635fe338c50a83b85829d09b152def533f7b71fd2d0"
+   "appatlas/logic_routing.py": "21b065ad1c1436aa79f6a635fe338c50a83b85829d09b152def533f7b71fd2d0",
+   "appatlas/logic_effects.py": "cf044dae1ca1223ab384aa1f3712992f694204cd13f8630685f53f7eab39cc83"
   }
  },
  "card": {
   "id": "macos.com.apple.logic10.live",
-  "version": 5,
-  "actions": 29,
-  "card_json_sha256": "77bf4bddb938feb7cb388df82c6986e66448f73ae6c1fcfa32899bf338d24bd6",
-  "package": "macos.com.apple.logic10.live-5.kbcard",
-  "package_sha256": "ff986e1966bbd8311f1c82ecdeaeb5c48e20c76305933cc393c9a099d98c324c",
+  "version": 6,
+  "actions": 35,
+  "card_json_sha256": "f035b9ac3f6ebcbdff991ac2f82abbad683ca5aa128affaa56b91ebfebb9c09d",
+  "package": "macos.com.apple.logic10.live-6.kbcard",
+  "package_sha256": "87b84bb3d644f19308cbf65fdd4a9d58cc11014846c6ec3fa5c662e6a5de1348",
   "action_digests": {
    "tracks": "e2080630d1d460232a1bd5e498a56d89cd0ef83ebfed298b3d30178b0d50e24b",
    "mixer": "d81af766663172fdef1d03a5f4d0640781c307625a710ee2bbc30a1cd0922e31",
@@ -53,7 +54,13 @@
    "set_send_bypass": "7ea5099038fcf129cfcf96685579705363dd2eda7a9a8065807601b279bbf5a6",
    "remove_send": "004ae9fcc931e22c02c0fa5d6b01d22d564e9add3e15c2c5669a4617c652754a",
    "set_output": "ac41e797575335d9e51b105d20d8b89bee423d896e3f5098f2835ec0f73f32b1",
-   "set_input": "467b625bfd45a6fcb362f03bd19b370c7a5304b0a4ade4ad6f6e36d68904395a"
+   "set_input": "467b625bfd45a6fcb362f03bd19b370c7a5304b0a4ade4ad6f6e36d68904395a",
+   "insert_effect_at": "20d52a121e7cdf8badb245d755bbefd344dfe1f890c4d0dc9b21aa469484a779",
+   "replace_effect": "399633e682d268cfca56a22cf01e7005670032aab91a2d832bda515b15aae3b9",
+   "open_effect_window": "cfae785c6529078f3951364e2cc497db6a0aa8f39d10be0070bca77eb839c2a7",
+   "presets": "b03e7c7604fade9e1e7d16bd11c9e91f197e799b75471ea64725adaa0c7dec92",
+   "load_preset": "15212fca540be52eb45e48d96201bad86a978e8f7a603383e927c069d65a28f8",
+   "move_effect": "4476658aba88380c2cb1aa2b3892801c99e996b2f89b7329bfb270d5ba70aa13"
   }
  }
 }

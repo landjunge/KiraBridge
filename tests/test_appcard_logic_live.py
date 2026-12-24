@@ -33,10 +33,19 @@ def test_reads_and_writes_are_named_with_their_effect():
     by_effect = {}
     for name, operation in operations.items():
         by_effect.setdefault(operation[0], set()).add(name)
-    assert by_effect["read"] == {"tracks", "mixer", "transport", "parameters", "automation_points"}
+    assert by_effect["read"] == {
+        "tracks",
+        "mixer",
+        "transport",
+        "parameters",
+        "automation_points",
+        "presets",
+    }
     assert by_effect["destructive"] == {
         "remove_effect",
         "remove_send",
+        "replace_effect",
+        "move_effect",
         "delete_track",
         "clear_automation",
     }
