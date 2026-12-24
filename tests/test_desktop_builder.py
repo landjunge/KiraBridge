@@ -70,6 +70,7 @@ def test_native_navigation_opens_existing_console_destinations():
         "terminals": "",
         "keyboard": "",
         "doctor": "",
+        "appcards": "",
         "permissions": "",
         "settings": "",
     }

@@ -3,7 +3,7 @@
 // the details column itself, so the console keeps only its middle part.
 const nativeConsole=typeof location!=="undefined"&&new URLSearchParams(location.search).get("shell")==="native";
 if(nativeConsole)document.documentElement.classList.add("native-shell");
-const consoleViews=new Set(["overview","status","inbox","kiros","terminals","agents","keyboard","doctor","permissions","settings"]);
+const consoleViews=new Set(["overview","status","inbox","kiros","terminals","agents","keyboard","doctor","permissions","settings","appcards"]);
 function reportWorkspace(event){
  const bridge=nativeConsole&&window.webkit?.messageHandlers?.workspace;
  if(!bridge)return false;
@@ -116,6 +116,7 @@ function showView(name, fromHost=false){
  document.querySelectorAll(".view").forEach(n=>n.hidden=n.id!==name);
  document.querySelectorAll("[data-view]").forEach(n=>n.setAttribute("aria-selected",String(n.dataset.view===name)));
  if(name==="keyboard")window.dispatchEvent(new Event("kb-keyboard-open"));
+ if(name==="appcards")window.dispatchEvent(new Event("kb-cards-open"));
  if(name==="status")refresh();
  if(name==="inbox")loadInbox();
  if(name==="terminals")loadTerminals();
@@ -124,11 +125,9 @@ function showView(name, fromHost=false){
  return true;
 }
 if(nativeConsole)window.kbShowWorkspace=(name,section,focus)=>{
- if((section!==""&&(name!=="overview"||!["cli-cards","app-cards"].includes(section)))||!showView(name,true))return false;
+ if((section!==""&&(name!=="overview"||section!=="cli-cards"))||!showView(name,true))return false;
  const target=name==="overview"&&propertiesOpen&&!$("inline-agent-details").hidden?
   $("inline-agent-heading"):section?$(section):$(name).querySelector("h2");
- // App cards are a collapsed section; opening it also loads the cards.
- if(section==="app-cards"&&target===$(section))target.open=true;
  if(section&&target)target.scrollIntoView({block:"start"});
  if(focus&&target){target.setAttribute("tabindex","-1");target.focus({preventScroll:Boolean(section)});}
  return !$(name).hidden;
@@ -643,6 +642,7 @@ function renderAgentDetails(){
   "Open properties on an agent card."),"small"));
  if(!open)return;
  $("inline-agent-heading").textContent=localized("Eigenschaften: ","Properties: ")+agent.name;
+ $("agent-properties-back").textContent=localized("‹ Zurück zur Übersicht","‹ Back to overview");
  const tabs=$("inline-agent-details").querySelector('[role="tablist"]');
  tabs.setAttribute("aria-label",localized("Agenteneigenschaften","Agent properties"));
  for(const tab of tabs.querySelectorAll("[data-agent-tab]")){
@@ -1917,6 +1917,7 @@ function bindAppCards(){
  const search=$("cards-search"),apps=$("cards-app"),effects=$("cards-effect");
  const file=$("cards-file"),reload=$("cards-reload");
  const results=$("cards-results"),status=$("cards-status"),more=$("cards-more");
+ const view=$("appcards");
  let data=null,rows=[],ticket=0,message="",delay=null;
  const statusText=key=>({
   reported:localized("Belegt, unsigniert","Evidence, unsigned"),
@@ -2130,6 +2131,7 @@ function bindAppCards(){
  }
  function translate(){
   $("cards-heading").textContent=localized("App-Karten","App cards");
+  $("cards-tab").textContent=localized("App-Karten","App cards");
   $("cards-hint").textContent=localized("Aktion finden, prüfen, ausführen","Find, check and run an action");
   $("cards-search-label").textContent=localized("Was willst du tun?","What do you want to do?");
   search.placeholder=localized("z. B. Notiz Text lesen","e.g. read note text");
@@ -2139,10 +2141,10 @@ function bindAppCards(){
   reload.textContent=localized("Neu laden","Reload");
   more.textContent=localized("Mehr anzeigen","Show more");
   choices();
-  if(root.open)load();
+  if(!view.hidden)load();
  }
  translate();
- root.addEventListener("toggle",()=>{if(root.open&&!data)load();});
+ window.addEventListener("kb-cards-open",()=>{root.open=true;if(!data)load();});
  reload.addEventListener("click",()=>load());
  more.addEventListener("click",()=>load(true));
  search.addEventListener("input",()=>{clearTimeout(delay);delay=setTimeout(load,250);});

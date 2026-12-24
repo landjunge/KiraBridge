@@ -425,7 +425,6 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         }
         split.main.onBridge = { [weak content] in content?.header.setBridgeStatus($0) }
         split.main.onDestination = { [weak self] in self?.openConsoleView($0) }
-        split.main.onWorkspaceResume = { [weak self] in self?.navigateConsoleDestination() }
         split.main.onProtocol = { [weak self] in self?.openProtocol() }
         split.onPanelsChanged = { [weak self] in self?.syncPanels() }
         split.main.onConsoleRetry = { [weak self] in self?.retryConsole() }
@@ -1110,6 +1109,32 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         tollGateSession?.stop()
 #endif
         openRequests.failAll()
+    }
+
+    // Without these two, WebKit silently cancels the console's file choosers and
+    // confirmations: card import and the keyboard editor would do nothing.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard frame.isMainFrame, Self.isConsoleURL(frame.request.url), let window = webView.window else {
+            completionHandler(nil); return
+        }
+        let dialog = NSOpenPanel()
+        dialog.canChooseFiles = true
+        dialog.canChooseDirectories = false
+        dialog.allowsMultipleSelection = parameters.allowsMultipleSelection
+        dialog.beginSheetModal(for: window) { completionHandler($0 == .OK ? dialog.urls : nil) }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        guard frame.isMainFrame, Self.isConsoleURL(frame.request.url), let window = webView.window else {
+            completionHandler(false); return
+        }
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: Locale.preferredLanguages.first?.hasPrefix("de") == true ? "Abbrechen" : "Cancel")
+        alert.beginSheetModal(for: window) { completionHandler($0 == .alertFirstButtonReturn) }
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {

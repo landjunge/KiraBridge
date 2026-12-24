@@ -83,6 +83,17 @@ ohne Einzelfreigabe). Die Konsole nutzt dieselben Antworten.
 `appcard.run` meldet zusätzlich Aktion, ausgeführte Route, deren Status, Ziele, Dauer und
 `verification: reply_only`: Die Rückmeldung der App wird nicht nachgeprüft.
 
+### Bekannte Lücken (Stand RC95-Entwurf)
+
+- **Objektauflösung:** Es gibt keine Liste der vorhandenen Objekte. Beispiel Kalender:
+  `get.calendar.name`, `script.exists.calendar` und `script.make.event` verlangen den genauen
+  Kalendernamen; keine Aktion zählt die Kalender auf. Bei Objekten mit Kennung (Termin) muss
+  die Kennung bekannt sein. Mehrdeutige Namen werden nicht zur Auswahl angeboten.
+- **Image Events `script.exists.image`:** Fehlt die Datei, kommt statt `false` ein
+  Fehlschlag `target_missing`. „Nicht ausgeführt“ heißt hier also meist „nicht vorhanden“,
+  ist aber nicht als solches belegt. preflight meldet bei Pfaden das Vorhandensein selbst.
+- Keine Bedeutungssuche; PhotoKit-Route noch nicht eingebunden.
+
 ## Ausführen
 
 In der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole unter **App-Karten**, oder als Auftrag (auch für Kira über `action_request`):

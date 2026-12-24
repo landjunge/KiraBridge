@@ -118,6 +118,8 @@ KiraBridge attempts to send identical reply text back to Codex only once per req
 
 For a visible terminal, the CLI process itself must write the thread log. A shared daemon alone cannot establish that link. If KiraBridge detects another user input or a turn transition after pasting, it skips Return. The pasted text may remain as a draft. Only a matching native turn receipt or a fresh matching user entry in the bound Codex log confirms input acceptance. Acknowledgement and completion remain separate. Earlier messages are never replayed.
 
+In the development version, **App cards** have their own view, in the web console and in the Mac app: describe what you want to do in German or English, check the values without running anything, then run the action. MCP clients use `appcard.find`, `appcard.describe` and `appcard.preflight` ([App cards, in German](docs/APP-CARDS.md)). This is not released yet.
+
 In the development version, worker cards retain the last confirmed state when a terminal scan is interrupted. Check that the session is currently confirmed before handing off work. See [Mac app controls](docs/MAC-APP-CONTROLS.md) for each app’s prerequisites. When [routing models](docs/MODEL-ROUTER.md), a fixed choice stays fixed. If it is unavailable, the router does not switch models. Automatic free routing requires confirmed zero prices for both input and output.
 
 Use `message get <ID>` to read an authorized record. For an automatic reply, look up `processing.reply_id` on the original request and read that ID directly. `message receive` never redelivers history. An uncertain send still returns a CLI error when the same key is used again.

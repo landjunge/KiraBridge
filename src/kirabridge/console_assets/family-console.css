@@ -494,3 +494,5 @@
 #cards-results .cards-context { margin-inline-start: 6px; }
 #cards-results .cards-app { margin: 0 8px 8px 0; }
 .cards-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+#cards-more[hidden] { display: none; }
+#appcards > [data-go] { justify-self: start; align-self: flex-start; width: auto; margin-block-end: 10px; }

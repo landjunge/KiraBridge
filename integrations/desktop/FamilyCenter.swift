@@ -161,7 +161,6 @@ final class CenterViewController: NSViewController {
     var onAgents: ((ConsoleRead<[AgentInfo]>) -> Void)?
     var onBridge: ((FamilyServiceStatus) -> Void)?
     var onDestination: ((ConsoleDestination) -> Void)?
-    var onWorkspaceResume: (() -> Void)?
     var onProtocol: (() -> Void)?
     var onConsoleRetry: (() -> Void)?
 
@@ -282,7 +281,8 @@ final class CenterViewController: NSViewController {
     @objc private func tabChanged() {
         let destination = Page(rawValue: tabs.selectedSegment) ?? .workspace
         show(destination)
-        if destination == .workspace { onWorkspaceResume?() }
+        // The Workspace tab always leads back to the overview, from every tool view.
+        if destination == .workspace { onDestination?(.overview) }
         else {
             showWorkspaceDestination(nil)
             refresh()
@@ -296,7 +296,7 @@ final class CenterViewController: NSViewController {
     }
     func showWorkspaceDestination(_ destination: ConsoleDestination?) {
         let title = destination.flatMap {
-            $0 != .overview && ConsoleDestination.tools.contains($0) ? $0.label : nil
+            ConsoleDestination.tools.contains($0) ? $0.label : nil
         } ?? L("workspace.tools")
         toolsMenu.item(at: 0)?.title = title
         toolsMenu.synchronizeTitleAndSelectedItem()
