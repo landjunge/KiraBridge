@@ -37,7 +37,8 @@ def hosted(tmp_path, monkeypatch):
         reaped=[],
     )
     state.terminal = lambda: f"501 ttys001 {state.started} 100 /usr/local/bin/codex"
-    state.host_identity = lambda: f"501 ?? {stamp(-3000)} 1 {state.host_exe}"
+    host_started = stamp(-3000)  # one process has one start time, not one per observation
+    state.host_identity = lambda: f"501 ?? {host_started} 1 {state.host_exe}"
 
     def rollout(name="rollout-a.jsonl", thread=THREAD, cwd=None):
         path = folder / name
