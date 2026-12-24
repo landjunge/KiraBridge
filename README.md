@@ -38,7 +38,7 @@
 
 **Intel Mac:** The DMG button installs only the desktop app. For the app **and** the KiraBridge service, use `KiraBridge-macos.tar.gz` from the Intel release and follow the setup steps below.
 
-**Published downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. The source on `main` is currently **0.8.0rc88**; that is not a published installer. See [GitHub Releases](https://github.com/landjunge/KiraBridge/releases) for packages and checksums.
+**Published downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. The source on `main` is currently **0.8.0rc91**; this is not a new public release. See [GitHub Releases](https://github.com/landjunge/KiraBridge/releases) for packages and checksums.
 
 The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. The published Windows x64 preview is a standalone ZIP. Use the Windows setup guide below for installation. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
 
@@ -60,7 +60,7 @@ The buttons link to published installers from the latest eligible desktop releas
 [Connect ChatGPT](docs/CHATGPT.md) after installation. Downloading or installing KiraBridge does not connect your account.
 
 <!-- family-discovery-v1 -->
-### The KiraBridge Family
+## The KiraBridge Family
 
 **Say what needs doing. Let several AI CLIs work on one task.**
 
@@ -370,7 +370,7 @@ The Agent Authority observation export includes the work ID for an owned task on
 
 Keep each returned `source_id` in a separate segment directory. Exports with visible team references use `kb-work-` and older projections use `kb-audit-`. If visibility changes, start a separate collection. A lost booking response is reported as unknown and never retried automatically.
 
-The current macOS development source packages a separately pinned **KirOS.app** beside KiraBridge in the versioned release; the published RC84 predates this addition. In the updated candidate, the **KirOS** icon opens that window; both native apps participate in the centered title-bar magnet, and teams and layouts reopen from disk. The installer preserves any independently installed KirOS app and running KirOS sessions.
+The current macOS development source packages a separately pinned **KirOS.app** beside KiraBridge in the versioned release; the published RC84 predates this addition. In the updated candidate, the **KirOS** icon opens that window; both native apps participate in the centered title-bar magnet, and teams and layouts reopen from disk. The installer preserves any independently installed KirOS app and running KirOS sessions. The macOS installer also preserves independently verified native CLI launches across the Bridge service update; it does not close their terminals. Active Bridge-managed delivery or unverified work remains a separate condition. The Debian installer does not run macOS LaunchAgent checks.
 In the development source, the macOS installer prepares the KiraBridge folder
 under the Family root reported by `kirabridge paths`. The default is
 `~/Library/Application Support/KiraBridge Family/KiraBridge`; existing folders
