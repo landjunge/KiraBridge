@@ -40,12 +40,16 @@ def test_reads_and_writes_are_named_with_their_effect():
         "parameters",
         "automation_points",
         "presets",
+        "regions",
+        "markers",
     }
     assert by_effect["destructive"] == {
         "remove_effect",
         "remove_send",
         "replace_effect",
         "move_effect",
+        "delete_region",
+        "delete_marker",
         "delete_track",
         "clear_automation",
     }
