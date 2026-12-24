@@ -258,6 +258,15 @@ class Logic:
     async def press(self, node, action="press"):
         await self.write(node, "accessibility.action", action=action)
 
+    async def select_child(self, parent, child):
+        """Make `child` the only selected element of its container."""
+        await self.write(
+            parent,
+            "accessibility.set",
+            attribute="selected_children",
+            value=child["element_token"],
+        )
+
     async def set_value(self, node, value):
         await self.write(node, "accessibility.set", attribute="value", value=value)
 
