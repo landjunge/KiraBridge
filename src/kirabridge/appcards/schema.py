@@ -37,7 +37,20 @@ ADAPTER_OPS = {
         "revert": ("destructive", ("id",), ()),
         "delete_assets": ("destructive", ("ids",), ()),
         "delete_album": ("destructive", ("album",), ()),
-    }
+    },
+    # App Atlas reads the files of a project folder. Logic Pro is neither started nor asked.
+    "macos.logic": {
+        operation: ("read", ("project",), ())
+        for operation in (
+            "tempo",
+            "key",
+            "time_signature",
+            "track_count",
+            "sample_rate",
+            "missing_files",
+            "track_list",
+        )
+    },
 }
 # Optional fields per kind. Apple events are limited to these verbs; no script text anywhere.
 # cli "stdout": output_file parameter that receives what the tool prints.

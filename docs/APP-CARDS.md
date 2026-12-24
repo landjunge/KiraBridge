@@ -205,14 +205,35 @@ Kartenlauf, erteilt keine Rechte und ist live noch nicht abgenommen.
 
 ## RC96, noch nicht gebaut oder installiert
 
-Festgelegter Kartenstand für den nächsten Build: App Atlas `d7aa2f2` (main), 55 Pakete mit
-894 Aktionen, Prüfsummen in [appcards-rc96.sha256](appcards-rc96.sha256). Das sind die 54
-Pakete von RC95, unverändert, und neu `macos.com.apple.terminal-1` mit fünf lesenden
-Aktionen (Fenstername, Tab: tty, Titel, Prozesse, beschäftigt). In einem Wegwerf-Speicher mit
-den App Adapters des RC95-Stands sind sie gültig, verfügbar und als `carried` geführt;
-ausgeführt wurden sie über KiraBridge noch nicht.
+Festgelegter Kartenstand für den nächsten Build: App Atlas `01c8d0f` (main, PR10), 56 Pakete
+mit 901 Aktionen, Prüfsummen in [appcards-rc96.sha256](appcards-rc96.sha256). Das sind die 54
+Pakete von RC95, unverändert, und neu:
 
-Nicht enthalten ist die Logic-Projektkarte: Fassung 1 aus `d7aa2f2` weist KiraBridge ab
-(`adapter operation is not allowed`), Fassung 2 ist noch nicht in Atlas main. Wer die
-Kartenquelle auf den ganzen Ordner von `d7aa2f2` stellt, sieht für diese eine Datei eine
-Kartenmeldung; die übrigen werden übernommen.
+- `macos.com.apple.terminal-1` mit fünf lesenden Aktionen (Fenstername, Tab: tty, Titel,
+  Prozesse, beschäftigt).
+- `macos.com.apple.logic10.project-2` mit sieben lesenden Aktionen für Logic-Projektdateien.
+
+In einem Wegwerf-Speicher werden alle 56 ohne Meldung übernommen. Die Terminal-Karte ist mit
+den App Adapters des RC95-Stands verfügbar und als `carried` geführt; über KiraBridge
+ausgeführt wurde sie noch nicht. Die Logic-Karte braucht zusätzlich ein installiertes App
+Atlas dieses Stands, weil ihr Leser `logic.py` dort liegt.
+
+## Logic-Projektdateien (`macos.logic`)
+
+Die Karte `macos.com.apple.logic10.project` liest die Dateien eines `.logicx`-Ordners über den
+Leser aus App Atlas: Tempo, Tonart, Taktart, Spurzahl, Abtastrate, fehlende Dateien und ab
+Fassung 2 die Spurliste mit Nummer und Name. Logic Pro wird dafür weder gestartet noch
+bedient; gelesen wird der zuletzt gespeicherte Stand. KiraBridge nimmt nur diese lesenden
+Operationen mit genau dem Parameter `project` an. Der Projektordner und die darin gelesenen
+Dateien müssen innerhalb der Ordnergrenzen liegen, Symlinks werden nicht verfolgt. Die Karte
+braucht ein App Atlas, das `logic.py` enthält; sonst nennt sie das als fehlend. Spurnamen sind
+Nutzerinhalte und stehen nur im Ergebnis des Aufrufs.
+
+`missing_files` prüft aufgeführte Dateien nur innerhalb der Ordnergrenzen, auch auf
+freigegebenen externen Laufwerken. Verweise außerhalb der Grenzen, hinter einem Symlink, auf
+einem nicht angeschlossenen Laufwerk oder unter einem nicht lesbaren Ordner stehen unter
+`unresolved` und zählen weder als fehlend noch in `checked`. So verrät eine präparierte
+Projektdatei nicht, ob beliebige Dateien existieren.
+
+Geprüft mit synthetischen Projekten und dem Leser aus App Atlas `01c8d0f`; an einem echten
+Projekt ist die Karte über KiraBridge noch nicht abgenommen.

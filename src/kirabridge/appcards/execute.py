@@ -77,6 +77,63 @@ def check_params(card: dict, action: dict, values: dict, scope: PathScope) -> No
                 check_path(value, scope)
 
 
+def check_logic_project(project: str, scope: PathScope) -> None:
+    """The reader opens fixed files inside the project; none may lead out of the roots."""
+    for name in ("MetaData.plist", "ProjectData"):
+        for found in Path(project).glob(f"Alternatives/*/{name}"):
+            check_path(str(found), scope)
+
+
+def may_probe(value: str, scope: PathScope) -> bool:
+    """Whether this caller may learn that `value` exists or not.
+
+    Outside the roots the text alone decides, so nothing there is touched. Behind a symlink,
+    on a drive that is not attached or under an unreadable folder, absence proves nothing.
+    """
+    try:
+        root, relative = scope.split(value)
+        path = root / relative
+        if path.parts[1:2] == ("Volumes",) and len(path.parts) > 2:
+            os.lstat(Path(*path.parts[:3]))
+        with scope.directory(str(root)):
+            pass
+        if not relative.parts:
+            return True
+        try:
+            with scope.directory(str(path.parent)) as folder:
+                found = os.stat(path.name, dir_fd=folder, follow_symlinks=False)
+        except FileNotFoundError:
+            return True
+        except BridgeError as exc:
+            # A folder that is gone inside an open root: the file really is missing.
+            return exc.code == "not_found"
+        return not stat.S_ISLNK(found.st_mode)
+    except (BridgeError, OSError):
+        return False
+
+
+def missing_files(reader, project: str, scope: PathScope) -> dict:
+    """The reader's own judgement, asked only about the paths the caller may probe.
+
+    Filtering the answer would not do: the number of checked paths already tells which
+    exist. Everything held back is reported as unresolved, never as missing.
+    """
+    data = dict(reader.metadata(project))
+    held = []
+    for name, paths in data.items():
+        # The reader never judges the unused files; they must not show up as unresolved.
+        unused = name == getattr(reader, "NOT_USED", "UnusedAudioFiles")
+        if unused or not (name.endswith("Files") and isinstance(paths, list)):
+            continue
+        kept = []
+        for path in paths:
+            absolute = isinstance(path, str) and os.path.isabs(path) and "\0" not in path
+            (held if absolute and not may_probe(path, scope) else kept).append(path)
+        data[name] = kept
+    found = reader.missing_files(data, project)
+    return {**found, "unresolved": [*found["unresolved"], *held]}
+
+
 def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
     """Resolve card, app, route and executing code. Nothing is run here."""
     try:
@@ -125,10 +182,14 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         }
     if route["kind"] == "adapter":
         plan["values"] = dict(args.params)
-        why, photokit, helper = runtime.photos()
+        why, module, helper = runtime.adapter_runner(route["adapter"])
         if why is not None:
-            raise BridgeError("adapter_unavailable", f"PhotoKit is not available: {why}")
-        return {**plan, "card": card, "route": route, "photokit": photokit, "helper": helper}
+            raise BridgeError("adapter_unavailable", f"{route['adapter']} is not available: {why}")
+        plan = {**plan, "card": card, "route": route}
+        if route["adapter"] == "macos.logic":
+            check_logic_project(plan["values"]["project"], scope)
+            return {**plan, "reader": module, "scope": scope}
+        return {**plan, "photokit": module, "helper": helper}
     modules = runtime.adapter_modules()
     if modules is None:
         raise BridgeError("adapter_unavailable", "KiraBridge App Adapters is not installed")
@@ -196,8 +257,27 @@ def run_tool(plan: dict) -> dict:
     return {"success": True, "value": reply.get("value")}
 
 
+def run_logic(plan: dict) -> dict:
+    """Read one value from a Logic project's files through the Atlas reader."""
+    reader = plan["reader"]
+    try:
+        if plan["route"]["operation"] == "missing_files":
+            value = missing_files(reader, plan["values"]["project"], plan["scope"])
+            return {"success": True, "value": value}
+        reply = reader.run(plan["route"], plan["values"])
+    except (reader.Blocked, KeyError, OSError) as exc:
+        return {"success": False, "error": str(exc).split(":")[0], "outcome": "rejected"}
+    if not reply["accepted"]:
+        # Only the code: the detail may name files of the project.
+        error = str(reply.get("error")).split(":")[0]
+        return {"success": False, "error": error, "outcome": "rejected"}
+    return {"success": True, "value": reply.get("value")}
+
+
 def run_adapter(plan: dict) -> dict:
-    """One PhotoKit operation through the tested Atlas module. Never retried."""
+    """One library adapter operation through the tested Atlas module. Never retried."""
+    if plan["route"].get("adapter") == "macos.logic":
+        return run_logic(plan)
     photokit = plan["photokit"]
     try:
         reply = photokit.run(plan["route"], plan["values"], helper=plan["helper"])
