@@ -18,11 +18,26 @@ from kirabridge.bridge_core.models import BridgeError
 from kirabridge.operations_service import configure_access as configure_access
 from kirabridge.operations_service import replace_section as replace_section
 from kirabridge.operator_control import visible_launch_block, visible_launch_choices
+from kirabridge.permissions import level_for
 from kirabridge.session_manager import SessionFocus
 from kirabridge.task_observation import ACTIVE_STATES
 from kirabridge.worker_cards import WorkerInventory
 
 ASSETS = Path(__file__).with_name("console_assets")
+
+
+def tool_grants(profile) -> dict:
+    """The provider tools, operations and folders configured for one agent profile."""
+    grants = {}
+    for kind, names in (
+        ("tools", ("qwen_mcp_tools", "openrouter_mcp_tools")),
+        ("operations", ("qwen_mcp_operations", "openrouter_mcp_operations")),
+        ("read_roots", ("qwen_mcp_read_roots", "openrouter_mcp_read_roots")),
+    ):
+        values = [v for name in names for v in getattr(profile, name, None) or []]
+        if values:
+            grants[kind] = values
+    return grants
 
 
 class ControlCenter:
@@ -38,6 +53,9 @@ class ControlCenter:
             Route("/api/cli/wake", self.agent_wake, methods=["POST"]),
             Route("/api/apple-apps", self.apple_apps),
             Route("/api/app-cards", self.app_cards),
+            Route("/api/app-cards/find", self.app_cards_find),
+            Route("/api/app-cards/describe", self.app_cards_describe),
+            Route("/api/app-cards/preflight", self.app_cards_preflight, methods=["POST"]),
             Route("/api/app-cards/import", self.app_cards_import, methods=["POST"]),
             Route("/api/app-cards/run", self.app_cards_run, methods=["POST"]),
             Route("/api/control/action", self.action, methods=["POST"]),
@@ -83,6 +101,41 @@ class ControlCenter:
 
         self.authenticate(request)
         return JSONResponse(await asyncio.to_thread(catalog))
+
+    async def card_read(self, request, operation):
+        """The same answers MCP clients get from `appcard.find` and `appcard.describe`."""
+        from kirabridge.appcards import queries, runtime, search
+
+        self.authenticate(request)
+        try:
+            args = queries.INPUTS[operation].model_validate(dict(request.query_params))
+        except ValidationError:
+            raise BridgeError("invalid_request", "Ungültige Suchanfrage") from None
+        result = await queries.run(operation, args, None)
+        if operation == "appcard.find":
+            result.update(await asyncio.to_thread(search.state, runtime.store()))
+        return JSONResponse(result)
+
+    async def app_cards_find(self, request):
+        return await self.card_read(request, "appcard.find")
+
+    async def app_cards_describe(self, request):
+        return await self.card_read(request, "appcard.describe")
+
+    async def app_cards_preflight(self, request):
+        # Through the daemon, so the roots of the principal that would run it apply.
+        self.authenticate(request)
+        value = await self.body(request)
+        try:
+            reply = await self.service.rpc(
+                "read_query", {"query": {"operation": "appcard.preflight", "arguments": value}}
+            )
+        except BridgeError as exc:
+            if exc.code != "approval_required":
+                raise
+            message = "Prüfen braucht bei deiner Freigabestufe eine Genehmigung. "
+            reply = {"error": {"code": exc.code, "message": message + "Ausführen fragt wie immer."}}
+        return JSONResponse(reply)
 
     async def app_cards_import(self, request):
         from kirabridge.appcards import library, package, runtime, schema
@@ -292,10 +345,24 @@ class ControlCenter:
         preferences = await asyncio.to_thread(agent_preferences, config)
         for key, agent in agents.items():
             agent["wake_kira_on_completion"] = preferences.get(key, False)
+            agent["worker_principals"] = sorted(
+                name for name, worker in config.team.workers.items() if worker.agent == key
+            )
+            agent["tool_grants"] = tool_grants(config.agents.get(key))
         return JSONResponse(
             {
                 "agents": list(agents.values()),
                 "cli_cards": list(cards.values()),
+                # Effective policy per account. Token names and secrets stay out.
+                "access": {
+                    name: {
+                        "level": level_for(policy),
+                        "capabilities": sorted(policy.capabilities),
+                        "roots": policy.roots,
+                        "read_roots": policy.read_roots,
+                    }
+                    for name, policy in config.principals.items()
+                },
                 "cli_inventory_available": inventory_error is None,
                 "inventory_error": inventory_error,
                 "observed_at": snapshot.get("observed_at"),

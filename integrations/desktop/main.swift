@@ -127,6 +127,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 #endif
     var mainNavigationGeneration: UInt64 = 0
     private var workspaceDestination: ConsoleDestination = .overview
+    private var workspacePropertiesPending = false
     private var workspaceFocusPending = false
     private var workspaceAgentFocusPending = false
     private var consoleNavigationID: UUID?
@@ -197,7 +198,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     private func receiveWorkspace(_ body: [String: Any]) {
         switch body["type"] as? String {
         case "view":
-            if let id = body["view"] as? String, let destination = ConsoleDestination(viewID: id) {
+            if body["view"] as? String == "status" {
+                mainSplit?.main.showStatus()
+            } else if let id = body["view"] as? String, let destination = ConsoleDestination(viewID: id) {
                 openConsoleView(destination)
             }
         case "selection":
@@ -425,11 +428,14 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         }
         split.main.onBridge = { [weak content] in content?.header.setBridgeStatus($0) }
         split.main.onDestination = { [weak self] in self?.openConsoleView($0) }
-        split.main.onWorkspaceResume = { [weak self] in self?.navigateConsoleDestination() }
         split.main.onProtocol = { [weak self] in self?.openProtocol() }
         split.onPanelsChanged = { [weak self] in self?.syncPanels() }
         split.main.onConsoleRetry = { [weak self] in self?.retryConsole() }
         split.inspector.onTerminals = { [weak self] in self?.openConsoleView(.terminals) }
+        split.inspector.onSettings = { [weak self] in
+            self?.workspacePropertiesPending = true
+            self?.openConsoleView(.overview)
+        }
         if !FamilyHostProduct.isKirOS { split.main.startPolling(sample: snapshot?.scenario) }
         let frame = NSRect(x: 0, y: 0, width: width, height: height)
         let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
@@ -881,9 +887,11 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         if focus && split.main.page == .workspace {
             web.window?.makeFirstResponder(web)
         }
-        web.callAsyncJavaScript("window.kbSetWorkspaceAgent?.(agentID, inspectorVisible, focus);",
+        let open = workspacePropertiesPending
+        workspacePropertiesPending = false
+        web.callAsyncJavaScript("window.kbSetWorkspaceAgent?.(agentID, inspectorVisible, focus, open);",
             arguments: ["agentID": selectedWorkspaceAgent as Any? ?? NSNull(),
-                        "inspectorVisible": split.inspectorVisible, "focus": focus],
+                        "inspectorVisible": split.inspectorVisible, "focus": focus || open, "open": open],
             in: nil, in: .page, completionHandler: nil)
     }
 
@@ -1110,6 +1118,32 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         tollGateSession?.stop()
 #endif
         openRequests.failAll()
+    }
+
+    // Without these two, WebKit silently cancels the console's file choosers and
+    // confirmations: card import and the keyboard editor would do nothing.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard frame.isMainFrame, Self.isConsoleURL(frame.request.url), let window = webView.window else {
+            completionHandler(nil); return
+        }
+        let dialog = NSOpenPanel()
+        dialog.canChooseFiles = true
+        dialog.canChooseDirectories = false
+        dialog.allowsMultipleSelection = parameters.allowsMultipleSelection
+        dialog.beginSheetModal(for: window) { completionHandler($0 == .OK ? dialog.urls : nil) }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        guard frame.isMainFrame, Self.isConsoleURL(frame.request.url), let window = webView.window else {
+            completionHandler(false); return
+        }
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: Locale.preferredLanguages.first?.hasPrefix("de") == true ? "Abbrechen" : "Cancel")
+        alert.beginSheetModal(for: window) { completionHandler($0 == .alertFirstButtonReturn) }
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {

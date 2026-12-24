@@ -38,7 +38,7 @@
 
 **Intel Mac:** The DMG button installs only the desktop app. For the app **and** the KiraBridge service, use `KiraBridge-macos.tar.gz` from the Intel release and follow the setup steps below.
 
-**Published downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. This source tree is **0.8.0rc94**, a private candidate; the published downloads above remain unchanged. See [GitHub Releases](https://github.com/landjunge/KiraBridge/releases) for packages and checksums.
+**Published downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. This source tree carries version **0.8.0rc95**, which has not been built or installed yet. RC94 was built on GitHub as a private Intel Mac package and installed and checked on an Intel Mac on 2026-12-24; it is not published. The downloads above remain unchanged. See [GitHub Releases](https://github.com/landjunge/KiraBridge/releases) for packages and checksums.
 
 The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. The published Windows x64 preview is a standalone ZIP. Use the Windows setup guide below for installation. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
 
@@ -117,6 +117,8 @@ To return team replies automatically to a local Codex coordinator, set `visible_
 KiraBridge attempts to send identical reply text back to Codex only once per request (`reply_to`). A new idempotency key creates a separate history entry without triggering another send, even while the first attempt is pending or its outcome is unknown. A second user entry during log writer verification leaves input acceptance unconfirmed.
 
 For a visible terminal, the CLI process itself must write the thread log. A shared daemon alone cannot establish that link. If KiraBridge detects another user input or a turn transition after pasting, it skips Return. The pasted text may remain as a draft. Only a matching native turn receipt or a fresh matching user entry in the bound Codex log confirms input acceptance. Acknowledgement and completion remain separate. Earlier messages are never replayed.
+
+**RC95 source, not built or installed yet:** app cards, Apple apps, terminals and keyboard have their own views with a way back, in the web console and in the Mac app. Diagnostics and the activity log belong to Status. Agent properties show the configured model, sandbox, granted tools and the rights of the bound KiraBridge account. In [app cards](docs/APP-CARDS.md) (in German) you describe what you want to do in German or English, check the values without running anything, then run the action; MCP clients use `appcard.find`, `appcard.describe` and `appcard.preflight`. Cards for Apple Photos also need App Atlas and App Adapters with PhotoKit support and a helper app built on this Mac; the card names what is missing and never asks for the Photos permission on its own. A fully visible Claude Code app-access dialog can also be [steered explicitly](docs/CLAUDE-APP-DIALOG.md) (in German); KiraBridge never approves on its own, and acceptance against a real dialog is still open.
 
 In the development version, worker cards retain the last confirmed state when a terminal scan is interrupted. Check that the session is currently confirmed before handing off work. See [Mac app controls](docs/MAC-APP-CONTROLS.md) for each app’s prerequisites. When [routing models](docs/MODEL-ROUTER.md), a fixed choice stays fixed. If it is unavailable, the router does not switch models. Automatic free routing requires confirmed zero prices for both input and output.
 
@@ -448,11 +450,11 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 
 Local paid execution requires macOS, a pinned reservation contract and an unambiguous worker account. Catalog hosts cannot change local budget limits.
 
-**App cards — development source.** Card packages from KiraBridge App Atlas can be
+**App cards — tried privately since RC94.** Card packages from KiraBridge App Atlas can be
 imported, listed and run: in the Mac app under **Tools → App cards**, in the console, or with the `appcard.run`
-task, under the normal KiraBridge permissions. App actions need the separate
-KiraBridge App Adapters library, system tools the App Atlas runner. New card versions can be
-taken over from a chosen folder. Not part of a published release. Details (German):
+operation, under the normal KiraBridge permissions. App actions need the separate KiraBridge
+App Adapters library; system tools need the App Atlas runner. New card versions can be taken
+over from a chosen folder. Not part of any published release. Details:
 [App cards](docs/APP-CARDS.md).
 
 ## Downloads

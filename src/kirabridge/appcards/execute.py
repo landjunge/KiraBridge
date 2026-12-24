@@ -9,6 +9,7 @@ import inspect
 import os
 import stat
 import tempfile
+import time
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
@@ -22,7 +23,7 @@ TIMEOUT = 20
 # Finder objects are files and folders. Anything but a path would escape the root check.
 PATH_APPS = ("com.apple.finder",)
 TYPES = {"integer": int, "boolean": bool}
-RUNNABLE = ("apple_event", "cli")
+RUNNABLE = ("apple_event", "cli", "adapter")
 
 
 class AppCardRunInput(BaseModel):
@@ -98,8 +99,17 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
     route = next(r for r in action["routes"] if r["id"] == chosen)
     plan = {
         "kind": route["kind"],
-        "status": next((r["status"] for r in routes.get(action["id"], [])), "unknown"),
+        # The status of the route that will run, which need not be the best ranked one.
+        "status": next(
+            (r["status"] for r in routes.get(action["id"], []) if r["route"] == chosen), "unknown"
+        ),
         "version": card["version"],
+        "route_id": chosen,
+        "targets": {
+            name: args.params[name]
+            for name, spec in action["params"].items()
+            if spec["type"] in ("input_file", "output_file", "app_object")
+        },
     }
     if route["kind"] == "cli":
         modules = runtime.atlas_modules()
@@ -113,6 +123,12 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
             "route": route,
             "values": values,
         }
+    if route["kind"] == "adapter":
+        plan["values"] = dict(args.params)
+        why, photokit, helper = runtime.photos()
+        if why is not None:
+            raise BridgeError("adapter_unavailable", f"PhotoKit is not available: {why}")
+        return {**plan, "card": card, "route": route, "photokit": photokit, "helper": helper}
     modules = runtime.adapter_modules()
     if modules is None:
         raise BridgeError("adapter_unavailable", "KiraBridge App Adapters is not installed")
@@ -154,7 +170,13 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
             raise BridgeError(
                 "unsupported_route", "The installed adapters cannot translate this action"
             ) from None
-    return {**plan, "shared": shared, "adapter": adapter, "steps": [("launch", {}), step]}
+    return {
+        **plan,
+        "card": card,
+        "shared": shared,
+        "adapter": adapter,
+        "steps": [("launch", {}), step],
+    }
 
 
 def run_tool(plan: dict) -> dict:
@@ -171,6 +193,23 @@ def run_tool(plan: dict) -> dict:
             return {"success": False, "error": str(exc), "outcome": "rejected"}
     if not reply["accepted"]:
         return {"success": False, "error": reply.get("error"), "outcome": "failed"}
+    return {"success": True, "value": reply.get("value")}
+
+
+def run_adapter(plan: dict) -> dict:
+    """One PhotoKit operation through the tested Atlas module. Never retried."""
+    photokit = plan["photokit"]
+    try:
+        reply = photokit.run(plan["route"], plan["values"], helper=plan["helper"])
+    except photokit.Uncertain:
+        # Includes a declined or unanswered system dialog: no other way is tried.
+        raise UncertainExecution("appcard_outcome_unknown", "Check Photos; do not repeat") from None
+    except photokit.Blocked as exc:
+        # Only the code: the detail may quote library content.
+        return {"success": False, "error": str(exc).split(":")[0], "outcome": "unavailable"}
+    if not reply["accepted"]:
+        error = str(reply.get("error")).split(":")[0]
+        return {"success": False, "error": error, "outcome": "rejected"}
     return {"success": True, "value": reply.get("value")}
 
 
@@ -196,16 +235,94 @@ def dispatch(plan: dict) -> dict:
     return {"success": True, "value": (reply.data or {}).get("value")}
 
 
+def describe_path(value: str) -> dict:
+    try:
+        found = os.stat(value, follow_symlinks=False)
+    except FileNotFoundError:
+        return {"exists": False}
+    except OSError:
+        return {"exists": None}
+    folder = stat.S_ISDIR(found.st_mode)
+    return {
+        "exists": True,
+        "kind": "directory" if folder else "file",
+        **({} if folder else {"bytes": found.st_size}),
+    }
+
+
+def preflight(args: AppCardRunInput, scope: PathScope) -> dict:
+    """Everything `run` checks before the first effect, and nothing after it. No app is
+    started, asked or changed; whether an app object exists is therefore not known here.
+    """
+    problem = None
+    plan = None
+    try:
+        plan = prepare(args, scope)
+        if plan["kind"] == "cli":
+            runner = plan["runner"]
+            try:
+                runner.check_values(plan["card"], plan["route"], plan["values"])
+            except (runner.Blocked, ValueError) as exc:
+                problem = {"code": "rejected_by_runner", "message": str(exc)}
+    except BridgeError as exc:
+        problem = {"code": exc.code, "message": str(exc)}
+    result = {
+        "card_id": args.card_id,
+        "action_id": args.action_id,
+        "ready": problem is None,
+        "problems": [problem] if problem else [],
+        "executed": False,
+    }
+    if plan is None:
+        return result
+    action = next(
+        a for a in runtime.find(args.card_id)["card"]["actions"] if a["id"] == args.action_id
+    )
+    targets = []
+    for name, value in plan["targets"].items():
+        kind = action["params"][name]["type"]
+        path = isinstance(value, str) and value.startswith("/")
+        entry = {"parameter": name, "value": value}
+        # check_params has already held every path against the caller's roots.
+        if path and (kind != "app_object" or plan["card"]["app"]["id"] in PATH_APPS):
+            entry.update(checked=True, **describe_path(value))
+        else:
+            entry.update(checked=False, reason="only the app itself knows its objects")
+        targets.append(entry)
+    return {
+        **result,
+        "card_version": plan["version"],
+        "card_status": plan["status"],
+        "route": {"id": plan["route_id"], "kind": plan["kind"]},
+        "effect": action.get("effect", "read"),
+        "on_existing": action.get("on_existing"),
+        "targets": targets,
+    }
+
+
 async def execute_appcard(args, scope, running):
     plan = await asyncio.to_thread(prepare, args, scope)
-    tool = plan["kind"] == "cli"
     await running(
         {
-            "evidence_type": "appcard_tool" if tool else "appcard_apple_event",
+            "evidence_type": f"appcard_{ {'cli': 'tool'}.get(plan['kind'], plan['kind']) }",
             "card": args.card_id,
             "action": args.action_id,
             "automatic_retry": False,
         }
     )
-    result = await asyncio.to_thread(run_tool if tool else dispatch, plan)
-    return {**result, "card_status": plan["status"], "card_version": plan["version"]}
+    begun = time.monotonic()
+    runners = {"cli": run_tool, "adapter": run_adapter}
+    result = await asyncio.to_thread(runners.get(plan["kind"], dispatch), plan)
+    return {
+        **result,
+        "card_id": args.card_id,
+        "action_id": args.action_id,
+        "card_status": plan["status"],
+        "card_version": plan["version"],
+        "route": {"id": plan["route_id"], "kind": plan["kind"]},
+        "targets": plan["targets"],
+        "duration_ms": round((time.monotonic() - begun) * 1000),
+        # Success is what the app or program answered. No result on disk or in the app
+        # was checked afterwards.
+        "verification": "reply_only" if result.get("success") else "none",
+    }

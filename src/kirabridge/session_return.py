@@ -66,6 +66,16 @@ async def execute(bridge, task, args, running, progress):
             raise BridgeError(
                 "visible_input_changed", "The observed terminal view changed; read again"
             )
+        if args.intent == "claude_dialog":
+            from kirabridge.claude_dialog import execute_dialog
+
+            if (
+                target != "claude"
+                or expected != view["text"]
+                or observed.get("state") == "target_changed"
+            ):
+                raise BridgeError("visible_target_changed", "Observed Claude dialog changed")
+            return await execute_dialog(bridge, task, args, binding, expected, running, progress)
         if target:
             if observed.get("state") == "target_changed":
                 raise VisibleReadinessError(observed)

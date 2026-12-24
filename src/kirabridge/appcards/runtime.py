@@ -12,6 +12,8 @@ import platform
 import plistlib
 import subprocess
 import sys
+import time
+from functools import lru_cache
 from pathlib import Path
 
 from kirabridge import paths
@@ -82,6 +84,50 @@ def atlas_apple_translation():
         return None
 
 
+@lru_cache(maxsize=4)
+def _helper_state(installer, helper: Path, _window: int) -> str:
+    """The signature check starts codesign; a listing asks once every few seconds."""
+    return installer.helper_state(helper)
+
+
+def photos() -> tuple[str | None, object, Path | None]:
+    """(why not, Atlas photokit module, helper app) for the PhotoKit route.
+
+    Read only, as the installer contract of the adapter library defines it: the helper is
+    not started and the Photos permission is neither asked for nor checked.
+    """
+    if atlas_modules() is None:
+        return "tool_runner_missing", None, None
+    try:
+        runner = importlib.import_module(f"{ATLAS}.photokit")
+    except ImportError:
+        return "photos_runner_missing", None, None
+    if _adapter_root() is None:
+        return "adapter_library_missing", None, None
+    try:
+        installer = importlib.import_module(f"{ADAPTERS}.photos_install")
+    except ImportError:
+        return "adapter_library_outdated", None, None
+    if sys.platform != "darwin" or installer.macos_major() < installer.MIN_MACOS:
+        return "macos_too_old", None, None
+    helper = installer.DEFAULT_DIR / installer.APP_NAME
+    state = _helper_state(installer, helper, int(time.monotonic() // 5))
+    if state != "current":
+        return f"helper_{state}", None, None
+    return None, runner, helper
+
+
+def adapter_route_fingerprints() -> dict:
+    """Installed code of the library adapters that `adapter` routes name."""
+    if atlas_modules() is None or _adapter_root() is None:
+        return {}
+    try:
+        photokit = importlib.import_module(f"{ATLAS}.photokit")
+        return {"macos.photos": photokit.fingerprint()}
+    except (ImportError, OSError, ValueError, KeyError):
+        return {}
+
+
 def apple_path_fingerprint(app_id: str) -> str | None:
     modules = atlas_modules()
     if modules is None or atlas_apple_translation() is None:
@@ -92,13 +138,14 @@ def apple_path_fingerprint(app_id: str) -> str | None:
         return None
 
 
-def runner_fingerprint() -> str | None:
-    """Identifies the code that would run a system tool."""
+def runner_fingerprint(tool: str | None = None) -> str | None:
+    """Identifies the code that would run a system tool. An Atlas without per-tool
+    fingerprints returns the same value for every tool."""
     modules = atlas_modules()
     if modules is None:
         return None
     try:
-        return modules[1].fingerprint("cli")
+        return modules[1].fingerprint("cli", tool)
     except OSError:
         return None
 
@@ -210,8 +257,14 @@ def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
         "locale": lang,
         "app_id": card["app"]["id"],
         "adapter": adapter,
+        "adapters": {},
         "path": {
-            "cli": runner_fingerprint(),
+            "cli": {
+                tool: runner_fingerprint(tool)
+                for tool in {
+                    r["tool"] for a in card["actions"] for r in a["routes"] if r["kind"] == "cli"
+                }
+            },
             "apple_event": apple_path_fingerprint(card["app"]["id"])
             if second and "bundle" in app
             else None,
@@ -219,6 +272,12 @@ def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
         "version": app["version"],
         "build": app["build"],
     }
+    if any(r["kind"] == "adapter" for a in card["actions"] for r in a["routes"]):
+        host["adapters"] = adapter_route_fingerprints()
+        modules = atlas_modules()
+        # An Atlas without the PhotoKit module would name a different code path.
+        if modules is not None and host["adapters"]:
+            host["path"]["adapter"] = modules[1].fingerprint("adapter")
     return app, {
         action["id"]: status.rank(card, action, item["receipts"], host)
         for action in card["actions"]

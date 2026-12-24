@@ -2170,11 +2170,19 @@ JSON.stringify(detach());
         expected_screen=None,
         shell_snapshot=None,
         composer_only=False,
+        dialog_only=False,
     ):
         queue_key = key in {"tab", "right"} and composer_only and identity_guard and expected_screen
-        if key not in {"enter", "escape"} and not queue_key:
+        dialog_key = (
+            key in {"up", "down"}
+            and dialog_only
+            and not composer_only
+            and identity_guard
+            and expected_screen
+        )
+        if key not in {"enter", "escape"} and not queue_key and not dialog_key:
             raise BridgeError("invalid_arguments", "Unsupported bound terminal key")
-        code = {"enter": 36, "escape": 53, "tab": 48, "right": 124}[key]
+        code = {"enter": 36, "escape": 53, "tab": 48, "right": 124, "up": 126, "down": 125}[key]
         await self.native(
             self.native_focus(pane_id)
             + self.native_write_inventory(pane_id)

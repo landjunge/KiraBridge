@@ -511,6 +511,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         Session reads require session.inspect and the shared permission decision.
         When approval is required, submit the same operation using task_request.
         No shell input or process attachment.
+        App actions (Finder, Notes, Calendar, Music, system tools …):
+        {operation:"appcard.find", arguments:{query:"notiz text lesen"}} returns
+        card_id/action_id; appcard.describe explains parameters and how objects are
+        named; appcard.preflight checks values without running. Then run the action
+        with action_request operation appcard.run.
         platform.status accepts check_helpers=true for explicit no-prompt helper
         diagnostics. These transient observations never authorize later workers.
         """

@@ -4,13 +4,14 @@ import AppKit
 
 final class InspectorViewController: NSViewController {
     var onTerminals: (() -> Void)?
+    var onSettings: (() -> Void)?
     private var agent: AgentInfo?
     private var context: AgentContext?
     private var stale = false
     private let staleNotice = wrapping("")
     private var heading: NSTextField!, subtitle: NSTextField!
     private var keys: [NSTextField] = [], values: [NSTextField] = []
-    private var advanced: NSButton!
+    private var advanced: NSButton!, settings: NSButton!
     private let kiros = KirOSPreviewView(frame: .zero)
     private(set) var showsKirOS = false
 
@@ -28,6 +29,8 @@ final class InspectorViewController: NSViewController {
         }
         advanced = compactButton(L("inspector.terminals"), target: self, action: #selector(terminalsPressed), symbol: "terminal")
         root.addSubview(advanced)
+        settings = compactButton(L("inspector.settings"), target: self, action: #selector(settingsPressed), symbol: "gearshape")
+        root.addSubview(settings)
         kiros.isHidden = true
         root.addSubview(kiros)
         root.arrange = { [weak self] r in self?.arrange(r) }
@@ -59,7 +62,8 @@ final class InspectorViewController: NSViewController {
             if !keys[i].stringValue.isEmpty { y += FamilyLayout.rowHeight }
         }
         let h = FamilyLayout.buttonHeight
-        advanced.frame = NSRect(x: pad, y: max(y, r.height - h - pad), width: w, height: h)
+        advanced.frame = NSRect(x: pad, y: max(y + h + 8, r.height - h - pad), width: w, height: h)
+        settings.frame = NSRect(x: pad, y: advanced.frame.minY - h - 8, width: w, height: h)
     }
 
     func show(_ agent: AgentInfo?, context: AgentContext? = nil, stale: Bool) {
@@ -89,14 +93,19 @@ final class InspectorViewController: NSViewController {
             values[i].stringValue = i < rows.count ? rows[i].1 : ""
             values[i].toolTip = i < rows.count ? rows[i].1 : nil
         }
+        // Only a selected agent has settings and rights to show.
+        settings.isHidden = a == nil || showsKirOS
         view.needsLayout = true
     }
     @objc private func terminalsPressed() { onTerminals?() }
+    @objc private func settingsPressed() { onSettings?() }
     func localize() {
         guard isViewLoaded else { return }
         heading.stringValue = L("family.details")
         kiros.localize()
         advanced.title = L("inspector.terminals")
+        settings.title = L("inspector.settings")
+        settings.toolTip = settings.title
         advanced.toolTip = advanced.title
         advanced.image?.accessibilityDescription = advanced.title
         render()

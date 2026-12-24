@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from kirabridge import API_VERSION, LOCAL_APPROVAL_URL, __version__
 from kirabridge.agent_manager import AgentManager, codex_output_schema
+from kirabridge.appcards import queries as appcard_queries
 from kirabridge.appcards.execute import AppCardRunInput
 from kirabridge.application_tasks import (
     ETC_INPUTS,
@@ -121,6 +122,7 @@ INPUTS = {
     "process.output": OutputRangeInput,
     "logic.control": LogicControlInput,
     "appcard.run": AppCardRunInput,
+    **appcard_queries.INPUTS,
     "logic.project_generate": LogicProjectGenerateInput,
     "system.report": SystemReportInput,
     "platform.status": PlatformStatusInput,
@@ -889,6 +891,8 @@ class Bridge:
             policy.read_roots if operation in {"file.read", "file.image", "file.list"} else []
         )
         scope = PathScope(roots, excluded=state_exclusions(self.config, policy))
+        if operation in appcard_queries.OPERATIONS:
+            return await appcard_queries.run(operation, args, scope)
         if operation == "appcard.run":
             from kirabridge.appcards.execute import execute_appcard
 

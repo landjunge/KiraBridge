@@ -51,9 +51,19 @@ def code_matches(receipt, card, route, host, carried):
         # A match for the shared library alone proves nothing about the translator.
         if not second:
             return True
+    if route["kind"] == "adapter":
+        # Other library adapters: the receipt must name the code installed now.
+        used = receipt.get("adapter") or {}
+        proven = [used.get("sha256"), used.get("files"), moved.get("adapter"), moved.get("files")]
+        current = host.get("adapters", {}).get(route.get("adapter"))
+        if current is None or current not in proven:
+            return False
     if second:
         proven = [receipt.get("path"), moved.get("path")]
         current = host.get("path", {}).get(route["kind"])
+        # App Atlas binds system tools one by one.
+        if isinstance(current, dict):
+            current = current.get(route.get("tool"))
         names = current if isinstance(current, tuple) else (current,)
         return any(name is not None and name in proven for name in names)
     return True
@@ -126,7 +136,12 @@ def missing_evidence(card, receipts):
                     card,
                     action,
                     route,
-                    {**host, "adapter": code, "path": {route["kind"]: receipt.get("path")}},
+                    {
+                        **host,
+                        "adapter": code,
+                        "adapters": {route.get("adapter"): code},
+                        "path": {route["kind"]: receipt.get("path")},
+                    },
                     "native",
                     once=True,
                 )

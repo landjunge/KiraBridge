@@ -197,6 +197,26 @@ class ClaudeCodeAdapter:
         return "" if found is None else "\n".join(found[1] + stable_footer(found[2]))
 
     def observe(self, raw, binding, protocol=None):
+        from kirabridge.claude_dialog import parse
+
+        dialog = parse(raw)
+        if dialog is not None:
+            return {
+                "target": self.name,
+                "ready": False,
+                "state": "dialog",
+                "reason": "explicit_dialog_selection_required",
+                "input_empty": False,
+                "protocol_state": "not_bound",
+                "ui_state": "dialog",
+                "work_state": "unknown",
+                "allowed_actions": ["dialog_up", "dialog_down", "dialog_confirm"],
+                "dialog": {
+                    "title": dialog.title,
+                    "options": list(dialog.options),
+                    "selected": dialog.options[dialog.selected],
+                },
+            }
         text, controls = legacy.display_text(raw)
         found = None if controls else composer(text)
         result = {

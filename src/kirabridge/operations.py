@@ -22,6 +22,9 @@ READ_OPERATIONS = frozenset(
         "process.output",
         "system.report",
         "platform.status",
+        "appcard.find",
+        "appcard.describe",
+        "appcard.preflight",
         "files.inventory",
         "files.status",
         "connection.check",
@@ -189,7 +192,7 @@ for _name in (
         else "bridge.health"
         if _name == "platform.status"
         else "accessibility.action"
-        if _name in {"logic.control", "appcard.run"}
+        if _name == "logic.control" or _name.startswith("appcard.")
         else "admin.execute"
         if _name
         in {

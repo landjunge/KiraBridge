@@ -20,7 +20,7 @@ from test_release_package_contract import (
 )
 
 TARGET = "Linux-x86_64"
-VERSION = "0.8.0rc94"
+VERSION = "0.8.0rc95"
 WHEEL = "kiros/kiros-0.1.0-py3-none-any.whl"
 
 

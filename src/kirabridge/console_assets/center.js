@@ -3,7 +3,7 @@
 // the details column itself, so the console keeps only its middle part.
 const nativeConsole=typeof location!=="undefined"&&new URLSearchParams(location.search).get("shell")==="native";
 if(nativeConsole)document.documentElement.classList.add("native-shell");
-const consoleViews=new Set(["overview","status","inbox","kiros","terminals","agents","keyboard","doctor","permissions","settings"]);
+const consoleViews=new Set(["overview","status","inbox","kiros","terminals","agents","keyboard","doctor","permissions","settings","appcards","appleapps"]);
 function reportWorkspace(event){
  const bridge=nativeConsole&&window.webkit?.messageHandlers?.workspace;
  if(!bridge)return false;
@@ -98,6 +98,8 @@ async function loadInbox(){
  }finally{button.disabled=false;}
 }
 function showView(name, fromHost=false){
+ // Status is a native page; the Mac app switches to it itself.
+ if(nativeConsole&&!fromHost&&name==="status")return reportWorkspace({type:"view",view:name});
  if(nativeConsole&&(name==="status"||name==="inbox"))return false;
  if(!consoleViews.has(name)||!$(name))return false;
  if(!fromHost&&reportWorkspace({type:"view",view:name}))return true;
@@ -114,8 +116,11 @@ function showView(name, fromHost=false){
   }
  }
  document.querySelectorAll(".view").forEach(n=>n.hidden=n.id!==name);
- document.querySelectorAll("[data-view]").forEach(n=>n.setAttribute("aria-selected",String(n.dataset.view===name)));
+ document.querySelectorAll("[data-view]").forEach(n=>n.setAttribute("aria-selected",String(n.dataset.view===(name==="doctor"?"status":name))));
  if(name==="keyboard")window.dispatchEvent(new Event("kb-keyboard-open"));
+ if(name==="appcards")window.dispatchEvent(new Event("kb-cards-open"));
+ if(name==="appleapps")window.dispatchEvent(new Event("kb-apple-open"));
+ if(name==="doctor")$("doctor-back").textContent=localized("‹ Zurück zum Status","‹ Back to status");
  if(name==="status")refresh();
  if(name==="inbox")loadInbox();
  if(name==="terminals")loadTerminals();
@@ -124,11 +129,9 @@ function showView(name, fromHost=false){
  return true;
 }
 if(nativeConsole)window.kbShowWorkspace=(name,section,focus)=>{
- if((section!==""&&(name!=="overview"||!["cli-cards","app-cards"].includes(section)))||!showView(name,true))return false;
+ if((section!==""&&(name!=="overview"||section!=="cli-cards"))||!showView(name,true))return false;
  const target=name==="overview"&&propertiesOpen&&!$("inline-agent-details").hidden?
   $("inline-agent-heading"):section?$(section):$(name).querySelector("h2");
- // App cards are a collapsed section; opening it also loads the cards.
- if(section==="app-cards"&&target===$(section))target.open=true;
  if(section&&target)target.scrollIntoView({block:"start"});
  if(focus&&target){target.setAttribute("tabindex","-1");target.focus({preventScroll:Boolean(section)});}
  return !$(name).hidden;
@@ -585,6 +588,41 @@ function agentFacts(values){
   localized("Nicht ermittelt","Not available"):String(value)));
  return list;
 }
+function sandboxText(mode){
+ return {"read-only":localized("Nur lesen","Read-only"),
+  "workspace-write":localized("Schreiben im Arbeitsbereich","Workspace writes"),
+  "danger-full-access":localized("Ohne CLI-Sandbox","No CLI sandbox")}[mode];
+}
+function valueList(values){
+ const list=node("ul",undefined,"small agent-property-list");
+ for(const value of values)list.append(node("li",value));
+ return list;
+}
+// What KiraBridge itself allows the accounts bound to this profile.
+function appendAccess(panel,agent,principal){
+ const names=[...new Set([principal,...(agent.worker_principals||[])])]
+  .filter(name=>name&&agentCatalog?.access?.[name]);
+ if(!names.length){
+  panel.append(node("p",localized("Diesem Profil ist kein KiraBridge-Zugang fest zugeordnet.",
+   "No KiraBridge account is bound to this profile."),"small"));
+  return;
+ }
+ for(const name of names){
+  const access=agentCatalog.access[name];
+  panel.append(node("h3",localized("Zugang ","Account ")+name),agentFacts([
+   [localized("Freigabestufe","Approval level"),{full:localized("Voll erlaubt","Full access"),
+    medium:localized("Mittel: Lesen ohne Nachfrage","Medium: reads without asking"),
+    ask:localized("Nur mit Erlaubnis","Approval required")}[access.level]],
+  ]));
+  for(const [values,de,en] of [[access.capabilities,"Fähigkeiten","Capabilities"],
+   [access.roots,"Ordner","Folders"],[access.read_roots,"Nur lesbare Ordner","Read-only folders"]]){
+   if(!values.length)continue;
+   const group=node("details");
+   group.append(node("summary",localized(de,en)+" ("+values.length+")"),valueList(values));
+   panel.append(group);
+  }
+ }
+}
 function agentPropertyAction(label,action){
  const button=node("button",label,"np-button");
  button.type="button";button.addEventListener("click",action);return button;
@@ -643,6 +681,7 @@ function renderAgentDetails(){
   "Open properties on an agent card."),"small"));
  if(!open)return;
  $("inline-agent-heading").textContent=localized("Eigenschaften: ","Properties: ")+agent.name;
+ $("agent-properties-back").textContent=localized("‹ Zurück zur Übersicht","‹ Back to overview");
  const tabs=$("inline-agent-details").querySelector('[role="tablist"]');
  tabs.setAttribute("aria-label",localized("Agenteneigenschaften","Agent properties"));
  for(const tab of tabs.querySelectorAll("[data-agent-tab]")){
@@ -675,6 +714,11 @@ function renderAgentDetails(){
    [localized("Schnittstelle","Interface"),agent.kind],
    [localized("Teamrolle","Team role"),describeTeamRole(role)],
   ]));
+  const actions=node("div",undefined,"agent-actions");
+  actions.append(agentPropertyAction(localized("Terminal öffnen","Open terminal"),()=>showView("terminals")),
+   agentPropertyAction(localized("Einstellungen","Settings"),()=>selectPropertyTab("configuration",true)),
+   agentPropertyAction(localized("Rechte & Fähigkeiten","Rights & capabilities"),()=>selectPropertyTab("permissions",true)));
+  panel.append(actions);
   const installations=group?.installations||[];
   if(installations.length){
    const paths=node("ul",undefined,"small agent-property-list");
@@ -687,8 +731,16 @@ function renderAgentDetails(){
   panel.append(agentFacts([
    [localized("Eingerichtetes Modell","Configured model"),agent.model],
    [localized("Eingerichtete Denkstufe","Configured reasoning effort"),agent.effort],
+   [localized("CLI-Sandbox","CLI sandbox"),sandboxText(agent.sandbox_mode)],
+   [localized("Programm","Program"),agent.executable],
   ]));
+  for(const [kind,values] of Object.entries(agent.tool_grants||{}))panel.append(
+   node("h3",{tools:localized("Freigegebene Werkzeuge","Granted tools"),
+    operations:localized("Freigegebene Vorgänge","Granted operations"),
+    read_roots:localized("Lesbare Ordner","Readable folders")}[kind]),valueList(values));
   appendLaunchOptions(["model","effort"]);
+  message("Dauerhafte Werte stehen in der KiraBridge-Konfiguration und werden hier nur angezeigt.",
+   "Permanent values live in the KiraBridge configuration and are only shown here.");
   break;
  case "sessions": {
   const availability=propertyTeamStatus(team)||reason;
@@ -713,12 +765,9 @@ function renderAgentDetails(){
  case "permissions":
   panel.append(agentFacts([
    [localized("Teamrolle","Team role"),describeTeamRole(role)],
-   [localized("CLI-Sandbox","CLI sandbox"),{
-    "read-only":localized("Nur lesen","Read-only"),
-    "workspace-write":localized("Schreiben im Arbeitsbereich","Workspace writes"),
-    "danger-full-access":localized("Ohne CLI-Sandbox","No CLI sandbox"),
-   }[agent.sandbox_mode]],
+   [localized("CLI-Sandbox","CLI sandbox"),sandboxText(agent.sandbox_mode)],
   ]));
+  appendAccess(panel,agent,binding.principal);
   appendLaunchOptions(["permission"]);
   message("Die Teamrolle legt keine Systemfreigaben fest.","System permissions are configured separately from team roles.");
   panel.append(agentPropertyAction(localized("KiraBridge-Rechte öffnen","Open KiraBridge permissions"),()=>showView("permissions")));
@@ -789,7 +838,7 @@ function clearDetails(){
  reportWorkspace({type:"selection",id:null});
  closeAgentProperties();
 }
-if(nativeConsole)window.kbSetWorkspaceAgent=(id,inspectorVisible,focus)=>{
+if(nativeConsole)window.kbSetWorkspaceAgent=(id,inspectorVisible,focus,open)=>{
  const wasInspectorVisible=document.documentElement.classList.contains("native-inspector-visible");
  document.documentElement.classList.toggle("native-inspector-visible",inspectorVisible===true);
  const previous=selectedAgent;
@@ -800,6 +849,7 @@ if(nativeConsole)window.kbSetWorkspaceAgent=(id,inspectorVisible,focus)=>{
  }else if(selectedAgent&&wasInspectorVisible&&!inspectorVisible){
   propertiesOpen=true;
  }
+ if(open&&selectedAgent){propertiesOpen=true;propertyTab="configuration";}
  const group=agentCatalog?.cli_cards?.find(item=>item.profiles.includes(selectedAgent));
  if(group&&selectedCLIProfiles.get(group.cli)!==selectedAgent){
   selectedCLIProfiles.set(group.cli,selectedAgent);
@@ -1870,6 +1920,7 @@ function bindAppleCatalog(){
  function translate(){
   labels={live:localized("Live geprüft","Live check"),adapter:localized("Adaptertest","Adapter test"),
    resources:localized("Ressourcen","Resources"),blocked:localized("Blockiert","Blocked")};
+  $("apple-tab").textContent=localized("Apple-Apps","Apple apps");
   $("apple-heading").textContent=localized("Apple-Apps","Apple apps");
   $("apple-hint").textContent=localized("Aktionen und Nachweise auf diesem Mac","Actions and evidence on this Mac");
   $("apple-search-label").textContent=localized("App oder Aktion suchen","Find an app or action");
@@ -1900,7 +1951,7 @@ function bindAppleCatalog(){
   }
  }
  translate();
- root.addEventListener("toggle",()=>{if(root.open&&!apps)load();});
+ window.addEventListener("kb-apple-open",()=>{root.open=true;if(!apps)load();});
  reload.addEventListener("click",load);
  search.addEventListener("input",render);
  filter.addEventListener("change",render);
@@ -1908,14 +1959,17 @@ function bindAppleCatalog(){
 }
 bindAppleCatalog();
 
-// App cards: stored actions of one app each. Running one is an explicit click and
-// goes through the normal task, permission and root checks. All card text is plain text.
+// App cards: find an action, read what it needs, check it, run it. Search and descriptions
+// come from the same index MCP clients use. Running is an explicit click and goes through
+// the normal task, permission and root checks. All card text is plain text.
 function bindAppCards(){
  const root=$("app-cards");
  if(!root)return;
- const search=$("cards-search"),file=$("cards-file"),reload=$("cards-reload");
- const results=$("cards-results"),status=$("cards-status");
- let data=null,busy=false,message="";
+ const search=$("cards-search"),apps=$("cards-app"),effects=$("cards-effect");
+ const file=$("cards-file"),reload=$("cards-reload");
+ const results=$("cards-results"),status=$("cards-status"),more=$("cards-more");
+ const view=$("appcards");
+ let data=null,rows=[],ticket=0,message="",delay=null;
  const statusText=key=>({
   reported:localized("Belegt, unsigniert","Evidence, unsigned"),
   carried:localized("Übernommen, nicht neu geprüft","Carried over, not re-tested"),
@@ -1929,11 +1983,27 @@ function bindAppCards(){
  }[key]||localized("Unbekannt","Unknown"));
  const effectText=key=>({read:localized("liest","reads"),write:localized("ändert","changes"),
   destructive:localized("löscht","deletes")}[key]||key);
+ const reasonText=key=>({
+  app_not_installed:localized("App ist nicht installiert","App is not installed"),
+  tool_runner_missing:localized("Werkzeug-Ausführer fehlt","Tool runner is missing"),
+  adapter_library_missing:localized("Adapterbibliothek fehlt","Adapter library is missing"),
+  adapter_library_outdated:localized("Adapterbibliothek ist zu alt für Fotos",
+   "Adapter library is too old for Photos"),
+  photos_runner_missing:localized("App Atlas ist zu alt für Fotos","App Atlas is too old for Photos"),
+  macos_too_old:localized("macOS 13 oder neuer nötig","macOS 13 or newer required"),
+  helper_missing:localized("Fotos-Hilfs-App ist nicht eingerichtet","Photos helper app is not set up"),
+  helper_outdated:localized("Fotos-Hilfs-App muss neu gebaut werden","Photos helper app needs a rebuild"),
+  helper_invalid:localized("Signatur der Fotos-Hilfs-App ist ungültig",
+   "Photos helper app has an invalid signature"),
+ }[key]||key);
  function outcome(reply){
   if(reply.state==="completed"){
    const value=reply.result?.value;
+   if(reply.result&&reply.result.success===false)
+    return localized("Nicht ausgeführt","Not done")+": "+(reply.result.error||"");
    return localized("Ausgeführt","Done")+(value===null||value===undefined?"":": "+
-    (typeof value==="string"?value:JSON.stringify(value)));
+    (typeof value==="string"?value:JSON.stringify(value)))+" · "+
+    localized("Rückmeldung der App, nicht nachgeprüft","Reported by the app, not re-checked");
   }
   if(reply.state==="pending_approval")return localized("Wartet auf deine Freigabe.","Waiting for your approval.");
   if(reply.state==="unknown")return localized("Ausgang unklar. In der App prüfen, nicht wiederholen.",
@@ -1941,11 +2011,22 @@ function bindAppCards(){
   if(reply.state==="failed")return localized("Nicht ausgeführt","Not done")+": "+(reply.error||reply.result?.error||"");
   return localized("Auftrag läuft","Task running")+": "+reply.task_id;
  }
- function form(card,action){
+ function checked(reply){
+  if(reply.error)return reply.error.message||reply.error.code;
+  if(!reply.ready)return localized("Noch nicht ausführbar","Not ready")+": "+
+   reply.problems.map(p=>p.message).join(" · ");
+  const targets=reply.targets.map(t=>t.parameter+": "+(t.checked?
+   (t.exists?(t.kind==="directory"?localized("Ordner vorhanden","folder exists"):
+    localized("Datei vorhanden","file exists")):localized("noch nicht vorhanden","does not exist yet")):
+   localized("erst die App kennt das Objekt","only the app knows this object")));
+  return [localized("Werte passen. Nichts wurde ausgeführt.","Values fit. Nothing was run."),...targets].join(" · ");
+ }
+ function form(action){
   const box=node("form"),fields={};
-  for(const [name,spec] of Object.entries(action.params)){
+  for(const spec of action.parameters){
    const label=node("label",undefined,"np-field");
    const input=node(spec.type==="choice"?"select":"input");
+   input.name=spec.name;
    if(spec.type==="choice"){
     for(const choice of spec.choices){const option=node("option",choice);option.value=choice;input.append(option);}
    }else{
@@ -1954,35 +2035,61 @@ function bindAppCards(){
     if(spec.min!==undefined)input.min=spec.min;
     if(spec.max!==undefined)input.max=spec.max;
    }
-   // Finder objects and files are paths; every other app object is addressed by its id.
-   const folder=spec.kind==="directory";
-   let hint="";
-   if(spec.type==="input_file"||spec.type==="output_file")hint=" ("+[
-     spec.type==="input_file"?localized("Quelle","source"):localized("Ziel","target"),
-     folder?localized("Ordner","folder"):localized("Datei","file"),
-     localized("absoluter Pfad","absolute path")].join(", ")+")";
-   else if(spec.type==="app_object")hint=card.id==="macos.com.apple.finder"?
-    localized(" (absoluter Pfad)"," (absolute path)"):localized(" (Objekt-ID)"," (object id)");
-   else if(spec.unit)hint=" ("+spec.unit+")";
-   label.append(node("span",name+hint),input);
-   fields[name]={input,type:spec.type};
+   const folder=spec.kind==="directory"&&(spec.type==="input_file"||spec.type==="output_file");
+   const hint=[spec.hint,folder?localized("Ordner","folder"):"",spec.unit,
+    spec.min!==undefined&&spec.max!==undefined?spec.min+"–"+spec.max:""].filter(Boolean).join(", ");
+   label.append(node("span",spec.label+(hint?" ("+hint+")":"")),input);
+   if(spec.values_from_action){
+    const from=node("button",localized("Werte über die passende Aktion ansehen",
+     "Look up values with the matching action"),"np-button quiet");
+    from.type="button";
+    from.addEventListener("click",()=>{apps.value="";effects.value="";search.value=spec.values_from_action;load();});
+    label.append(from);
+   }
+   fields[spec.name]={input,type:spec.type};
    box.append(label);
   }
-  const run=node("button",localized("Ausführen","Run"),"np-button");
-  run.type="submit";
-  const note=node("p",undefined,"small");
-  note.setAttribute("role","status");
-  box.append(run,note);
-  box.addEventListener("submit",async event=>{
-   event.preventDefault();
-   run.disabled=true;
+  const values=()=>{
    const params={};
    for(const [name,field] of Object.entries(fields))params[name]=field.type==="integer"?
     Number(field.input.value):field.type==="boolean"?field.input.checked:field.input.value;
+   return {card_id:action.card_id,action_id:action.action_id,params};
+  };
+  const buttons=node("div",undefined,"cards-buttons");
+  const check=node("button",localized("Prüfen","Check"),"np-button quiet");
+  check.type="button";
+  const run=node("button",localized("Ausführen","Run"),"np-button");
+  run.type="submit";
+  if(action.examples.length){
+   const example=node("button",localized("Beispiel einsetzen","Fill in example"),"np-button quiet");
+   example.type="button";
+   example.addEventListener("click",()=>{
+    for(const [name,value] of Object.entries(action.examples[0])){
+     const field=fields[name];
+     if(!field)continue;
+     if(field.type==="boolean")field.input.checked=value===true||value==="true";else field.input.value=value;
+    }
+   });
+   buttons.append(example);
+  }
+  buttons.append(check,run);
+  const note=node("p",undefined,"small");
+  note.setAttribute("role","status");
+  box.append(buttons,note);
+  check.addEventListener("click",async()=>{
+   check.disabled=true;
+   note.textContent=localized("Wird geprüft …","Checking …");
+   try{note.textContent=checked(await api("/api/app-cards/preflight",{method:"POST",body:JSON.stringify(values())}));}
+   catch(error){note.textContent=error.message;}
+   finally{check.disabled=false;}
+  });
+  box.addEventListener("submit",async event=>{
+   event.preventDefault();
+   run.disabled=true;
    note.textContent=localized("Wird ausgeführt …","Running …");
    try{
     note.textContent=outcome(await api("/api/app-cards/run",{method:"POST",body:JSON.stringify(
-     {request_id:uuid(),card_id:card.id,action_id:action.id,params})}));
+     {request_id:uuid(),...values()})}));
    }catch(error){
     // A lost reply does not prove that nothing happened.
     note.textContent=error.transport?localized("Keine Antwort. In der App prüfen, nicht wiederholen.",
@@ -1991,83 +2098,130 @@ function bindAppCards(){
   });
   return box;
  }
+ async function open(item,row){
+  const body=node("div",localized("Wird geladen …","Loading …"),"small");
+  item.append(body);
+  try{
+   const action=await observe("/api/app-cards/describe?"+new URLSearchParams(
+    {card_id:row.card_id,action_id:row.action_id,language:localized("de","en")}));
+   const facts=[action.app+(action.app_version?" "+action.app_version:""),effectText(action.effect),
+    action.on_existing==="fail"?localized("überschreibt nicht","never overwrites"):
+    action.on_existing==="replace"?localized("ersetzt Vorhandenes","replaces existing"):"",
+    action.available?"":reasonText(action.unavailable_reason),
+    action.permissions.some(p=>p.startsWith("automation:"))?
+     localized("macOS kann nach der Automationsfreigabe für die App fragen",
+      "macOS may ask to allow automation of the app"):""];
+   const technical=node("details");
+   technical.append(node("summary",localized("Technische Angaben","Technical details")),
+    node("p",[action.card_id,"v"+action.card_version,action.action_id,
+     action.routes.map(r=>r.kind).join(", ")].join(" · "),"small"));
+   body.className="";
+   body.replaceChildren(...[action.description?node("p",action.description):null,
+    node("p",facts.filter(Boolean).join(" · "),"small"),form(action),technical].filter(Boolean));
+  }catch(error){body.textContent=error.message;}
+ }
  function render(){
-  if(!data){
-   status.textContent=message||(busy?localized("App-Karten werden geladen …","Loading app cards …"):"");
-   return;
-  }
-  const query=search.value.trim().toLocaleLowerCase();
-  const rows=document.createDocumentFragment();
-  for(const card of data.cards){
-   if(card.error){rows.append(node("p",card.error,"apple-limit"));continue;}
-   const actions=card.actions.filter(a=>!query||[card.app,a.id,a.title,a.capability,
-    ...Object.values(a.intents||{}).flat()].join(" ").toLocaleLowerCase().includes(query));
-   if(!actions.length)continue;
-   const row=node("details"),summary=node("summary"),meta=node("span",undefined,"apple-meta");
-   meta.append(node("strong",card.app),node("span",[card.tool?"macOS "+(card.app_version||""):card.app_version,
-    actions.length+" "+localized("Aktionen","actions")].filter(Boolean).join(" · "),"small"));
-   summary.append(meta);
-   row.append(summary);
-   for(const action of actions){
-    const item=node("details"),head=node("summary",action.title);
-    head.append(node("span",statusText(action.status),"apple-mark"));
-    item.append(head,node("p",[action.id,effectText(action.effect),action.capability,
-     action.on_existing==="fail"?localized("überschreibt nicht","never overwrites"):
-     action.on_existing==="replace"?localized("ersetzt Vorhandenes","replaces existing"):""]
-     .filter(Boolean).join(" · "),"small"));
-    // Fields are built on first opening; a catalog has many actions.
-    item.addEventListener("toggle",()=>{if(item.open&&!item.querySelector("form"))item.append(form(card,action));});
-    row.append(item);
+  more.hidden=!data||data.next_offset===null||data.next_offset===undefined;
+  if(!data){status.textContent=message;results.replaceChildren();return;}
+  const list=document.createDocumentFragment();
+  if(!rows.length&&!search.value.trim()&&!apps.value&&!effects.value){
+   for(const app of data.apps){
+    const pick=node("button",app.app+" · "+app.actions+" "+localized("Aktionen","actions"),"np-button quiet cards-app");
+    pick.type="button";
+    pick.addEventListener("click",()=>{apps.value=app.card_id;load();});
+    list.append(pick);
    }
-   rows.append(row);
   }
-  for(const problem of data.problems||[])rows.append(node("p",problem,"apple-limit"));
-  results.replaceChildren(rows);
-  const missing=[];
-  if(!data.adapters&&data.cards.some(c=>c.tool===false))missing.push(localized(
-   "Adapterbibliothek fehlt: App-Aktionen lassen sich nicht ausführen.",
-   "Adapter library missing: app actions cannot run."));
-  if(!data.runner&&data.cards.some(c=>c.tool))missing.push(localized(
-   "Werkzeug-Ausführer fehlt: Systemwerkzeuge lassen sich nicht ausführen.",
-   "Tool runner missing: system tools cannot run."));
-  status.textContent=message||(!data.cards.length?localized("Noch keine Karte importiert.","No card imported yet."):
-   missing.join(" "));
+  for(const row of rows){
+   const item=node("details"),head=node("summary",row.title);
+   head.append(node("span",row.app+" · "+effectText(row.effect),"small cards-context"),
+    node("span",statusText(row.status),"apple-mark"));
+   item.append(head);
+   // Described on first opening; a catalog has many actions.
+   item.addEventListener("toggle",()=>{if(item.open&&item.childElementCount===1)open(item,row);});
+   list.append(item);
+  }
+  for(const problem of data.problems||[])list.append(node("p",problem,"apple-limit"));
+  results.replaceChildren(list);
+  const found=data.results.length||rows.length?
+   data.total+" "+localized("Treffer","matches")+(data.partial_match?" · "+
+    localized("nur teilweise passend","partial matches only"):""):
+   (search.value.trim()||apps.value||effects.value)?localized("Nichts gefunden.","Nothing found."):
+   data.apps.length?data.total+" "+localized("Aktionen. Suche oder wähle eine App.",
+    "actions. Search or pick an app."):localized("Noch keine Karte importiert.","No card imported yet.");
+  status.textContent=message||found;
+ }
+ function choices(){
+  const chosen=apps.value,effect=effects.value;
+  const all=node("option",localized("Alle Apps","All apps"));all.value="";
+  apps.replaceChildren(all,...(data?.known||[]).map(app=>{const o=node("option",app.app);o.value=app.card_id;return o;}));
+  apps.value=chosen;
+  effects.replaceChildren(...[["",localized("Alles","Anything")],["read",localized("Nur lesen","Read only")],
+   ["write",localized("Ändern","Change")],["destructive",localized("Löschen","Delete")]]
+   .map(([value,text])=>{const o=node("option",text);o.value=value;return o;}));
+  effects.value=effect;
+ }
+ let known=[];
+ async function load(append){
+  const own=++ticket,query={language:localized("de","en"),limit:"15",
+   offset:append===true&&data?String(data.next_offset):"0",query:search.value.trim()};
+  if(apps.value)query.app=apps.value;
+  if(effects.value)query.effect=effects.value;
+  if(append!==true){rows=[];data=null;message=localized("Wird gesucht …","Searching …");render();}
+  try{
+   const reply=await observe("/api/app-cards/find?"+new URLSearchParams(query),{cache:"no-store"});
+   if(own!==ticket)return;
+   if(!Array.isArray(reply.results))throw Error();
+   if(!query.app&&Array.isArray(reply.apps))known=reply.apps;
+   data={...reply,known};
+   rows=append===true?rows.concat(reply.results):reply.results;
+   const missing=[];
+   if(!reply.adapters)missing.push(localized("Adapterbibliothek fehlt: App-Aktionen lassen sich nicht ausführen.",
+    "Adapter library missing: app actions cannot run."));
+   if(!reply.runner)missing.push(localized("Werkzeug-Ausführer fehlt: Systemwerkzeuge lassen sich nicht ausführen.",
+    "Tool runner missing: system tools cannot run."));
+   message=missing.join(" ");
+   choices();render();
+  }catch(_){
+   if(own!==ticket)return;
+   message=localized("Karten nicht verfügbar. Bitte neu laden.","Cards unavailable. Try reloading.");
+   render();
+  }
  }
  function translate(){
   $("cards-heading").textContent=localized("App-Karten","App cards");
-  $("cards-hint").textContent=localized("Geprüfte Aktionen ausführen","Run checked actions");
-  $("cards-search-label").textContent=localized("App oder Aktion suchen","Find an app or action");
+  $("cards-tab").textContent=localized("App-Karten","App cards");
+  $("cards-hint").textContent=localized("Aktion finden, prüfen, ausführen","Find, check and run an action");
+  $("cards-search-label").textContent=localized("Was willst du tun?","What do you want to do?");
+  search.placeholder=localized("z. B. Notiz Text lesen","e.g. read note text");
+  $("cards-app-label").textContent=localized("App","App");
+  $("cards-effect-label").textContent=localized("Wirkung","Effect");
   $("cards-file-label").textContent=localized("Karte importieren","Import card");
   reload.textContent=localized("Neu laden","Reload");
-  render();
- }
- async function load(){
-  if(busy)return;
-  busy=true;data=null;reload.disabled=true;
-  results.replaceChildren();
-  render();
-  try{
-   const reply=await observe("/api/app-cards",{cache:"no-store"});
-   if(!Array.isArray(reply.cards))throw Error();
-   data=reply;
-  }catch(_){message=localized("Karten nicht verfügbar. Bitte neu laden.","Cards unavailable. Try reloading.");}
-  finally{busy=false;reload.disabled=false;render();}
+  more.textContent=localized("Mehr anzeigen","Show more");
+  choices();
+  if(!view.hidden)load();
  }
  translate();
- root.addEventListener("toggle",()=>{if(root.open&&!data)load();});
- reload.addEventListener("click",()=>{message="";load();});
- search.addEventListener("input",render);
+ window.addEventListener("kb-cards-open",()=>{root.open=true;if(!data)load();});
+ reload.addEventListener("click",()=>load());
+ more.addEventListener("click",()=>load(true));
+ search.addEventListener("input",()=>{clearTimeout(delay);delay=setTimeout(load,250);});
+ apps.addEventListener("change",()=>load());
+ effects.addEventListener("change",()=>load());
  file.addEventListener("change",async()=>{
   const chosen=file.files[0];
   if(!chosen)return;
+  let note="";
   try{
    const reply=await api("/api/app-cards/import",{method:"POST",body:chosen,
     headers:{"Content-Type":"application/octet-stream"}});
-   message=reply.imported?localized("Karte importiert.","Card imported."):
+   note=reply.imported?localized("Karte importiert.","Card imported."):
     localized("Karte war schon vorhanden.","Card was already stored.");
-  }catch(error){message=error.message;}
+  }catch(error){note=error.message;}
   file.value="";
   await load();
+  status.textContent=note;
  });
  window.addEventListener("np-kirabridge-language",translate);
 }

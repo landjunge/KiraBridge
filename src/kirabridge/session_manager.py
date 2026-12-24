@@ -162,10 +162,15 @@ class SessionInput(SessionReference):
     text: str = Field(default="", max_length=16384)
     submit: bool = True
     require_idle: bool = False
-    intent: Literal["literal", "interim", "codex_model", "opencode_model"] = "literal"
+    intent: Literal["literal", "interim", "codex_model", "opencode_model", "claude_dialog"] = (
+        "literal"
+    )
     key: Literal["enter", "escape", "up", "down", "right", "session"] | None = None
     expected_cursor: str = Field(default="", pattern=r"^$|^[0-9a-f]{64}$")
     expected_agent_pid: int | None = Field(default=None, gt=0)
+
+    expected_dialog_title: str | None = Field(default=None, min_length=1, max_length=160)
+    expected_dialog_option: str | None = Field(default=None, min_length=1, max_length=160)
 
     expected_model: str | None = Field(
         default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$"
@@ -180,7 +185,15 @@ class SessionInput(SessionReference):
         if handler.mode != "validation":
             return schema
         native = {"pattern": "^terminal:"}
-        no_model = {"expected_model": {"type": "null"}, "expected_effort": {"type": "null"}}
+        no_dialog = {
+            "expected_dialog_title": {"type": "null"},
+            "expected_dialog_option": {"type": "null"},
+        }
+        no_model = {
+            "expected_model": {"type": "null"},
+            "expected_effort": {"type": "null"},
+            **no_dialog,
+        }
         literal = {"intent": {"const": "literal"}, **no_model}
         agent = {"type": "integer"}
         cursor = {"minLength": 64}
@@ -245,9 +258,37 @@ class SessionInput(SessionReference):
                     "key",
                     "expected_cursor",
                     "expected_agent_pid",
+                    "expected_dialog_title",
+                    "expected_dialog_option",
+                    "submit",
+                ],
+                "properties": {
+                    "intent": {"const": "claude_dialog"},
+                    "pane_id": native,
+                    "key": {"enum": ["up", "down", "enter"]},
+                    "text": empty,
+                    "expected_cursor": cursor,
+                    "expected_agent_pid": agent,
+                    "expected_dialog_title": {"type": "string"},
+                    "expected_dialog_option": {"type": "string"},
+                    "expected_model": {"type": "null"},
+                    "expected_effort": {"type": "null"},
+                    "require_idle": {"const": False},
+                },
+                "if": {"properties": {"key": {"const": "enter"}}},
+                "then": {"properties": {"submit": {"const": True}}},
+                "else": {"properties": {"submit": {"const": False}}},
+            },
+            {
+                "required": [
+                    "intent",
+                    "key",
+                    "expected_cursor",
+                    "expected_agent_pid",
                     "expected_model",
                 ],
                 "properties": {
+                    **no_dialog,
                     "intent": {"enum": ["codex_model", "opencode_model"]},
                     "pane_id": {"pattern": "^kiros:"},
                     "key": {"enum": ["enter", "up", "down", "session"]},
@@ -284,6 +325,9 @@ class SessionInput(SessionReference):
     @model_serializer(mode="wrap")
     def omit_unused_model(self, handler):
         value = handler(self)
+        for field in ("expected_dialog_title", "expected_dialog_option"):
+            if getattr(self, field) is None:
+                value.pop(field, None)
         if self.expected_model is None:
             value.pop("expected_model", None)
         if self.expected_effort is None:
@@ -292,6 +336,26 @@ class SessionInput(SessionReference):
 
     @model_validator(mode="after")
     def explicit_input_mode(self):
+        if self.intent == "claude_dialog":
+            if (
+                not self.pane_id.startswith("terminal:")
+                or self.key not in {"up", "down", "enter"}
+                or self.text
+                or self.require_idle
+                or self.submit != (self.key == "enter")
+                or not self.expected_cursor
+                or not self.expected_agent_pid
+                or not self.expected_dialog_title
+                or not self.expected_dialog_option
+                or self.expected_model is not None
+                or self.expected_effort is not None
+            ):
+                raise ValueError(
+                    "Dialog navigation requires the exact Claude view and selected option"
+                )
+            return self
+        if self.expected_dialog_title is not None or self.expected_dialog_option is not None:
+            raise ValueError("Dialog fields require claude_dialog intent")
         if self.intent in {"codex_model", "opencode_model"}:
             keys = {"enter", "up", "down"}
             if self.intent == "codex_model":
@@ -1304,11 +1368,13 @@ class SessionManager:
         """One key for the separately authorized, observed view; never paste text."""
         self.authorization.principal(principal, "session.input")
         self.authorization.principal(principal, "terminal.execute")
+        dialog = args.intent == "claude_dialog"
         if (
-            args.key not in {"enter", "escape", "right"}
+            args.key not in ({"enter", "up", "down"} if dialog else {"enter", "escape", "right"})
             or args.text
-            or args.submit != (args.key != "right")
+            or args.submit != (args.key in {"enter", "escape"})
             or (args.key == "right" and not composer_only)
+            or (dialog and (composer_only or not expected_screen))
         ):
             raise BridgeError("invalid_arguments", "A standalone key requires explicit bound mode")
         async with self.input_selection(principal, args.pane_id, args.expected_pid) as selected:
@@ -1317,6 +1383,10 @@ class SessionManager:
                     "visible_terminal_required", "Return requires a visible native tab"
                 )
             target = self.assigned_agent(selected)
+            if dialog and target != "claude":
+                raise BridgeError(
+                    "visible_target_changed", "Claude dialog requires the selected Claude agent"
+                )
             snapshot = None
             if target:
                 identities = self.selected_identities(selected)
@@ -1348,11 +1418,13 @@ class SessionManager:
             if args.key == "enter":
                 await self.terminal_app.press_return(args.pane_id, **guards)
             else:
-                await self.terminal_app.press_key(args.pane_id, args.key, **guards)
+                await self.terminal_app.press_key(
+                    args.pane_id, args.key, **guards, **({"dialog_only": True} if dialog else {})
+                )
         return {
             "paste_event_sent": False,
             "return_sent": args.key == "enter",
-            "navigation_key_sent": args.key in {"escape", "right"},
+            "navigation_key_sent": args.key in {"escape", "right", "up", "down"},
             "agent_confirmed": False,
         }
 

@@ -16,14 +16,15 @@
   <div class="kb-language" role="group" aria-label="Sprache / Language"><button type="button" class="np-button" data-kb-language="de">DE</button><button type="button" class="np-button" data-kb-language="en">EN</button></div>
   <nav class="kb-tool-switcher" aria-label="Produkte der Familie"></nav>
 </header>
-<div class="kb-header-actions"><button type="button" class="quiet panel-toggle np-button" data-panel-toggle="left" aria-controls="agent-sidebar" aria-expanded="true" title="Linke Seitenleiste ein- oder ausblenden">☰</button><button type="button" class="quiet np-button" data-go="permissions" title="Berechtigungen" data-kb-text="rightsButton">◈ Rechte</button><button type="button" class="quiet panel-toggle np-button" data-panel-toggle="right" aria-controls="details-panel" aria-expanded="true" title="Detailleiste ein- oder ausblenden">☷</button><button type="button" class="quiet np-button" data-go="settings" title="Einstellungen" data-kb-text="settingsButton">⚙ Einstellungen</button><button id="refresh" type="button" class="quiet np-button" data-kb-text="terminalCheck">Prüfen</button><button id="protocol-open" class="quiet np-button" data-kb-text="protocol">Protokoll ↗</button></div></div>
+<div class="kb-header-actions"><button type="button" class="quiet panel-toggle np-button" data-panel-toggle="left" aria-controls="agent-sidebar" aria-expanded="true" title="Linke Seitenleiste ein- oder ausblenden">☰</button><button type="button" class="quiet np-button" data-go="permissions" title="Berechtigungen" data-kb-text="rightsButton">◈ Rechte</button><button type="button" class="quiet panel-toggle np-button" data-panel-toggle="right" aria-controls="details-panel" aria-expanded="true" title="Detailleiste ein- oder ausblenden">☷</button><button type="button" class="quiet np-button" data-go="settings" title="Einstellungen" data-kb-text="settingsButton">⚙ Einstellungen</button><button id="refresh" type="button" class="quiet np-button" data-kb-text="terminalCheck">Prüfen</button></div></div>
 
 <div class="workspace family-workspace" id="family-workspace"><aside class="agent-sidebar" id="agent-sidebar" aria-labelledby="cli-heading"></aside>
-<section class="main-panel"><nav class="tabs" aria-label="Bereiche"><button data-view="overview" aria-selected="true" data-kb-text="overview">Übersicht</button><button data-view="status" aria-selected="false" data-kb-text="serviceStatus">Status</button><button data-view="inbox" aria-selected="false" data-kb-text="inbox">Postfach</button><button data-view="terminals" aria-selected="false" data-kb-text="terminals">Terminals</button><button data-view="agents" aria-selected="false" data-kb-text="agents">Agenten</button><button data-view="keyboard" aria-selected="false" data-kb-text="keyboard">Tastatur</button><button data-view="doctor" aria-selected="false" data-kb-text="doctor">Doktor</button><button data-view="permissions" aria-selected="false" data-kb-text="permissions">Rechte</button></nav>
+<section class="main-panel"><nav class="tabs" aria-label="Bereiche"><button data-view="overview" aria-selected="true" data-kb-text="overview">Übersicht</button><button data-view="status" aria-selected="false" data-kb-text="serviceStatus">Status</button><button data-view="inbox" aria-selected="false" data-kb-text="inbox">Postfach</button><button data-view="terminals" aria-selected="false" data-kb-text="terminals">Terminals</button><button data-view="agents" aria-selected="false" data-kb-text="agents">Agenten</button><button data-view="appcards" aria-selected="false" id="cards-tab">App-Karten</button><button data-view="appleapps" aria-selected="false" id="apple-tab">Apple-Apps</button><button data-view="keyboard" aria-selected="false" data-kb-text="keyboard">Tastatur</button><button data-view="permissions" aria-selected="false" data-kb-text="permissions">Rechte</button></nav>
 <div class="view" id="status" hidden>
 <div class="section-heading"><h2 data-kb-text="serviceStatus">Status</h2><button id="status-refresh" data-kb-text="refreshPage">Aktualisieren</button></div>
 <p id="status-current" role="status" data-kb-text="checkingStatus">Wird geprüft …</p>
-<div id="status-services"></div></div>
+<div id="status-services"></div>
+<div class="status-tools"><button type="button" class="np-button" data-go="doctor" data-kb-text="doctor">Doktor</button><button id="protocol-open" class="quiet np-button" data-kb-text="protocol">Protokoll ↗</button></div></div>
 <div class="view" id="inbox" hidden>
 <div class="section-heading"><h2 data-kb-text="inbox">Postfach</h2><button id="inbox-refresh" data-kb-text="refreshPage">Aktualisieren</button></div>
 <p id="inbox-state" role="status"></p><div id="inbox-items"></div></div>
@@ -50,7 +51,32 @@
     <div id="cli-cards" class="cli-cards" aria-busy="true"></div>
     <p id="cli-status" class="small" role="status" data-kb-text="checkingAgents">Agentenstatus wird geladen …</p>
   </section>
-  <details class="apple-catalog" id="apple-catalog">
+  <div class="summary-row"><div class="np-card"><span class="small" data-kb-text="peers">Teamnachrichten</span><strong id="peer-summary" data-kb-text="checkingStatus">Wird geprüft …</strong></div><div class="np-card"><span class="small" data-kb-text="currentPermission">Aktuelle Freigabe</span><strong id="permission-summary" data-kb-text="checkingStatus">Wird geprüft …</strong></div></div>
+  <div id="pending-summary" class="pending-summary"></div>
+  </div>
+  <section id="inline-agent-details" class="agent-properties" aria-labelledby="inline-agent-heading" hidden>
+    <div class="section-heading">
+      <h2 id="inline-agent-heading" tabindex="-1"></h2>
+      <button type="button" class="np-button" data-details-clear id="agent-properties-back">‹ Zurück zur Übersicht</button>
+    </div>
+    <div class="agent-property-tabs" role="tablist" aria-label="Agenteneigenschaften">
+      <button id="agent-tab-summary" type="button" role="tab" data-agent-tab="summary" aria-controls="agent-panel-summary" aria-selected="true">Übersicht</button>
+      <button id="agent-tab-configuration" type="button" role="tab" data-agent-tab="configuration" aria-controls="agent-panel-configuration" aria-selected="false" tabindex="-1">Konfiguration</button>
+      <button id="agent-tab-sessions" type="button" role="tab" data-agent-tab="sessions" aria-controls="agent-panel-sessions" aria-selected="false" tabindex="-1">Sitzungen</button>
+      <button id="agent-tab-communication" type="button" role="tab" data-agent-tab="communication" aria-controls="agent-panel-communication" aria-selected="false" tabindex="-1">Kommunikation</button>
+      <button id="agent-tab-permissions" type="button" role="tab" data-agent-tab="permissions" aria-controls="agent-panel-permissions" aria-selected="false" tabindex="-1">Rechte &amp; Fähigkeiten</button>
+    </div>
+    <div id="agent-panel-summary" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-summary" tabindex="0"></div>
+    <div id="agent-panel-configuration" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-configuration" tabindex="0" hidden></div>
+    <div id="agent-panel-sessions" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-sessions" tabindex="0" hidden></div>
+    <div id="agent-panel-communication" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-communication" tabindex="0" hidden></div>
+    <div id="agent-panel-permissions" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-permissions" tabindex="0" hidden></div>
+  </section>
+</div>
+
+<section class="view" id="appleapps" hidden aria-labelledby="apple-heading">
+  <button type="button" class="quiet np-button view-back" data-go="overview" data-kb-text="backToOverview">Zur Übersicht</button>
+  <details class="apple-catalog" id="apple-catalog" open>
     <summary><strong id="apple-heading">Apple-Apps</strong> <span class="small" id="apple-hint">Aktionen und Nachweise auf diesem Mac</span></summary>
     <div class="apple-filters">
       <label class="np-field"><span id="apple-search-label">App oder Aktion suchen</span>
@@ -64,11 +90,21 @@
     <p class="small" role="status" id="apple-status"></p>
     <div id="apple-results"></div>
   </details>
-  <details class="apple-catalog" id="app-cards">
-    <summary><strong id="cards-heading">App-Karten</strong> <span class="small" id="cards-hint">Geprüfte Aktionen ausführen</span></summary>
+</section>
+
+<section class="view" id="appcards" hidden aria-labelledby="cards-heading">
+  <button type="button" class="quiet np-button view-back" data-go="overview" data-kb-text="backToOverview">Zur Übersicht</button>
+  <details class="apple-catalog" id="app-cards" open>
+    <summary><strong id="cards-heading">App-Karten</strong> <span class="small" id="cards-hint">Aktion finden, prüfen, ausführen</span></summary>
     <div class="apple-filters">
-      <label class="np-field"><span id="cards-search-label">App oder Aktion suchen</span>
+      <label class="np-field"><span id="cards-search-label">Was willst du tun?</span>
         <input type="search" id="cards-search" autocomplete="off" aria-controls="cards-results">
+      </label>
+      <label class="np-field"><span id="cards-app-label">App</span>
+        <select id="cards-app" aria-controls="cards-results"></select>
+      </label>
+      <label class="np-field"><span id="cards-effect-label">Wirkung</span>
+        <select id="cards-effect" aria-controls="cards-results"></select>
       </label>
       <label class="np-field"><span id="cards-file-label">Karte importieren</span>
         <input type="file" id="cards-file" accept=".kbcard">
@@ -77,33 +113,14 @@
     </div>
     <p class="small" role="status" id="cards-status"></p>
     <div id="cards-results"></div>
+    <button class="np-button quiet" type="button" id="cards-more" hidden>Mehr anzeigen</button>
   </details>
-  <div class="summary-row"><div class="np-card"><span class="small" data-kb-text="peers">Teamnachrichten</span><strong id="peer-summary" data-kb-text="checkingStatus">Wird geprüft …</strong></div><div class="np-card"><span class="small" data-kb-text="currentPermission">Aktuelle Freigabe</span><strong id="permission-summary" data-kb-text="checkingStatus">Wird geprüft …</strong></div></div>
-  <div id="pending-summary" class="pending-summary"></div>
-  </div>
-  <section id="inline-agent-details" class="agent-properties" aria-labelledby="inline-agent-heading" hidden>
-    <div class="section-heading">
-      <h2 id="inline-agent-heading" tabindex="-1"></h2>
-      <button type="button" class="np-button" data-details-clear data-kb-text="closeDetails">Schließen</button>
-    </div>
-    <div class="agent-property-tabs" role="tablist" aria-label="Agenteneigenschaften">
-      <button id="agent-tab-summary" type="button" role="tab" data-agent-tab="summary" aria-controls="agent-panel-summary" aria-selected="true">Übersicht</button>
-      <button id="agent-tab-configuration" type="button" role="tab" data-agent-tab="configuration" aria-controls="agent-panel-configuration" aria-selected="false" tabindex="-1">Konfiguration</button>
-      <button id="agent-tab-sessions" type="button" role="tab" data-agent-tab="sessions" aria-controls="agent-panel-sessions" aria-selected="false" tabindex="-1">Sitzungen</button>
-      <button id="agent-tab-communication" type="button" role="tab" data-agent-tab="communication" aria-controls="agent-panel-communication" aria-selected="false" tabindex="-1">Kommunikation</button>
-      <button id="agent-tab-permissions" type="button" role="tab" data-agent-tab="permissions" aria-controls="agent-panel-permissions" aria-selected="false" tabindex="-1">Berechtigungen</button>
-    </div>
-    <div id="agent-panel-summary" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-summary" tabindex="0"></div>
-    <div id="agent-panel-configuration" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-configuration" tabindex="0" hidden></div>
-    <div id="agent-panel-sessions" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-sessions" tabindex="0" hidden></div>
-    <div id="agent-panel-communication" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-communication" tabindex="0" hidden></div>
-    <div id="agent-panel-permissions" class="agent-property-panel" role="tabpanel" aria-labelledby="agent-tab-permissions" tabindex="0" hidden></div>
-  </section>
-</div>
+</section>
 
 <section class="view family-settings" id="settings" hidden aria-labelledby="settings-heading"><div class="section-heading"><h2 id="settings-heading" data-kb-text="settingsHeading">Einstellungen</h2><button type="button" class="quiet np-button" data-go="overview" data-kb-text="backToOverview">Zur Übersicht</button></div><section class="detail-placeholder np-card"><h3 data-kb-text="displaySettings">Darstellung</h3><p data-kb-text="displaySettingsHelp">Sprache und Seitenleisten werden lokal für diese Konsole gespeichert. Berechtigungen werden separat verwaltet.</p><div class="settings-row"><span data-kb-text="language">Sprache</span><div class="settings-actions"><button type="button" class="np-button" data-kb-language="de">Deutsch</button><button type="button" class="np-button" data-kb-language="en">English</button></div></div><div class="settings-row"><span data-kb-text="appearance">Farbschema</span><div class="settings-actions"><button type="button" class="np-button" data-theme-choice="light" aria-pressed="false" data-kb-text="light">Hell</button><button type="button" class="np-button" data-theme-choice="dark" aria-pressed="true" data-kb-text="dark">Dunkel</button></div></div><div class="settings-row"><span data-kb-text="sidebars">Seitenleisten</span><div class="settings-actions"><button type="button" class="np-button" data-panel-toggle="left" aria-controls="agent-sidebar" aria-expanded="true" data-kb-text="processSidebar">Prozesse</button><button type="button" class="np-button" data-panel-toggle="right" aria-controls="details-panel" aria-expanded="true" data-kb-text="detailsSidebar">Details</button></div></div><div class="settings-row"><span data-kb-text="layout">Layout</span><button type="button" class="np-button" id="reset-family-layout" data-kb-text="resetLayout">Standardlayout wiederherstellen</button></div></section><section id="family-showbox-settings" class="detail-placeholder np-card"><h3>Showbox tabs</h3></section></section>
 
 <section class="view" id="agents" hidden aria-labelledby="agent-sessions-heading">
+  <button type="button" class="quiet np-button view-back" data-go="overview" data-kb-text="backToOverview">Zur Übersicht</button>
   <div class="section-heading">
     <h2 id="agent-sessions-heading" data-kb-text="agentSessions">Agentensitzungen</h2>
     <button id="coordinator-refresh" type="button" data-kb-text="coordinatorRefresh">Aktualisieren</button>
@@ -119,10 +136,12 @@
     <ul id="archived-agent-sessions" class="agent-session-list"></ul>
   </details>
 </section>
-<div class="view" id="terminals" hidden><div class="section-heading"><h2 data-kb-text="yourTerminals">Deine Terminals</h2><button id="terminal-refresh" data-kb-text="terminalCheck">Prüfen</button></div><div class="terminal-controls"><label for="terminal-select" data-kb-text="terminalSession">Sitzung</label><select id="terminal-select" aria-describedby="terminal-state" disabled><option value="">Bitte prüfen</option></select><button id="terminal-new-codex" data-kb-text="terminalCodex">Codex öffnen</button></div>
+<div class="view" id="terminals" hidden>
+  <button type="button" class="quiet np-button view-back" data-go="overview" data-kb-text="backToOverview">Zur Übersicht</button><div class="section-heading"><h2 data-kb-text="yourTerminals">Deine Terminals</h2><button id="terminal-refresh" data-kb-text="terminalCheck">Prüfen</button></div><div class="terminal-controls"><label for="terminal-select" data-kb-text="terminalSession">Sitzung</label><select id="terminal-select" aria-describedby="terminal-state" disabled><option value="">Bitte prüfen</option></select><button id="terminal-new-codex" data-kb-text="terminalCodex">Codex öffnen</button></div>
 <p class="small" id="terminal-state" role="status"></p>
 <pre id="terminal-output" class="terminal-output" tabindex="0" aria-label="Terminalausgabe">Wähle eine erreichbare Sitzung aus.</pre><form id="terminal-form" class="terminal-input"><label class="sr-only" for="terminal-text">Nachricht oder Befehl an die gewählte Sitzung</label><input id="terminal-text" autocomplete="off" placeholder="Text eingeben und mit Enter senden …" aria-describedby="terminal-key-help terminal-state"><button id="terminal-send" type="submit" class="primary" data-kb-text="terminalSend" disabled>Senden</button><button id="terminal-return" type="button" title="Return an die angezeigte Sitzung senden" disabled>Return</button></form><p class="small" id="terminal-key-help" data-kb-text="terminalKeyboardHelp">Enter sendet deinen Text. Im leeren Feld oder mit „Return“ wird nur die Taste gesendet.</p></div>
 <div class="view" id="doctor" hidden>
+  <button type="button" class="quiet np-button view-back" data-go="status" id="doctor-back">‹ Zurück zum Status</button>
   <div class="section-heading"><h2 data-kb-text="repairDoctor">Reparatur-Doktor</h2><button id="doctor-check" data-kb-text="terminalCheck">Prüfen</button></div>
   <p class="description" data-kb-text="doctorDescription">Prüft Dienste, Teamrechte und Terminals.</p>
   <div id="doctor-checks" class="doctor-checks"><p data-kb-text="doctorInitial">Noch keine Prüfung durchgeführt.</p></div>
@@ -132,8 +151,10 @@
   </details>
   <div class="doctor-footer"><span id="doctor-summary" class="small" role="status"></span><button id="doctor-repair" class="primary" data-kb-text="doctorRepair" disabled>Dienste wiederherstellen</button></div>
 </div>
-<div class="view" id="permissions" hidden><div class="section-heading"><h2 data-kb-text="permissions">Rechte</h2><span class="small" data-kb-text="permissionScope">Gilt für alle Zugänge</span></div><fieldset class="permission-options"><legend class="sr-only">Rechtestufe</legend><label><input type="radio" name="permission" value="full"><span><strong data-kb-text="accessFull">Voll erlaubt</strong><small data-kb-text="accessFullHelp">Alle Aktionen mit deinen erteilten Freigaben. Ohne zusätzliche Nachfrage.</small></span></label><label><input type="radio" name="permission" value="medium"><span><strong data-kb-text="accessMedium">Mittel</strong><small data-kb-text="accessMediumHelp">Lesen automatisch. Änderungen und Ausführung nach deiner Freigabe.</small></span></label><label><input type="radio" name="permission" value="ask"><span><strong data-kb-text="accessAsk">Nur mit Erlaubnis</strong><small data-kb-text="accessAskHelp">Aufträge warten auf Freigabe; dauerhafte Ausnahmen stehen unten.</small></span></label></fieldset><div class="permission-footer"><p class="small" id="permission-detail">Vorhandene Freigaben werden gelesen.</p><button id="permissions-save" class="primary" data-kb-text="permissionApply">Übernehmen</button></div><div id="permission-exceptions" class="small"></div><div id="approvals" class="approvals"></div></div>
+<div class="view" id="permissions" hidden>
+  <button type="button" class="quiet np-button view-back" data-go="overview" data-kb-text="backToOverview">Zur Übersicht</button><div class="section-heading"><h2 data-kb-text="permissions">Rechte</h2><span class="small" data-kb-text="permissionScope">Gilt für alle Zugänge</span></div><fieldset class="permission-options"><legend class="sr-only">Rechtestufe</legend><label><input type="radio" name="permission" value="full"><span><strong data-kb-text="accessFull">Voll erlaubt</strong><small data-kb-text="accessFullHelp">Alle Aktionen mit deinen erteilten Freigaben. Ohne zusätzliche Nachfrage.</small></span></label><label><input type="radio" name="permission" value="medium"><span><strong data-kb-text="accessMedium">Mittel</strong><small data-kb-text="accessMediumHelp">Lesen automatisch. Änderungen und Ausführung nach deiner Freigabe.</small></span></label><label><input type="radio" name="permission" value="ask"><span><strong data-kb-text="accessAsk">Nur mit Erlaubnis</strong><small data-kb-text="accessAskHelp">Aufträge warten auf Freigabe; dauerhafte Ausnahmen stehen unten.</small></span></label></fieldset><div class="permission-footer"><p class="small" id="permission-detail">Vorhandene Freigaben werden gelesen.</p><button id="permissions-save" class="primary" data-kb-text="permissionApply">Übernehmen</button></div><div id="permission-exceptions" class="small"></div><div id="approvals" class="approvals"></div></div>
 <div class="view" id="keyboard" hidden>
+  <button type="button" class="quiet np-button view-back" data-go="overview" data-kb-text="backToOverview">Zur Übersicht</button>
 <div class="section-heading"><h2 data-kb-text="keyboard">Tastatur</h2><div class="keyboard-buttons"><button type="button" id="keyboard-capabilities">Funktionen und Rechte prüfen</button><button type="button" id="keyboard-apps-refresh">Programme aktualisieren</button></div></div>
 <section class="keyboard-guide" aria-labelledby="keyboard-guide-title">
 <strong id="keyboard-guide-title">So schreibst du in ein anderes Programm</strong>

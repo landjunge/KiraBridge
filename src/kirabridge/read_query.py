@@ -35,6 +35,9 @@ class ReadQuery(Input):
         "task.observe",
         "native.read",
         "windows.setup.verify",
+        "appcard.find",
+        "appcard.describe",
+        "appcard.preflight",
     ]
     path: str | None = Field(default=None, max_length=4096)
     task_id: str | None = Field(default=None, max_length=128)
@@ -89,6 +92,13 @@ class ReadQuery(Input):
             ):
                 raise ValueError("Native reads accept only their operation, arguments and budget")
             native_arguments(self.native_operation, self.arguments, self.max_bytes)
+            return self
+        if self.operation.startswith("appcard."):
+            if any(
+                getattr(self, field) != type(self).model_fields[field].get_default()
+                for field in self.model_fields_set - {"operation", "arguments"}
+            ):
+                raise ValueError("Card reads accept only their arguments")
             return self
         if self.native_operation is not None or self.arguments is not None:
             raise ValueError("Native selectors require native.read")
@@ -163,6 +173,8 @@ async def read_query_async(bridge, principal: str, query: ReadQuery) -> dict:
         return await observe_task(
             bridge, principal, query.task_id, query.wait_seconds, query.events_after
         )
+    if query.operation.startswith("appcard."):
+        return await appcard_read(bridge, principal, query)
     if query.operation == "platform.status":
         return await bridge.platform_status(principal, check_helpers=query.check_helpers)
     if query.operation == "session.catalog":
@@ -184,6 +196,23 @@ async def read_query_async(bridge, principal: str, query: ReadQuery) -> dict:
         )
         return {"operation": query.operation, **result}
     return read_query(bridge, principal, query)
+
+
+async def appcard_read(bridge, principal: str, query: ReadQuery) -> dict:
+    from pydantic import ValidationError
+
+    from kirabridge.appcards import queries
+
+    if not bridge.security.authorize(principal, query.operation)["automatic"]:
+        raise BridgeError("approval_required", "Submit this read with task_request")
+    try:
+        args = queries.INPUTS[query.operation].model_validate(query.arguments or {})
+    except ValidationError as exc:
+        fields = ", ".join(".".join(map(str, e["loc"])) for e in exc.errors()[:8])
+        raise BridgeError("invalid_arguments", f"Check these arguments: {fields}") from None
+    policy = bridge.security.principal(principal, query.operation)
+    scope = PathScope(policy.roots, excluded=state_exclusions(bridge.config, policy))
+    return {"operation": query.operation, **await queries.run(query.operation, args, scope)}
 
 
 def read_query(bridge, principal: str, query: ReadQuery) -> dict:

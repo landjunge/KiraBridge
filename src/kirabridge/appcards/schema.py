@@ -19,6 +19,25 @@ ROUTES = {
     "accessibility": {"role", "identifier", "action"},
     "midi": {"message", "channel", "number"},
     "visual": {"anchor", "action"},
+    "adapter": {"adapter", "operation", "params"},
+}
+# Library adapter operations a card may name: (effect, required, optional parameters).
+# Anything else is rejected; asking for a permission is never a card action.
+ADAPTER_OPS = {
+    "macos.photos": {
+        "status": ("read", (), ()),
+        "album_assets": ("read", ("album",), ("limit",)),
+        "asset": ("read", ("id",), ("hashes",)),
+        "export": ("write", ("id", "path", "version"), ()),
+        "album_create": ("write", ("name",), ()),
+        "album_add": ("write", ("album", "ids"), ()),
+        "import": ("write", ("files",), ("album",)),
+        "set_favorite": ("write", ("id", "favorite"), ()),
+        "edit": ("write", ("id", "image"), ()),
+        "revert": ("destructive", ("id",), ()),
+        "delete_assets": ("destructive", ("ids",), ()),
+        "delete_album": ("destructive", ("album",), ()),
+    }
 }
 # Optional fields per kind. Apple events are limited to these verbs; no script text anywhere.
 # cli "stdout": output_file parameter that receives what the tool prints.
@@ -170,6 +189,26 @@ def validate_param(spec, where, second):
         text(spec["unit"], f"{where}.unit", 20)
 
 
+def validate_adapter_route(action, route, where):
+    for field in ("adapter", "operation"):
+        text(route[field], f"{where}.{field}")
+    operations = ADAPTER_OPS.get(route["adapter"], {})
+    need(route["operation"] in operations, f"{where}: adapter operation is not allowed")
+    effect, required, optional = operations[route["operation"]]
+    need(action.get("effect") == effect, f"{where}: effect for {route['operation']}")
+    keys(route["params"], required, optional, f"{where}.params")
+    # Every value comes from a parameter: a card names no file, asset or album of its own.
+    for name, value in route["params"].items():
+        items = value if isinstance(value, list) else [value]
+        need(bool(items), f"{where}: {name} is empty")
+        for item in items:
+            found = PLACEHOLDER.fullmatch(item) if isinstance(item, str) else None
+            need(
+                found and found[1] in action["params"],
+                f"{where}: {name} must be a parameter placeholder",
+            )
+
+
 def validate_action(action, layers, second=False):
     where = f"action {action.get('id')}"
     required = ("id", "title", "params", "routes") + (("capability", "effect") if second else ())
@@ -204,6 +243,9 @@ def validate_action(action, layers, second=False):
         kind = route.get("kind")
         need(isinstance(kind, str) and kind in ROUTES, f"{where}: unknown route kind {kind!r}")
         keys(route, {"id", "kind"} | ROUTES[kind], OPTIONAL.get(kind, ()), f"{where}.{route['id']}")
+        if kind == "adapter":
+            validate_adapter_route(action, route, where)
+            continue
         for field in set(route) - {"id", "kind"}:
             value = route[field]
             for item in value if isinstance(value, list) else [value]:

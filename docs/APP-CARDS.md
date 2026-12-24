@@ -52,6 +52,48 @@ geht vor. Ein erfolgreicher passender nativer Lauf mit mindestens einer Variante
   Bei `/1` wird Atlas ebenfalls verwendet, wenn vorhanden; nur alte Installationen ohne
   Atlas behalten die bisherige Übersetzung.
 
+## Finden, ansehen, prüfen
+
+Vor dem Ausführen lesen drei Operationen den Katalog. Sie starten, fragen und ändern keine
+App und laufen über `read_query` (gleiche Berechtigung wie `appcard.run`, bei Stufe „Mittel“
+ohne Einzelfreigabe). Die Konsole nutzt dieselben Antworten.
+
+```json
+{"operation": "appcard.find", "arguments": {"query": "notiz text lesen", "limit": 5}}
+{"operation": "appcard.describe", "arguments": {"card_id": "macos.com.apple.notes", "action_id": "get.note.plaintext"}}
+{"operation": "appcard.preflight", "arguments": {"card_id": "…", "action_id": "…", "params": {}}}
+```
+
+- **find** sucht deutsch und englisch in Titel, Objektart, Fähigkeit, App, Kennung und den
+  Suchbegriffen der Karten, mit einer kleinen Liste gleichbedeutender Wörter. Es ist eine
+  Wortsuche, keine Bedeutungssuche. Treffer mit allen Wörtern stehen allein; sonst werden
+  Teiltreffer als solche gemeldet. Filter: `app`, `effect`; Seiten über `offset`.
+- **describe** nennt Parameter mit Bezeichnung, Typ, Einheit, Grenzen und Art der Angabe
+  (Pfad, Name, Kennung). Die Art wird aus Atlas' Übersetzer abgelesen.
+- **preflight** prüft wie `run` Parameter, Grenzen, Ordnergrenzen und vorhandene Ausführer und
+  meldet bei Dateizielen Vorhandensein und Größe. Ob ein App-Objekt existiert oder ein Name
+  mehrdeutig ist, weiß nur die App; dafür gibt es die lesenden Aktionen der Karte.
+- **Suchindex:** im Speicher des Dienstes; eine Karte wird nur neu gelesen, wenn sich ihr
+  Paket oder ihre Begleitdatei geändert hat. Kein eigener Bestand, keine zweite Registry.
+- **Begleittexte:** `search/*.json` (`kb-cardsearch/1`, App Atlas) in einem gewählten
+  Kartenordner ergänzen Titel, Beschreibung, Suchbegriffe und Beispiele. Sie gelten nur bei
+  passendem Paket- und Aktions-Digest; Parameter, Wirkung, Route und Status kommen immer
+  aus der Karte.
+
+`appcard.run` meldet zusätzlich Aktion, ausgeführte Route, deren Status, Ziele, Dauer und
+`verification: reply_only`: Die Rückmeldung der App wird nicht nachgeprüft.
+
+### Bekannte Lücken (Stand RC95-Entwurf)
+
+- **Objektauflösung:** Es gibt keine Liste der vorhandenen Objekte. Beispiel Kalender:
+  `get.calendar.name`, `script.exists.calendar` und `script.make.event` verlangen den genauen
+  Kalendernamen; keine Aktion zählt die Kalender auf. Bei Objekten mit Kennung (Termin) muss
+  die Kennung bekannt sein. Mehrdeutige Namen werden nicht zur Auswahl angeboten.
+- **Image Events `script.exists.image`:** Fehlt die Datei, kommt statt `false` ein
+  Fehlschlag `target_missing`. „Nicht ausgeführt“ heißt hier also meist „nicht vorhanden“,
+  ist aber nicht als solches belegt. preflight meldet bei Pfaden das Vorhandensein selbst.
+- Keine Bedeutungssuche.
+
 ## Ausführen
 
 In der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole unter **App-Karten**, oder als Auftrag (auch für Kira über `action_request`):
@@ -70,7 +112,7 @@ In der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole unter **App-Ka
 - Der Kartenstatus steht im Ergebnis (`card_status`). Er sperrt nichts: Auch eine Karte
   ohne passenden Beleg läuft, wenn das Recht dafür da ist.
 - Unklarer Ausgang bleibt `unknown` und wird nicht wiederholt.
-- Ausgeführt werden `apple_event`- und `cli`-Routen. Apple-Ereignisse brauchen KiraBridge App Adapters: im selben
+- Ausgeführt werden `apple_event`-, `cli`- und `adapter`-Routen (PhotoKit, siehe unten). Apple-Ereignisse brauchen KiraBridge App Adapters: im selben
   Python installiert oder als Ordner `kirabridge_app_adapters` unter
   `<KiraBridge-Datenordner>/appcards/adapters/`. KiraBridge liefert die Bibliothek nicht mit.
 - macOS fragt je App nach der Freigabe „Automation“.
@@ -79,6 +121,43 @@ In der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole unter **App-Ka
 
 Noch nicht vorhanden: signierte Kataloge (Community, Sperrliste, Rücknahme), andere
 Routenarten und Belege `mode: "kirabridge"`.
+
+## Fotos über PhotoKit (`adapter`-Routen, RC95)
+
+Die Karte `macos.com.apple.photos.photokit` hat 12 Aktionen. Eine Route nennt nur den Adapter
+`macos.photos`, eine freigegebene Operation und Platzhalter für Parameter. Unbekannte
+Operationen und Felder, feste Werte und eine abweichende Wirkung werden beim Import abgewiesen;
+`request_access` kann keine Karte nennen.
+
+Voraussetzungen auf dem Mac, alle nur lesend geprüft:
+
+- macOS 13 oder neuer und App Atlas mit `appatlas/photokit.py`,
+- App Adapters 0.5.0 **mit** `photos_install` (Installer-Vertrag aus App Adapters PR #9),
+- die dort gebaute, gültig signierte und aktuelle Hilfs-App unter
+  `~/Library/Application Support/KiraBridge App Adapters/KBAAPhotos.app`.
+
+Fehlt etwas, nennt die Aktion den Grund. KiraBridge baut die Hilfs-App nicht, startet sie zur
+Prüfung nicht und fragt die Fotos-Freigabe weder an noch ab; ob sie besteht, zeigt erst
+`status`. Dateiziele müssen in den erlaubten Wurzeln liegen. Löschen zeigt immer einen
+Systemdialog, den nur ein Mensch bestätigt. Ein abgelehnter oder unbeantworteter Dialog ist
+`unknown` und wird nicht wiederholt.
+
+### Fester Kartenstand für RC95
+
+App Atlas `d998a17` (Merge PR #7) und App Adapters `2a434b6` (Quellcode gleich `7fd4b36`),
+nichts gemischt. Gemessen am 24.12.2026 nur durch Import und Statusberechnung: 54 Pakete,
+889 Aktionen ohne Kartenprobleme, auch als Upgrade über den RC94-Bestand. Die Prüfsummen der
+54 Pakete stehen in [appcards-rc95.sha256](appcards-rc95.sha256).
+
+| Herkunft | Aktionen | Status |
+|---|---|---|
+| Werkzeugkarten wie RC94 | 269 | `reported` |
+| übernommene Belege wie RC94 | 303 | `carried` |
+| wie RC94 einmal getestet | 228 | `tested_once` |
+| neu: Mail 12, Safari 7, Xcode 5, Fotos 12, 14 Prüfwerkzeuge 53 | 89 | `tested_once` |
+
+Atlas bindet Werkzeugbelege je Werkzeug; KiraBridge vergleicht sie ab RC95 ebenso. Ältere
+Atlas-Stände verhalten sich unverändert. RC94 kann die `adapter`-Route nicht lesen.
 
 ## Importierter Stand 24.12.2026
 
@@ -97,9 +176,23 @@ Die Schreibaktionen für Notizen sind nur durch erneutes Lesen in Notizen geprü
 Aus App Atlas `a5a3deb` (Zweig `feat/card-standard-2`): 22 Pakete `/2` mit 269 Aktionen,
 macOS 15.7.4 (24G517) x86_64, Deutsch. Alle 269 liefen am 24.12.2026 einmal über den
 Ausführungsweg von KiraBridge und wurden von den Prüfern aus App Atlas bestätigt.
-## RC94-Kandidat (isolierter Katalog, noch nicht installiert)
 
-Atlas `409c70f`, Adapters v0.4.0: 36 Pakete, 800 Aktionen. In der isolierten Prüfung
-wurden 269 als `reported`, 303 als `carried` und 228 als `tested_once` erkannt.
-Alle 531 Apple-Ausführungspläne stimmten für typisierte Beispielparameter mit Atlas
-überein. Das ist eine Offline-Vertragsprüfung, kein neuer Live-Test aller Aktionen.
+## Installierter Stand RC94, 24.12.2026
+
+KiraBridge 0.8.0rc94 (`cb1f9c532c08`), privat auf einem Intel-Mac installiert, mit Atlas
+`409c70f` (Ausführer und Karten) und App Adapters v0.4.0: 36 Pakete, 800 Aktionen ohne
+Kartenprobleme, davon 269 `reported`, 303 `carried` und 228 `tested_once`.
+Vor der Installation stimmten alle 531 Apple-Ausführungspläne für typisierte Beispielwerte
+mit Atlas überein (Offline-Vertragsprüfung). Nach der Installation wurde nicht jede Aktion
+erneut ausgeführt.
+
+## RC95, noch nicht gebaut oder installiert
+
+Finden, Ansehen, Prüfen, die eigene Kartenansicht und die ergänzten Ergebnisangaben stehen
+nur im Quelltext. Sie sind mit gezielten Tests und in einer Testkonsole geprüft; eine Abnahme
+in der Mac-App und echte Kartenausführungen über die neue Ansicht stehen aus. Auch die
+PhotoKit-Route ist über KiraBridge noch nicht mit echten Fotos gelaufen.
+
+Fragt Claude Code in seinem Terminal nach Zugriff auf eine App, lässt sich dieser Dialog
+nach [CLAUDE-APP-DIALOG.md](CLAUDE-APP-DIALOG.md) gebunden bedienen. Das gehört nicht zum
+Kartenlauf, erteilt keine Rechte und ist live noch nicht abgenommen.
