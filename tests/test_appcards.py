@@ -153,7 +153,14 @@ def test_version_2_receipts_are_bound_to_the_running_code_and_varied_cases():
         return status.route_status(subject, action, route, [{**receipt, **changes}], host)
 
     assert state() == "reported"
-    assert state(path="other-code") == state(variants=2) == "unverified"
+    assert state(path="other-code") == "unverified"
+    assert state(variants=2) == "tested_once"
+    assert state(runs=1, passed=1, variants=1) == "tested_once"
+    assert state(runs=1, passed=0, variants=1) == "unverified"
+    assert state(runs=1, passed=1, variants=0) == "unverified"
+    once = {**receipt, "runs": 1, "passed": 1, "variants": 1}
+    assert status.route_status(subject, action, route, [once], host, trusted=True) == "tested_once"
+    assert status.rank(subject, action, [once], host)[0]["runs"] == 1
     # Changing what an action promises voids its receipt.
     action["on_existing"] = "replace"
     assert state() == "unverified"
@@ -209,16 +216,30 @@ def test_carried_evidence_is_never_shown_as_freshly_tested():
     assert state(moved) == state(moved, trusted=True) == "carried"
     assert state({"path": "new-code"}) == state({"path": "x", "reason": "r"}) == "unverified"
     assert status.ORDER.index("unverified") < status.ORDER.index("carried")
-    assert status.ORDER.index("carried") < status.ORDER.index("reported")
+    assert (
+        status.ORDER.index("carried")
+        < status.ORDER.index("tested_once")
+        < status.ORDER.index("reported")
+    )
 
 
 @pytest.mark.parametrize("recorded", ["five-files", "library-value"])
 def test_version_2_apple_receipts_may_name_the_library_either_way(recorded):
-    receipt = {"adapter": {"sha256": recorded}}
+    receipt = {"adapter": {"sha256": recorded}, "path": "app-translation"}
     subject, route = {"format": schema.FORMAT_2}, {"kind": "apple_event"}
-    host = {"adapter": ("five-files", "library-value")}
+    host = {"adapter": ("five-files", "library-value"), "path": {"apple_event": "app-translation"}}
     assert status.code_matches(receipt, subject, route, host, False)
-    assert not status.code_matches(receipt, subject, route, {"adapter": ("other", None)}, False)
+    assert not status.code_matches(
+        receipt, subject, route, {**host, "adapter": ("other", None)}, False
+    )
+    assert not status.code_matches(
+        receipt, subject, route, {**host, "path": {"apple_event": "other"}}, False
+    )
+    assert not status.code_matches(receipt, subject, route, {"adapter": host["adapter"]}, False)
+    carried = {**receipt, "carried": {"path": "other", "reason": "unchanged"}}
+    changed = {**host, "path": {"apple_event": "other"}}
+    assert status.code_matches(carried, subject, route, changed, True)
+    assert not status.code_matches(carried, subject, route, changed, False)
 
 
 def test_added_evidence_replaces_the_stored_package_but_never_the_card(tmp_path):

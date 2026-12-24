@@ -1205,7 +1205,10 @@ class TerminalAppTransport:
                     if surface_binding is not None
                     else self.native_focus(pane_id)
                 )
-                await self.native(
+                from kirabridge.cli_adapters.claude_clipped import CLIPPED_SOURCE
+
+                allow_clipped = composer_only == "claude"
+                return await self.native(
                     focus_prefix
                     + self.native_write_inventory(pane_id)
                     + self.native_identity_guard(identity_guard)
@@ -1214,6 +1217,7 @@ class TerminalAppTransport:
                         if isinstance(composer_only, str)
                         else self.native_paste_observation(text, target=agent_target)
                     )
+                    + (CLIPPED_SOURCE if allow_clipped else "")
                     + f"""
         ObjC.import("AppKit");
         function checkClipboard() {{
@@ -1258,17 +1262,28 @@ class TerminalAppTransport:
                     + """
         checkClipboard(); checkFocus();
         paste.actions.byName("AXPress").perform();
-        let echoed=false; const echoDeadline=Date.now()+4000;
+        let echoed=false, clipped=false; const echoDeadline=Date.now()+4000;
         while(Date.now()<echoDeadline) {
          delay(0.1); checkFocus();
          if(observedPaste(beforePaste,"""
                     + self.native_input_tail(65536)
                     + """,Number(tab.numberOfColumns()))) { echoed=true; break; }
+        """
+                    + (
+                        "if(clippedTailCandidate("
+                        + self.native_input_tail(65536)
+                        + ","
+                        + json.dumps(text)
+                        + ")){clipped=true;break;}"
+                        if allow_clipped
+                        else ""
+                    )
+                    + """
         }
-        if(!echoed) throw Error("Paste not observed; no Return sent"
+        if(!echoed&&!clipped) throw Error("Paste not observed; no Return sent"
           +(typeof __pasteDiag!=='undefined'&&__pasteDiag
             ?"; diag="+JSON.stringify(__pasteDiag):""));
-        JSON.stringify({paste_event_sent:true,return_sent:false});""",
+        JSON.stringify({paste_event_sent:true,return_sent:false,clipped_candidate:clipped});""",
                     mutation=True,
                 )
 
@@ -2081,6 +2096,71 @@ JSON.stringify(detach());
             composer_only=composer_only,
         )
 
+    async def press_verified_clipped_return(
+        self, pane_id, text, *, identity_guard, expected_screen
+    ):
+        """Read both ends of a clipped Claude draft before one authorized Return."""
+        from kirabridge.cli_adapters.claude_clipped import CLIPPED_SOURCE
+
+        if not identity_guard or not expected_screen or not text:
+            raise BridgeError("invalid_arguments", "Clipped input requires a bound payload")
+        tail = self.native_input_tail(65536)
+        return await self.native(
+            self.native_focus(pane_id)
+            + self.native_write_inventory(pane_id)
+            + self.native_identity_guard(identity_guard)
+            + CLIPPED_SOURCE
+            + "\nconst payload="
+            + json.dumps(text)
+            + ";"
+            + "\nconst captured=clippedView("
+            + json.dumps(expected_screen)
+            + ",'tail');"
+            + "\nfunction current(){return "
+            + tail
+            + ";}"
+            + r"""
+        function sameTail(frame){
+         const observed=clippedView(frame,'tail');
+         return captured&&observed&&JSON.stringify(captured)===JSON.stringify(observed);
+        }
+        checkFocus(); checkTargetIdentity();
+        if(!sameTail(current())||!clippedTailCandidate(current(),payload))
+         throw Error("Selected terminal input changed before clipped proof");
+        """
+            + "\n{"
+            + self.native_keyboard_guard()
+            + "}\n"
+            + r"""
+        checkFocus(); checkTargetIdentity();
+        // Ctrl-A / Ctrl-E are local editing navigation, not submit or interruption.
+        se.keystroke("a",{using:["control down"]});
+        let head=null; const until=Date.now()+1200;
+        while(Date.now()<until){
+         delay(0.08); checkFocus(); checkTargetIdentity();
+         const frame=current(); if(clippedView(frame,'head')){head=frame;break;}
+        }
+        checkFocus(); checkTargetIdentity();
+        se.keystroke("e",{using:["control down"]});
+        let restored=null; const tailUntil=Date.now()+1200;
+        while(Date.now()<tailUntil){
+         delay(0.08);checkFocus();checkTargetIdentity();
+         const frame=current();if(sameTail(frame)){restored=frame;break;}
+        }
+        if(!head||!restored||!clippedProves(head,restored,payload))
+          throw Error("Selected terminal input changed; full clipped draft unverified");
+        """
+            + "\n{"
+            + self.native_keyboard_guard()
+            + "}\n"
+            + r"""
+        checkFocus(); checkTargetIdentity();
+        if(!sameTail(current()))throw Error("Selected terminal input changed");
+        se.keyCode(36);
+        JSON.stringify({return_sent:true,full_clipped_payload_verified:true});""",
+            mutation=True,
+        )
+
     async def press_key(
         self,
         pane_id,
@@ -2091,10 +2171,10 @@ JSON.stringify(detach());
         shell_snapshot=None,
         composer_only=False,
     ):
-        queue_key = key == "tab" and composer_only and identity_guard and expected_screen
+        queue_key = key in {"tab", "right"} and composer_only and identity_guard and expected_screen
         if key not in {"enter", "escape"} and not queue_key:
             raise BridgeError("invalid_arguments", "Unsupported bound terminal key")
-        code = {"enter": 36, "escape": 53, "tab": 48}[key]
+        code = {"enter": 36, "escape": 53, "tab": 48, "right": 124}[key]
         await self.native(
             self.native_focus(pane_id)
             + self.native_write_inventory(pane_id)

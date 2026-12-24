@@ -121,18 +121,39 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         adapter = apple_events.AppleEventsAdapter.for_app(app["bundle"])
     except shared.AdapterError as exc:
         raise BridgeError("adapter_unavailable", exc.code) from None
-    translate = apple_events.from_atlas_route
-    extra = (
-        {"bundle_id": card["app"]["id"]}
-        if "bundle_id" in inspect.signature(translate).parameters
-        else {}
-    )
-    try:
-        step = translate(route, args.params, **extra)
-    except (KeyError, ValueError, shared.AdapterError):
-        raise BridgeError(
-            "unsupported_route", "The installed adapters cannot translate this action"
-        ) from None
+    translator = runtime.atlas_apple_translation()
+    atlas = runtime.atlas_modules() if translator is not None else None
+    if card["format"] == schema.FORMAT_2 and (translator is None or atlas is None):
+        raise BridgeError("runner_unavailable", "The tested App Atlas translator is not installed")
+    if translator is not None and atlas is not None:
+        # The installed Atlas owns the app-specific translation for both card
+        # formats. Old packages without Atlas retain their original v1 adapter.
+        runner = atlas[0]
+        if adapter.bundle_id != card["app"]["id"]:
+            raise BridgeError("app_unavailable", "Installed application's identity does not match")
+        # AppAtlas' app robot supplies typed values (unlike the CLI text runner).
+        # In particular False and 1 must not become the strings "False" and "1".
+        values = args.params
+        try:
+            runner.check_values(card, route, values)
+            step = translator.translate(card["app"]["id"], route, values)
+        except (KeyError, ValueError, shared.AdapterError, translator.Blocked):
+            raise BridgeError(
+                "unsupported_route", "The tested Atlas translator rejected this action"
+            ) from None
+    else:
+        translate = apple_events.from_atlas_route
+        extra = (
+            {"bundle_id": card["app"]["id"]}
+            if "bundle_id" in inspect.signature(translate).parameters
+            else {}
+        )
+        try:
+            step = translate(route, args.params, **extra)
+        except (KeyError, ValueError, shared.AdapterError):
+            raise BridgeError(
+                "unsupported_route", "The installed adapters cannot translate this action"
+            ) from None
     return {**plan, "shared": shared, "adapter": adapter, "steps": [("launch", {}), step]}
 
 

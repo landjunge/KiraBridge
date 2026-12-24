@@ -37,7 +37,7 @@ APPLE_EFFECTS = {
     "import": "write",
     "export": "write",
 }
-TERM = re.compile(r"[a-zA-Z][a-zA-Z ]{0,60}")
+TERM = re.compile(r"[a-zA-Z][a-zA-Z0-9 ]{0,60}")
 PARAM_TYPES = ("input_file", "output_file", "text", "integer", "boolean", "choice", "app_object")
 ID = re.compile(r"[a-z0-9](?:[a-z0-9_-]|\.(?!\.)){0,126}[a-z0-9]|[a-z0-9]", re.I)
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
