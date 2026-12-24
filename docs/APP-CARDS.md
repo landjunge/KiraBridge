@@ -52,6 +52,37 @@ geht vor. Ein erfolgreicher passender nativer Lauf mit mindestens einer Variante
   Bei `/1` wird Atlas ebenfalls verwendet, wenn vorhanden; nur alte Installationen ohne
   Atlas behalten die bisherige Übersetzung.
 
+## Finden, ansehen, prüfen
+
+Vor dem Ausführen lesen drei Operationen den Katalog. Sie starten, fragen und ändern keine
+App und laufen über `read_query` (gleiche Berechtigung wie `appcard.run`, bei Stufe „Mittel“
+ohne Einzelfreigabe). Die Konsole nutzt dieselben Antworten.
+
+```json
+{"operation": "appcard.find", "arguments": {"query": "notiz text lesen", "limit": 5}}
+{"operation": "appcard.describe", "arguments": {"card_id": "macos.com.apple.notes", "action_id": "get.note.plaintext"}}
+{"operation": "appcard.preflight", "arguments": {"card_id": "…", "action_id": "…", "params": {}}}
+```
+
+- **find** sucht deutsch und englisch in Titel, Objektart, Fähigkeit, App, Kennung und den
+  Suchbegriffen der Karten, mit einer kleinen Liste gleichbedeutender Wörter. Es ist eine
+  Wortsuche, keine Bedeutungssuche. Treffer mit allen Wörtern stehen allein; sonst werden
+  Teiltreffer als solche gemeldet. Filter: `app`, `effect`; Seiten über `offset`.
+- **describe** nennt Parameter mit Bezeichnung, Typ, Einheit, Grenzen und Art der Angabe
+  (Pfad, Name, Kennung). Die Art wird aus Atlas' Übersetzer abgelesen.
+- **preflight** prüft wie `run` Parameter, Grenzen, Ordnergrenzen und vorhandene Ausführer und
+  meldet bei Dateizielen Vorhandensein und Größe. Ob ein App-Objekt existiert oder ein Name
+  mehrdeutig ist, weiß nur die App; dafür gibt es die lesenden Aktionen der Karte.
+- **Suchindex:** im Speicher des Dienstes; eine Karte wird nur neu gelesen, wenn sich ihr
+  Paket oder ihre Begleitdatei geändert hat. Kein eigener Bestand, keine zweite Registry.
+- **Begleittexte:** `search/*.json` (`kb-cardsearch/1`, App Atlas) in einem gewählten
+  Kartenordner ergänzen Titel, Beschreibung, Suchbegriffe und Beispiele. Sie gelten nur bei
+  passendem Paket- und Aktions-Digest; Parameter, Wirkung, Route und Status kommen immer
+  aus der Karte.
+
+`appcard.run` meldet zusätzlich Aktion, ausgeführte Route, deren Status, Ziele, Dauer und
+`verification: reply_only`: Die Rückmeldung der App wird nicht nachgeprüft.
+
 ## Ausführen
 
 In der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole unter **App-Karten**, oder als Auftrag (auch für Kira über `action_request`):

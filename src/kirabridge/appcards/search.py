@@ -1,0 +1,438 @@
+"""Find and describe card actions on the stored catalog.
+
+This is an index over the card packages, not a second registry: parameters, effect, routes
+and status always come from the card. Companion files (`search/*.json`, `kb-cardsearch/1`)
+in a chosen card source only add texts. They are bound to the package digest and to the
+action digest; anything that does not match is ignored.
+"""
+
+import json
+import os
+import re
+import threading
+
+from . import library, package, runtime, schema, words
+
+FORMAT = "kb-cardsearch/1"
+MAX_COMPANION = 1_000_000
+PAGE = 25
+WEIGHTS = {
+    "intents": 8,
+    "title": 6,
+    "thing": 5,
+    "capability": 4,
+    "app": 4,
+    "id": 3,
+    "description": 2,
+    "parameters": 1,
+}
+PATH_APPS = ("com.apple.finder", "com.apple.systemevents")
+
+_lock = threading.Lock()
+_parsed: dict = {}  # package path -> (stamp, companion stamp, item, documents)
+_synced: dict = {}  # store -> (signature of the source folders, problems of that sync)
+
+
+def fold(text: str) -> str:
+    text = text.casefold()
+    for plain, spelled in (("ä", "ae"), ("ö", "oe"), ("ü", "ue")):
+        text = text.replace(plain, spelled)
+    return text
+
+
+def tokens(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", fold(text))
+
+
+def _stamp(path):
+    found = os.stat(path)
+    return found.st_mtime_ns, found.st_size
+
+
+def sync(root) -> list:
+    """Take new cards over only when something in a source folder changed."""
+    signature = []
+    for folder in (root / "incoming", *library.sources(root)):
+        for path in sorted([*folder.glob("*.kbcard"), *folder.glob("*/*.kbcard")]):
+            try:
+                signature.append((str(path), *_stamp(path)))
+            except OSError:
+                continue
+    kept = _synced.get(str(root))
+    if not kept or kept[0] != signature:
+        kept = _synced[str(root)] = (signature, library.sync(root))
+    return kept[1]
+
+
+def companions(root) -> dict:
+    """package digest -> (file stamp, data) of every readable companion file."""
+    found = {}
+    for folder in library.sources(root):
+        for path in sorted((folder / "search").glob("*.json")):
+            try:
+                if path.stat().st_size > MAX_COMPANION:
+                    continue
+                data = json.loads(path.read_bytes())
+                if data.get("format") == FORMAT:
+                    found[data["card"]["package_sha256"]] = ((str(path), *_stamp(path)), data)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+    return found
+
+
+def texts(value) -> dict:
+    """{"de": str, "en": str} from untrusted companion data, or nothing."""
+    if not isinstance(value, dict):
+        return {}
+    return {k: v[:400] for k, v in value.items() if k in ("de", "en") and isinstance(v, str)}
+
+
+def readable(card: dict, action: dict) -> dict:
+    """A title for people when neither card nor companion offers a better one."""
+    route = action["routes"][0]
+    if route["kind"] != "apple_event":
+        return {"de": action["title"], "en": action["title"]}
+    german, english = words.THINGS.get(route["class"], (route["class"], route["class"]))
+    verb = words.VERBS.get(route["command"], (route["command"], route["command"]))
+    prop = route.get("property")
+    if not prop:
+        return {"de": f"{german} {verb[0]}", "en": f"{verb[1].capitalize()} {english}"}
+    de_prop, en_prop = words.PROPERTIES.get(prop, (prop, prop))
+    return {
+        "de": f"{german}: {de_prop} {verb[0]}",
+        "en": f"{verb[1].capitalize()} {en_prop} of {english}",
+    }
+
+
+def enrichment(card: dict, data: dict | None) -> dict:
+    """action id -> companion entry whose digest matches this card's action."""
+    if not data:
+        return {}
+    actions = {a["id"]: a for a in card["actions"]}
+    result = {}
+    for entry in data.get("actions", []):
+        try:
+            action = actions[entry["id"]]
+            route = next(r for r in action["routes"] if r["id"] == entry["route"]["id"])
+            if entry["digest"] == schema.action_digest(card, action, route):
+                result[action["id"]] = entry
+        except (KeyError, TypeError, StopIteration):
+            continue
+    return result
+
+
+def document(card: dict, action: dict, entry: dict) -> dict:
+    title = {**readable(card, action), **texts(entry.get("title"))}
+    route = action["routes"][0]
+    keywords = entry.get("keywords") if isinstance(entry.get("keywords"), dict) else {}
+    intents = [
+        phrase
+        for source in (action.get("intents", {}), keywords)
+        for phrases in source.values()
+        if isinstance(phrases, list)
+        for phrase in phrases
+        if isinstance(phrase, str)
+    ]
+    thing = [route.get("class", ""), route.get("property", ""), route.get("tool", "")]
+    thing += words.THINGS.get(route.get("class"), ())
+    thing += words.PROPERTIES.get(route.get("property"), ())
+    fields = {
+        "intents": " ".join(intents),
+        "title": f"{action['title']} {title['de']} {title['en']}",
+        "thing": " ".join(thing),
+        "capability": action.get("capability") or "",
+        "app": f"{card['app']['name']} {card['app']['id']}",
+        "id": action["id"],
+        "description": " ".join(texts(entry.get("description")).values()),
+        "parameters": " ".join(action["params"]),
+    }
+    return {
+        "action": action,
+        "title": title,
+        "entry": entry,
+        "words": {name: set(tokens(value)) for name, value in fields.items()},
+    }
+
+
+def index(root) -> list:
+    """(item, documents) per stored card. Unchanged packages are not read again."""
+    result = []
+    with _lock:
+        sync(root)
+        extra = companions(root)
+        base = root / runtime.host_platform()
+        for folder in sorted(base.iterdir()) if base.is_dir() else []:
+            versions = sorted(folder.glob("*.kbcard"), key=library._order)
+            if not versions:
+                continue
+            path = versions[-1]
+            try:
+                stamp = _stamp(path)
+                kept = _parsed.get(str(path))
+                item = kept[2] if kept and kept[0] == stamp else package.read(path)
+                side, data = extra.get(item["sha256"], (None, None))
+                if not kept or kept[0] != stamp or kept[1] != side:
+                    card = item["card"]
+                    found = enrichment(card, data)
+                    documents = [document(card, a, found.get(a["id"], {})) for a in card["actions"]]
+                    kept = _parsed[str(path)] = (stamp, side, item, documents)
+                result.append((kept[2], kept[3]))
+            except (OSError, ValueError):
+                continue  # The catalog view reports damaged packages.
+    return result
+
+
+def expansions(token: str) -> set:
+    """The token and, at lower weight, what means the same."""
+    return {word for group in words.SYNONYMS if token in group for word in group} - {token}
+
+
+def _hits(word: str, found: set) -> bool:
+    # German compounds: "datei" also finds "textdatei"; short words only at the start.
+    return any(w.startswith(word) or (len(word) >= 4 and word in w) for w in found)
+
+
+def score(doc: dict, query: list[str]) -> tuple[float, int, list]:
+    total, matched, why = 0.0, 0, set()
+    for token in query:
+        best, field = 0.0, None
+        for name, found in doc["words"].items():
+            value = 0.0
+            if _hits(token, found):
+                value = WEIGHTS[name] * (1.5 if token in found else 1.0)
+            elif expansions(token) & found:
+                value = WEIGHTS[name] * 0.6
+            if value > best:
+                best, field = value, name
+        if field:
+            total, matched = total + best, matched + 1
+            why.add(field)
+    return total, matched, sorted(why)
+
+
+def status_of(ranked_routes: dict, action_id: str) -> str:
+    return next((r["status"] for r in ranked_routes.get(action_id, [])), "unknown")
+
+
+def available(app, action: dict) -> tuple[bool, str | None]:
+    """Whether this computer has what it takes to try the action. No permission is checked."""
+    if app is None:
+        return False, "app_not_installed"
+    if any(r["kind"] == "cli" for r in action["routes"]):
+        if runtime.atlas_modules() is None:
+            return False, "tool_runner_missing"
+    elif runtime.adapter_modules() is None:
+        return False, "adapter_library_missing"
+    return True, None
+
+
+def find(root, query="", *, app=None, effect=None, language="de", limit=10, offset=0) -> dict:
+    cards = index(root)
+    language = "en" if language == "en" else "de"
+    wanted = tokens(query)
+    chosen = fold(app) if app else ""
+    cards = [
+        (item, docs)
+        for item, docs in cards
+        if not chosen
+        or chosen in fold(f"{item['card']['app']['name']} {item['card']['app']['id']}")
+        or item["card"]["id"] == app
+    ]
+    apps = [
+        {
+            "card_id": item["card"]["id"],
+            "app": item["card"]["app"]["name"],
+            "actions": len(docs),
+        }
+        for item, docs in cards
+    ]
+    if not wanted and not chosen and not effect:
+        return {"apps": apps, "total": sum(a["actions"] for a in apps), "results": []}
+    scored = []
+    for item, docs in cards:
+        for doc in docs:
+            if effect and doc["action"].get("effect", "read") != effect:
+                continue
+            total, matched, why = score(doc, wanted)
+            if not wanted or matched:
+                scored.append((matched, total, item, doc, why))
+    # Actions that match every word come alone; only without any, partial matches are shown.
+    complete = [row for row in scored if row[0] == len(wanted)]
+    rows = complete or scored
+    rows.sort(key=lambda r: (-r[0], -r[1], r[2]["card"]["id"], r[3]["action"]["id"]))
+    limit, offset = max(1, min(int(limit), PAGE)), max(0, int(offset))
+    ranked, results = {}, []
+    for _, total, item, doc, why in rows[offset : offset + limit]:
+        card, action = item["card"], doc["action"]
+        if card["id"] not in ranked:
+            ranked[card["id"]] = runtime.ranked(item)
+        installed, routes = ranked[card["id"]]
+        usable, reason = available(installed, action)
+        results.append(
+            {
+                "card_id": card["id"],
+                "action_id": action["id"],
+                "title": doc["title"][language],
+                "app": card["app"]["name"],
+                "effect": action.get("effect", "read"),
+                "status": status_of(routes, action["id"]),
+                "available": usable,
+                **({"unavailable_reason": reason} if reason else {}),
+                "parameters": sorted(action["params"]),
+                "matched_in": why,
+                "score": round(total, 1),
+            }
+        )
+    return {
+        "total": len(rows),
+        "offset": offset,
+        "partial_match": bool(wanted) and not complete and bool(rows),
+        "results": results,
+        "next_offset": offset + limit if offset + limit < len(rows) else None,
+    }
+
+
+def addressing(card: dict, action: dict) -> dict:
+    """How each app object is named, read off the tested translator, never guessed.
+    Plain texts that name a container (a calendar) are recognised the same way.
+    """
+    route = action["routes"][0]
+    names = [n for n, s in action["params"].items() if s["type"] in ("app_object", "text")]
+    if not names or route["kind"] != "apple_event":
+        return {}
+    app_id = card["app"]["id"]
+    if app_id in PATH_APPS:
+        return {
+            n: {"by": "posix_path"} for n in names if action["params"][n]["type"] == "app_object"
+        }
+    translator = runtime.atlas_apple_translation()
+    if translator is None:
+        return {}
+    marks = {name: f"97531{position}" for position, name in enumerate(action["params"])}
+    values = {}
+    for name, spec in action["params"].items():
+        if spec["type"] == "integer":
+            values[name] = spec.get("min", 1)
+        elif spec["type"] == "boolean":
+            values[name] = True
+        elif spec["type"] == "choice":
+            values[name] = spec["choices"][0]
+        else:
+            values[name] = marks[name]
+    try:
+        _, step = translator.translate(app_id, route, values)
+    except (KeyError, ValueError, translator.Blocked):
+        return {}
+    result = {}
+
+    def walk(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                # Only an object reference carries a class; new properties do not.
+                for name in names:
+                    if (
+                        "class" in node
+                        and key in ("name", "id", "uid")
+                        and str(value) == marks[name]
+                    ):
+                        result[name] = {"by": key, "class": node["class"]}
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(step)
+    return result
+
+
+def parameters(card: dict, action: dict, entry: dict, language: str) -> list:
+    extra = {
+        p.get("name"): p for p in entry.get("params", []) if isinstance(p, dict) and p.get("name")
+    }
+    targets = addressing(card, action)
+    german = language == "de"
+    result = []
+    for name, spec in action["params"].items():
+        side = extra.get(name, {})
+        label = texts(side.get("label")).get(language)
+        if not label:
+            label = words.PARAMETERS.get(name, (name, name))[0 if german else 1]
+        row = {"name": name, "label": label, "type": spec["type"], "required": True}
+        for key in ("choices", "min", "max", "unit", "kind"):
+            if key in spec:
+                row[key] = spec[key]
+        target = targets.get(name)
+        if target:
+            row["target"] = target
+        said = side.get("target")
+        source = said.get("from_action") if isinstance(said, dict) else None
+        # Where valid values come from: only an action this card really has.
+        if any(a["id"] == source for a in card["actions"]):
+            row["values_from_action"] = source
+        by = target and target["by"]
+        if spec["type"] in ("input_file", "output_file") or by == "posix_path":
+            row["hint"] = "Absoluter Pfad" if german else "Absolute path"
+        elif by == "name":
+            row["hint"] = "Genauer Name in der App" if german else "Exact name in the app"
+        elif by in ("id", "uid"):
+            row["hint"] = "Kennung aus der App" if german else "Identifier from the app"
+        elif spec["type"] == "app_object":
+            row["hint"] = "Objekt in der App" if german else "Object in the app"
+        result.append(row)
+    return result
+
+
+def locate(root, card_id: str, action_id: str):
+    for item, docs in index(root):
+        if item["card"]["id"] == card_id:
+            for doc in docs:
+                if doc["action"]["id"] == action_id:
+                    return item, doc
+            raise schema.CardError("card has no such action")
+    raise schema.CardError("card not installed")
+
+
+def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
+    item, doc = locate(root, card_id, action_id)
+    card, action, entry = item["card"], doc["action"], doc["entry"]
+    language = "en" if language == "en" else "de"
+    app, routes = runtime.ranked(item)
+    usable, reason = available(app, action)
+    route = action["routes"][0]
+    permissions = entry.get("requires", {})
+    permissions = permissions.get("permissions") if isinstance(permissions, dict) else None
+    if not isinstance(permissions, list):
+        permissions = [f"automation:{card['app']['id']}"] if route["kind"] == "apple_event" else []
+    result = entry.get("result") if isinstance(entry.get("result"), dict) else {}
+    examples = entry.get("examples") if isinstance(entry.get("examples"), list) else []
+    return {
+        "card_id": card["id"],
+        "card_version": card["version"],
+        "action_id": action["id"],
+        "title": doc["title"][language],
+        "description": texts(entry.get("description")).get(language),
+        "app": card["app"]["name"],
+        "app_version": app and f"{app['version']} ({app['build']})",
+        "effect": action.get("effect", "read"),
+        "on_existing": action.get("on_existing"),
+        "parameters": parameters(card, action, entry, language),
+        # Only examples App Atlas ties to a test plan; nothing is made up here.
+        "examples": [e["params"] for e in examples[:3] if isinstance(e, dict) and "params" in e],
+        "result": {"kind": result.get("kind"), "value_type": result.get("value_type")},
+        "routes": [{"id": r["id"], "kind": r["kind"]} for r in action["routes"]],
+        "permissions": [p for p in permissions if isinstance(p, str)][:8],
+        "status": status_of(routes, action["id"]),
+        "available": usable,
+        **({"unavailable_reason": reason} if reason else {}),
+    }
+
+
+def state(root) -> dict:
+    """What the console has to say besides the results."""
+    with _lock:
+        problems = sync(root)
+    return {
+        "problems": problems[:20],
+        "adapters": runtime.adapter_fingerprint() is not None,
+        "runner": runtime.runner_fingerprint() is not None,
+    }

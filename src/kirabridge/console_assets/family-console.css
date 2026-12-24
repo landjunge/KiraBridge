@@ -491,3 +491,6 @@
 #cards-results form { display: grid; gap: 8px; padding: 8px 0 12px; justify-items: start; }
 #cards-results form label { display: grid; gap: 4px; width: 100%; font-size: 13px; }
 #cards-status:not(:empty) { padding: 10px 0; }
+#cards-results .cards-context { margin-inline-start: 6px; }
+#cards-results .cards-app { margin: 0 8px 8px 0; }
+.cards-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
