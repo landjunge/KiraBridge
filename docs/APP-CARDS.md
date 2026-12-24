@@ -155,3 +155,7 @@ Finden, Ansehen, Prüfen, die eigene Kartenansicht und die ergänzten Ergebnisan
 nur im Quelltext. Sie sind mit gezielten Tests und in einer Testkonsole geprüft; eine Abnahme
 in der Mac-App und echte Kartenausführungen über die neue Ansicht stehen aus. Die PhotoKit-Karten
 (Route `adapter`) sind nicht eingebunden.
+
+Fragt Claude Code in seinem Terminal nach Zugriff auf eine App, lässt sich dieser Dialog
+nach [CLAUDE-APP-DIALOG.md](CLAUDE-APP-DIALOG.md) gebunden bedienen. Das gehört nicht zum
+Kartenlauf, erteilt keine Rechte und ist live noch nicht abgenommen.
