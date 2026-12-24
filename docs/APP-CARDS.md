@@ -142,29 +142,22 @@ Prüfung nicht und fragt die Fotos-Freigabe weder an noch ab; ob sie besteht, ze
 Systemdialog, den nur ein Mensch bestätigt. Ein abgelehnter oder unbeantworteter Dialog ist
 `unknown` und wird nicht wiederholt.
 
-### Vorgesehener Kartenstand für RC95
+### Fester Kartenstand für RC95
 
-Zwei feste Commits, nichts gemischt: App Atlas `6296433` (Ausführer, Karten, Suchtexte) und
-App Adapters `7fd4b36`. Gemessen am 24.12.2026 nur durch Import und Statusberechnung:
-54 Pakete, 889 Aktionen ohne Kartenprobleme, auch als Upgrade über den RC94-Bestand.
+App Atlas `d998a17` (Merge PR #7) und App Adapters `2a434b6` (Quellcode gleich `7fd4b36`),
+nichts gemischt. Gemessen am 24.12.2026 nur durch Import und Statusberechnung: 54 Pakete,
+889 Aktionen ohne Kartenprobleme, auch als Upgrade über den RC94-Bestand. Die Prüfsummen der
+54 Pakete stehen in [appcards-rc95.sha256](appcards-rc95.sha256).
 
-| Herkunft | Aktionen | angezeigt |
+| Herkunft | Aktionen | Status |
 |---|---|---|
-| Werkzeugkarten, bisher `reported` | 269 | `carried` |
-| bisher schon `carried` | 303 | `carried` |
-| bisher `tested_once` | 228 | `tested_once` |
+| Werkzeugkarten wie RC94 | 269 | `reported` |
+| übernommene Belege wie RC94 | 303 | `carried` |
+| wie RC94 einmal getestet | 228 | `tested_once` |
 | neu: Mail 12, Safari 7, Xcode 5, Fotos 12, 14 Prüfwerkzeuge 53 | 89 | `tested_once` |
 
-Die 269 Werkzeugaktionen verlieren `reported`, weil neue Schalter in `appatlas/flags.py` und das
-neue Modul `tools/inspect.py` in den Fingerabdruck aller Werkzeugkarten eingehen. Die Belege
-bleiben in den Paketen; mit dem neuen Code wurde damit nicht erneut gelaufen, deshalb zeigt
-KiraBridge „übernommen“.
-
-**Besserer Stand, noch nicht freigegeben:** App Atlas `d930330` (PR #7, nicht auf `main`) bindet
-die Prüfwerkzeuge getrennt und hat ihre 53 Aktionen einmal neu geprüft. Gemessen mit App Adapters
-`7fd4b36`: 889 Aktionen, 269 `reported`, 303 `carried`, 317 `tested_once`. Nach der Übernahme in
-Atlas `main` wird der dortige Merge-Commit der Stand für RC95. Der Werkzeug-Fingerabdruck gilt
-dafür in KiraBridge je Werkzeug; ältere Atlas-Stände verhalten sich unverändert.
+Atlas bindet Werkzeugbelege je Werkzeug; KiraBridge vergleicht sie ab RC95 ebenso. Ältere
+Atlas-Stände verhalten sich unverändert. RC94 kann die `adapter`-Route nicht lesen.
 
 ## Importierter Stand 24.12.2026
 
