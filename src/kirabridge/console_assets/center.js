@@ -1995,6 +1995,7 @@ function bindAppCards(){
   adapter_library_outdated:localized("Adapterbibliothek ist zu alt für Fotos",
    "Adapter library is too old for Photos"),
   photos_runner_missing:localized("App Atlas ist zu alt für Fotos","App Atlas is too old for Photos"),
+  logic_runner_missing:localized("App Atlas ist zu alt für Logic-Projekte","App Atlas is too old for Logic projects"),
   macos_too_old:localized("macOS 13 oder neuer nötig","macOS 13 or newer required"),
   helper_missing:localized("Fotos-Hilfs-App ist nicht eingerichtet","Photos helper app is not set up"),
   helper_outdated:localized("Fotos-Hilfs-App muss neu gebaut werden","Photos helper app needs a rebuild"),

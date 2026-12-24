@@ -117,15 +117,46 @@ def photos() -> tuple[str | None, object, Path | None]:
     return None, runner, helper
 
 
+def logic_reader():
+    """App Atlas' reader of Logic project files, or None when this Atlas has none."""
+    if atlas_modules() is None:
+        return None
+    try:
+        return importlib.import_module(f"{ATLAS}.logic")
+    except ImportError:
+        return None
+
+
+def adapter_runner(name: str) -> tuple[str | None, object, Path | None]:
+    """(why not, module that runs the route, helper app) of one library adapter."""
+    if name == "macos.photos":
+        return photos()
+    if name == "macos.logic":
+        if atlas_modules() is None:
+            return "tool_runner_missing", None, None
+        reader = logic_reader()
+        return (None, reader, None) if reader else ("logic_runner_missing", None, None)
+    return "adapter_unknown", None, None
+
+
 def adapter_route_fingerprints() -> dict:
     """Installed code of the library adapters that `adapter` routes name."""
-    if atlas_modules() is None or _adapter_root() is None:
-        return {}
-    try:
-        photokit = importlib.import_module(f"{ATLAS}.photokit")
-        return {"macos.photos": photokit.fingerprint()}
-    except (ImportError, OSError, ValueError, KeyError):
-        return {}
+    found = {}
+    if atlas_modules() is None:
+        return found
+    if _adapter_root() is not None:
+        try:
+            photokit = importlib.import_module(f"{ATLAS}.photokit")
+            found["macos.photos"] = photokit.fingerprint()
+        except (ImportError, OSError, ValueError, KeyError):
+            pass
+    reader = logic_reader()
+    if reader is not None:
+        try:
+            found["macos.logic"] = reader.fingerprint()
+        except OSError:
+            pass
+    return found
 
 
 def apple_path_fingerprint(app_id: str) -> str | None:
@@ -275,9 +306,19 @@ def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
     if any(r["kind"] == "adapter" for a in card["actions"] for r in a["routes"]):
         host["adapters"] = adapter_route_fingerprints()
         modules = atlas_modules()
-        # An Atlas without the PhotoKit module would name a different code path.
-        if modules is not None and host["adapters"]:
-            host["path"]["adapter"] = modules[1].fingerprint("adapter")
+        # Each adapter has its own code path; only those installed here are named.
+        if modules is not None:
+            paths_by_adapter = {}
+            for name in host["adapters"]:
+                try:
+                    paths_by_adapter[name] = (
+                        modules[1].fingerprint("adapter")
+                        if name == "macos.photos"
+                        else modules[1].fingerprint("adapter", name)
+                    )
+                except (OSError, ImportError, ValueError, KeyError):
+                    continue
+            host["path"]["adapter"] = paths_by_adapter
     return app, {
         action["id"]: status.rank(card, action, item["receipts"], host)
         for action in card["actions"]

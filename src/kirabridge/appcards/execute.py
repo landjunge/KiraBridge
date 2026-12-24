@@ -77,6 +77,13 @@ def check_params(card: dict, action: dict, values: dict, scope: PathScope) -> No
                 check_path(value, scope)
 
 
+def check_logic_project(project: str, scope: PathScope) -> None:
+    """The reader opens fixed files inside the project; none may lead out of the roots."""
+    for name in ("MetaData.plist", "ProjectData"):
+        for found in Path(project).glob(f"Alternatives/*/{name}"):
+            check_path(str(found), scope)
+
+
 def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
     """Resolve card, app, route and executing code. Nothing is run here."""
     try:
@@ -125,10 +132,14 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         }
     if route["kind"] == "adapter":
         plan["values"] = dict(args.params)
-        why, photokit, helper = runtime.photos()
+        why, module, helper = runtime.adapter_runner(route["adapter"])
         if why is not None:
-            raise BridgeError("adapter_unavailable", f"PhotoKit is not available: {why}")
-        return {**plan, "card": card, "route": route, "photokit": photokit, "helper": helper}
+            raise BridgeError("adapter_unavailable", f"{route['adapter']} is not available: {why}")
+        plan = {**plan, "card": card, "route": route}
+        if route["adapter"] == "macos.logic":
+            check_logic_project(plan["values"]["project"], scope)
+            return {**plan, "reader": module}
+        return {**plan, "photokit": module, "helper": helper}
     modules = runtime.adapter_modules()
     if modules is None:
         raise BridgeError("adapter_unavailable", "KiraBridge App Adapters is not installed")
@@ -196,8 +207,24 @@ def run_tool(plan: dict) -> dict:
     return {"success": True, "value": reply.get("value")}
 
 
+def run_logic(plan: dict) -> dict:
+    """Read one value from a Logic project's files through the Atlas reader."""
+    reader = plan["reader"]
+    try:
+        reply = reader.run(plan["route"], plan["values"])
+    except reader.Blocked as exc:
+        return {"success": False, "error": str(exc).split(":")[0], "outcome": "rejected"}
+    if not reply["accepted"]:
+        # Only the code: the detail may name files of the project.
+        error = str(reply.get("error")).split(":")[0]
+        return {"success": False, "error": error, "outcome": "rejected"}
+    return {"success": True, "value": reply.get("value")}
+
+
 def run_adapter(plan: dict) -> dict:
-    """One PhotoKit operation through the tested Atlas module. Never retried."""
+    """One library adapter operation through the tested Atlas module. Never retried."""
+    if plan["route"].get("adapter") == "macos.logic":
+        return run_logic(plan)
     photokit = plan["photokit"]
     try:
         reply = photokit.run(plan["route"], plan["values"], helper=plan["helper"])

@@ -216,3 +216,18 @@ Nicht enthalten ist die Logic-Projektkarte: Fassung 1 aus `d7aa2f2` weist KiraBr
 (`adapter operation is not allowed`), Fassung 2 ist noch nicht in Atlas main. Wer die
 Kartenquelle auf den ganzen Ordner von `d7aa2f2` stellt, sieht für diese eine Datei eine
 Kartenmeldung; die übrigen werden übernommen.
+
+## Logic-Projektdateien (`macos.logic`)
+
+Die Karte `macos.com.apple.logic10.project` liest die Dateien eines `.logicx`-Ordners über den
+Leser aus App Atlas: Tempo, Tonart, Taktart, Spurzahl, Abtastrate, fehlende Dateien und ab
+Fassung 2 die Spurliste mit Nummer und Name. Logic Pro wird dafür weder gestartet noch
+bedient; gelesen wird der zuletzt gespeicherte Stand. KiraBridge nimmt nur diese lesenden
+Operationen mit genau dem Parameter `project` an. Der Projektordner und die darin gelesenen
+Dateien müssen innerhalb der Ordnergrenzen liegen, Symlinks werden nicht verfolgt. Die Karte
+braucht ein App Atlas, das `logic.py` enthält; sonst nennt sie das als fehlend. Spurnamen sind
+Nutzerinhalte und stehen nur im Ergebnis des Aufrufs. `missing_files` meldet, ob die im
+Projekt aufgeführten Dateien vorhanden sind, auch wenn sie außerhalb der Ordnergrenzen liegen.
+
+Geprüft mit synthetischen Projekten und dem Leser aus Atlas PR10 (`04f1a19`, noch nicht in
+Atlas main). Der festgelegte RC96-Kartenstand enthält die Karte deshalb noch nicht.
