@@ -205,17 +205,18 @@ Kartenlauf, erteilt keine Rechte und ist live noch nicht abgenommen.
 
 ## RC96, noch nicht gebaut oder installiert
 
-Festgelegter Kartenstand für den nächsten Build: App Atlas `d7aa2f2` (main), 55 Pakete mit
-894 Aktionen, Prüfsummen in [appcards-rc96.sha256](appcards-rc96.sha256). Das sind die 54
-Pakete von RC95, unverändert, und neu `macos.com.apple.terminal-1` mit fünf lesenden
-Aktionen (Fenstername, Tab: tty, Titel, Prozesse, beschäftigt). In einem Wegwerf-Speicher mit
-den App Adapters des RC95-Stands sind sie gültig, verfügbar und als `carried` geführt;
-ausgeführt wurden sie über KiraBridge noch nicht.
+Festgelegter Kartenstand für den nächsten Build: App Atlas `01c8d0f` (main, PR10), 56 Pakete
+mit 901 Aktionen, Prüfsummen in [appcards-rc96.sha256](appcards-rc96.sha256). Das sind die 54
+Pakete von RC95, unverändert, und neu:
 
-Nicht enthalten ist die Logic-Projektkarte: Fassung 1 aus `d7aa2f2` weist KiraBridge ab
-(`adapter operation is not allowed`), Fassung 2 ist noch nicht in Atlas main. Wer die
-Kartenquelle auf den ganzen Ordner von `d7aa2f2` stellt, sieht für diese eine Datei eine
-Kartenmeldung; die übrigen werden übernommen.
+- `macos.com.apple.terminal-1` mit fünf lesenden Aktionen (Fenstername, Tab: tty, Titel,
+  Prozesse, beschäftigt).
+- `macos.com.apple.logic10.project-2` mit sieben lesenden Aktionen für Logic-Projektdateien.
+
+In einem Wegwerf-Speicher werden alle 56 ohne Meldung übernommen. Die Terminal-Karte ist mit
+den App Adapters des RC95-Stands verfügbar und als `carried` geführt; über KiraBridge
+ausgeführt wurde sie noch nicht. Die Logic-Karte braucht zusätzlich ein installiertes App
+Atlas dieses Stands, weil ihr Leser `logic.py` dort liegt.
 
 ## Logic-Projektdateien (`macos.logic`)
 
@@ -234,5 +235,5 @@ einem nicht angeschlossenen Laufwerk oder unter einem nicht lesbaren Ordner steh
 `unresolved` und zählen weder als fehlend noch in `checked`. So verrät eine präparierte
 Projektdatei nicht, ob beliebige Dateien existieren.
 
-Geprüft mit synthetischen Projekten und dem Leser aus Atlas PR10 (`04f1a19`, noch nicht in
-Atlas main). Der festgelegte RC96-Kartenstand enthält die Karte deshalb noch nicht.
+Geprüft mit synthetischen Projekten und dem Leser aus App Atlas `01c8d0f`; an einem echten
+Projekt ist die Karte über KiraBridge noch nicht abgenommen.
