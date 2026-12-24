@@ -14,7 +14,7 @@ runs:
 
         def validate(platform, listing, read):
             data = read(".github/rc91-sources.json")
-            if digest(data) != "3df84b66ebd74a5673bd792121f2d04bf49da7c5b50f37417995c371e475a458":
+            if digest(data) != "1492ec962ebd42a65c399808ec5aa78dbbe954822990f11ac52c89978b965b8f":
                 raise SystemExit("Unreviewed reference manifest")
             index = json.loads(data)
             ref = index["platforms"].get(platform)

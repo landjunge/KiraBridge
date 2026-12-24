@@ -12,8 +12,8 @@
   ],
   "platforms": {
     "Darwin-x86_64": {
-      "commit": "2728088ead1d01a1f46a2b3dba70f392c1d7c108",
-      "tree": "ed71d2bd504f5661150c26ab1a2e9812be73ef41",
+      "commit": "79a2e7e13366807506d621051ee0a5d8cae14d3d",
+      "tree": "955ec7538792c66451027a8c8be8d4b463146307",
       "release": {
         "schema": "kirabridge.release-versions.v1",
         "version": "0.8.0rc91",
@@ -37,7 +37,7 @@
         ".github/workflows/native-macos-dmg.yml": "3fc2d6a5a2faad6e59861f28e4d5f51f712f80e45e83efa03b320b9f436048bd",
         ".github/workflows/release-candidate.yml": "0adb3f4c2135a4a0a455150fc2c2e4ee2e79c96d68077850276e64c712e62779"
       },
-      "projection_sha256": "dd1b77bcaaad6ceaf1ccd88387716374eda53867c1850cb1095412a66d35f449"
+      "projection_sha256": "f8bfa27dab432c2a7e000cc42d055df67c39bf2355547375b233b6377f0cd633"
     },
     "Linux-x86_64": {
       "commit": "2728088ead1d01a1f46a2b3dba70f392c1d7c108",
