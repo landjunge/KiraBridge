@@ -448,6 +448,11 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 
 Local paid execution requires macOS, a pinned reservation contract and an unambiguous worker account. Catalog hosts cannot change local budget limits.
 
+**App cards — development source.** `kirabridge appcards import` and `list` store
+card packages from KiraBridge App Atlas and compute their status on this computer.
+Importing grants no permissions, and card actions cannot be run yet. Not part of a
+published release. Details (German): [App cards](docs/APP-CARDS.md).
+
 ## Downloads
 
 The rc88 adapter has no account-bound TollGate dispatcher. Paid OpenRouter models are blocked even when a price limit is configured.

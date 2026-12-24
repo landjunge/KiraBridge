@@ -468,6 +468,11 @@ sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.
 
 Lokale Bezahlaufträge erfordern macOS, einen geprüften Reservierungsvertrag und ein eindeutiges Worker-Konto. Kataloghosts dürfen lokale Budgetgrenzen nicht ändern.
 
+**App-Karten — Entwicklungsstand.** `kirabridge appcards import` und `list` speichern
+Kartenpakete aus KiraBridge App Atlas und berechnen ihren Status auf diesem Rechner.
+Der Import erteilt keine Rechte, Kartenaktionen lassen sich noch nicht ausführen. In
+keinem veröffentlichten Release enthalten. Details: [App-Karten](docs/APP-CARDS.md).
+
 ## Downloads
 
 Dem rc88-Adapter fehlt die kontogebundene TollGate-Reservierung. Kostenpflichtige OpenRouter-Modelle bleiben auch mit gesetzter Preisgrenze gesperrt.
