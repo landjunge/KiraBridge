@@ -1,6 +1,7 @@
 {
   "format": "kirabridge.mcu-batch/1",
   "id": "leerkanaele-probe",
+  "daw": "logic",
   "dry_run": true,
   "channels": {
     "a": {"number": 1, "name": "Test 1"},

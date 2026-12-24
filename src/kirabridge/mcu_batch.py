@@ -15,7 +15,7 @@ from typing import Annotated, Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
-from kirabridge import mcu
+from kirabridge import daw_profiles, mcu
 
 FORMAT = "kirabridge.mcu-batch/1"
 MAX_CHANNELS = 32  # one MCU and three XT blocks, no bank switching
@@ -81,6 +81,7 @@ class Plugin(_Step):
 class Batch(_Data):
     format: Literal["kirabridge.mcu-batch/1"]
     id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")
+    daw: Literal[tuple(daw_profiles.PROFILES)]  # evidence is per application, not per protocol
     dry_run: StrictBool = True
     channels: dict[str, Channel] = Field(min_length=1, max_length=MAX_CHANNELS)
     steps: list[Annotated[Read | Fader | Switch | Pan | Plugin, Field(discriminator="op")]] = Field(
@@ -95,6 +96,10 @@ class Batch(_Data):
         if unknown:
             raise ValueError(f"steps name unknown channels: {sorted(unknown)}")
         return self
+
+
+CAPABILITY = {"fader": "fader", "mute": "mute", "solo": "solo", "pan": "pan"}
+CAPABILITY["plugin"] = "plugin_parameter"
 
 
 class Surface(Protocol):
@@ -137,11 +142,18 @@ def run(
     """Check everything that can be checked first, then run the steps once, in order."""
     started = clock()
     rows: list[dict[str, Any]] = []
+    profile = daw_profiles.PROFILES[batch.daw]
+    wanted = {"track_names"} | {
+        CAPABILITY[s.op] for s in batch.steps if s.op in CAPABILITY
+    }  # names are what binds a step to its channel
+    unverified = sorted(c for c in wanted if profile.surface_status(c) != daw_profiles.OBSERVED)
 
     def answer(status: str, reason: str | None = None) -> dict[str, Any]:
         return {
             "format": FORMAT,
             "id": batch.id,
+            "daw": batch.daw,
+            "unverified": unverified,
             "status": status,
             "reason": reason,
             "steps": rows,
@@ -169,6 +181,11 @@ def run(
                 break
             sleep(0.02)
         return reason
+
+    if profile.protocol != "mcu":
+        return answer("refused", f"{profile.name} needs a {profile.protocol} profile")
+    if unverified and not batch.dry_run:
+        return answer("refused", f"not verified for {profile.name}: {', '.join(unverified)}")
 
     try:
         unsupported = sorted({s.op for s in batch.steps if not surface.supports(s.op)} - {"read"})

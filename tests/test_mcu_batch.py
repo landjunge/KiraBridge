@@ -11,11 +11,12 @@ from kirabridge.midi_mcu_bank import McuBank
 EXAMPLE = Path(__file__).parents[1] / "docs/examples/mcu-batch-leerkanaele.json"
 
 
-def batch(*steps, dry_run=False, channels=None):
+def batch(*steps, dry_run=False, channels=None, daw="logic"):
     return mcu_batch.Batch.model_validate(
         {
             "format": mcu_batch.FORMAT,
             "id": "t",
+            "daw": daw,
             "dry_run": dry_run,
             "channels": channels or {"a": {"number": 1, "name": "Test 1"}},
             "steps": list(steps),
@@ -105,14 +106,13 @@ def test_a_batch_reports_before_target_and_after_for_each_step():
         batch(
             FADER,
             {"op": "pan", "channel": "a", "value": -12},
-            {"op": "plugin", "channel": "a", "plugin": "EQ", "parameter": "Gain", "value": 0.2},
             FADER,
         ),
         surface,
         clock,
     )
     assert result["status"] == "completed"
-    assert [r["state"] for r in result["steps"]] == ["verified"] * 3 + ["unchanged"]
+    assert [r["state"] for r in result["steps"]] == ["verified"] * 2 + ["unchanged"]
     assert result["steps"][0] | {"ms": 0} == {
         "index": 0,
         "op": "fader",
@@ -290,7 +290,7 @@ def test_the_live_route_refuses_plugins_hidden_pan_and_an_unconnected_surface():
     plugin = batch(
         {"op": "plugin", "channel": "a", "plugin": "EQ", "parameter": "Gain", "value": 0.2}
     )
-    assert "no confirmed route for: plugin" in mcu_batch.run(plugin, route)["reason"]
+    assert "plugin_parameter" in mcu_batch.run(plugin, route)["reason"]
     host.start(bank)
     hidden = batch({"op": "pan", "channel": "a", "value": 1})
     assert "has not reported pan" in mcu_batch.run(hidden, route)["reason"]

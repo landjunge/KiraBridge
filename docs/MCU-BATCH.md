@@ -3,6 +3,9 @@
 Entwurf und Prototyp, Format `kirabridge.mcu-batch/1`. Noch an kein MCP-Werkzeug angeschlossen;
 der Batch selbst ist nicht gegen Logic Pro gelaufen. Grundlage ist der [virtuelle MCU-Controller](MIDI-ROUTER-MCU.md).
 
+Welche DAW was belegt kann, steht in [DAW-CONTROL.md](DAW-CONTROL.md). Jeder Batch nennt mit
+`daw` seine Anwendung.
+
 ## Vertrag
 
 Ein Batch ist reine Daten: benannte Kanäle und eine Liste von Operationen. Es gibt keine
@@ -17,7 +20,7 @@ Beispiel: [mcu-batch-leerkanaele.json](examples/mcu-batch-leerkanaele.json).
 | `pan` | ganze Zahl −64 bis 63 | ja, nur in der Pan-Ansicht |
 | `plugin` mit `plugin`, `parameter` | 0.0 bis 1.0 | abgewiesen: nur im Display belegt, nicht am Bildschirm |
 
-`plugin` ist im Vertrag reserviert und nur mit dem synthetischen Testweg ausführbar. Scharf
+`plugin` ist im Vertrag reserviert; geschrieben wird es für keine Anwendung. Scharf
 schalten (Record Arm) und Transport gibt es in diesem Format nicht.
 
 ## Belegte Grundlage
