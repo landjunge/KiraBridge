@@ -482,3 +482,12 @@
 .cli-card .cli-wake{display:flex;gap:6px;align-items:center;font-size:12px;line-height:1.35;min-height:28px;cursor:pointer}
 .cli-card .cli-wake input{width:16px;height:16px;flex-shrink:0;margin:0;accent-color:var(--np-action)}
 .cli-card .cli-wake:has(:disabled){opacity:.7;cursor:default}
+
+/* App cards reuse the catalog layout; only the per-action forms are new. */
+#cards-results details { border-top: 1px solid var(--np-divider); }
+#cards-results details details { padding-inline-start: 12px; }
+#cards-results summary { padding: 8px 0; }
+#cards-results .apple-meta .small, #cards-results summary .apple-mark { margin-inline-start: 6px; }
+#cards-results form { display: grid; gap: 8px; padding: 8px 0 12px; justify-items: start; }
+#cards-results form label { display: grid; gap: 4px; width: 100%; font-size: 13px; }
+#cards-status:not(:empty) { padding: 10px 0; }

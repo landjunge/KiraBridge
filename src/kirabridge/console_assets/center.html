@@ -64,6 +64,20 @@
     <p class="small" role="status" id="apple-status"></p>
     <div id="apple-results"></div>
   </details>
+  <details class="apple-catalog" id="app-cards">
+    <summary><strong id="cards-heading">App-Karten</strong> <span class="small" id="cards-hint">Geprüfte Aktionen ausführen</span></summary>
+    <div class="apple-filters">
+      <label class="np-field"><span id="cards-search-label">App oder Aktion suchen</span>
+        <input type="search" id="cards-search" autocomplete="off" aria-controls="cards-results">
+      </label>
+      <label class="np-field"><span id="cards-file-label">Karte importieren</span>
+        <input type="file" id="cards-file" accept=".kbcard">
+      </label>
+      <button class="np-button quiet" type="button" id="cards-reload">Neu laden</button>
+    </div>
+    <p class="small" role="status" id="cards-status"></p>
+    <div id="cards-results"></div>
+  </details>
   <div class="summary-row"><div class="np-card"><span class="small" data-kb-text="peers">Teamnachrichten</span><strong id="peer-summary" data-kb-text="checkingStatus">Wird geprüft …</strong></div><div class="np-card"><span class="small" data-kb-text="currentPermission">Aktuelle Freigabe</span><strong id="permission-summary" data-kb-text="checkingStatus">Wird geprüft …</strong></div></div>
   <div id="pending-summary" class="pending-summary"></div>
   </div>

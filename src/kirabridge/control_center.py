@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import secrets
 from pathlib import Path
 
@@ -36,6 +37,9 @@ class ControlCenter:
             Route("/api/cli", self.agent_cards),
             Route("/api/cli/wake", self.agent_wake, methods=["POST"]),
             Route("/api/apple-apps", self.apple_apps),
+            Route("/api/app-cards", self.app_cards),
+            Route("/api/app-cards/import", self.app_cards_import, methods=["POST"]),
+            Route("/api/app-cards/run", self.app_cards_run, methods=["POST"]),
             Route("/api/control/action", self.action, methods=["POST"]),
             Route("/api/control/doctor", self.doctor, methods=["GET", "POST"]),
             Route("/api/control/permissions", self.permissions, methods=["POST"]),
@@ -73,6 +77,60 @@ class ControlCenter:
 
         snapshot = await asyncio.to_thread(overview)
         return JSONResponse(snapshot)
+
+    async def app_cards(self, request):
+        from kirabridge.appcards.runtime import catalog
+
+        self.authenticate(request)
+        return JSONResponse(await asyncio.to_thread(catalog))
+
+    async def app_cards_import(self, request):
+        from kirabridge.appcards import library, package, runtime, schema
+
+        self.authenticate(request)
+        data = bytearray()
+        async for chunk in request.stream():
+            data.extend(chunk)
+            if len(data) > package.MAX_TOTAL:
+                raise BridgeError("payload_limit", "Card package is too large")
+        try:
+            item = await asyncio.to_thread(library.add, runtime.store(), bytes(data))
+        except schema.CardError as exc:
+            raise BridgeError("invalid_request", str(exc)) from None
+        return JSONResponse({"id": item["card"]["id"], "imported": item["imported"]})
+
+    async def app_cards_run(self, request):
+        self.authenticate(request)
+        value = await self.body(request)
+        request_id = value.pop("request_id", None)
+        if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{32}", request_id):
+            raise BridgeError("invalid_request", "Eine Vorgangskennung fehlt")
+        task_id = "appcard-" + request_id
+        task = await self.service.rpc(
+            "action_request",
+            {
+                "request": {
+                    "task_id": task_id,
+                    "idempotency_key": task_id,
+                    "operation": "appcard.run",
+                    "arguments": value,
+                }
+            },
+        )
+        if task.get("state") in ACTIVE_STATES:
+            observation = await self.service.rpc(
+                "read_query",
+                {"query": {"operation": "task.observe", "task_id": task_id, "wait_seconds": 5}},
+            )
+            task = observation["task"]
+        return JSONResponse(
+            {
+                "task_id": task_id,
+                "state": task.get("state"),
+                "result": task.get("result"),
+                "error": (task.get("error") or {}).get("code"),
+            }
+        )
 
     async def terminals(self, request):
         self.authenticate(request)

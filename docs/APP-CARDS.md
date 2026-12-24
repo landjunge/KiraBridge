@@ -13,13 +13,32 @@ Format und Vertrag (`kb-appcard/1`) gehören dem eigenständigen Werkzeug KiraBr
   Version nimmt keinen anderen Inhalt an.
 - Der Status wird bei jedem Aufruf aus Belegen und Rechnerdaten berechnet, nie aus dem Paket
   übernommen. Ein Direktimport ist nie vertrauenswürdig: höchstens `reported`.
-- Belege für Apple Events gelten nur, wenn im selben Python genau der geprüfte Stand von
-  KiraBridge App Adapters installiert ist. Sonst `unverified`. KiraBridge liefert die
-  Bibliothek noch nicht mit.
+- Belege für Apple Events gelten nur mit genau dem geprüften Stand von KiraBridge App
+  Adapters (siehe unten). Sonst `unverified`.
 - Der Import erteilt keine Rechte.
 
-Noch nicht vorhanden: Ausführen der Kartenaktionen, signierte Kataloge (Sperrliste,
-Rücknahme), Anzeige in der Oberfläche und Belege `mode: "kirabridge"`.
+## Ausführen
+
+In der Konsole unter **App-Karten**, oder als Auftrag (auch für Kira über `action_request`):
+
+```json
+{"operation": "appcard.run", "arguments": {"card_id": "macos.com.apple.finder",
+ "action_id": "get.file.name", "params": {"object": "/Users/ich/Ordner/datei.txt"}}}
+```
+
+- Recht: `accessibility.action`, Freigaben wie bei jedem Auftrag.
+- Finder-Objekte und Dateipfade müssen absolute Pfade in den erlaubten Wurzeln sein.
+  Versteckte Systempfade wie `/private/tmp` findet der Finder nicht.
+- Der Kartenstatus steht im Ergebnis (`card_status`). Er sperrt nichts: Auch eine Karte
+  ohne passenden Beleg läuft, wenn das Recht dafür da ist.
+- Unklarer Ausgang bleibt `unknown` und wird nicht wiederholt.
+- Ausgeführt werden nur `apple_event`-Routen, und nur mit KiraBridge App Adapters: im selben
+  Python installiert oder als Ordner `kirabridge_app_adapters` unter
+  `<KiraBridge-Datenordner>/appcards/adapters/`. KiraBridge liefert die Bibliothek nicht mit.
+- macOS fragt je App nach der Freigabe „Automation“.
+
+Noch nicht vorhanden: signierte Kataloge (Community, Sperrliste, Rücknahme), andere
+Routenarten und Belege `mode: "kirabridge"`.
 
 ## Importierter Stand 24.12.2026
 
