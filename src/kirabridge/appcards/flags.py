@@ -153,3 +153,24 @@ REQUIRED = {"say": (None, "-o"), "textutil": ({"-convert", "-cat"}, "-noload")}
 
 # Programs where no parameter value may ever look like a switch.
 STRICT = {"sips", "say"}
+
+# Text and file inspection tools (tools/inspect.py).
+FLAGS.update(
+    {
+        "cksum": set(),
+        "cmp": {"-n"},
+        "comm": {"-1", "-2", "-3"},
+        "cut": {"-b", "-c", "-d", "-f"},
+        "du": {"-k", "-s"},
+        "grep": {"-E", "-F", "-c", "-e", "-i", "-n", "-o", "-v", "-w"},
+        "head": {"-c", "-n"},
+        "join": {"-a", "-t", "-v"},
+        "paste": {"-d", "-s"},
+        "sort": {"-f", "-k", "-n", "-r", "-t", "-u"},
+        "tail": {"-c", "-n", "-r"},
+        "uniq": {"-c", "-d", "-i", "-u"},
+        "wc": {"-L", "-c", "-l", "-w"},
+        "xmllint": {"--format", "--noblanks", "--nonet", "--noout", "--xpath"},
+    }
+)
+REQUIRED.update({"grep": (None, "-e"), "xmllint": (None, "--nonet")})

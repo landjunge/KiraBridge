@@ -15,8 +15,8 @@ Source candidate. Not built, installed or published.
 
 ## Verification so far
 
-Targeted tests and lint. Status computation on real packages: 37 packages, 812 actions;
-269 reported, 303 carried, 240 tested once (12 of them Photos) with Atlas 409c70f plus
-`photokit.py` and `execpath.py` from d0006dd and App Adapters 7fd4b36. No photo action was
-run through KiraBridge. Installed native acceptance of the new views, of a PhotoKit run and
+Targeted tests and lint. Import and status computation with App Atlas 6296433 and App
+Adapters 7fd4b36: 54 packages, 889 actions; 572 carried, 317 tested once. The 269 tool
+actions reported under RC94 show as carried because the tool fingerprint changed. No photo,
+Mail or Safari action was run through KiraBridge. Installed native acceptance of the new views, of a PhotoKit run and
 of the app-access dialog is open.

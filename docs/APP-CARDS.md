@@ -142,12 +142,23 @@ Prüfung nicht und fragt die Fotos-Freigabe weder an noch ab; ob sie besteht, ze
 Systemdialog, den nur ein Mensch bestätigt. Ein abgelehnter oder unbeantworteter Dialog ist
 `unknown` und wird nicht wiederholt.
 
-**Belege erhalten:** Geprüft am 24.12.2026 nur durch Statusberechnung, ohne Fotoaktion. Atlas
-`409c70f`, ergänzt um `photokit.py` und `execpath.py` aus Atlas `d0006dd`, mit App Adapters
-`7fd4b36`: 37 Pakete, 812 Aktionen, davon unverändert 269 `reported`, 303 `carried`, 228
-`tested_once` und neu 12 `tested_once` für Fotos. Ein vollständiger Wechsel auf einen neueren
-Atlas-Stand ändert dagegen den Ausführer-Fingerabdruck der Werkzeugkarten: Mit den alten
-Paketen würden 269 Aktionen `unverified`.
+### Vorgesehener Kartenstand für RC95
+
+Zwei feste Commits, nichts gemischt: App Atlas `6296433` (Ausführer, Karten, Suchtexte) und
+App Adapters `7fd4b36`. Gemessen am 24.12.2026 nur durch Import und Statusberechnung:
+54 Pakete, 889 Aktionen ohne Kartenprobleme, auch als Upgrade über den RC94-Bestand.
+
+| Herkunft | Aktionen | angezeigt |
+|---|---|---|
+| Werkzeugkarten, bisher `reported` | 269 | `carried` |
+| bisher schon `carried` | 303 | `carried` |
+| bisher `tested_once` | 228 | `tested_once` |
+| neu: Mail 12, Safari 7, Xcode 5, Fotos 12, 14 Prüfwerkzeuge 53 | 89 | `tested_once` |
+
+Die 269 Werkzeugaktionen verlieren `reported`, weil neue Schalter in `appatlas/flags.py` und das
+neue Modul `tools/inspect.py` in den Fingerabdruck aller Werkzeugkarten eingehen. Die Belege
+bleiben in den Paketen; mit dem neuen Code wurde damit nicht erneut gelaufen, deshalb zeigt
+KiraBridge „übernommen“.
 
 ## Importierter Stand 24.12.2026
 
