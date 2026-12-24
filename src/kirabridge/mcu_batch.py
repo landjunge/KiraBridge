@@ -1,9 +1,10 @@
 """Versioned, declarative batches for the virtual Mackie Control (`kirabridge.mcu-batch/1`).
 
 A batch is data: named channels and a short list of operations from a fixed set. There are no
-expressions, loops or code. Every write is verified against what the host reports back, and
-the first deviation stops the batch. Nothing here is wired to a tool yet; see
-docs/MCU-BATCH.md for what the live route can and cannot do.
+expressions, loops or code. A preview (dry run) sends nothing at all. A write needs an
+independent observation of which tracks the strips really are and of the mixer modes; every
+write is verified against what the host reports back, and the first deviation stops the batch.
+Nothing here is wired to a tool yet; see docs/MCU-BATCH.md for what the live route can do.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Annotated, Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
@@ -102,6 +104,25 @@ CAPABILITY = {"fader": "fader", "mute": "mute", "solo": "solo", "pan": "pan"}
 CAPABILITY["plugin"] = "plugin_parameter"
 
 
+QUIET_AUTOMATION = ("off", "read")  # modes in which moving a fader records nothing
+LIVE_LEDS = ("write", "trim", "touch", "latch")
+
+
+@dataclass(frozen=True)
+class Strip:
+    """One strip as seen independently of the surface display."""
+
+    position: int  # in the whole mixer, so it also says which bank is shown
+    name: str  # the full track name, not the display abbreviation
+    automation: str  # "off", "read", "touch", "latch", "write", ...
+
+
+@dataclass(frozen=True)
+class Observation:
+    flip: bool
+    strips: dict[int, Strip]  # by strip of the surface, counted from 0
+
+
 class Surface(Protocol):
     """What a control route has to offer. Values are only what the host reported."""
 
@@ -110,6 +131,9 @@ class Surface(Protocol):
         """Display names of the strips, counted from the first bank."""
 
     def recording(self) -> bool: ...
+    def hold(self, strip: int, channel: Channel) -> str | None:
+        """Why this strip must not be written now, or None."""
+
     def value(self, strip: int, step: Any, since: float = 0.0) -> Any:
         """The reported value, or None when there is no report since `since`."""
 
@@ -139,7 +163,11 @@ def run(
     clock: Callable[[], float] = time.time,
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
-    """Check everything that can be checked first, then run the steps once, in order."""
+    """Check everything that can be checked first, then run the steps once, in order.
+
+    With `dry_run` the surface is only read: no message is sent, so no bank, view or focus
+    changes. `write_blockers` says what would keep the real run from writing.
+    """
     started = clock()
     rows: list[dict[str, Any]] = []
     profile = daw_profiles.PROFILES[batch.daw]
@@ -148,12 +176,20 @@ def run(
     }  # names are what binds a step to its channel
     unverified = sorted(c for c in wanted if profile.surface_status(c) != daw_profiles.OBSERVED)
 
+    held: list[str] = []
+    writes = [s for s in batch.steps if s.op != "read"]
+
+    def holds(step: Any) -> str | None:
+        channel = batch.channels[step.channel]
+        return surface.hold(channel.number - 1, channel)
+
     def answer(status: str, reason: str | None = None) -> dict[str, Any]:
         return {
             "format": FORMAT,
             "id": batch.id,
             "daw": batch.daw,
             "unverified": unverified,
+            "write_blockers": held,
             "status": status,
             "reason": reason,
             "steps": rows,
@@ -171,6 +207,8 @@ def run(
                 return f"channel {channel.number} is not on the surface"
             if labels[strip] != channel.shown:
                 return f"channel {channel.number} is not {channel.name!r}"
+            if labels.count(labels[strip]) > 1:
+                return f"the display name {labels[strip]!r} appears on more than one strip"
         return None
 
     def blocked() -> str | None:
@@ -198,6 +236,9 @@ def run(
             strip = batch.channels[step.channel].number - 1
             if surface.value(strip, step) is None:
                 return answer("refused", f"the host has not reported {step.op} of {step.channel}")
+        held += sorted({reason for step in writes if (reason := holds(step))})
+        if held and not batch.dry_run:
+            return answer("refused", "; ".join(held))
     except Refused as exc:
         return answer("refused", str(exc))
 
@@ -232,6 +273,9 @@ def run(
                 simulated[key] = step.value
                 row["state"] = "would_change"
             else:
+                if reason := holds(step):
+                    row["state"] = "held"
+                    return answer("aborted", reason)
                 found, last = None, before
                 # A pan turns in relative ticks, so it may take several verified moves.
                 for _ in range(PAN_MOVES if step.op == "pan" else 1):
@@ -261,6 +305,10 @@ def run(
                 if not same(step.op, found, step.value):
                     row["state"] = "no_feedback" if found is None else "mismatch"
                     return answer("aborted", f"step {index}: {row['state']}; not repeated")
+                # The value only counts if it still belongs to the same track and mode.
+                if reason := blocked() or holds(step):
+                    row["state"] = "unconfirmed"
+                    return answer("aborted", reason)
                 row["state"] = "verified"
         row["ms"] = round((clock() - begun) * 1000)
     return answer("simulated" if batch.dry_run else "completed")
@@ -269,20 +317,24 @@ def run(
 class McuSurfaceRoute:
     """The running virtual Mackie Control, first bank only: fader, mute, solo and pan.
 
+    The display cannot prove which tracks or which bank it shows. `observe` supplies that from
+    an independent source; none exists yet, so without it this route only previews. It never
+    switches banks or views itself.
+
     The routes were each observed once against Logic Pro 12.2 (App Atlas
     `kb-logicroutes/1`). Plug-in values were only seen on the surface display, not on screen,
     so they are refused. Record arm and transport do not exist here.
     """
 
-    def __init__(self, bank: Any, *, sleep: Callable[[float], None] = time.sleep):
-        self.bank, self._sleep = bank, sleep
-        self._home = False
+    def __init__(self, bank: Any, *, observe: Callable[[], Observation | None] | None = None):
+        self.bank, self._observe = bank, observe
         self._pan_before: dict[int, str] = {}
 
     def supports(self, op: str) -> bool:
         return op in ("read", "fader", "mute", "solo", "pan")
 
-    def _shown(self) -> list[str]:
+    def labels(self) -> list[str]:
+        """Read only: what the displays show now."""
         found: list[str] = []
         for device in self.bank.devices:
             with device.lock:
@@ -291,17 +343,33 @@ class McuSurfaceRoute:
                 found += device.surface.display()["strip_upper"]
         return found
 
-    def labels(self) -> list[str]:
-        if not self._home:
-            # Numbers count from the first bank. Moving left must change nothing there;
-            # this navigates the surface only and changes nothing in the project.
-            before = self._shown()
-            self.bank.act("button", name="bank_left")
-            self._sleep(0.2)
-            if self._shown() != before:
-                raise Refused("the surface was not on the first bank; run the batch again")
-            self._home = True
-        return self._shown()
+    def hold(self, strip: int, channel: Channel) -> str | None:
+        main = self.bank.devices[0]
+        with main.lock:
+            for name in ("flip", *LIVE_LEDS):
+                note = mcu.BUTTONS[name]
+                if note not in main.surface.led_times:
+                    return f"the host has not reported its {name} indicator"
+                if main.surface.leds.get(note):
+                    return f"{name} is on"
+        try:
+            seen = self._observe() if self._observe else None
+        except Exception as exc:  # noqa: BLE001 - a failing observer means no observation
+            return f"the observation failed ({type(exc).__name__})"
+        if seen is None:
+            return "no independent observation of bank and track identity"
+        if seen.flip:
+            return "flip is on"
+        found = seen.strips.get(strip)
+        if found is None:
+            return f"channel {channel.number} was not observed"
+        if found.position != channel.number:
+            return f"another bank is shown: strip {strip + 1} is mixer position {found.position}"
+        if found.name != channel.name:
+            return f"mixer position {found.position} is not {channel.name!r}"
+        if found.automation not in QUIET_AUTOMATION:
+            return f"automation mode of channel {channel.number} is {found.automation!r}"
+        return None
 
     def recording(self) -> bool:
         device = self.bank.devices[0]

@@ -18,7 +18,7 @@ def batch(*steps, dry_run=False, channels=None, daw="logic"):
             "id": "t",
             "daw": daw,
             "dry_run": dry_run,
-            "channels": channels or {"a": {"number": 1, "name": "Test 1"}},
+            "channels": channels or {"a": {"number": 1, "name": "Test1"}},
             "steps": list(steps),
         }
     )
@@ -68,7 +68,7 @@ class Synthetic:
 
     def __init__(self, clock, answer=lambda value: value):
         self.clock, self.answer, self.writes = clock, answer, []
-        self.names = ["Test 1", "Test 2"]
+        self.names = ["Test1", "Test2"]
         self.values = {(0, "fader"): 0.75, (0, "pan"): 0, (0, "plugin"): 0.1}
         self.reported = {}
 
@@ -80,6 +80,9 @@ class Synthetic:
 
     def recording(self):
         return False
+
+    def hold(self, strip, channel):
+        return None
 
     def value(self, strip, step, since=0.0):
         op = "fader" if step.op == "read" else step.op
@@ -118,7 +121,7 @@ def test_a_batch_reports_before_target_and_after_for_each_step():
         "op": "fader",
         "channel": "a",
         "number": 1,
-        "name": "Test 1",
+        "name": "Test1",
         "before": 0.75,
         "target": 0.5,
         "after": 0.5,
@@ -146,7 +149,7 @@ def test_a_deviation_stops_the_batch_without_repeating(answer, state):
 def test_a_wrong_name_refuses_before_any_write():
     clock = Clock()
     surface = Synthetic(clock)
-    surface.names = ["Piano", "Test 2"]
+    surface.names = ["Piano", "Test2"]
     result = run(batch(FADER), surface, clock)
     assert result["status"] == "refused" and surface.writes == [] and result["steps"] == []
 
@@ -167,7 +170,8 @@ class Host:
     """Stands in for the DAW: it names the strips and echoes faders and switches."""
 
     def __init__(self):
-        self.devices, self.written = [], []
+        self.devices, self.written, self.sent = [], [], []
+        self.flip, self.automation, self.offset = False, "off", 0
         self.muted = set()
 
     def open_virtual_output(self, name):
@@ -187,13 +191,27 @@ class Host:
         for device in bank.devices:
             surface = device.surface
             surface.handshake = "confirmed"
-            names = "".join(f"Test {device.block * 8 + i + 1}"[:6].ljust(7) for i in range(8))
+            names = "".join(f"Test{device.block * 8 + i + 1}"[:6].ljust(7) for i in range(8))
             surface.receive(mcu.sysex(mcu.CMD_LCD, [0, *names.encode()], surface.device_id))
+            for name in ("flip", *mcu_batch.LIVE_LEDS):
+                surface.receive([0x90, mcu.BUTTONS[name], 0])
             for strip in range(8):
                 surface.receive([0xE0 | strip, 0, 96])
                 surface.receive([0x90, mcu.BUTTONS[f"mute{strip + 1}"], 0])
 
+    def observe(self):
+        """An independent source: full names, mixer positions and modes."""
+        strips = {
+            i: mcu_batch.Strip(i + 1 + self.offset, f"Test{i + 1 + self.offset}", self.automation)
+            for i in range(len(self.devices) * 8)
+        }
+        return mcu_batch.Observation(self.flip, strips)
+
+    def led(self, button, on=True):
+        self.devices[0].surface.receive([0x90, mcu.BUTTONS[button], 127 if on else 0])
+
     def hear(self, name, message):
+        self.sent.append((name, list(message)))
         device = next((d for d in self.devices if d.name == name), None)
         if device is None:
             return
@@ -217,10 +235,11 @@ def test_the_example_simulates_and_then_runs_over_two_blocks():
     host = Host()
     bank = McuBank(host, host, "Test MCU", 2)
     host.start(bank)
-    route = mcu_batch.McuSurfaceRoute(bank, sleep=lambda _: None)
+    route = mcu_batch.McuSurfaceRoute(bank, observe=host.observe)
 
     planned = mcu_batch.run(example(), route)
-    assert planned["status"] == "simulated" and host.written == []
+    assert planned["status"] == "simulated" and host.sent == []
+    assert planned["write_blockers"] == []
     assert [r["state"] for r in planned["steps"]] == ["read"] * 3 + ["would_change"] * 3
 
     done = mcu_batch.run(example(dry_run=False), route)
@@ -275,7 +294,7 @@ def test_pan_moves_until_the_display_reports_the_target(limit, status):
     host.limit = limit
     bank = McuBank(host, host, "Test MCU", 1)
     host.start(bank)
-    route = mcu_batch.McuSurfaceRoute(bank, sleep=lambda _: None)
+    route = mcu_batch.McuSurfaceRoute(bank, observe=host.observe)
     result = mcu_batch.run(batch({"op": "pan", "channel": "a", "value": -20}), route)
     assert result["status"] == status, result["reason"]
     assert result["steps"][0]["after"] == (-20 if limit else None)
@@ -285,7 +304,7 @@ def test_pan_moves_until_the_display_reports_the_target(limit, status):
 def test_the_live_route_refuses_plugins_hidden_pan_and_an_unconnected_surface():
     host = Host()
     bank = McuBank(host, host, "Test MCU", 1)
-    route = mcu_batch.McuSurfaceRoute(bank, sleep=lambda _: None)
+    route = mcu_batch.McuSurfaceRoute(bank, observe=host.observe)
     assert "no confirmed connection" in mcu_batch.run(batch(FADER), route)["reason"]
     plugin = batch(
         {"op": "plugin", "channel": "a", "plugin": "EQ", "parameter": "Gain", "value": 0.2}
@@ -295,3 +314,81 @@ def test_the_live_route_refuses_plugins_hidden_pan_and_an_unconnected_surface():
     hidden = batch({"op": "pan", "channel": "a", "value": 1})
     assert "has not reported pan" in mcu_batch.run(hidden, route)["reason"]
     assert host.written == []
+
+
+def live(observe=True):
+    host = Host()
+    bank = McuBank(host, host, "Test MCU", 1)
+    host.start(bank)
+    route = mcu_batch.McuSurfaceRoute(bank, observe=host.observe if observe else None)
+    return host, route
+
+
+def refused_without_sending(host, route, expected):
+    planned = mcu_batch.run(batch(FADER, dry_run=True), route)
+    real = mcu_batch.run(batch(FADER), route)
+    assert real["status"] == "refused" and expected in real["reason"], real["reason"]
+    assert planned["steps"] == [] or any(expected in b for b in planned["write_blockers"])
+    assert host.sent == []
+
+
+def test_the_display_alone_never_allows_a_write():
+    host, route = live(observe=False)
+    refused_without_sending(host, route, "no independent observation")
+    assert mcu_batch.run(batch(FADER, dry_run=True), route)["status"] == "simulated"
+
+
+def test_duplicate_display_names_are_not_an_identity():
+    host, route = live()
+    surface = host.devices[0].surface
+    names = "Test1".ljust(7) * 2
+    surface.receive(mcu.sysex(mcu.CMD_LCD, [0, *names.encode()], surface.device_id))
+    refused_without_sending(host, route, "more than one strip")
+
+
+def test_another_bank_is_noticed_although_the_display_matches():
+    host, route = live()
+    host.offset = 8
+    refused_without_sending(host, route, "another bank")
+
+
+@pytest.mark.parametrize("button", ["flip", *mcu_batch.LIVE_LEDS])
+def test_flip_and_live_automation_indicators_stop_writing(button):
+    host, route = live()
+    host.led(button)
+    refused_without_sending(host, route, f"{button} is on")
+
+
+@pytest.mark.parametrize("mode", ["touch", "latch", "write", "unknown"])
+def test_the_observed_automation_mode_of_the_channel_counts(mode):
+    host, route = live()
+    host.automation = mode
+    refused_without_sending(host, route, "automation mode")
+
+
+def test_observations_that_contradict_the_indicators_or_are_missing_stop_writing():
+    host, route = live()
+    host.flip = True  # the indicator says off
+    refused_without_sending(host, route, "flip is on")
+    host, route = live()
+    del host.devices[0].surface.led_times[mcu.BUTTONS["touch"]]
+    refused_without_sending(host, route, "has not reported its touch")
+    host, route = live()
+    host.observe = None
+    broken = mcu_batch.McuSurfaceRoute(route.bank, observe=lambda: 1 / 0)
+    refused_without_sending(host, broken, "observation failed")
+
+
+def test_a_mode_change_during_the_write_is_not_reported_as_verified():
+    host, route = live()
+    plain = host.hear
+
+    def hear(name, message):
+        plain(name, message)
+        if message[0] & 0xF0 == 0xE0:
+            host.led("write")
+
+    host.hear = hear
+    result = mcu_batch.run(batch(FADER, FADER), route)
+    assert (result["status"], result["steps"][0]["state"]) == ("aborted", "unconfirmed")
+    assert result["not_run"] == 1

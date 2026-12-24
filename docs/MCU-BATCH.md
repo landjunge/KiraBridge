@@ -36,12 +36,35 @@ ab), und die untere Displayzeile zeigt je Kanal eine ganze Zahl (`0`, `+3`, `-4`
 Grenzen: höchstens 32 Schritte und 32 Kanäle; je Schreibnachricht höchstens 0,5 s Warten auf die
 Rückmeldung; ein Pan-Schritt nutzt höchstens 16 Nachrichten zu je 15 Rastschritten und geht nur
 weiter, solange jede den Wert näher ans Ziel bringt; nach 10 s beginnt kein weiterer Schritt. Ein Lauf dauert damit höchstens rund
-10,5 s. `dry_run` ist voreingestellt: Werte werden gelesen, Änderungen nur gemeldet.
+10,5 s. `dry_run` ist voreingestellt. Die Vorschau sendet **keine einzige MIDI-Nachricht**: kein
+Bankwechsel, keine Ansicht, kein Fokus. Sie liest nur, was schon gemeldet wurde, und nennt
+unter `write_blockers`, was einem echten Lauf entgegensteht.
+
+## Wann geschrieben werden darf
+
+Das Display beweist weder, welche Spur ein Streifen ist, noch welche Bank gezeigt wird.
+Geschrieben wird deshalb nur, wenn alles Folgende beobachtet ist und zusammenpasst:
+
+| Nachweis | Quelle |
+|---|---|
+| Position im Mischpult (damit auch die Bank) und voller Spurname je Streifen | unabhängige Beobachtung |
+| Displaytext passt und kommt auf keinem anderen Streifen vor | Controller |
+| Flip aus | Controller-LED **und** Beobachtung |
+| Write, Trim, Touch, Latch aus | Controller-LEDs (gelten für die ausgewählte Spur) |
+| Automationsmodus des Kanals `off` oder `read` | unabhängige Beobachtung |
+
+Fehlt eine Angabe, ist sie nie gemeldet worden oder widerspricht sie einer anderen, passiert
+nichts. Geprüft wird vor dem Lauf, vor jedem Schreiben und danach; ändert sich währenddessen
+etwas, gilt der Schritt als `unconfirmed` und der Lauf endet.
+
+**Die unabhängige Beobachtung gibt es noch nicht.** Der echte MCU-Weg kann deshalb derzeit nur
+lesen und simulieren; die Schreibwege sind mit nachgebildeter Beobachtung getestet.
 
 ## Ablauf und Abbruch
 
 1. Vor dem ersten Schreiben: Alle Operationen haben einen Weg, keine Aufnahme läuft, jeder
-   Kanal trägt Nummer **und** Namen wie angegeben, jeder Zielwert wurde von der DAW gemeldet.
+   Kanal zeigt den erwarteten Displaytext, jeder Zielwert wurde von der DAW gemeldet und die
+   Nachweise oben liegen vor.
 2. Je Schritt: Identität und Aufnahme erneut prüfen, Vorher-Wert lesen, nur bei Abweichung
    senden, auf eine **neue** Meldung der DAW warten.
 3. Ergebnis je Schritt: `before`, `target`, `after`, `state` (`verified`, `unchanged`,
@@ -57,9 +80,9 @@ Abbruch oder kann den nächsten Schritt beeinflussen.
 Das Display zeigt je Streifen höchstens sechs Zeichen und keine Spurnummer. Deshalb gilt:
 
 - Die Nummer zählt die Streifen ab der ersten Bank über alle laufenden Blöcke (16 Kanäle mit
-  zwei Blöcken). Dafür müssen in Logics Geräteeinrichtung die Faderbank-Versätze 0 (erster Block)
-  und 8 (erster XT) eingetragen sein; von selbst hängt Logic neue Geräte hinter vorhandene. Bankwechsel innerhalb eines Laufs gibt es nicht. Vor dem Lauf wird einmal
-  `bank_left` gesendet; ändert sich die Anzeige, wird der Lauf abgewiesen.
+  zwei Blöcken). Der Batch wechselt nie selbst die Bank. Dafür müssen in Logics Geräteeinrichtung die Faderbank-Versätze 0 (erster Block)
+  und 8 (erster XT) eingetragen sein; von selbst hängt Logic neue Geräte hinter vorhandene. Bankwechsel innerhalb eines Laufs gibt es nicht. Welche Bank
+  gezeigt wird, sagt nur die unabhängige Beobachtung.
 - Logic kürzt lange Namen nach eigenen, nicht umkehrbaren Regeln (`ThFiLe`, `TrpHea`).
   `display` nennt den gezeigten Text; ohne `display` gelten die ersten sechs Zeichen des Namens.
   Ersetzt Logic die Namen kurz durch eine Meldung, wartet der Lauf bis zu 0,5 s, sonst bricht
