@@ -115,9 +115,6 @@ def test_tool_arguments_stay_inside_the_callers_roots(tmp_path):
     ):
         with pytest.raises(BridgeError):
             execute.check_params(card, action, {**good, **changes}, scope)
-    assert execute.working_folder(action, good, scope) is None
-    files = {"params": {"source": {"type": "input_file"}}}
-    assert execute.working_folder(files, good, scope) == str(root)
 
 
 @pytest.mark.parametrize("result", ["done", "failed", "blocked", "uncertain"])
@@ -141,7 +138,6 @@ def test_tool_outcomes_keep_an_unclear_call_unknown(result):
         "card": {},
         "route": {},
         "values": {},
-        "cwd": None,
     }
     if result == "uncertain":
         with pytest.raises(UncertainExecution):

@@ -35,8 +35,7 @@ als Hinweis angezeigt. Signierte Kataloge gibt es noch nicht.
   und die Schalterregeln. Ein Beleg gilt nur für genau diesen Ausführungscode.
 - Werkzeugkarten gehören zum macOS-Stand, nicht zu einer App.
 - Pfade (auch in Textfeldern) müssen in den erlaubten Wurzeln liegen; `..` und Verknüpfungen
-  werden abgewiesen. Ohne freien Text läuft das Werkzeug in der Wurzel der ersten
-  Quelldatei, sonst in einem leeren Ordner.
+  werden abgewiesen. Das Werkzeug läuft, wie von App Atlas geprüft, in einem leeren Ordner.
 - Apple-Belege in `/2` binden an `execution_fingerprint` aus App Adapters ab 0.3.0.
 
 ## Ausführen
@@ -81,7 +80,7 @@ Die Schreibaktionen für Notizen sind nur durch erneutes Lesen in Notizen geprü
 
 ## Werkzeugkarten, Stand 24.12.2026
 
-Aus App Atlas `604cc58` (Zweig `feat/card-standard-2`): 22 Pakete `/2` mit 270 Aktionen,
-macOS 15.7.4 (24G517) x86_64, Deutsch. Alle 270 liefen am 24.12.2026 einmal über den
+Aus App Atlas `a5a3deb` (Zweig `feat/card-standard-2`): 22 Pakete `/2` mit 269 Aktionen,
+macOS 15.7.4 (24G517) x86_64, Deutsch. Alle 269 liefen am 24.12.2026 einmal über den
 Ausführungsweg von KiraBridge und wurden von den Prüfern aus App Atlas bestätigt.
 Apple-Karten in `/2` liegen noch nicht vor.

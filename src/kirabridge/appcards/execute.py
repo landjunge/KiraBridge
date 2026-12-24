@@ -76,20 +76,6 @@ def check_params(card: dict, action: dict, values: dict, scope: PathScope) -> No
                 check_path(value, scope)
 
 
-def working_folder(action: dict, values: dict, scope: PathScope) -> str | None:
-    """The allowed root of the first input file, as verified by App Atlas: names listed inside
-    a file resolve from there. With any free text argument the call stays in an empty folder,
-    so a text value can never open a file of the caller.
-    """
-    specs = action["params"]
-    if any(s["type"] in ("text", "choice", "app_object") for s in specs.values()):
-        return None
-    for name, spec in specs.items():
-        if spec["type"] == "input_file":
-            return str(scope.split(values[name])[0])
-    return None
-
-
 def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
     """Resolve card, app, route and executing code. Nothing is run here."""
     try:
@@ -126,7 +112,6 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
             "card": card,
             "route": route,
             "values": values,
-            "cwd": working_folder(action, args.params, scope),
         }
     modules = runtime.adapter_modules()
     if modules is None:
@@ -152,12 +137,11 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
 
 
 def run_tool(plan: dict) -> dict:
-    """One program call through the tested runner."""
+    """One program call through the tested runner, in an empty private folder."""
     runner = plan["runner"]
     with tempfile.TemporaryDirectory(prefix="kirabridge-card-") as folder:
         try:
-            cwd = Path(plan["cwd"] or folder)
-            reply = runner.run(plan["card"], plan["route"], plan["values"], cwd)
+            reply = runner.run(plan["card"], plan["route"], plan["values"], Path(folder))
         except runner.Uncertain:
             raise UncertainExecution(
                 "appcard_outcome_unknown", "Check the files; do not repeat"
