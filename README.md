@@ -456,7 +456,9 @@ Local paid execution requires macOS, a pinned reservation contract and an unambi
 imported, listed and run: in the Mac app under **Tools → App cards**, in the console, or with the `appcard.run`
 operation, under the normal KiraBridge permissions. App actions need the separate KiraBridge
 App Adapters library; system tools need the App Atlas runner. New card versions can be taken
-over from a chosen folder. Not part of any published release. Details:
+over from a chosen folder. In source only, with an App Atlas that ships `pathway`: `appcard.run`
+also takes `app` and `intent`, accepts object names, and reads a change back before calling it
+confirmed; changing or deleting always needs a named target. Not part of any published release. Details:
 [App cards](docs/APP-CARDS.md).
 
 ## Downloads

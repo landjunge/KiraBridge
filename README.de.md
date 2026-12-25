@@ -476,8 +476,10 @@ Lokale Bezahlaufträge erfordern macOS, einen geprüften Reservierungsvertrag un
 importieren, auflisten und ausführen: in der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole oder als
 Auftrag `appcard.run`, mit den normalen KiraBridge-Rechten. App-Aktionen brauchen die
 separate Bibliothek KiraBridge App Adapters, Systemwerkzeuge den Ausführer aus App Atlas.
-Neue Kartenfassungen lassen sich aus einem gewählten Ordner übernehmen. In keinem veröffentlichten Release
-enthalten. Details: [App-Karten](docs/APP-CARDS.md).
+Neue Kartenfassungen lassen sich aus einem gewählten Ordner übernehmen. Nur im Quellstand, mit einem App Atlas,
+der `pathway` mitbringt: `appcard.run` nimmt auch `app` und `intent`, akzeptiert Objektnamen und liest eine
+Änderung zurück, bevor sie als bestätigt gilt; Ändern und Löschen verlangen immer ein genanntes Ziel.
+In keinem veröffentlichten Release enthalten. Details: [App-Karten](docs/APP-CARDS.md).
 
 ## Downloads
 
