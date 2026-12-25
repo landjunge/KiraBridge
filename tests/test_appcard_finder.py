@@ -51,3 +51,23 @@ def test_a_change_needs_the_full_path_and_paths_pass_unchanged(tmp_path, monkeyp
     with pytest.raises(BridgeError):
         lookup(root, monkeypatch, [], value='a" || "b')
     assert lookup(root, monkeypatch, [], value="/a/b") == {"object": "/a/b"}
+
+
+def test_given_parameters_narrow_the_actions_to_choose_from():
+    from kirabridge.appcards import optimal
+
+    cards = [
+        {
+            "card": {
+                "actions": [
+                    {"id": "create", "params": {"text": {}}},
+                    {"id": "create_in", "params": {"folder": {}, "text": {}}},
+                ]
+            }
+        }
+    ]
+    ids = [
+        a["id"] for a in optimal.fitting(cards, {"folder": "x", "text": "y"})[0]["card"]["actions"]
+    ]
+    assert ids == ["create_in"]
+    assert optimal.fitting(cards, {"unknown": 1}) == cards

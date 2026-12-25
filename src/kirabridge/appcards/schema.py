@@ -32,6 +32,9 @@ ADAPTER_OPS = {
         "create": ("write", ("text",), ()),
         "create_in": ("write", ("folder", "text"), ()),
         "append": ("destructive", ("note", "text"), ()),
+        "replace": ("destructive", ("note", "text"), ()),
+        "rename": ("destructive", ("note", "title"), ()),
+        "move": ("write", ("note", "folder"), ()),
         "delete": ("destructive", ("note",), ()),
     },
     # Safari tabs; App Atlas reads every change back.

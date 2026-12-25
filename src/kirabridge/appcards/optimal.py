@@ -12,14 +12,26 @@ from . import runtime, search
 STOPPED = {"mehrdeutig": "ambiguous_action"}
 
 
-def identify(app: str, intent: str) -> tuple[str, str]:
-    """(card id, action id) from an app name and what the caller wants done."""
+def fitting(cards: list, given) -> list:
+    """The cards with only the actions that take every given parameter, so "Notiz anlegen"
+    with a folder means the action that takes one. All of them when none does."""
+    narrowed = []
+    for item in cards:
+        actions = [a for a in item["card"]["actions"] if set(given) <= set(a["params"])]
+        if actions:
+            narrowed.append({**item, "card": {**item["card"], "actions": actions}})
+    return narrowed or cards
+
+
+def identify(app: str, intent: str, given=()) -> tuple[str, str]:
+    """(card id, action id) from an app name, what the caller wants done and the names of
+    the parameters it brings."""
     pathway = runtime.atlas_pathway()
     if pathway is None:
         raise BridgeError("runner_unavailable", "Finding by app and intent needs App Atlas")
     items = [item for item, _ in search.index(runtime.store())]
     try:
-        cards = pathway.find_app(items, app)
+        cards = fitting(pathway.find_app(items, app), given)
         try:
             item, action = pathway.find_action(cards, intent)
         except pathway.Stop as stop:
@@ -41,7 +53,8 @@ def best_match(cards: list, intent: str) -> tuple[str, str] | None:
     for item in cards:
         found = search.find(runtime.store(), intent, app=item["card"]["id"])
         if not found.get("partial_match"):
-            rows += found["results"]
+            allowed = {a["id"] for a in item["card"]["actions"]}
+            rows += [r for r in found["results"] if r["action_id"] in allowed]
     rows.sort(key=lambda r: -r["score"])
     if not rows or (len(rows) > 1 and rows[0]["score"] == rows[1]["score"]):
         return None

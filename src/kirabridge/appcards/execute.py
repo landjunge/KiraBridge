@@ -176,7 +176,7 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
     """Resolve card, app, route and executing code. Nothing is run here."""
     card_id, action_id = args.card_id, args.action_id
     if card_id is None:
-        card_id, action_id = optimal.identify(args.app, args.intent)
+        card_id, action_id = optimal.identify(args.app, args.intent, args.params)
     try:
         item = runtime.find(card_id)
         card = item["card"]

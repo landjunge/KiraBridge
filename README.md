@@ -459,7 +459,8 @@ App Adapters library; system tools need the App Atlas runner. New card versions 
 over from a chosen folder. In source only, with an App Atlas that ships `pathway`: `appcard.run`
 also takes `app` and `intent`, accepts object names, and reads a change back before calling it
 confirmed; changing or deleting always needs a named target. For Finder reads a unique file name is
-enough, and card calls are prepared noticeably faster. The Mac app also lists Finder and Dock as running apps. Not part of any published release. Details:
+enough, and card calls are prepared noticeably faster. The Mac app also lists Finder and Dock as running apps.
+Notes can be created, found, read, appended to, replaced, renamed, moved and deleted by title. Not part of any published release. Details:
 [App cards](docs/APP-CARDS.md).
 
 ## Downloads
