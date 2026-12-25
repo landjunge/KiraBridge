@@ -84,6 +84,31 @@ def atlas_apple_translation():
         return None
 
 
+RUNNABLE = ("apple_event", "cli", "adapter")
+
+
+def run_route(action: dict, routes: dict) -> tuple[str | None, dict]:
+    """(id of the route that would run, that route). Without a runnable one the id is None.
+
+    ``routes`` is what ``ranked`` returned: best status first, so a proven route is taken
+    whenever a runnable one exists.
+    """
+    kinds = {r["id"]: r["kind"] for r in action["routes"]}
+    order = [r["route"] for r in routes.get(action["id"], [])] or list(kinds)
+    chosen = next((i for i in order if kinds[i] in RUNNABLE), None)
+    return chosen, next(r for r in action["routes"] if r["id"] == (chosen or order[0]))
+
+
+def atlas_pathway():
+    """App Atlas' rules for resolving a target and confirming a change, or None."""
+    if atlas_modules() is None:
+        return None
+    try:
+        return importlib.import_module(f"{ATLAS}.pathway")
+    except ImportError:
+        return None
+
+
 @lru_cache(maxsize=4)
 def _helper_state(installer, helper: Path, _window: int) -> str:
     """The signature check starts codesign; a listing asks once every few seconds."""

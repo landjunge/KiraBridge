@@ -86,7 +86,26 @@ ohne Einzelfreigabe). Die Konsole nutzt dieselben Antworten.
   aus der Karte.
 
 `appcard.run` meldet zusätzlich Aktion, ausgeführte Route, deren Status, Ziele, Dauer und
-`verification: reply_only`: Die Rückmeldung der App wird nicht nachgeprüft.
+`verification`. `route_proven: false` heißt: Für diese Route passt hier kein Beleg. Geprüfte
+Routen haben Vorrang; gibt es keine ausführbare geprüfte, läuft die Aktion trotzdem.
+
+### Optimalweg (mit App Atlas `pathway`)
+
+1. Statt `card_id` und `action_id` genügen `app` (Name oder Bundle-ID) und `intent`
+   (Aktions-ID oder Wörter). Passen mehrere Funktionen gleich gut, kommt `ambiguous_action`
+   mit der Auswahl.
+2. App-Objekte dürfen als Name statt Kennung angegeben werden. Beim Anlegen (Zielbehälter) und
+   beim Lesen dürfen sie fehlen: dann gilt der Standard der App, sonst das einzige Objekt.
+   Ändern und Löschen verlangen immer ein genanntes Ziel. Sonst `ambiguous_target` oder
+   `target_required`, und nichts wird ausgeführt.
+3. Nach einer Änderung folgt ein getrennter Lesezugriff auf demselben Weg wie die Änderung:
+   `readback`, `exists`, `absent` oder `output_file`. `exists` braucht eine tatsächliche Antwort
+   der App, `output_file` eine nicht leere Datei, die vorher fehlte oder anders war.
+   `not_confirmed` heißt: nachsehen, nicht wiederholen.
+4. `reply_only`: Lesen, oder die Karte bietet keinen Rückleseweg.
+
+Ohne installiertes `appatlas.pathway` gelten nur `card_id`/`action_id` mit allen Parametern, und
+das Ergebnis bleibt `reply_only` (Ausnahme `output_file`).
 
 ### Bekannte Lücken (Stand RC95-Entwurf)
 

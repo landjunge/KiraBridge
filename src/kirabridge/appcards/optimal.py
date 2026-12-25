@@ -1,0 +1,162 @@
+"""The five-step path of `appcard.run`: find app and action, resolve the target, run, confirm.
+
+The rules live in App Atlas (`appatlas.pathway`) and are used as installed, like the runner and
+the translator. Without it `appcard.run` behaves as before: full parameters, `reply_only`.
+"""
+
+from kirabridge.bridge_core.models import BridgeError
+
+from . import runtime, search
+
+# Atlas names the steps; these are the codes a caller sees for steps 1 and 2.
+STOPPED = {"mehrdeutig": "ambiguous_action"}
+
+
+def identify(app: str, intent: str) -> tuple[str, str]:
+    """(card id, action id) from an app name and what the caller wants done."""
+    pathway = runtime.atlas_pathway()
+    if pathway is None:
+        raise BridgeError("runner_unavailable", "Finding by app and intent needs App Atlas")
+    items = [item for item, _ in search.index(runtime.store())]
+    try:
+        cards = pathway.find_app(items, app)
+        try:
+            item, action = pathway.find_action(cards, intent)
+        except pathway.Stop as stop:
+            if stop.choices or not (found := best_match(cards, intent)):
+                raise
+            return found
+    except pathway.Stop as stop:
+        choices = f": {', '.join(stop.choices[:8])}" if stop.choices else ""
+        raise BridgeError(
+            STOPPED.get(stop.blocker, "not_found"), f"{stop.blocker}{choices}"
+        ) from None
+    return item["card"]["id"], action["id"]
+
+
+def best_match(cards: list, intent: str) -> tuple[str, str] | None:
+    """Atlas knows the card's own words; the catalog search also knows synonyms. Only a match
+    of every word that stands alone at the top counts."""
+    rows = []
+    for item in cards:
+        found = search.find(runtime.store(), intent, app=item["card"]["id"])
+        if not found.get("partial_match"):
+            rows += found["results"]
+    rows.sort(key=lambda r: -r["score"])
+    if not rows or (len(rows) > 1 and rows[0]["score"] == rows[1]["score"]):
+        return None
+    return rows[0]["card_id"], rows[0]["action_id"]
+
+
+def may_omit(pathway, action: dict, route: dict) -> list:
+    """App objects the caller may leave out; the app's default or only object is taken."""
+    if pathway is None:
+        return []
+    return [name for name in action["params"] if pathway.may_omit(action, name, route)]
+
+
+def one(plan: dict, operation: str, params: dict):
+    """One adapter operation with exactly its own permission."""
+    shared, adapter = plan["shared"], plan["adapter"]
+    wanted = adapter.operations.get(operation)
+    if wanted is None:
+        return None
+    return shared.invoke(
+        adapter,
+        operation,
+        params,
+        timeout=plan["timeout"],
+        grants={shared.permission(adapter, wanted)},
+    )
+
+
+def plain(value):
+    return value["id"] if isinstance(value, dict) and set(value) == {"id"} else value
+
+
+def resolve_targets(plan: dict) -> dict | None:
+    """Fill in ids for names and defaults, then translate. None, or why nothing was run."""
+    pathway, action, values = plan["pathway"], plan["action"], dict(plan["values"])
+    names = [
+        name
+        for name, spec in action["params"].items()
+        if spec["type"] == "app_object" and not str(values.get(name, "")).startswith("kbref:")
+    ]
+    if not names:
+        return None
+
+    def refused(error: str, choices=()) -> dict:
+        more = {"choices": [str(c) for c in choices][:20]} if choices else {}
+        return {"success": False, "error": error, "outcome": "rejected", "step": 3, **more}
+
+    def call(operation: str, params: dict) -> dict:
+        reply = one(plan, operation, params)
+        if reply is not None and reply.error == "target_not_unique":
+            raise pathway.Stop(3, "mehrdeutig")
+        if reply is None or reply.status != "ok":
+            return {"ok": False, "value": None}
+        data = reply.data or {}
+        found = data.get("refs") if operation == "list" else None
+        return {"ok": True, "value": found or plain(data.get("value"))}
+
+    started = one(plan, "launch", {})
+    if started is None or started.status != "ok":
+        return refused("app_not_ready")
+    for name in names:
+        given = values.get(name)
+        try:
+            values[name] = pathway.resolve(
+                plan["card"]["app"]["id"],
+                plan["route"],
+                name,
+                given,
+                call,
+                plan["adapter"].dictionary,
+            )
+        except pathway.Stop as stop:
+            if stop.blocker == "mehrdeutig":
+                return refused("ambiguous_target", stop.choices)
+            if given is None:
+                return refused("target_required")
+            # Not found under this id or name: the app gives its own answer to the value.
+    plan["check"](values)
+    plan["values"] = values
+    plan["steps"] = [plan["translate"](plan["route"], values)]
+    return None
+
+
+def confirm(plan: dict, result: dict) -> dict:
+    """Look at what a change left behind, with one separate read. Never repeats the change."""
+    pathway, action = plan["pathway"], plan["action"]
+    if action.get("effect") not in ("write", "destructive"):
+        return {}
+
+    def execute(reader: dict, route: dict, values: dict) -> dict:
+        operation, params = plan["translate"](route, values)
+        reply = one(plan, operation, params)
+        if reply is None or reply.status != "ok":
+            return {"accepted": False, "value": None}
+        return {"accepted": True, "value": plain((reply.data or {}).get("value"))}
+
+    reply = {"value": result.get("ref") or plain(result.get("value"))}
+    try:
+        method, matches = pathway.verify(
+            plan["card"],
+            action,
+            plan["route"],
+            plan["values"],
+            reply,
+            execute,
+            plan.get("before"),
+        )
+    except Exception:  # The change has happened: a failed look must not turn it into a failure.
+        method, matches = "unreadable", False
+    if method == "none":
+        return {}
+    if matches:
+        return {"verification": method}
+    return {
+        "verification": "not_confirmed",
+        "blocker": "Die App hat den Aufruf angenommen; die Prüfung bestätigt ihn nicht. "
+        "Nicht wiederholen, erst nachsehen.",
+    }
