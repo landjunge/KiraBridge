@@ -31,7 +31,8 @@ TIMEOUT = 20
 # Finder objects are files and folders. Anything but a path would escape the root check.
 PATH_APPS = ("com.apple.finder",)
 TYPES = {"integer": int, "boolean": bool}
-RUNNABLE = ("apple_event", "cli", "adapter")
+# Card statuses that rest on a passing receipt for the code installed here.
+PROVEN = ("tested_once", "reported", "native_verified", "approved")
 
 
 class AppCardRunInput(BaseModel):
@@ -175,19 +176,17 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         if action is None:
             raise BridgeError("not_found", "Card has no such action")
         pathway = runtime.atlas_pathway()
-        optional = optimal.may_omit(pathway, action)
-        check_params(card, action, args.params, scope, optional)
         app, routes = runtime.ranked(item)
+        chosen, route = runtime.run_route(action, routes)
+        # Which targets may be left out depends on the route that will run.
+        optional = optimal.may_omit(pathway, action, route)
+        check_params(card, action, args.params, scope, optional)
     except schema.CardError as exc:
         raise BridgeError("not_found", str(exc)) from None
     if app is None:
         raise BridgeError("app_unavailable", "The card's app is not installed on this computer")
-    kinds = {r["id"]: r["kind"] for r in action["routes"]}
-    order = [r["route"] for r in routes.get(action["id"], [])] or list(kinds)
-    chosen = next((i for i in order if kinds[i] in RUNNABLE), None)
     if chosen is None:
         raise BridgeError("unsupported_route", "No route of this action has a reviewed runner")
-    route = next(r for r in action["routes"] if r["id"] == chosen)
     plan = {
         "card_id": card_id,
         "action_id": action_id,
@@ -373,6 +372,7 @@ def run_apple(plan: dict) -> dict:
     refused = optimal.resolve_targets(plan)
     if refused is not None:
         return refused
+    plan["before"] = plan["pathway"].stamps(plan["action"], plan["values"])
     result = dispatch(plan)
     if result["success"]:
         result.update(optimal.confirm(plan, result))
@@ -445,6 +445,7 @@ def preflight(args: AppCardRunInput, scope: PathScope) -> dict:
         **result,
         "card_version": plan["version"],
         "card_status": plan["status"],
+        "route_proven": plan["status"] in PROVEN,
         "route": {"id": plan["route_id"], "kind": plan["kind"]},
         "effect": action.get("effect", "read"),
         "on_existing": action.get("on_existing"),
@@ -452,16 +453,29 @@ def preflight(args: AppCardRunInput, scope: PathScope) -> dict:
     }
 
 
-def written_files(plan: dict) -> str | None:
-    """A file the action was to write is there and not empty."""
-    names = [
-        n for n, s in plan.get("action", {}).get("params", {}).items() if s["type"] == "output_file"
-    ]
-    if not names:
+def output_files(plan: dict) -> dict:
+    """What is at every path the action is to write: (inode, size, modified), or None."""
+    found = {}
+    for name, spec in plan.get("action", {}).get("params", {}).items():
+        if spec["type"] == "output_file" and name in plan["targets"]:
+            try:
+                state = os.stat(plan["targets"][name], follow_symlinks=False)
+            except OSError:
+                found[name] = None
+            else:
+                found[name] = (state.st_ino, state.st_size, state.st_mtime_ns)
+    return found
+
+
+def written_files(plan: dict, before: dict) -> str | None:
+    """Every file the action was to write is there, not empty, and differs from before."""
+    after = output_files(plan)
+    if not after:
         return None
-    for name in names:
-        found = describe_path(plan["targets"][name])
-        if not found.get("exists") or found.get("bytes") == 0:
+    for name, state in after.items():
+        if state is None or state == before.get(name):
+            return "not_confirmed"
+        if describe_path(plan["targets"][name]).get("bytes") == 0:
             return "not_confirmed"
     return "output_file"
 
@@ -476,17 +490,24 @@ async def execute_appcard(args, scope, running):
             "automatic_retry": False,
         }
     )
+    before = await asyncio.to_thread(output_files, plan)
     begun = time.monotonic()
     runners = {"cli": run_tool, "adapter": run_adapter}
     result = await asyncio.to_thread(runners.get(plan["kind"], run_apple), plan)
     checked = result.pop("verification", None)
     if checked is None and result.get("success"):
-        checked = await asyncio.to_thread(written_files, plan)
+        checked = await asyncio.to_thread(written_files, plan, before)
+        if checked == "not_confirmed":
+            result["blocker"] = (
+                "Die Ausgabedatei fehlt, ist leer oder unverändert. "
+                "Nicht wiederholen, erst nachsehen."
+            )
     return {
         **result,
         "card_id": plan["card_id"],
         "action_id": plan["action_id"],
         "card_status": plan["status"],
+        "route_proven": plan["status"] in PROVEN,
         "card_version": plan["version"],
         "route": {"id": plan["route_id"], "kind": plan["kind"]},
         "targets": plan["targets"],

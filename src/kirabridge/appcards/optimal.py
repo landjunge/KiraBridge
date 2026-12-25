@@ -48,11 +48,11 @@ def best_match(cards: list, intent: str) -> tuple[str, str] | None:
     return rows[0]["card_id"], rows[0]["action_id"]
 
 
-def may_omit(pathway, action: dict) -> list:
+def may_omit(pathway, action: dict, route: dict) -> list:
     """App objects the caller may leave out; the app's default or only object is taken."""
     if pathway is None:
         return []
-    return [name for name in action["params"] if pathway.may_omit(action, name)]
+    return [name for name in action["params"] if pathway.may_omit(action, name, route)]
 
 
 def one(plan: dict, operation: str, params: dict):
@@ -107,7 +107,7 @@ def resolve_targets(plan: dict) -> dict | None:
         try:
             values[name] = pathway.resolve(
                 plan["card"]["app"]["id"],
-                action["routes"][0],
+                plan["route"],
                 name,
                 given,
                 call,
@@ -131,8 +131,8 @@ def confirm(plan: dict, result: dict) -> dict:
     if action.get("effect") not in ("write", "destructive"):
         return {}
 
-    def execute(reader: dict, values: dict) -> dict:
-        operation, params = plan["translate"](reader["routes"][0], values)
+    def execute(reader: dict, route: dict, values: dict) -> dict:
+        operation, params = plan["translate"](route, values)
         reply = one(plan, operation, params)
         if reply is None or reply.status != "ok":
             return {"accepted": False, "value": None}
@@ -140,7 +140,15 @@ def confirm(plan: dict, result: dict) -> dict:
 
     reply = {"value": result.get("ref") or plain(result.get("value"))}
     try:
-        method, matches = pathway.verify(plan["card"], action, plan["values"], reply, execute)
+        method, matches = pathway.verify(
+            plan["card"],
+            action,
+            plan["route"],
+            plan["values"],
+            reply,
+            execute,
+            plan.get("before"),
+        )
     except Exception:  # The change has happened: a failed look must not turn it into a failure.
         method, matches = "unreadable", False
     if method == "none":

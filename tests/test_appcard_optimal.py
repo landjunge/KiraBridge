@@ -39,7 +39,7 @@ def plan(subject, values, app, **pathway):
         "adapter": SimpleNamespace(
             operations={o: o for o in ("launch", "get", "set", "make", "list")}, dictionary={}
         ),
-        "pathway": SimpleNamespace(Stop=Stop, **pathway),
+        "pathway": SimpleNamespace(Stop=Stop, stamps=lambda a, v: {}, **pathway),
         "translate": lambda route, given: (route["command"], dict(given)),
         "check": lambda given: None,
     }
@@ -55,7 +55,7 @@ def test_an_omitted_target_is_resolved_then_the_change_is_checked_once():
         assert given is None
         return "F-default"
 
-    def verify(card, subject, values, reply, execute_read):
+    def verify(card, subject, route, values, reply, execute_read, before):
         assert values["container"] == "F-default" and reply == {"value": "N1"}
         return "exists", True
 
@@ -69,7 +69,7 @@ def test_an_omitted_target_is_resolved_then_the_change_is_checked_once():
 
 @pytest.mark.parametrize("outcome", ["mismatch", "broken"])
 def test_an_unconfirmed_change_stays_done_and_is_never_repeated(outcome):
-    def verify(card, subject, values, reply, execute_read):
+    def verify(card, subject, route, values, reply, execute_read, before):
         if outcome == "broken":
             raise RuntimeError("cannot read")
         return "readback", False
@@ -120,3 +120,46 @@ def test_the_action_is_named_by_ids_or_by_app_and_intent(arguments):
     with pytest.raises(ValidationError):
         execute.AppCardRunInput(**arguments)
     execute.AppCardRunInput(app="Notes", intent="neue Notiz")
+
+
+def test_resolving_and_checking_use_the_route_that_runs():
+    subject = action("set", "write", "object", "value")
+    other = {"id": "second", "kind": "apple_event", "command": "set", "class": "folder"}
+    subject["routes"].append(other)
+    seen = []
+
+    def resolve(app, route, name, given, call, known):
+        seen.append(route["id"])
+        return given
+
+    def verify(card, subject, route, values, reply, execute_read, before):
+        seen.append(route["id"])
+        read = {"id": "read", "kind": "apple_event", "command": "get", "class": "folder"}
+        assert execute_read({}, read, {})["accepted"]
+        return "readback", True
+
+    built, calls = plan(
+        subject, {"object": "x", "value": "y"}, answers, resolve=resolve, verify=verify
+    )
+    built["route"] = other
+    assert execute.run_apple(built)["verification"] == "readback"
+    assert seen == ["second", "second"] and calls == ["launch", "set", "get"]
+
+
+def test_an_output_file_counts_only_if_this_run_wrote_it(tmp_path):
+    target = tmp_path / "out.txt"
+    built = {
+        "action": {"params": {"out": {"type": "output_file"}}},
+        "targets": {"out": str(target)},
+    }
+    missing = execute.output_files(built)
+    assert execute.written_files(built, missing) == "not_confirmed"
+    target.write_text("old")
+    assert execute.written_files(built, missing) == "output_file"
+    old = execute.output_files(built)
+    assert execute.written_files(built, old) == "not_confirmed"
+    target.write_text("")
+    assert execute.written_files(built, old) == "not_confirmed"
+    target.write_text("new content")
+    assert execute.written_files(built, old) == "output_file"
+    assert execute.written_files({"action": {"params": {}}, "targets": {}}, {}) is None
