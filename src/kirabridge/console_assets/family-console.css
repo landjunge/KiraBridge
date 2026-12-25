@@ -493,6 +493,11 @@
 #cards-status:not(:empty) { padding: 10px 0; }
 #cards-results .cards-context { margin-inline-start: 6px; }
 #cards-results .cards-app { margin: 0 8px 8px 0; }
+.cards-icon { display: inline-block; width: 32px; height: 32px; margin-inline-end: 8px; vertical-align: middle; }
+.cards-icon :is(canvas, svg) { display: block; width: 32px; height: 32px; }
+.cards-icon rect { fill: var(--np-hover); stroke: var(--np-divider); }
+.cards-icon path { fill: none; stroke: var(--np-muted); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.cards-icon text { fill: var(--np-muted); font-size: 15px; font-weight: 600; text-anchor: middle; }
 .cards-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 #cards-more[hidden] { display: none; }
 .view > .view-back { justify-self: start; align-self: flex-start; width: auto; margin-block-end: 10px; }

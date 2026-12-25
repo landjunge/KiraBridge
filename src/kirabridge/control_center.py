@@ -54,6 +54,7 @@ class ControlCenter:
             Route("/api/apple-apps", self.apple_apps),
             Route("/api/app-cards", self.app_cards),
             Route("/api/app-cards/find", self.app_cards_find),
+            Route("/api/app-cards/icons", self.app_cards_icons),
             Route("/api/app-cards/describe", self.app_cards_describe),
             Route("/api/app-cards/preflight", self.app_cards_preflight, methods=["POST"]),
             Route("/api/app-cards/import", self.app_cards_import, methods=["POST"]),
@@ -101,6 +102,12 @@ class ControlCenter:
 
         self.authenticate(request)
         return JSONResponse(await asyncio.to_thread(catalog))
+
+    async def app_cards_icons(self, request):
+        from kirabridge.appcards import icons, runtime
+
+        self.authenticate(request)
+        return JSONResponse({"icons": await asyncio.to_thread(icons.icons, runtime.store())})
 
     async def card_read(self, request, operation):
         """The same answers MCP clients get from `appcard.find` and `appcard.describe`."""

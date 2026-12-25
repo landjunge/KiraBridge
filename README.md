@@ -457,7 +457,7 @@ imported, listed and run: in the Mac app under **Tools → App cards**, in the c
 operation, under the normal KiraBridge permissions. App actions need the separate KiraBridge
 App Adapters library; system tools need the App Atlas runner. New card versions can be taken
 over from a chosen folder. Not part of any published release. Details:
-[App cards](docs/APP-CARDS.md).
+[App cards](docs/APP-CARDS.md). Each app and result in the list starts with the icon of the installed app; system tools share one symbol, and a placeholder with the initial stands in when no icon is available (not installed yet).
 
 ## Downloads
 

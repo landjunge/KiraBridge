@@ -1975,6 +1975,46 @@ function bindAppCards(){
  const results=$("cards-results"),status=$("cards-status"),more=$("cards-more");
  const view=$("appcards");
  let data=null,rows=[],ticket=0,message="",delay=null;
+ let icons={},pictures=[],asked=false;
+ function glyph(kind,name){
+  const shape=(tag,values)=>{const n=document.createElementNS("http://www.w3.org/2000/svg",tag);
+   for(const [key,value] of Object.entries(values))n.setAttribute(key,value);return n;};
+  const svg=shape("svg",{viewBox:"0 0 32 32"});
+  svg.append(shape("rect",{x:1.5,y:1.5,width:29,height:29,rx:7}));
+  if(kind==="tool")svg.append(shape("path",{d:"M8 11l6 5-6 5M16 22h8"}));
+  else{const text=shape("text",{x:16,y:21.5});text.textContent=(name.match(/[\p{L}\p{N}]/u)||["?"])[0].toUpperCase();svg.append(text);}
+  return svg;
+ }
+ async function paint(slot){
+  const icon=icons[slot.dataset.card],kind=icon?.kind||"missing";
+  if(slot.dataset.shown===kind)return;
+  slot.dataset.shown=kind;
+  if(kind!=="app"){slot.replaceChildren(glyph(kind,slot.dataset.name));return;}
+  try{
+   // Drawn on a canvas: the console policy allows no data: or blob: images.
+   const bytes=Uint8Array.from(atob(icon.png),c=>c.charCodeAt(0));
+   const image=await createImageBitmap(new Blob([bytes],{type:"image/png"}));
+   const canvas=node("canvas");canvas.width=image.width;canvas.height=image.height;
+   canvas.getContext("2d").drawImage(image,0,0);
+   slot.replaceChildren(canvas);
+  }catch(_){slot.replaceChildren(glyph("missing",slot.dataset.name));}
+ }
+ function picture(cardId,name){
+  const slot=node("span",undefined,"cards-icon");
+  // The app name stands next to it, so the picture is decoration for screen readers.
+  slot.setAttribute("aria-hidden","true");
+  slot.dataset.card=cardId;slot.dataset.name=name;
+  pictures.push(slot);paint(slot);
+  return slot;
+ }
+ async function loadIcons(){
+  if(asked)return;
+  asked=true;
+  try{
+   icons=(await observe("/api/app-cards/icons",{cache:"no-store"})).icons||{};
+   pictures.forEach(paint);
+  }catch(_){asked=false;} // Placeholders stay; the next search tries again.
+ }
  const statusText=key=>({
   reported:localized("Belegt, unsigniert","Evidence, unsigned"),
   carried:localized("Übernommen, nicht neu geprüft","Carried over, not re-tested"),
@@ -2127,6 +2167,7 @@ function bindAppCards(){
   }catch(error){body.textContent=error.message;}
  }
  function render(){
+  pictures=[];
   more.hidden=!data||data.next_offset===null||data.next_offset===undefined;
   if(!data){status.textContent=message;results.replaceChildren();return;}
   const list=document.createDocumentFragment();
@@ -2134,12 +2175,14 @@ function bindAppCards(){
    for(const app of data.apps){
     const pick=node("button",app.app+" · "+app.actions+" "+localized("Aktionen","actions"),"np-button quiet cards-app");
     pick.type="button";
+    pick.prepend(picture(app.card_id,app.app));
     pick.addEventListener("click",()=>{apps.value=app.card_id;load();});
     list.append(pick);
    }
   }
   for(const row of rows){
    const item=node("details"),head=node("summary",row.title);
+   head.prepend(picture(row.card_id,row.app));
    head.append(node("span",row.app+" · "+effectText(row.effect),"small cards-context"),
     node("span",statusText(row.status),"apple-mark"));
    item.append(head);
@@ -2188,6 +2231,7 @@ function bindAppCards(){
     "Tool runner missing: system tools cannot run."));
    message=missing.join(" ");
    choices();render();
+   loadIcons();
   }catch(_){
    if(own!==ticket)return;
    message=localized("Karten nicht verfügbar. Bitte neu laden.","Cards unavailable. Try reloading.");
@@ -2210,7 +2254,7 @@ function bindAppCards(){
  }
  translate();
  window.addEventListener("kb-cards-open",()=>{root.open=true;if(!data)load();});
- reload.addEventListener("click",()=>load());
+ reload.addEventListener("click",()=>{asked=false;load();});
  more.addEventListener("click",()=>load(true));
  search.addEventListener("input",()=>{clearTimeout(delay);delay=setTimeout(load,250);});
  apps.addEventListener("change",()=>load());
@@ -2225,7 +2269,7 @@ function bindAppCards(){
    note=reply.imported?localized("Karte importiert.","Card imported."):
     localized("Karte war schon vorhanden.","Card was already stored.");
   }catch(error){note=error.message;}
-  file.value="";
+  file.value="";asked=false;
   await load();
   status.textContent=note;
  });

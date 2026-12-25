@@ -477,7 +477,7 @@ importieren, auflisten und ausführen: in der Mac-App unter **Werkzeuge → App-
 Auftrag `appcard.run`, mit den normalen KiraBridge-Rechten. App-Aktionen brauchen die
 separate Bibliothek KiraBridge App Adapters, Systemwerkzeuge den Ausführer aus App Atlas.
 Neue Kartenfassungen lassen sich aus einem gewählten Ordner übernehmen. In keinem veröffentlichten Release
-enthalten. Details: [App-Karten](docs/APP-CARDS.md).
+enthalten. Details: [App-Karten](docs/APP-CARDS.md). Jede App und jeder Treffer in der Liste beginnt mit dem Icon der installierten App; Systemwerkzeuge teilen sich ein Symbol, und fehlt ein Icon, steht dort ein Platzhalter mit dem Anfangsbuchstaben (noch nicht installiert).
 
 ## Downloads
 
