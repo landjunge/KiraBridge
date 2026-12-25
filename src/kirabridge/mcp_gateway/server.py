@@ -515,7 +515,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         {operation:"appcard.find", arguments:{query:"notiz text lesen"}} returns
         card_id/action_id; appcard.describe explains parameters and how objects are
         named; appcard.preflight checks values without running. Then run the action
-        with action_request operation appcard.run.
+        with action_request operation appcard.run. Or run directly with
+        {app:"Notizen", intent:"...", params:{}}: app object ids may be replaced by
+        names, and left out where the app's default is meant. verification
+        "not_confirmed": the change may have happened; look, do not repeat.
         platform.status accepts check_helpers=true for explicit no-prompt helper
         diagnostics. These transient observations never authorize later workers.
         """

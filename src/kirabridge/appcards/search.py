@@ -11,7 +11,7 @@ import os
 import re
 import threading
 
-from . import library, package, runtime, schema, words
+from . import library, optimal, package, runtime, schema, words
 
 FORMAT = "kb-cardsearch/1"
 MAX_COMPANION = 1_000_000
@@ -390,6 +390,7 @@ def parameters(card: dict, action: dict, entry: dict, language: str) -> list:
         p.get("name"): p for p in entry.get("params", []) if isinstance(p, dict) and p.get("name")
     }
     targets = addressing(card, action)
+    omitted = optimal.may_omit(runtime.atlas_pathway(), action)
     german = language == "de"
     result = []
     for name, spec in action["params"].items():
@@ -397,7 +398,7 @@ def parameters(card: dict, action: dict, entry: dict, language: str) -> list:
         label = texts(side.get("label")).get(language)
         if not label:
             label = words.PARAMETERS.get(name, (name, name))[0 if german else 1]
-        row = {"name": name, "label": label, "type": spec["type"], "required": True}
+        row = {"name": name, "label": label, "type": spec["type"], "required": name not in omitted}
         for key in ("choices", "min", "max", "unit", "kind"):
             if key in spec:
                 row[key] = spec[key]

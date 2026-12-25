@@ -84,6 +84,16 @@ def atlas_apple_translation():
         return None
 
 
+def atlas_pathway():
+    """App Atlas' rules for resolving a target and confirming a change, or None."""
+    if atlas_modules() is None:
+        return None
+    try:
+        return importlib.import_module(f"{ATLAS}.pathway")
+    except ImportError:
+        return None
+
+
 @lru_cache(maxsize=4)
 def _helper_state(installer, helper: Path, _window: int) -> str:
     """The signature check starts codesign; a listing asks once every few seconds."""
