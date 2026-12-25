@@ -47,6 +47,9 @@ SPELLINGS = {
 }
 
 
+PASSAGE = (("old_text", "find", "search", "from"), ("new_text", "replace", "replacement", "to"))
+
+
 def spelled(app: str, params: dict) -> dict:
     """``params`` with other names for text, query and title replaced, for the actions that
     take names. A title beside a text is the text's first line: a new note has no own title."""
@@ -55,6 +58,10 @@ def spelled(app: str, params: dict) -> dict:
         return params
     known = {name for names in offers.values() for name in names}
     result = dict(params)
+    if "old" in known and not {"old", "new"} & set(result):  # one passage for another
+        pairs = ((o, n) for o in PASSAGE[0] for n in PASSAGE[1])
+        if pair := next((p for p in pairs if set(p) <= set(result)), None):
+            result["old"], result["new"] = result.pop(pair[0]), result.pop(pair[1])
     for other, name in SPELLINGS.items():
         if other in result and other not in known and name not in result:
             result[name] = result.pop(other)
@@ -110,10 +117,14 @@ def identify(app: str, intent: str, given=()) -> tuple[str, str]:
         except pathway.Stop as stop:
             if stop.choices:
                 raise
-            if found := best_match(cards, intent):
+            try:
+                # The intent names an action that takes other parameters: the caller is told
+                # which. Never another action only because its parameters fit.
+                item, action = pathway.find_action(every, intent)
+            except pathway.Stop as nothing:
+                if nothing.choices or not (found := best_match(cards, intent)):
+                    raise
                 return found
-            # The intent names an action that takes other parameters: say which it takes.
-            item, action = pathway.find_action(every, intent)
     except pathway.Stop as stop:
         choices = f": {', '.join(stop.choices[:8])}" if stop.choices else ""
         raise BridgeError(

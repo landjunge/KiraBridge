@@ -525,9 +525,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         Notes by title, no find/describe needed, app "Notizen", intent + params:
         "list notes" {}; "search notes" {query}; "read note" {note}; "create note"
         {text} or {folder,text}, the first line is the title; "append to note"
-        {note,text}; "replace note text" {note,text}; "rename note" {note,title};
+        {note,text}; "edit note" {note,old,new} changes one passage; "replace note
+        text" {note,text}; "rename note" {note,title};
         "move note" {note,folder}; "delete note" {note}; "list folders" {}.
-        note = title or id; a change needs the whole title.
+        note = title or id; a change needs the whole title. Reuse the id a reply gives:
+        it is exact and fastest. Error formatting_at_risk: ask the user first.
         platform.status accepts check_helpers=true for explicit no-prompt helper
         diagnostics. These transient observations never authorize later workers.
         """

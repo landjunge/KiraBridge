@@ -89,7 +89,9 @@ def check_params(
 ) -> None:
     if set(values) - set(action["params"]) or set(action["params"]) - set(values) - set(optional):
         raise BridgeError(
-            "invalid_arguments", f"Parameters required: {', '.join(sorted(action['params']))}"
+            "invalid_arguments",
+            f"Parameters required: {', '.join(sorted(set(action['params']) - set(optional)))}"
+            + (f"; optional: {', '.join(sorted(optional))}" if optional else ""),
         )
     tool = any(r["kind"] == "cli" for r in action["routes"])
     for name, spec in action["params"].items():
@@ -344,10 +346,19 @@ def run_logic(plan: dict) -> dict:
 NOTHING_CHANGED = {
     "ambiguous_target": "Several match: call again with an id from choices.",
     "title_not_exact": "A change needs the whole title or an id: take one from choices.",
-    "target_missing": "Nothing has this title: search for a part of it first.",
+    "target_missing": "Nothing has this title: take one from choices if there are any, "
+    "or search for a word.",
     "folder_missing": "There is no such folder: take one from choices or list the folders.",
     "note_locked": "The note is locked.",
     "note_has_attachments": "The note has attachments that rewriting it could lose.",
+    "formatting_at_risk": "The note has a list, link or underlining. Writing it loses link "
+    "addresses, numbering and checklist ticks: ask the user, then repeat with "
+    "formatting='may_change', or put the text in a new note.",
+    "passage_missing": "The note does not hold this passage: copy it from the text here.",
+    "passage_ambiguous": "The passage occurs several times: send a longer, unique one.",
+    "passage_not_in_one_piece": "The passage spans lines or differently styled words: "
+    "edit one line or word at a time.",
+    "notes_busy": "Notes changed while it was read: repeat the same call.",
     "first_line_not_text": "The first line is a list or table and cannot be renamed.",
     "automation_not_allowed": "macOS has not allowed KiraBridge to control this app; "
     "the owner can allow it under Privacy & Security, Automation.",
@@ -366,6 +377,7 @@ def run_scripted(plan: dict) -> dict:
     if not reply["accepted"]:
         # Several targets match: the caller picks one of them; nothing was changed.
         choices = {"choices": reply["choices"], "step": 3} if reply.get("choices") else {}
+        choices.update({k: reply[k] for k in ("text", "count") if k in reply})
         said = NOTHING_CHANGED.get(reply.get("error"))
         return {
             "success": False,

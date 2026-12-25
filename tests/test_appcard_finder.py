@@ -103,3 +103,42 @@ def test_other_names_for_the_same_input_are_understood(monkeypatch):
     assert optimal.placed({"params": {"note": {}, "title": {}}}, kept) == kept
     monkeypatch.setattr(optimal, "offered", lambda app: {})
     assert optimal.spelled("Finder", {"content": "x"}) == {"content": "x"}
+
+
+def test_a_passage_can_be_named_in_other_words(monkeypatch):
+    from kirabridge.appcards import optimal
+
+    offers = {"edit": ["formatting", "new", "note", "old"], "replace": ["note", "text"]}
+    monkeypatch.setattr(optimal, "offered", lambda app: offers)
+    edit = {"note": "a", "old": "b", "new": "c"}
+    for old, new in (("old_text", "new_text"), ("find", "replace"), ("search", "replacement")):
+        assert optimal.spelled("Notes", {"note": "a", old: "b", new: "c"}) == edit
+    assert optimal.spelled("Notes", {"note": "a", "new_text": "c"}) == {"note": "a", "text": "c"}
+
+
+def test_an_intent_never_becomes_another_action_that_fits_the_parameters(monkeypatch):
+    from types import SimpleNamespace
+
+    from kirabridge.appcards import optimal
+
+    class Stop(Exception):
+        choices, blocker = [], "none"
+
+    edit = {"id": "edit", "params": {"note": {}, "old": {}, "new": {}}}
+    append = {"id": "append", "params": {"note": {}, "text": {}}}
+    item = {"card": {"id": "notes", "actions": [append, edit]}}
+
+    def find_action(cards, intent):
+        for card in cards:
+            for action in card["card"]["actions"]:
+                if action["id"] == intent:
+                    return card, action
+        raise Stop
+
+    pathway = SimpleNamespace(
+        Stop=Stop, find_app=lambda items, app: [item], find_action=find_action
+    )
+    monkeypatch.setattr(optimal.runtime, "atlas_pathway", lambda: pathway)
+    monkeypatch.setattr(optimal.search, "index", lambda root: [])
+    monkeypatch.setattr(optimal, "best_match", lambda cards, intent: ("notes", "append"))
+    assert optimal.identify("Notes", "edit", ["note", "text"]) == ("notes", "edit")
