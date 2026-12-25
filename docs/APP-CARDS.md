@@ -256,3 +256,12 @@ Projektdatei nicht, ob beliebige Dateien existieren.
 
 Geprüft mit synthetischen Projekten und dem Leser aus App Atlas `01c8d0f`; an einem echten
 Projekt ist die Karte über KiraBridge noch nicht abgenommen.
+
+## Safari tabs
+
+The card `macos.com.apple.safari.tabs` (App Atlas adapter `macos.safari`) lists, finds, opens,
+points, reads, selects and closes tabs. `tab` is `front`, a reference from an earlier reply,
+a URL, a title or a part of either; several matches change nothing and are returned as
+`choices`. Only `http` and `https` addresses are opened. macOS asks once to allow KiraBridge
+to automate Safari. Replies contain titles, addresses and page text of the user's tabs; this
+may include private windows.
