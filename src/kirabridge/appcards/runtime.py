@@ -276,10 +276,35 @@ def language() -> str | None:
         return None
 
 
+_bundles: dict[str, str] = {}
+
+
+def _read_bundle(bundle: str, app_id: str) -> dict | None:
+    """None when the folder is gone, damaged or now holds another app."""
+    try:
+        info = plistlib.loads((Path(bundle) / "Contents/Info.plist").read_bytes())
+        if info.get("CFBundleIdentifier", app_id) != app_id:
+            return None
+        return {
+            "bundle": bundle,
+            "version": info["CFBundleShortVersionString"],
+            "build": info["CFBundleVersion"],
+        }
+    except (OSError, KeyError, ValueError):
+        return None
+
+
 def installed(app_id: str) -> dict | None:
-    """Bundle, version and build of an installed macOS app, read without launching it."""
+    """Bundle, version and build of an installed macOS app, read without launching it.
+
+    Asking Spotlight costs a process per call, so the bundle found once is read again
+    directly. Version and build always come from the file, so an update shows at once.
+    """
     if sys.platform != "darwin":
         return None
+    known = _bundles.get(app_id)
+    if known and (found := _read_bundle(known, app_id)):
+        return found
     # app_id passed schema.ident, so it cannot break out of the query string.
     found = subprocess.run(
         ["/usr/bin/mdfind", f"kMDItemCFBundleIdentifier == '{app_id}'"],
@@ -290,15 +315,9 @@ def installed(app_id: str) -> dict | None:
     ).stdout.splitlines()
     # The system copy wins over stray duplicates of the same bundle.
     for bundle in sorted(found, key=lambda p: (not p.startswith("/System/"), len(p), p)):
-        try:
-            info = plistlib.loads((Path(bundle) / "Contents/Info.plist").read_bytes())
-            return {
-                "bundle": bundle,
-                "version": info["CFBundleShortVersionString"],
-                "build": info["CFBundleVersion"],
-            }
-        except (OSError, KeyError, ValueError):
-            continue
+        if app := _read_bundle(bundle, app_id):
+            _bundles[app_id] = bundle
+            return app
     return None
 
 
@@ -370,18 +389,26 @@ def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
                 except (OSError, ImportError, ValueError, KeyError):
                     continue
             host["path"]["adapter"] = paths_by_adapter
+    # A receipt names its action; digesting every action against every receipt is wasted work.
+    receipts: dict[str, list] = {}
+    for receipt in item["receipts"]:
+        receipts.setdefault(receipt.get("action"), []).append(receipt)
     return app, {
-        action["id"]: status.rank(card, action, item["receipts"], host)
+        action["id"]: status.rank(card, action, receipts.get(action["id"], []), host)
         for action in card["actions"]
     }
 
 
 def find(card_id: str) -> dict:
-    library.sync(store())
-    for item in library.cards(store(), host_platform()):
-        if "card" in item and item["card"]["id"] == card_id:
-            return item
-    raise schema.CardError("card not installed")
+    """One card, without unpacking the others. Sources are only read again after a change."""
+    from . import search  # search builds on this module
+
+    with search._lock:
+        search.sync(store())
+    item = library.card(store(), host_platform(), card_id)
+    if item is None:
+        raise schema.CardError("card not installed")
+    return item
 
 
 def catalog() -> dict:

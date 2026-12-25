@@ -129,10 +129,10 @@ enum SystemBridge {
         return value.boolValue
     }
     static func start(_ app: NSRunningApplication) throws -> String {
-        guard !app.isTerminated, let date = app.launchDate else {
+        guard !app.isTerminated, let date = SystemControl.startTime(app) else {
             throw fail("macos_target_changed", "Application start identity is unavailable")
         }
-        return String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), date.timeIntervalSince1970)
+        return String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), date)
     }
     static func application(pid: Int, expectedStart: String) throws -> NSRunningApplication {
         guard pid > 0, pid <= Int(Int32.max), let app = NSRunningApplication(processIdentifier: pid_t(pid)),

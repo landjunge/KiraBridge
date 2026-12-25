@@ -293,7 +293,8 @@ def find(root, query="", *, app=None, effect=None, language="de", limit=10, offs
     rows.sort(
         key=lambda r: (
             -r[0],
-            -r[1],
+            # An action that takes names works without looking anything up first.
+            -r[1] - (8 if r[3]["action"]["routes"][0].get("adapter") in runtime.SCRIPTED else 0),
             r[3]["action"].get("effect", "read") != "read",
             len(r[3]["words"]["title"]),
             r[2]["card"]["id"],
@@ -397,7 +398,12 @@ def parameters(card: dict, action: dict, entry: dict, language: str, route: dict
         label = texts(side.get("label")).get(language)
         if not label:
             label = words.PARAMETERS.get(name, (name, name))[0 if german else 1]
-        row = {"name": name, "label": label, "type": spec["type"], "required": name not in omitted}
+        row = {
+            "name": name,
+            "label": label,
+            "type": spec["type"],
+            "required": name not in omitted or card["app"]["id"] in PATH_APPS,
+        }
         for key in ("choices", "min", "max", "unit", "kind"):
             if key in spec:
                 row[key] = spec[key]

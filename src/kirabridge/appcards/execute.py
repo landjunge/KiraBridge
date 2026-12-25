@@ -25,7 +25,7 @@ from pydantic import (
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.filesystem_manager import PathScope
 
-from . import optimal, runtime, schema
+from . import finder, optimal, runtime, schema
 
 TIMEOUT = 20
 # Finder objects are files and folders. Anything but a path would escape the root check.
@@ -76,12 +76,22 @@ def check_path(value: str, scope: PathScope) -> None:
             raise BridgeError("path_denied", "Symlinks are not followed")
 
 
+def allowed_path(value: str, scope: PathScope) -> bool:
+    try:
+        check_path(value, scope)
+    except (BridgeError, OSError):
+        return False
+    return True
+
+
 def check_params(
     card: dict, action: dict, values: dict, scope: PathScope, optional: list | tuple = ()
 ) -> None:
     if set(values) - set(action["params"]) or set(action["params"]) - set(values) - set(optional):
         raise BridgeError(
-            "invalid_arguments", f"Parameters required: {', '.join(sorted(action['params']))}"
+            "invalid_arguments",
+            f"Parameters required: {', '.join(sorted(set(action['params']) - set(optional)))}"
+            + (f"; optional: {', '.join(sorted(optional))}" if optional else ""),
         )
     tool = any(r["kind"] == "cli" for r in action["routes"])
     for name, spec in action["params"].items():
@@ -168,18 +178,26 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
     """Resolve card, app, route and executing code. Nothing is run here."""
     card_id, action_id = args.card_id, args.action_id
     if card_id is None:
-        card_id, action_id = optimal.identify(args.app, args.intent)
+        args = args.model_copy(update={"params": optimal.spelled(args.app, args.params)})
+        card_id, action_id = optimal.identify(args.app, args.intent, args.params)
     try:
         item = runtime.find(card_id)
         card = item["card"]
         action = next((a for a in card["actions"] if a["id"] == action_id), None)
         if action is None:
             raise BridgeError("not_found", "Card has no such action")
+        if action["routes"][0].get("adapter") in runtime.SCRIPTED:
+            args = args.model_copy(update={"params": optimal.placed(action, args.params)})
         pathway = runtime.atlas_pathway()
         app, routes = runtime.ranked(item)
         chosen, route = runtime.run_route(action, routes)
         # Which targets may be left out depends on the route that will run.
         optional = optimal.may_omit(pathway, action, route)
+        if card["app"]["id"] in PATH_APPS:
+            # A file is never a default; a bare name is looked up inside the caller's folders.
+            optional = []
+            params = finder.by_name(action, args.params, scope, lambda p: allowed_path(p, scope))
+            args = args.model_copy(update={"params": params})
         check_params(card, action, args.params, scope, optional)
     except schema.CardError as exc:
         raise BridgeError("not_found", str(exc)) from None
@@ -324,6 +342,29 @@ def run_logic(plan: dict) -> dict:
     return {"success": True, "value": reply.get("value")}
 
 
+# What a caller can do after a scripted adapter refused.
+NOTHING_CHANGED = {
+    "ambiguous_target": "Several match: call again with an id from choices.",
+    "title_not_exact": "A change needs the whole title or an id: take one from choices.",
+    "target_missing": "Nothing has this title: take one from choices if there are any, "
+    "or search for a word.",
+    "folder_missing": "There is no such folder: take one from choices or list the folders.",
+    "note_locked": "The note is locked.",
+    "note_has_attachments": "The note has attachments that rewriting it could lose.",
+    "formatting_at_risk": "The note has a list, link or underlining. Writing it loses link "
+    "addresses, numbering and checklist ticks: ask the user, then repeat with "
+    "formatting='may_change', or put the text in a new note.",
+    "passage_missing": "The note does not hold this passage: copy it from the text here.",
+    "passage_ambiguous": "The passage occurs several times: send a longer, unique one.",
+    "passage_not_in_one_piece": "The passage spans lines or differently styled words: "
+    "edit one line or word at a time.",
+    "notes_busy": "Notes changed while it was read: repeat the same call.",
+    "first_line_not_text": "The first line is a list or table and cannot be renamed.",
+    "automation_not_allowed": "macOS has not allowed KiraBridge to control this app; "
+    "the owner can allow it under Privacy & Security, Automation.",
+}
+
+
 def run_scripted(plan: dict) -> dict:
     """One Notes or Safari operation: the adapter resolves the target, acts once and reads back."""
     script, app = plan["script"], plan["app_name"]
@@ -336,7 +377,15 @@ def run_scripted(plan: dict) -> dict:
     if not reply["accepted"]:
         # Several targets match: the caller picks one of them; nothing was changed.
         choices = {"choices": reply["choices"], "step": 3} if reply.get("choices") else {}
-        return {"success": False, "error": reply.get("error"), "outcome": "rejected", **choices}
+        choices.update({k: reply[k] for k in ("text", "count") if k in reply})
+        said = NOTHING_CHANGED.get(reply.get("error"))
+        return {
+            "success": False,
+            "error": reply.get("error"),
+            "outcome": "rejected",
+            **({"message": f"Nothing changed. {said}"} if said else {}),
+            **choices,
+        }
     checked = {"verification": reply["verification"]} if reply.get("verification") else {}
     if checked.get("verification") == "not_confirmed":
         checked["blocker"] = f"{app} zeigt das Ergebnis nicht. Nicht wiederholen, erst nachsehen."
@@ -503,8 +552,34 @@ def written_files(plan: dict, before: dict) -> str | None:
     return "output_file"
 
 
+CALLER_CAN_FIX = frozenset(
+    {
+        "invalid_arguments",
+        "not_found",
+        "ambiguous_action",
+        "ambiguous_target",
+        "target_missing",
+        "target_path_required",
+    }
+)
+
+
 async def execute_appcard(args, scope, running):
-    plan = await asyncio.to_thread(prepare, args, scope)
+    try:
+        plan = await asyncio.to_thread(prepare, args, scope)
+    except BridgeError as exc:
+        if exc.code not in CALLER_CAN_FIX:
+            raise
+        # A task keeps only an error code; the caller needs to know what to send instead.
+        await running({"evidence_type": "appcard_rejected", "automatic_retry": False})
+        offered = await asyncio.to_thread(optimal.offered, args.app) if args.app else {}
+        return {
+            "success": False,
+            "error": exc.code,
+            "message": str(exc),
+            "outcome": "rejected",
+            **({"offered": offered} if offered else {}),
+        }
     await running(
         {
             "evidence_type": f"appcard_{ {'cli': 'tool'}.get(plan['kind'], plan['kind']) }",

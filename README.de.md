@@ -479,6 +479,9 @@ separate Bibliothek KiraBridge App Adapters, Systemwerkzeuge den Ausführer aus 
 Neue Kartenfassungen lassen sich aus einem gewählten Ordner übernehmen. Nur im Quellstand, mit einem App Atlas,
 der `pathway` mitbringt: `appcard.run` nimmt auch `app` und `intent`, akzeptiert Objektnamen und liest eine
 Änderung zurück, bevor sie als bestätigt gilt; Ändern und Löschen verlangen immer ein genanntes Ziel.
+Beim Lesen über den Finder genügt ein eindeutiger Dateiname, und Kartenaufrufe werden deutlich schneller
+vorbereitet. Die Mac-App führt auch Finder und Dock als laufende Apps.
+Notizen lassen sich per Titel anlegen, suchen, lesen, ergänzen, ersetzen, umbenennen, verschieben und löschen.
 In keinem veröffentlichten Release enthalten. Details: [App-Karten](docs/APP-CARDS.md).
 
 ## Downloads

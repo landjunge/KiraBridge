@@ -4,6 +4,8 @@ The rules live in App Atlas (`appatlas.pathway`) and are used as installed, like
 the translator. Without it `appcard.run` behaves as before: full parameters, `reply_only`.
 """
 
+import re
+
 from kirabridge.bridge_core.models import BridgeError
 
 from . import runtime, search
@@ -12,20 +14,154 @@ from . import runtime, search
 STOPPED = {"mehrdeutig": "ambiguous_action"}
 
 
-def identify(app: str, intent: str) -> tuple[str, str]:
-    """(card id, action id) from an app name and what the caller wants done."""
+def fitting(cards: list, given) -> list:
+    """The cards with only the actions that take every given parameter, so "Notiz anlegen"
+    with a folder means the action that takes one. All of them when none does."""
+    narrowed = []
+    for item in cards:
+        actions = [a for a in item["card"]["actions"] if set(given) <= set(a["params"])]
+        if actions:
+            narrowed.append({**item, "card": {**item["card"], "actions": actions}})
+    return narrowed or cards
+
+
+def find_app(pathway, items: list, app: str) -> list:
+    """The app's cards, also for "Apple Notes", "Notes.app" or "Notizen-App"."""
+    try:
+        return pathway.find_app(items, app)
+    except pathway.Stop:
+        plain = re.sub(r"^apple\s+|\.app$|[\s-]app$", "", app.strip(), flags=re.IGNORECASE)
+        if plain == app or not plain:
+            raise
+        return pathway.find_app(items, plain)
+
+
+# Names a caller is likely to use instead of a card's own parameter names.
+SPELLINGS = {
+    "content": "text",
+    "body": "text",
+    "new_text": "text",
+    "search": "query",
+    "new_title": "title",
+    "new_name": "title",
+}
+
+
+PASSAGE = (("old_text", "find", "search", "from"), ("new_text", "replace", "replacement", "to"))
+
+
+def spelled(app: str, params: dict) -> dict:
+    """``params`` with other names for text, query and title replaced, for the actions that
+    take names. A title beside a text is the text's first line: a new note has no own title."""
+    offers = offered(app)
+    if not offers:
+        return params
+    known = {name for names in offers.values() for name in names}
+    result = dict(params)
+    if "old" in known and not {"old", "new"} & set(result):  # one passage for another
+        pairs = ((o, n) for o in PASSAGE[0] for n in PASSAGE[1])
+        if pair := next((p for p in pairs if set(p) <= set(result)), None):
+            result["old"], result["new"] = result.pop(pair[0]), result.pop(pair[1])
+    if "note" in result and "name" in result and "title" in known and "title" not in result:
+        result["title"] = result.pop("name")
+    for other, name in SPELLINGS.items():
+        if other in result and other not in known and name not in result:
+            result[name] = result.pop(other)
+    if {"title", "text"} <= set(result) and "note" not in result:
+        title = result.pop("title")
+        result["text"] = f"{title}\n{result['text']}"
+    return result
+
+
+def placed(action: dict, params: dict) -> dict:
+    """Once the action is known: "title" or "name" names its note, "text" its search."""
+    result = dict(params)
+    for wanted, others in (("note", ("title", "name", "id")), ("query", ("text", "title"))):
+        if wanted not in action["params"] or wanted in result:
+            continue
+        for other in others:
+            if other in result and other not in action["params"]:
+                result[wanted] = result.pop(other)
+                break
+    return result
+
+
+def offered(app: str) -> dict:
+    """{action: parameter names} of the app's actions that take names, for a rejected call."""
+    pathway = runtime.atlas_pathway()
+    if pathway is None:
+        return {}
+    items = [item for item, _ in search.index(runtime.store())]
+    try:
+        cards = find_app(pathway, items, app)
+    except pathway.Stop:
+        return {}
+    return {
+        action["id"]: sorted(action["params"])
+        for item in cards
+        for action in item["card"]["actions"]
+        if action["routes"][0].get("adapter") in runtime.SCRIPTED
+    }
+
+
+# Words around what is wanted: "zeig mir bitte die Notiz", "add to my list".
+AROUND = frozenset(
+    "mir bitte mal noch die der das den dem eine einen einer meine meiner aus auf in im zu zur zum "
+    "von liste please to the a an my me from on list".split()
+)
+
+
+def otherwise(pathway, every: list, cards: list, intent: str, given) -> tuple[dict, dict]:
+    """(card, action) for an intent that no action fitting the parameters is named by.
+    Never another action than the named one only because its parameters fit."""
+    core = " ".join(w for w in intent.split() if w.casefold().strip(",.!?") not in AROUND)
+    exact = [
+        (item, action)
+        for item in every
+        for action in item["card"]["actions"]
+        if action["routes"][0].get("adapter") in runtime.SCRIPTED
+        and set(action["params"]) - {"formatting"} == set(given) - {"formatting"}
+    ]
+    tries = [(every, intent), (cards, core), (None, None), (every, core)]
+    stopped = None
+    for among, words in tries:
+        if among is None:
+            # The intent says nothing known: parameters only one action takes are clear.
+            if given and len(exact) == 1:
+                return exact[0]
+            continue
+        if not words:
+            continue
+        try:
+            return pathway.find_action(among, words)
+        except pathway.Stop as stop:
+            if stop.choices:
+                raise
+            stopped = stopped or stop
+    if found := best_match(cards, intent):
+        for item in cards:
+            for action in item["card"]["actions"]:
+                if (item["card"]["id"], action["id"]) == found:
+                    return item, action
+    raise stopped
+
+
+def identify(app: str, intent: str, given=()) -> tuple[str, str]:
+    """(card id, action id) from an app name, what the caller wants done and the names of
+    the parameters it brings."""
     pathway = runtime.atlas_pathway()
     if pathway is None:
         raise BridgeError("runner_unavailable", "Finding by app and intent needs App Atlas")
     items = [item for item, _ in search.index(runtime.store())]
     try:
-        cards = pathway.find_app(items, app)
+        every = find_app(pathway, items, app)
+        cards = fitting(every, given)
         try:
             item, action = pathway.find_action(cards, intent)
         except pathway.Stop as stop:
-            if stop.choices or not (found := best_match(cards, intent)):
+            if stop.choices:
                 raise
-            return found
+            item, action = otherwise(pathway, every, cards, intent, given)
     except pathway.Stop as stop:
         choices = f": {', '.join(stop.choices[:8])}" if stop.choices else ""
         raise BridgeError(
@@ -41,7 +177,8 @@ def best_match(cards: list, intent: str) -> tuple[str, str] | None:
     for item in cards:
         found = search.find(runtime.store(), intent, app=item["card"]["id"])
         if not found.get("partial_match"):
-            rows += found["results"]
+            allowed = {a["id"] for a in item["card"]["actions"]}
+            rows += [r for r in found["results"] if r["action_id"] in allowed]
     rows.sort(key=lambda r: -r["score"])
     if not rows or (len(rows) > 1 and rows[0]["score"] == rows[1]["score"]):
         return None
