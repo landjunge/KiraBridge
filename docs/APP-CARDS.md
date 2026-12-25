@@ -283,7 +283,9 @@ the default folder unless one is named. Appending, replacing and renaming rewrit
 therefore need the right for destructive actions: Notes hands out a note's body
 without link addresses, numbering and checklist ticks, so appending, editing and renaming refuse a
 note with a list, link or underlining (`formatting_at_risk`) unless `formatting` is `may_change`.
-Locked notes are refused, and so are notes with attachments. Deleted notes stay in
+Locked notes are refused, and so are notes with attachments. Search looks in titles and texts and
+allows typos, other word forms and extra words; `where` is then `similar`. A change still needs the
+whole title or the id. Deleted notes stay in
 "Recently Deleted" of Notes.
 
 A rejected `appcard.run` that the caller can fix (wrong parameters, unknown action, unknown
