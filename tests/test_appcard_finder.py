@@ -124,8 +124,9 @@ def test_an_intent_never_becomes_another_action_that_fits_the_parameters(monkeyp
     class Stop(Exception):
         choices, blocker = [], "none"
 
-    edit = {"id": "edit", "params": {"note": {}, "old": {}, "new": {}}}
-    append = {"id": "append", "params": {"note": {}, "text": {}}}
+    routes = [{"adapter": "macos.notes"}]
+    edit = {"id": "edit", "params": {"note": {}, "old": {}, "new": {}}, "routes": routes}
+    append = {"id": "append", "params": {"note": {}, "text": {}}, "routes": routes}
     item = {"card": {"id": "notes", "actions": [append, edit]}}
 
     def find_action(cards, intent):
@@ -142,3 +143,5 @@ def test_an_intent_never_becomes_another_action_that_fits_the_parameters(monkeyp
     monkeypatch.setattr(optimal.search, "index", lambda root: [])
     monkeypatch.setattr(optimal, "best_match", lambda cards, intent: ("notes", "append"))
     assert optimal.identify("Notes", "edit", ["note", "text"]) == ("notes", "edit")
+    # Said in unknown words, parameters that only one action takes are clear.
+    assert optimal.identify("Notes", "zurechtrücken", ["note", "old", "new"]) == ("notes", "edit")

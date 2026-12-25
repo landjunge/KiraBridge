@@ -62,6 +62,8 @@ def spelled(app: str, params: dict) -> dict:
         pairs = ((o, n) for o in PASSAGE[0] for n in PASSAGE[1])
         if pair := next((p for p in pairs if set(p) <= set(result)), None):
             result["old"], result["new"] = result.pop(pair[0]), result.pop(pair[1])
+    if "note" in result and "name" in result and "title" in known and "title" not in result:
+        result["title"] = result.pop("name")
     for other, name in SPELLINGS.items():
         if other in result and other not in known and name not in result:
             result[name] = result.pop(other)
@@ -102,6 +104,48 @@ def offered(app: str) -> dict:
     }
 
 
+# Words around what is wanted: "zeig mir bitte die Notiz", "add to my list".
+AROUND = frozenset(
+    "mir bitte mal noch die der das den dem eine einen einer meine meiner aus auf in im zu zur zum "
+    "von liste please to the a an my me from on list".split()
+)
+
+
+def otherwise(pathway, every: list, cards: list, intent: str, given) -> tuple[dict, dict]:
+    """(card, action) for an intent that no action fitting the parameters is named by.
+    Never another action than the named one only because its parameters fit."""
+    core = " ".join(w for w in intent.split() if w.casefold().strip(",.!?") not in AROUND)
+    exact = [
+        (item, action)
+        for item in every
+        for action in item["card"]["actions"]
+        if action["routes"][0].get("adapter") in runtime.SCRIPTED
+        and set(action["params"]) - {"formatting"} == set(given) - {"formatting"}
+    ]
+    tries = [(every, intent), (cards, core), (None, None), (every, core)]
+    stopped = None
+    for among, words in tries:
+        if among is None:
+            # The intent says nothing known: parameters only one action takes are clear.
+            if given and len(exact) == 1:
+                return exact[0]
+            continue
+        if not words:
+            continue
+        try:
+            return pathway.find_action(among, words)
+        except pathway.Stop as stop:
+            if stop.choices:
+                raise
+            stopped = stopped or stop
+    if found := best_match(cards, intent):
+        for item in cards:
+            for action in item["card"]["actions"]:
+                if (item["card"]["id"], action["id"]) == found:
+                    return item, action
+    raise stopped
+
+
 def identify(app: str, intent: str, given=()) -> tuple[str, str]:
     """(card id, action id) from an app name, what the caller wants done and the names of
     the parameters it brings."""
@@ -117,14 +161,7 @@ def identify(app: str, intent: str, given=()) -> tuple[str, str]:
         except pathway.Stop as stop:
             if stop.choices:
                 raise
-            try:
-                # The intent names an action that takes other parameters: the caller is told
-                # which. Never another action only because its parameters fit.
-                item, action = pathway.find_action(every, intent)
-            except pathway.Stop as nothing:
-                if nothing.choices or not (found := best_match(cards, intent)):
-                    raise
-                return found
+            item, action = otherwise(pathway, every, cards, intent, given)
     except pathway.Stop as stop:
         choices = f": {', '.join(stop.choices[:8])}" if stop.choices else ""
         raise BridgeError(
