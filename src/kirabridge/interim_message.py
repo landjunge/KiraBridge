@@ -249,6 +249,8 @@ async def execute(
                 raise UncertainExecution(
                     "visible_insert_unknown", "Interim paste unverified; no Return"
                 )
+            evidence.update(paste_event_sent=True, insertion_verified=True)
+            await progress({**evidence, "phase": "inserted", "return_sent": False})
             if queued and not (
                 explicit_edit
                 and args.intent == "interim"
@@ -261,8 +263,8 @@ async def execute(
                 raise UncertainExecution(
                     "visible_insert_unknown", "Codex offers only a queue. No Tab or Return sent"
                 )
-            evidence.update(paste_event_sent=True, insertion_verified=True)
-            await progress({**evidence, "phase": "inserted", "return_sent": False})
+            # Coordinator return validates the exact writer and current turn here.
+            await progress({**evidence, "phase": "submitting", "return_sent": False})
             try:
                 bridge.sessions.require_input_access(principal, binding.pane_id)
             except BridgeError as cause:
