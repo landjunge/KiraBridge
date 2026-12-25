@@ -1335,6 +1335,9 @@ def main() -> None:
     ).add_argument("packages", nargs="*", metavar="folder")
     browser = sub.add_parser("browser", help="KiraBridge browser: run one card")
     browser.add_argument("card", nargs="?", default="karten", help="e.g. entwurf.liste")
+    browser.add_argument(
+        "--in", dest="browser", choices=("chrome", "eigen"), default="", help="which browser"
+    )
     browser.add_argument("params", nargs="?", default="{}", help="JSON object, or @file, or -")
     openrouter = sub.add_parser("openrouter", help="Manage local OpenRouter credentials")
     openrouter_actions = openrouter.add_subparsers(dest="action", required=True)

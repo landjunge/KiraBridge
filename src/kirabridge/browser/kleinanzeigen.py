@@ -105,6 +105,13 @@ class Kleinanzeigen:
         """Everywhere but on the person's own pages the overlay leaves out whatever is an ad."""
         return "" if re.match(r"/[mp]-", urlsplit(url).path) else "/s-anzeige/"
 
+    def meaning(self, name: str) -> str:
+        """What a control is for, as far as its own name says it."""
+        for field, rule in NAMES.items():
+            if re.search(rule, name, re.IGNORECASE):
+                return f"Anzeige: {field}"
+        return ""
+
     def needs_release(self, about: dict) -> bool:
         """Whether a plain click could publish, send, delete or buy something."""
         name = about.get("name", "").strip()

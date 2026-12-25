@@ -3,7 +3,7 @@
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -14,6 +14,9 @@ class BrowserCardInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     card: str = Field(min_length=1, max_length=64, description="e.g. 'karten', 'entwurf.anlegen'")
     params: dict[str, Any] = Field(default_factory=dict, max_length=24)
+    browser: Literal["", "chrome", "eigen"] = Field(
+        default="", description="the person's Chrome with the overlay, or KiraBridge's own browser"
+    )
 
 
 def photo_paths(params: dict) -> list[str]:
@@ -28,10 +31,18 @@ async def execute_browser_card(args: BrowserCardInput, scope, running) -> dict:
         scope.split(str(Path(str(path)).resolve()))
     await running({"evidence_type": "browser_card", "card": args.card})
     roots = [str(Path(r).resolve()) for r in scope.roots]
-    return await service.call(args.card, args.params, roots=roots)
+    return await service.call(args.card, args.params, roots=roots, where=args.browser)
 
 
 async def from_command_line(args) -> dict:
+    if args.card == "chrome.einrichten":
+        from .chrome.setup import set_up
+        from .store import Refused
+
+        try:
+            return {"ok": True, **set_up()}
+        except Refused as exc:
+            return exc.reply()
     source = args.params
     if source == "-":
         source = sys.stdin.read()
@@ -43,4 +54,4 @@ async def from_command_line(args) -> dict:
             raise ValueError("kein Objekt")
     except ValueError as exc:
         return {"ok": False, "fehler": "angaben_falsch", "hinweis": f"JSON-Objekt erwartet: {exc}"}
-    return await service.call(args.card, params)
+    return await service.call(args.card, params, where=args.browser)

@@ -29,6 +29,8 @@ def overlay_source() -> str:
 
 
 class Browser:
+    where = "eigen"
+
     def __init__(self, folder: Path, profile, *, headless: bool = False):
         self.folder, self.profile, self.headless = folder, profile, headless
         self.playwright = self.context = self.active = None
@@ -236,13 +238,37 @@ class Browser:
         finally:
             await page.close()
 
-    async def show_page(self, html: str, picture: Path) -> str:
+    async def show_page(self, page: dict, picture: Path) -> str:
         """A page of our own beside the site; returns where its picture lies."""
-        page = await self.new_page(own=True)
-        await page.set_content(html)
-        await page.bring_to_front()
-        await page.screenshot(path=str(picture), full_page=True)
+        from .release import page_html
+
+        shown = await self.new_page(own=True)
+        await shown.set_content(page_html(**page))
+        await shown.bring_to_front()
+        await shown.screenshot(path=str(picture), full_page=True)
         return str(picture)
+
+    async def ask_page(self, page: dict, decided, closed):
+        """A page with the person's two buttons; ``decided(yes)`` follows a real click only."""
+        from .release import page_html
+
+        shown = await self.new_page(own=True)
+        await shown.expose_function("kiraBridgeEntscheidung", decided)
+        await shown.set_content(page_html(**page))
+        shown.on("close", lambda *_: closed())
+        await shown.bring_to_front()
+        return shown
+
+    async def surface(self) -> list[dict]:
+        return [
+            r for _, rows in await self._each("() => window.__kiraBridge.surface()") for r in rows
+        ]
+
+    async def geometry(self) -> dict:
+        return (await self._each("() => window.__kiraBridge.geometry()"))[0][1]
+
+    async def prepare(self) -> None:
+        """Before every card."""
 
     async def set_overlay(self, show: bool) -> None:
         self.show = show
@@ -319,6 +345,13 @@ class Browser:
                 ) from None
             await label.click(timeout=4000)
 
+    async def _type(self, element, value: str) -> None:
+        await element.fill(value)
+        await element.evaluate("e => e.blur()")
+
+    async def _choose(self, element, label: str) -> None:
+        await element.select_option(label=label)
+
     async def fill(self, code: str, value: str) -> dict:
         """Types a value and reads it back. A page may format it: "1200" becomes "1.200"."""
         element, about = await self.element(code)
@@ -335,8 +368,7 @@ class Browser:
             raise Refused(
                 "zu_lang", f"{about['name']} fasst {limit} Zeichen, das sind {len(value)}."
             )
-        await element.fill(value)
-        await element.evaluate("e => e.blur()")
+        await self._type(element, value)
         await asyncio.sleep(0.05)
         after = (await self.element(code))[1].get("wert", "")
         if not same_value(value, after):
@@ -352,7 +384,7 @@ class Browser:
             ]
             if len(hits) != 1:
                 raise Refused("auswahl_unklar", f"'{value}' passt nicht genau.", moeglich=options)
-            await element.select_option(label=hits[0])
+            await self._choose(element, hits[0])
         else:
             wanted = fold(value) not in ("nein", "aus", "false", "0")
             if bool(about.get("wert")) != wanted:

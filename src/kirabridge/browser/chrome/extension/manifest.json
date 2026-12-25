@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "KiraBridge Atlas-Schablone",
+  "short_name": "Atlas-Schablone",
+  "version": "0.1.0",
+  "description": "Schaltbare Bedien-Schablone für unterstützte Seiten. Ausgeschaltet läuft nichts auf der Seite.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwR6yD/Y4xkGVNYZxl3FkoB5xCpfM013XPGXizTUEq3hzyiA03L4u/s6sZkYasCZ5e8siq6FbdV25qxto+4AHmLvnNgNGy5Eii6y0A24jVHuIt6ZqshbbSh+snb/H2R6IEZnESXEwOuCYq6HJMK8kQslO+Q2aQkOREZZT4V/uEUv8sBtbHijbnh8JBuVMrwWcsnYWMfxkEBnWrWL38WwktLltD9dSkKsCE6Jx2Z16a+0za9qQRkJFYdomjKzR33CxJWrSgO5cDriuIodgR1oCVyV+Hiwgu9X5A2brxceyZdmtH3U6VFN3tHGAJ5DYrqFipcR2KrZn5djF6Ofi6oPuYQIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["nativeMessaging", "scripting", "storage", "alarms", "system.display"],
+  "host_permissions": ["https://www.kleinanzeigen.de/*"],
+  "background": {"service_worker": "background.js"},
+  "action": {"default_title": "KiraBridge Atlas-Schablone", "default_popup": "popup.html"},
+  "commands": {
+    "schalten": {
+      "suggested_key": {"default": "Alt+Shift+K"},
+      "description": "Schablone in diesem Tab ein- oder ausschalten"
+    }
+  },
+  "icons": {"16": "icon16.png", "48": "icon48.png", "128": "icon128.png"}
+}

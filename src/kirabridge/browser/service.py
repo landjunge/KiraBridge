@@ -23,9 +23,9 @@ def folder() -> Path:
     return paths.data_dir() / "browser"
 
 
-def socket_path(home: Path) -> Path:
+def socket_path(home: Path, where: str = "eigen") -> Path:
     # A socket's path may hold about 100 characters; the data folder is often longer.
-    name = hashlib.sha256(f"{os.getuid()}:{home}".encode()).hexdigest()[:16]
+    name = hashlib.sha256(f"{os.getuid()}:{home}:{where}".encode()).hexdigest()[:16]
     return Path(tempfile.gettempdir()) / f"kirabridge-browser-{name}.sock"
 
 
@@ -36,7 +36,12 @@ async def serve(home: Path, *, base: str = "", headless: bool = False) -> None:
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
     profile = Kleinanzeigen(base) if base else Kleinanzeigen()
     desk = cards.Desk(home, profile=profile, headless=headless)
-    stop = asyncio.Event()
+    await offer(desk, socket_path(home), asyncio.Event())
+
+
+async def offer(desk, path: Path, stop: asyncio.Event, *, lead: bool = True) -> None:
+    """Answers cards on the socket until told to stop. ``lead``: this one watches the inbox."""
+    from . import cards
 
     async def answer(reader, writer):
         with contextlib.suppress(ConnectionError, asyncio.IncompleteReadError, ValueError):
@@ -61,7 +66,6 @@ async def serve(home: Path, *, base: str = "", headless: bool = False) -> None:
             await writer.drain()
         writer.close()
 
-    path = socket_path(home)
     with contextlib.suppress(FileNotFoundError):
         path.unlink()
     old = os.umask(0o177)
@@ -71,7 +75,8 @@ async def serve(home: Path, *, base: str = "", headless: bool = False) -> None:
         os.umask(old)
     for number in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(number, stop.set)
-    watching = asyncio.create_task(cards.watch(desk))
+    other = None if lead else socket_path(desk.folder)
+    watching = asyncio.create_task(cards.watch(desk, other))
     try:
         async with server:
             await stop.wait()
@@ -95,6 +100,20 @@ async def _send(path: Path, request: dict, seconds: float) -> dict:
         writer.close()
 
 
+async def _wake_chrome(path: Path) -> bool:
+    """Starts the installed Chrome as a click on its icon would; the extension then connects."""
+    command = (
+        ["/usr/bin/open", "-a", "Google Chrome"] if sys.platform == "darwin" else ["google-chrome"]
+    )
+    with contextlib.suppress(OSError):
+        subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: ASYNC220
+        for _ in range(150):
+            if path.exists():
+                return True
+            await asyncio.sleep(0.1)
+    return False
+
+
 async def call(
     card: str,
     params: dict | None = None,
@@ -103,6 +122,7 @@ async def call(
     roots: list | None = None,
     seconds: float = 120,
     options: tuple = (),
+    where: str = "",
 ) -> dict:
     """One card through the running service; starts it when there is none."""
     if sys.platform == "win32":
@@ -112,7 +132,8 @@ async def call(
             "hinweis": "Der KiraBridge-Browser läuft auf Mac und Linux.",
         }
     home = home or folder()
-    path = socket_path(home)
+    where = where or ("chrome" if (home / "chrome-start.sh").exists() else "eigen")
+    path = socket_path(home, where)
     request = {"karte": card, "angaben": params or {}, "ordner": roots}
     try:
         reader, writer = await asyncio.open_unix_connection(str(path))
@@ -120,6 +141,16 @@ async def call(
     except OSError:
         if card == "dienst.beenden":
             return {"ok": True, "beendet": True, "hinweis": "Lief nicht."}
+        if where == "chrome":
+            if card != "browser.oeffnen" or not await _wake_chrome(path):
+                return {
+                    "ok": False,
+                    "karte": card,
+                    "fehler": "chrome_nicht_verbunden",
+                    "hinweis": "Chrome ist zu oder die Erweiterung „Atlas-Schablone“ nicht "
+                    "geladen. browser.oeffnen startet Chrome.",
+                }
+            return await _send(path, request, seconds)
         home.mkdir(parents=True, exist_ok=True, mode=0o700)
         with open(home / "dienst.log", "ab") as log:  # noqa: ASYNC230 - one short local open
             process = subprocess.Popen(  # noqa: ASYNC220 - detached on purpose
