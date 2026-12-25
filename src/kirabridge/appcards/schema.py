@@ -24,6 +24,16 @@ ROUTES = {
 # Library adapter operations a card may name: (effect, required, optional parameters).
 # Anything else is rejected; asking for a permission is never a card action.
 ADAPTER_OPS = {
+    # Safari tabs; App Atlas reads every change back.
+    "macos.safari": {
+        "tabs": ("read", (), ()),
+        "find": ("read", ("query",), ()),
+        "read": ("read", ("tab",), ()),
+        "open": ("write", ("url",), ()),
+        "navigate": ("write", ("tab", "url"), ()),
+        "select": ("write", ("tab",), ()),
+        "close": ("destructive", ("tab",), ()),
+    },
     "macos.photos": {
         "status": ("read", (), ()),
         "album_assets": ("read", ("album",), ("limit",)),

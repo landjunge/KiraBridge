@@ -226,6 +226,8 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         if route["adapter"] == "macos.logic":
             check_logic_project(plan["values"]["project"], scope)
             return {**plan, "reader": module, "scope": scope}
+        if route["adapter"] == "macos.safari":
+            return {**plan, "safari": module}
         return {**plan, "photokit": module, "helper": helper}
     modules = runtime.adapter_modules()
     if modules is None:
@@ -322,10 +324,31 @@ def run_logic(plan: dict) -> dict:
     return {"success": True, "value": reply.get("value")}
 
 
+def run_safari(plan: dict) -> dict:
+    """One Safari tab operation: the adapter resolves the tab, acts once and reads back."""
+    safari = plan["safari"]
+    try:
+        reply = safari.run(plan["route"], plan["values"])
+    except safari.Uncertain:
+        raise UncertainExecution("appcard_outcome_unknown", "Check Safari; do not repeat") from None
+    except (safari.Blocked, KeyError) as exc:
+        return {"success": False, "error": str(exc).split(":")[0], "outcome": "rejected"}
+    if not reply["accepted"]:
+        # Several tabs match: the caller picks one of them; nothing was changed.
+        choices = {"choices": reply["choices"], "step": 3} if reply.get("choices") else {}
+        return {"success": False, "error": reply.get("error"), "outcome": "rejected", **choices}
+    checked = {"verification": reply["verification"]} if reply.get("verification") else {}
+    if checked.get("verification") == "not_confirmed":
+        checked["blocker"] = "Safari zeigt das Ergebnis nicht. Nicht wiederholen, erst nachsehen."
+    return {"success": True, "value": reply.get("value"), **checked}
+
+
 def run_adapter(plan: dict) -> dict:
     """One library adapter operation through the tested Atlas module. Never retried."""
     if plan["route"].get("adapter") == "macos.logic":
         return run_logic(plan)
+    if plan["route"].get("adapter") == "macos.safari":
+        return run_safari(plan)
     photokit = plan["photokit"]
     try:
         reply = photokit.run(plan["route"], plan["values"], helper=plan["helper"])
