@@ -24,6 +24,16 @@ ROUTES = {
 # Library adapter operations a card may name: (effect, required, optional parameters).
 # Anything else is rejected; asking for a permission is never a card action.
 ADAPTER_OPS = {
+    # Notes by name; App Atlas reads every change back. Appending rewrites the whole note.
+    "macos.notes": {
+        "folders": ("read", (), ()),
+        "find": ("read", ("query",), ()),
+        "read": ("read", ("note",), ()),
+        "create": ("write", ("text",), ()),
+        "create_in": ("write", ("folder", "text"), ()),
+        "append": ("destructive", ("note", "text"), ()),
+        "delete": ("destructive", ("note",), ()),
+    },
     # Safari tabs; App Atlas reads every change back.
     "macos.safari": {
         "tabs": ("read", (), ()),

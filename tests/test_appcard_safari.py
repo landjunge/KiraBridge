@@ -24,7 +24,8 @@ class Safari:
 
 def run(reply):
     route = {"adapter": "macos.safari", "operation": "close"}
-    return execute.run_adapter({"safari": Safari(reply), "route": route, "values": {}})
+    plan = {"script": Safari(reply), "app_name": "Safari", "route": route, "values": {}}
+    return execute.run_adapter(plan)
 
 
 def test_the_adapters_own_read_back_is_reported():
@@ -58,3 +59,11 @@ def test_the_schema_knows_the_seven_operations():
         "select",
         "close",
     }
+
+
+def test_notes_runs_the_same_way_and_appending_asks_for_the_destructive_right():
+    route = {"adapter": "macos.notes", "operation": "read"}
+    reply = {"accepted": True, "value": {"text": "a"}}
+    plan = {"script": Safari(reply), "app_name": "Notes", "route": route, "values": {}}
+    assert execute.run_adapter(plan) == {"success": True, "value": {"text": "a"}}
+    assert schema.ADAPTER_OPS["macos.notes"]["append"][0] == "destructive"

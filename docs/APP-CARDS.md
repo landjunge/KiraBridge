@@ -265,3 +265,12 @@ a URL, a title or a part of either; several matches change nothing and are retur
 `choices`. Only `http` and `https` addresses are opened. macOS asks once to allow KiraBridge
 to automate Safari. Replies contain titles, addresses and page text of the user's tabs; this
 may include private windows.
+
+## Notes
+
+The card `macos.com.apple.notes.text` (App Atlas adapter `macos.notes`) lists folders and
+finds, reads, creates, appends to and deletes notes. `note` is a title, a part of it or an id;
+several matches change nothing and are returned as `choices`. A new note goes to the default
+folder unless one is named. Appending rewrites the whole note and therefore needs the right
+for destructive actions: checklists and styles may not survive, locked notes and notes with
+attachments are refused. Deleted notes stay in "Recently Deleted" of Notes.
