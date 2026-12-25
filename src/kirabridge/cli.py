@@ -369,6 +369,14 @@ async def execute(args) -> None:
         if result.get("failed"):
             raise SystemExit(1)
         return
+    if args.command == "browser":
+        from kirabridge.browser.operation import from_command_line
+
+        result = await from_command_line(args)
+        emit(result)
+        if not result.get("ok"):
+            raise SystemExit(1)
+        return
     if args.command == "hardware":
         from kirabridge.hardware.cli import execute as execute_hardware
 
@@ -1325,6 +1333,9 @@ def main() -> None:
     appcards_actions.add_parser(
         "source", help="Take new card versions from a folder automatically; grants no permissions"
     ).add_argument("packages", nargs="*", metavar="folder")
+    browser = sub.add_parser("browser", help="KiraBridge browser: run one card")
+    browser.add_argument("card", nargs="?", default="karten", help="e.g. entwurf.liste")
+    browser.add_argument("params", nargs="?", default="{}", help="JSON object, or @file, or -")
     openrouter = sub.add_parser("openrouter", help="Manage local OpenRouter credentials")
     openrouter_actions = openrouter.add_subparsers(dest="action", required=True)
     openrouter_actions.add_parser(
