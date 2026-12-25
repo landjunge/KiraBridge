@@ -111,6 +111,9 @@ def inline_task_timeout(operation: str) -> float:
         "handoff.start",
     }:
         return 1
+    if operation == "appcard.run":
+        # One app action, no dialog: answer with its result instead of "running".
+        return 15
     return 2
 
 
@@ -519,6 +522,12 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         {app:"Notizen", intent:"...", params:{}}: app object ids may be replaced by
         names, and left out where the app's default is meant. verification
         "not_confirmed": the change may have happened; look, do not repeat.
+        Notes by title, no find/describe needed, app "Notizen", intent + params:
+        "list notes" {}; "search notes" {query}; "read note" {note}; "create note"
+        {text} or {folder,text}, the first line is the title; "append to note"
+        {note,text}; "replace note text" {note,text}; "rename note" {note,title};
+        "move note" {note,folder}; "delete note" {note}; "list folders" {}.
+        note = title or id; a change needs the whole title.
         platform.status accepts check_helpers=true for explicit no-prompt helper
         diagnostics. These transient observations never authorize later workers.
         """
@@ -2771,7 +2780,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         annotations=write,
         description=(
             "Execute any authorized catalog operation; no Events subscription required. "
-            "Poll task_get for evidence. Same idempotent task_request implementation."
+            "Poll task_get for evidence. Same idempotent task_request implementation. "
+            "Notes: operation appcard.run, arguments {app:'Notizen', intent, params}; "
+            "intents and params are listed in read_query."
         ),
     )
     server.add_tool(

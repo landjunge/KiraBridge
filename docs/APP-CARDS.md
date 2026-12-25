@@ -274,7 +274,8 @@ may include private windows.
 ## Notes
 
 The card `macos.com.apple.notes.text` (App Atlas adapter `macos.notes`) lists folders and
-finds, reads, creates, appends to, replaces, renames, moves and deletes notes. `note` is the
+lists the newest notes and finds, reads, creates, appends to, replaces, renames, moves and deletes
+notes. `note` is the
 title or the id; reading also takes a part of the title. A change needs the whole title or the
 id, otherwise it returns `title_not_exact` with `choices`; several matches change nothing and
 come back as `choices` too. A folder is named by name, `account/name` or id. A new note goes to
@@ -282,3 +283,7 @@ the default folder unless one is named. Appending, replacing and renaming rewrit
 therefore need the right for destructive actions: checklists and styles may not survive (not
 tested), locked notes are refused, and so are notes with attachments. Deleted notes stay in
 "Recently Deleted" of Notes.
+
+A rejected `appcard.run` that the caller can fix (wrong parameters, unknown action, unknown
+target) returns `error`, `message` and, by app and intent, `offered`: the actions that take names
+with their parameters. Over MCP, `appcard.run` waits up to 15 s for its result.

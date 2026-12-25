@@ -4,6 +4,8 @@ The rules live in App Atlas (`appatlas.pathway`) and are used as installed, like
 the translator. Without it `appcard.run` behaves as before: full parameters, `reply_only`.
 """
 
+import re
+
 from kirabridge.bridge_core.models import BridgeError
 
 from . import runtime, search
@@ -23,6 +25,35 @@ def fitting(cards: list, given) -> list:
     return narrowed or cards
 
 
+def find_app(pathway, items: list, app: str) -> list:
+    """The app's cards, also for "Apple Notes", "Notes.app" or "Notizen-App"."""
+    try:
+        return pathway.find_app(items, app)
+    except pathway.Stop:
+        plain = re.sub(r"^apple\s+|\.app$|[\s-]app$", "", app.strip(), flags=re.IGNORECASE)
+        if plain == app or not plain:
+            raise
+        return pathway.find_app(items, plain)
+
+
+def offered(app: str) -> dict:
+    """{action: parameter names} of the app's actions that take names, for a rejected call."""
+    pathway = runtime.atlas_pathway()
+    if pathway is None:
+        return {}
+    items = [item for item, _ in search.index(runtime.store())]
+    try:
+        cards = find_app(pathway, items, app)
+    except pathway.Stop:
+        return {}
+    return {
+        action["id"]: sorted(action["params"])
+        for item in cards
+        for action in item["card"]["actions"]
+        if action["routes"][0].get("adapter") in runtime.SCRIPTED
+    }
+
+
 def identify(app: str, intent: str, given=()) -> tuple[str, str]:
     """(card id, action id) from an app name, what the caller wants done and the names of
     the parameters it brings."""
@@ -31,13 +62,17 @@ def identify(app: str, intent: str, given=()) -> tuple[str, str]:
         raise BridgeError("runner_unavailable", "Finding by app and intent needs App Atlas")
     items = [item for item, _ in search.index(runtime.store())]
     try:
-        cards = fitting(pathway.find_app(items, app), given)
+        every = find_app(pathway, items, app)
+        cards = fitting(every, given)
         try:
             item, action = pathway.find_action(cards, intent)
         except pathway.Stop as stop:
-            if stop.choices or not (found := best_match(cards, intent)):
+            if stop.choices:
                 raise
-            return found
+            if found := best_match(cards, intent):
+                return found
+            # The intent names an action that takes other parameters: say which it takes.
+            item, action = pathway.find_action(every, intent)
     except pathway.Stop as stop:
         choices = f": {', '.join(stop.choices[:8])}" if stop.choices else ""
         raise BridgeError(

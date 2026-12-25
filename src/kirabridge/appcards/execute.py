@@ -516,8 +516,34 @@ def written_files(plan: dict, before: dict) -> str | None:
     return "output_file"
 
 
+CALLER_CAN_FIX = frozenset(
+    {
+        "invalid_arguments",
+        "not_found",
+        "ambiguous_action",
+        "ambiguous_target",
+        "target_missing",
+        "target_path_required",
+    }
+)
+
+
 async def execute_appcard(args, scope, running):
-    plan = await asyncio.to_thread(prepare, args, scope)
+    try:
+        plan = await asyncio.to_thread(prepare, args, scope)
+    except BridgeError as exc:
+        if exc.code not in CALLER_CAN_FIX:
+            raise
+        # A task keeps only an error code; the caller needs to know what to send instead.
+        await running({"evidence_type": "appcard_rejected", "automatic_retry": False})
+        offered = await asyncio.to_thread(optimal.offered, args.app) if args.app else {}
+        return {
+            "success": False,
+            "error": exc.code,
+            "message": str(exc),
+            "outcome": "rejected",
+            **({"offered": offered} if offered else {}),
+        }
     await running(
         {
             "evidence_type": f"appcard_{ {'cli': 'tool'}.get(plan['kind'], plan['kind']) }",

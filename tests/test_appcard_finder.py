@@ -71,3 +71,20 @@ def test_given_parameters_narrow_the_actions_to_choose_from():
     ]
     assert ids == ["create_in"]
     assert optimal.fitting(cards, {"unknown": 1}) == cards
+
+
+def test_a_rejected_call_says_what_to_send_instead(monkeypatch):
+    import asyncio
+
+    def refuse(args, scope):
+        raise BridgeError("invalid_arguments", "Parameters required: text")
+
+    async def running(evidence):
+        assert evidence["evidence_type"] == "appcard_rejected"
+
+    monkeypatch.setattr(execute, "prepare", refuse)
+    monkeypatch.setattr(execute.optimal, "offered", lambda app: {"create": ["text"]})
+    args = execute.AppCardRunInput(app="Notes", intent="create note")
+    result = asyncio.run(execute.execute_appcard(args, PathScope(["/"]), running))
+    assert result["success"] is False and result["message"] == "Parameters required: text"
+    assert result["offered"] == {"create": ["text"]}

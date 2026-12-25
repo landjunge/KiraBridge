@@ -293,7 +293,8 @@ def find(root, query="", *, app=None, effect=None, language="de", limit=10, offs
     rows.sort(
         key=lambda r: (
             -r[0],
-            -r[1],
+            # An action that takes names works without looking anything up first.
+            -r[1] - (8 if r[3]["action"]["routes"][0].get("adapter") in runtime.SCRIPTED else 0),
             r[3]["action"].get("effect", "read") != "read",
             len(r[3]["words"]["title"]),
             r[2]["card"]["id"],

@@ -27,6 +27,7 @@ ADAPTER_OPS = {
     # Notes by name; App Atlas reads every change back. Appending rewrites the whole note.
     "macos.notes": {
         "folders": ("read", (), ()),
+        "list": ("read", (), ()),
         "find": ("read", ("query",), ()),
         "read": ("read", ("note",), ()),
         "create": ("write", ("text",), ()),
