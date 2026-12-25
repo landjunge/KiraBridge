@@ -286,4 +286,7 @@ tested), locked notes are refused, and so are notes with attachments. Deleted no
 
 A rejected `appcard.run` that the caller can fix (wrong parameters, unknown action, unknown
 target) returns `error`, `message` and, by app and intent, `offered`: the actions that take names
-with their parameters. Over MCP, `appcard.run` waits up to 15 s for its result.
+with their parameters. Titles are compared without regard to case, outer spaces or typographic
+quotes and dashes. `content` and `body` are read as `text`, `search` as `query`, `title` or `name`
+as `note` where the action has no title of its own; a title beside a new note's text becomes its
+first line. Over MCP, `appcard.run` waits up to 15 s for its result.

@@ -88,3 +88,18 @@ def test_a_rejected_call_says_what_to_send_instead(monkeypatch):
     result = asyncio.run(execute.execute_appcard(args, PathScope(["/"]), running))
     assert result["success"] is False and result["message"] == "Parameters required: text"
     assert result["offered"] == {"create": ["text"]}
+
+
+def test_other_names_for_the_same_input_are_understood(monkeypatch):
+    from kirabridge.appcards import optimal
+
+    offers = {"create": ["text"], "rename": ["note", "title"], "find": ["query"]}
+    monkeypatch.setattr(optimal, "offered", lambda app: offers)
+    assert optimal.spelled("Notes", {"title": "a", "body": "b"}) == {"text": "a\nb"}
+    assert optimal.spelled("Notes", {"note": "a", "new_title": "b"}) == {"note": "a", "title": "b"}
+    assert optimal.placed({"params": {"note": {}}}, {"title": "a"}) == {"note": "a"}
+    assert optimal.placed({"params": {"query": {}}}, {"text": "a"}) == {"query": "a"}
+    kept = {"note": "a", "title": "b"}
+    assert optimal.placed({"params": {"note": {}, "title": {}}}, kept) == kept
+    monkeypatch.setattr(optimal, "offered", lambda app: {})
+    assert optimal.spelled("Finder", {"content": "x"}) == {"content": "x"}

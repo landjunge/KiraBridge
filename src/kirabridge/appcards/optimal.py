@@ -36,6 +36,47 @@ def find_app(pathway, items: list, app: str) -> list:
         return pathway.find_app(items, plain)
 
 
+# Names a caller is likely to use instead of a card's own parameter names.
+SPELLINGS = {
+    "content": "text",
+    "body": "text",
+    "new_text": "text",
+    "search": "query",
+    "new_title": "title",
+    "new_name": "title",
+}
+
+
+def spelled(app: str, params: dict) -> dict:
+    """``params`` with other names for text, query and title replaced, for the actions that
+    take names. A title beside a text is the text's first line: a new note has no own title."""
+    offers = offered(app)
+    if not offers:
+        return params
+    known = {name for names in offers.values() for name in names}
+    result = dict(params)
+    for other, name in SPELLINGS.items():
+        if other in result and other not in known and name not in result:
+            result[name] = result.pop(other)
+    if {"title", "text"} <= set(result) and "note" not in result:
+        title = result.pop("title")
+        result["text"] = f"{title}\n{result['text']}"
+    return result
+
+
+def placed(action: dict, params: dict) -> dict:
+    """Once the action is known: "title" or "name" names its note, "text" its search."""
+    result = dict(params)
+    for wanted, others in (("note", ("title", "name", "id")), ("query", ("text", "title"))):
+        if wanted not in action["params"] or wanted in result:
+            continue
+        for other in others:
+            if other in result and other not in action["params"]:
+                result[wanted] = result.pop(other)
+                break
+    return result
+
+
 def offered(app: str) -> dict:
     """{action: parameter names} of the app's actions that take names, for a rejected call."""
     pathway = runtime.atlas_pathway()
