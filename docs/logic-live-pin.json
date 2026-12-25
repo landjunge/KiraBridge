@@ -2,7 +2,7 @@
  "schema": "kirabridge.logic-live-pin/1",
  "atlas": {
   "repository": "landjunge/KiraBridge-App-Atlas",
-  "commit": "ed83408a3e0d59332f636b3d2fb7a42a5d158ee3"
+  "commit": "2cc2313af47ae78b7b3b2f653529c3770b47057e"
  },
  "adapter": {
   "name": "macos.logic.live",
@@ -26,7 +26,7 @@
   "actions": 51,
   "card_json_sha256": "86de43f60295cf314080797805af591b833a5334775fb9c64a1dfcf29eef5184",
   "package": "macos.com.apple.logic10.live-8.kbcard",
-  "package_sha256": "a96f958f756b7f7835c158323db79ce9148a12bb4b780dd030496c23f09430c8",
+  "package_sha256": "3c645b608e1bd7a1c2b00b1d7e1d88a0b9184e019099594446b1b85afa78a314",
   "action_digests": {
    "tracks": "e2080630d1d460232a1bd5e498a56d89cd0ef83ebfed298b3d30178b0d50e24b",
    "mixer": "d81af766663172fdef1d03a5f4d0640781c307625a710ee2bbc30a1cd0922e31",
