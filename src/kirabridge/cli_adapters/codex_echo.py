@@ -2,7 +2,7 @@
 
 import json
 
-from .rendering import MAX_FULL, codex_payload_forms, codex_wrap_words
+from .rendering import MAX_FULL, codex_payload_forms, codex_wrap_variants, codex_wrap_words
 
 
 def paste_source(text):
@@ -16,18 +16,19 @@ def paste_source(text):
         "const current=frame.slice(prefix.length);"
         "const forms="
         + json.dumps(codex_payload_forms(text))
-        + "; const lines="
-        + json.dumps(codex_wrap_words(text))
+        + "; const variants="
+        + json.dumps(codex_wrap_variants(codex_wrap_words(text)))
         + ";"
-        "if(lines && Number.isInteger(columns) && columns>=20 && columns<=4096) {"
+        "if(Number.isInteger(columns) && columns>=20 && columns<=4096) "
+        "for(const lines of variants) {"
         "for(const width of [columns-3,columns-4]) {"
-        "if(lines.some(words=>words.some(word=>word.length>=width))) continue;"
+        "if(lines.some(row=>row.some(piece=>piece[1].length>=width))) continue;"
         "let parts=[], wrapped=false;"
-        "for(const words of lines) { let logical=words.length?[words[0]]:[''];"
-        "for(const word of words.slice(1)) {"
-        "if(logical[logical.length-1].length+1+word.length<=width)"
-        "logical[logical.length-1]+=' '+word;"
-        "else {logical.push(word); wrapped=true;} } parts.push(logical); }"
+        "for(const row of lines) { let logical=[''];"
+        "for(const [separator,chunk] of row) {"
+        "if(logical[logical.length-1].length+separator.length+chunk.length<=width)"
+        "logical[logical.length-1]+=separator+chunk;"
+        "else {logical.push(chunk); wrapped=true;} } parts.push(logical); }"
         # A full logical-line end shows an extra blank row or one extra ASCII space:
         # accept every combination (same enumeration as codex_wrapped_renderings).
         "const full=[]; parts.forEach((l,i)=>{if(l[l.length-1].length===width) full.push(i);});"
@@ -50,7 +51,8 @@ def paste_source(text):
         "return forms.some(form=>{"
         "if(current.startsWith(form) && "
         "(current.length===form.length || current[form.length]==='\\n')) return true;"
-        "if(!lines || !Number.isInteger(columns) || columns<20 || columns>4096) return false;"
+        "if(!variants.length || !Number.isInteger(columns) ||"
+        " columns<20 || columns>4096) return false;"
         "return form.split('\\n').every((row,i)=>{"
         "const width=columns-(i===0?prefix.length:0);"
         "return width>=row.length && rendered[i]===row.padEnd(width,' ');});});}\n"

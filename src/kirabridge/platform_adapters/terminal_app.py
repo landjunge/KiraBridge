@@ -749,10 +749,31 @@ class TerminalAppTransport:
     @staticmethod
     def native_keyboard_guard():
         return """
-    // Global keys and Paste can reach a search field or sheet inside Terminal.
-    const focused=se.processes.byName("Terminal").attributes.byName("AXFocusedUIElement");
-    if(focused.value().role()!=="AXTextArea")
-     throw Error("Selected terminal focus changed: keyboard target is not the terminal");
+    // System Events resolves AXFocusedUIElement by a positional object path.
+    // A repaint can invalidate it between value() and role(). Keep the AX
+    // element itself, and require its window to be the current key window.
+    {
+     ObjC.bindFunction("AXUIElementCreateApplication",["void *",["int"]]);
+     ObjC.bindFunction("CFEqual",["bool",["void *","void *"]]);
+     ObjC.bindFunction("AXUIElementCopyAttributeValue",["int",["void *","id","void **"]]);
+     const running=$.NSClassFromString("NSRunningApplication");
+     const apps=running.runningApplicationsWithBundleIdentifier(
+        "com.apple.Terminal");
+     if(Number(apps.count)!==1) throw Error("Selected terminal focus changed: ambiguous Terminal");
+     const owner=$.AXUIElementCreateApplication(apps.objectAtIndex(0).processIdentifier);
+     const attribute=(element,name)=>{
+      const out=Ref();
+      const code=$.AXUIElementCopyAttributeValue(element,$(name),out);
+      if(code!==0) throw Error("Selected terminal focus changed: "+name+" AX error "+code);
+      return out[0];
+     };
+     const value=(element,name)=>ObjC.unwrap(ObjC.castRefToObject(attribute(element,name)));
+     const field=attribute(owner,"AXFocusedUIElement");
+     if(value(field,"AXRole")!=="AXTextArea" || !value(owner,"AXFrontmost") ||
+        !$.CFEqual(attribute(owner,"AXFocusedWindow"),attribute(field,"AXWindow")) ||
+        !$.CFEqual(field,attribute(owner,"AXFocusedUIElement")))
+      throw Error("Selected terminal focus changed: keyboard target is not the terminal");
+    }
 """
 
     @staticmethod
@@ -784,8 +805,16 @@ class TerminalAppTransport:
         source = (
             self.native_target(pane_id)
             + f"""
-    const w=targetWindow; tab.selected=true; app.activate(); w.frontmost=true; delay(0.15);
+    const w=targetWindow;
     const se=Application("System Events");
+    const front=app.windows()[0];
+    const minimized=typeof w.miniaturized==="function" && w.miniaturized();
+    if(!front || front.id()!=={int(window)} ||
+       front.selectedTab().tty()!=={json.dumps("/dev/" + tty)} ||
+       !se.processes.byName("Terminal").frontmost() || minimized) {{
+     if(minimized) w.miniaturized=false;
+     tab.selected=true; app.activate(); w.frontmost=true; delay(0.15);
+    }}
     // Activation/index alone can restore another key window on macOS. Resolve the
     // exact Window menu entry; duplicate/changing titles never select a substitute.
     const currentWindows=app.windows();
@@ -1176,6 +1205,7 @@ class TerminalAppTransport:
         shell_snapshot=None,
         agent_target=None,
         composer_only=False,
+        capture_echo=False,
         require_physical_visibility=False,
         principal="local",
         before_transport=None,
@@ -1262,12 +1292,15 @@ class TerminalAppTransport:
                     + """
         checkClipboard(); checkFocus();
         paste.actions.byName("AXPress").perform();
-        let echoed=false, clipped=false; const echoDeadline=Date.now()+4000;
+        let echoed=false, clipped=false, screen, columns;
+        const echoDeadline=Date.now()+4000;
         while(Date.now()<echoDeadline) {
-         delay(0.1); checkFocus();
-         if(observedPaste(beforePaste,"""
+         delay(0.025); checkFocus();
+         columns=Number(tab.numberOfColumns());
+         screen="""
                     + self.native_input_tail(65536)
-                    + """,Number(tab.numberOfColumns()))) { echoed=true; break; }
+                    + """;
+         if(observedPaste(beforePaste,screen,columns)) { echoed=true; break; }
         """
                     + (
                         "if(clippedTailCandidate("
@@ -1283,7 +1316,16 @@ class TerminalAppTransport:
         if(!echoed&&!clipped) throw Error("Paste not observed; no Return sent"
           +(typeof __pasteDiag!=='undefined'&&__pasteDiag
             ?"; diag="+JSON.stringify(__pasteDiag):""));
-        JSON.stringify({paste_event_sent:true,return_sent:false,clipped_candidate:clipped});""",
+        const receipt={paste_event_sent:true,return_sent:false,clipped_candidate:clipped};
+        """
+                    + (
+                        "checkFocus(); checkTargetIdentity();"
+                        "if(columns===Number(tab.numberOfColumns()) && Number.isInteger(columns)"
+                        " && columns>=20 && columns<=4096) receipt.echo={columns,screen};"
+                        if capture_echo and identity_guard
+                        else ""
+                    )
+                    + "JSON.stringify(receipt);",
                     mutation=True,
                 )
 

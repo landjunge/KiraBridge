@@ -213,7 +213,14 @@ async def execute(
                 "execution_confirmed": False,
                 "scope": "verified full clipped input, one Return; no agent acknowledgement",
             }
-        if args.submit or draft:
+        # A PID-bound agent prompt requests an insertion receipt even without
+        # Return. Keep legacy unpinned paste-only calls free of geometry probes.
+        verify_insertion = (
+            args.submit
+            or draft
+            or (literal and edit is not None and args.expected_agent_pid is not None)
+        )
+        if verify_insertion:
             view = await bridge.visible_handoffs.check_target(principal, target, binding)
             # Claude Code only predicts a next prompt while it is idle.
             suggestion = (
@@ -317,7 +324,7 @@ async def execute(
                 )
             await progress(
                 evidence(
-                    phase="draft_preserved" if draft else "submitting",
+                    phase="submitting" if submit else "draft_preserved" if draft else "inserted",
                     paste_event_sent=True,
                     insertion_verified=True,
                     verification=verification,
@@ -334,7 +341,15 @@ async def execute(
                     **({"composer_only": target} if edit is not None else {}),
                 )
                 result = {**result, "return_sent": True}
-                await progress(evidence(phase="sent", paste_event_sent=True, return_sent=True))
+                await progress(
+                    evidence(
+                        phase="sent",
+                        paste_event_sent=True,
+                        return_sent=True,
+                        insertion_verified=True,
+                        verification=verification,
+                    )
+                )
     bridge.tasks.input_policy.sent(principal, task["id"])
     return {
         **result,
@@ -343,9 +358,9 @@ async def execute(
         "input_handed_to_transport": True,
         "submitted": submit,
         "draft_preserved": draft,
-        "requires_explicit_return": draft,
+        "requires_explicit_return": draft or (verify_insertion and not submit),
         "text_transferred": True,
-        "insertion_verified": bool(args.submit or draft),
+        "insertion_verified": verify_insertion,
         "acceptance_observed": False,
         "response_observed": False,
         "execution_confirmed": False,

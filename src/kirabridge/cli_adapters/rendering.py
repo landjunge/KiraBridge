@@ -170,6 +170,25 @@ def codex_wrap_words(text):
     return [line.split(" ") if line else [] for line in lines]
 
 
+def codex_wrap_variants(lines):
+    """Preserve each literal hyphen and never invent a space after a soft break."""
+    if not lines:
+        return []
+    variants = []
+    for split in (False, True):
+        pieces = []
+        for words in lines:
+            row = []
+            for index, word in enumerate(words):
+                chunks = re.split(r"(?<=[^\W_]-)(?=[^\W_])", word) if split else [word]
+                for part, chunk in enumerate(chunks):
+                    row.append((" " if index and not part else "", chunk))
+            pieces.append(row)
+        if not variants or pieces != variants[0]:
+            variants.append(pieces)
+    return variants
+
+
 def codex_wrapped_renderings(text, columns):
     """Forward-render logical newlines and softwraps using bound live geometry.
 
@@ -181,17 +200,19 @@ def codex_wrapped_renderings(text, columns):
     if type(columns) is not int or not 20 <= columns <= 4096 or words_by_line is None:
         return []
     results = []
-    for width in (columns - 3, columns - 4):
-        if any(len(word) >= width for words in words_by_line for word in words):
+    for pieces, width in itertools.product(
+        codex_wrap_variants(words_by_line), (columns - 3, columns - 4)
+    ):
+        if any(len(chunk) >= width for row in pieces for _, chunk in row):
             continue
         parts, wrapped = [], False
-        for words in words_by_line:
-            logical = [words[0]] if words else [""]
-            for word in words[1:]:
-                if len(logical[-1]) + 1 + len(word) <= width:
-                    logical[-1] += " " + word
+        for row in pieces:
+            logical = [""]
+            for separator, chunk in row:
+                if len(logical[-1]) + len(separator) + len(chunk) <= width:
+                    logical[-1] += separator + chunk
                 else:
-                    logical.append(word)
+                    logical.append(chunk)
                     wrapped = True
             parts.append(logical)
         # A logical line whose last row fills the width exactly: Codex shows either an
@@ -287,7 +308,15 @@ async def check_codex_paste_geometry(
 ):
     """Refuse a known unprovable representation before input, without widening verification."""
     words = _codex_cursor_words(text) if target == "codex" else None
-    if words is None or max(map(len, text.split("\n")), default=0) < 16:
+    if words is None:
+        return
+    # A supported widget has at least 20 columns, hence at least 16 content
+    # cells. Only a full word or more than MAX_FULL full logical line ends
+    # could ever make the cursor preflight fail. The post-paste proof still
+    # measures actual geometry and checks the complete widget.
+    if sum(len(line) >= 16 for line in text.split("\n")) <= MAX_FULL and all(
+        len(word) < 16 for line in words for word in line
+    ):
         return
     selection = sessions.current_selection()
     if not selection or not isinstance(selection[2], dict):

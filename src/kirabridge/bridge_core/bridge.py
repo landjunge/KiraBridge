@@ -698,6 +698,14 @@ class Bridge:
             from kirabridge.diagnostics import task_report
 
             task["diagnostic"] = task_report(self, principal, task_id)
+        if (
+            task["operation"] == "session.input"
+            and task["args"].get("text")
+            and task["args"].get("expected_agent_pid")
+        ):
+            from kirabridge.prompt_receipt import prompt_receipt
+
+            task["prompt_delivery"] = prompt_receipt(task)
         return {"api_version": API_VERSION, **task}
 
     def events(self, principal: str, task_id: str, after: int = 0) -> dict:

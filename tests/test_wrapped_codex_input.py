@@ -344,3 +344,43 @@ def test_codex_177_lowercase_model_footer_preserves_exact_payload_and_dialog_che
         after + "Approval required",
     ):
         assert not insertion_observed("codex", altered, text, before, columns=147)
+
+
+def test_hyphen_break_in_90_column_interim_message():
+    from kirabridge.cli_adapters.rendering import native_paste_source
+
+    def line(sizes):
+        return " ".join("a" * size for size in sizes)
+
+    lines = [
+        line([17, 7, 14, 5, 8, 10, 3, 4, 11]),
+        line([7, 3, 15, 23, 5, 8, 10]),
+        line([15, 2, 4, 7, 9, 3, 17]) + " abcdef-abcdefg-",
+        "abcdefghi.",
+    ]
+    text = " ".join(lines[:3]) + lines[3]
+    assert len(text) == 255
+    body = "\n".join(("› " if not i else "  ") + row.ljust(88) for i, row in enumerate(lines))
+    before = "› " + FOOTER
+    after = body + FOOTER
+    cases = [
+        after,
+        after.replace("abcdefg-", "abcdefg "),
+        after.replace("abcdefghi.", "abcdefghi!"),
+        after.replace("abcdef-", "abcde-"),
+        after.replace("abcdefghi.", "abcdefghi. EXTRA"),
+    ]
+    script = native_paste_source("codex", before, text)
+    script += (
+        "console.log(JSON.stringify("
+        + json.dumps(cases)
+        + ".map(frame=>observedPaste("
+        + json.dumps(before)
+        + ",frame,90))));"
+    )
+    result = subprocess.run(["node", "-"], input=script, text=True, capture_output=True, check=True)
+    expected = [True, False, False, False, False]
+    assert json.loads(result.stdout) == expected
+    assert [insertion_observed("codex", f, text, before, columns=90) for f in cases] == expected
+    assert not insertion_observed("codex", after, text, before, columns=120)
+    assert not insertion_observed("codex", after + "another line", text, before, columns=90)
