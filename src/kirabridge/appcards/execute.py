@@ -25,7 +25,7 @@ from pydantic import (
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.filesystem_manager import PathScope
 
-from . import optimal, runtime, schema
+from . import finder, optimal, runtime, schema
 
 TIMEOUT = 20
 # Finder objects are files and folders. Anything but a path would escape the root check.
@@ -74,6 +74,14 @@ def check_path(value: str, scope: PathScope) -> None:
             return
         if stat.S_ISLNK(found.st_mode):
             raise BridgeError("path_denied", "Symlinks are not followed")
+
+
+def allowed_path(value: str, scope: PathScope) -> bool:
+    try:
+        check_path(value, scope)
+    except (BridgeError, OSError):
+        return False
+    return True
 
 
 def check_params(
@@ -180,6 +188,11 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         chosen, route = runtime.run_route(action, routes)
         # Which targets may be left out depends on the route that will run.
         optional = optimal.may_omit(pathway, action, route)
+        if card["app"]["id"] in PATH_APPS:
+            # A file is never a default; a bare name is looked up inside the caller's folders.
+            optional = []
+            params = finder.by_name(action, args.params, scope, lambda p: allowed_path(p, scope))
+            args = args.model_copy(update={"params": params})
         check_params(card, action, args.params, scope, optional)
     except schema.CardError as exc:
         raise BridgeError("not_found", str(exc)) from None

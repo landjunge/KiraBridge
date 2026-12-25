@@ -125,6 +125,17 @@ def sync(root: Path) -> list[str]:
     return problems
 
 
+def card(root: Path, platform: str, card_id: str) -> dict | None:
+    """The newest version of one card, or None when it is absent or damaged."""
+    try:
+        folder = root / platform / schema.ident(card_id, "id")
+        versions = sorted(folder.glob("*.kbcard"), key=_order)
+        item = package.read(versions[-1]) if versions else None
+    except (OSError, ValueError):
+        return None
+    return item if item and item["card"]["id"] == card_id else None
+
+
 def cards(root: Path, platform: str):
     """Newest version per card; a damaged entry is reported, never silently skipped."""
     base = root / platform

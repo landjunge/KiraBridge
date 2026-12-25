@@ -104,6 +104,11 @@ Routen haben Vorrang; gibt es keine ausführbare geprüfte, läuft die Aktion tr
    `not_confirmed` heißt: nachsehen, nicht wiederholen.
 4. `reply_only`: Lesen, oder die Karte bietet keinen Rückleseweg.
 
+**Finder:** Beim Lesen genügt der Dateiname ohne Pfad; gesucht wird per Spotlight in den
+freigegebenen Ordnern. Mehrere Treffer kommen als `ambiguous_target` mit Pfaden zurück, keiner
+als `target_missing`. Ändern und Löschen verlangen den absoluten Pfad, weil Spotlight nicht
+alles erfasst.
+
 Ohne installiertes `appatlas.pathway` gelten nur `card_id`/`action_id` mit allen Parametern, und
 das Ergebnis bleibt `reply_only` (Ausnahme `output_file`).
 

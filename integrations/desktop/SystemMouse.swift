@@ -100,11 +100,11 @@ enum SystemMouse {
     static func guardedClickPID(_ window: [String: Any], at point: CGPoint) throws -> pid_t {
         _ = try SystemBridge.text(window, "expected_revision")
         let identified = try SystemBridge.target(window)
-        guard let started = identified.launchDate else {
+        guard let started = SystemControl.startTime(identified) else {
             throw failure("macos_target_changed", "Expected click process no longer has a start identity")
         }
         let app = try SystemControl.target([
-            "pid": Int(identified.processIdentifier), "expected_started_at": started.timeIntervalSince1970,
+            "pid": Int(identified.processIdentifier), "expected_started_at": started,
         ], mutating: true)
         let row = try SystemBridge.window(window)
         guard app.isActive, row["layer"] as? Int == 0,
