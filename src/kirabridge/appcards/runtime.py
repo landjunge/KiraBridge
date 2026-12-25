@@ -152,12 +152,16 @@ def logic_reader():
         return None
 
 
-def safari_tabs():
-    """App Atlas' Safari tab adapter, or None when this Atlas has none."""
+# Adapters that find the target, act once and read back in one call: (module, app).
+SCRIPTED = {"macos.notes": ("notes_adapter", "Notes"), "macos.safari": ("safari_adapter", "Safari")}
+
+
+def scripted(name: str):
+    """App Atlas' module of one scripted adapter, or None when this Atlas has none."""
     if atlas_modules() is None:
         return None
     try:
-        return importlib.import_module(f"{ATLAS}.safari_adapter")
+        return importlib.import_module(f"{ATLAS}.{SCRIPTED[name][0]}")
     except ImportError:
         return None
 
@@ -171,11 +175,11 @@ def adapter_runner(name: str) -> tuple[str | None, object, Path | None]:
             return "tool_runner_missing", None, None
         reader = logic_reader()
         return (None, reader, None) if reader else ("logic_runner_missing", None, None)
-    if name == "macos.safari":
+    if name in SCRIPTED:
         if atlas_modules() is None:
             return "tool_runner_missing", None, None
-        safari = safari_tabs()
-        return (None, safari, None) if safari else ("safari_runner_missing", None, None)
+        module = scripted(name)
+        return (None, module, None) if module else ("adapter_runner_missing", None, None)
     return "adapter_unknown", None, None
 
 
@@ -196,12 +200,13 @@ def adapter_route_fingerprints() -> dict:
             found["macos.logic"] = reader.fingerprint()
         except OSError:
             pass
-    safari = safari_tabs()
-    if safari is not None:
-        try:
-            found["macos.safari"] = safari.fingerprint()
-        except OSError:
-            pass
+    for name in SCRIPTED:
+        module = scripted(name)
+        if module is not None:
+            try:
+                found[name] = module.fingerprint()
+            except OSError:
+                pass
     return found
 
 
