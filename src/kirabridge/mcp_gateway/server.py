@@ -530,8 +530,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         "move note" {note,folder}; "delete note" {note}; "list folders" {}.
         note = title or id; a change needs the whole title. Reuse the id a reply gives:
         it is exact and fastest. Error formatting_at_risk: ask the user first.
-        Search with the telling words, not a sentence; typos are fine. where=similar: check
-        the title. total 0 with similar: offer those.
+        Search with the telling words, not a sentence; typos are fine. It returns all
+        hits in titles and texts (notes, then more); similar only resembles the query.
         platform.status accepts check_helpers=true for explicit no-prompt helper
         diagnostics. These transient observations never authorize later workers.
         """
