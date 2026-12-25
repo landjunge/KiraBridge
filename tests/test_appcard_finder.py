@@ -1,0 +1,53 @@
+"""A file named without its path."""
+
+import pytest
+from test_appcard_run import finder_card
+
+from kirabridge.appcards import execute, finder
+from kirabridge.bridge_core.models import BridgeError
+from kirabridge.filesystem_manager import PathScope
+
+
+def read_action():
+    return {**finder_card()["actions"][0], "effect": "read"}
+
+
+def lookup(tmp_path, monkeypatch, hits, value="Bericht.txt", action=None):
+    monkeypatch.setattr(finder, "spotlight", lambda name, root: hits)
+    scope = PathScope([str(tmp_path)])
+    return finder.by_name(
+        action or read_action(),
+        {"object": value},
+        scope,
+        lambda p: execute.allowed_path(p, scope),
+    )
+
+
+def test_one_file_of_that_name_becomes_its_path(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    (root / "bericht.txt").write_text("x")
+    hits = [str(root / "bericht.txt"), str(root / "Bericht.txt.bak"), "/etc/Bericht.txt"]
+    assert lookup(root, monkeypatch, hits) == {"object": str(root / "bericht.txt")}
+
+
+@pytest.mark.parametrize("count,code", [(0, "target_missing"), (2, "ambiguous_target")])
+def test_none_or_several_are_reported(tmp_path, monkeypatch, count, code):
+    root = tmp_path.resolve()
+    hits = []
+    for number in range(count):
+        (root / str(number)).mkdir()
+        (root / str(number) / "Bericht.txt").write_text("x")
+        hits.append(str(root / str(number) / "Bericht.txt"))
+    with pytest.raises(BridgeError) as error:
+        lookup(root, monkeypatch, hits)
+    assert error.value.code == code
+
+
+def test_a_change_needs_the_full_path_and_paths_pass_unchanged(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    with pytest.raises(BridgeError) as error:
+        lookup(root, monkeypatch, [], action=finder_card()["actions"][0])
+    assert error.value.code == "target_path_required"
+    with pytest.raises(BridgeError):
+        lookup(root, monkeypatch, [], value='a" || "b')
+    assert lookup(root, monkeypatch, [], value="/a/b") == {"object": "/a/b"}

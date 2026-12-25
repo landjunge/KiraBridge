@@ -397,7 +397,12 @@ def parameters(card: dict, action: dict, entry: dict, language: str, route: dict
         label = texts(side.get("label")).get(language)
         if not label:
             label = words.PARAMETERS.get(name, (name, name))[0 if german else 1]
-        row = {"name": name, "label": label, "type": spec["type"], "required": name not in omitted}
+        row = {
+            "name": name,
+            "label": label,
+            "type": spec["type"],
+            "required": name not in omitted or card["app"]["id"] in PATH_APPS,
+        }
         for key in ("choices", "min", "max", "unit", "kind"):
             if key in spec:
                 row[key] = spec[key]

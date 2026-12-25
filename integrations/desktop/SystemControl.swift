@@ -35,11 +35,24 @@ enum SystemControl {
     static func integer(_ args: [String: Any], _ key: String, _ fallback: Int) -> Int {
         (args[key] as? NSNumber)?.intValue ?? fallback
     }
+    // Finder and Dock are started by the system, not by LaunchServices: they have no
+    // launchDate. The kernel knows the start of every process and keeps it for its lifetime,
+    // so it identifies them just as well against a reused PID.
+    static func startTime(_ app: NSRunningApplication) -> TimeInterval? {
+        if let date = app.launchDate { return date.timeIntervalSince1970 }
+        var query: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, app.processIdentifier]
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&query, u_int(query.count), &info, &size, nil, 0) == 0, size > 0,
+              info.kp_proc.p_pid == app.processIdentifier else { return nil }
+        let started = info.kp_proc.p_starttime
+        return TimeInterval(started.tv_sec) + TimeInterval(started.tv_usec) / 1_000_000
+    }
     static func appIdentity(_ app: NSRunningApplication) throws -> [String: Any] {
-        guard !app.isTerminated, let started = app.launchDate else {
+        guard !app.isTerminated, let started = startTime(app) else {
             throw failure("macos_target_changed", "Application start identity is unavailable")
         }
-        return ["pid": Int(app.processIdentifier), "started_at": started.timeIntervalSince1970,
+        return ["pid": Int(app.processIdentifier), "started_at": started,
                 "bundle_id": app.bundleIdentifier ?? "", "name": app.localizedName ?? "",
                 "app_path": app.bundleURL?.path ?? "", "executable": app.executableURL?.path ?? "",
                 "active": app.isActive, "hidden": app.isHidden,
@@ -50,8 +63,8 @@ enum SystemControl {
               number.doubleValue == Double(number.int64Value),
               let started = args["expected_started_at"] as? NSNumber,
               let app = NSRunningApplication(processIdentifier: pid_t(number.intValue)),
-              !app.isTerminated, let actualStart = app.launchDate,
-              actualStart.timeIntervalSince1970 == started.doubleValue else {
+              !app.isTerminated, let actualStart = startTime(app),
+              actualStart == started.doubleValue else {
             throw failure("macos_target_changed", "Application PID/start identity no longer matches")
         }
         guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
@@ -270,17 +283,17 @@ enum SystemControl {
         }
         elements = elements.filter { $0.value.expires > Date() }
         if let found = elements.first(where: {
-            $0.value.pid == app.processIdentifier && $0.value.started == app.launchDate?.timeIntervalSince1970 && $0.value.principal == SystemBridgeRuntime.principal && CFEqual($0.value.element, element)
+            $0.value.pid == app.processIdentifier && $0.value.started == startTime(app) && $0.value.principal == SystemBridgeRuntime.principal && CFEqual($0.value.element, element)
         }) {
             elements[found.key]?.expires = Date().addingTimeInterval(300)
             return found.key
         }
-        guard elements.count < 4096, let date = app.launchDate else {
+        guard elements.count < 4096, let date = startTime(app) else {
             throw failure("macos_resource_limit", "Accessibility reference budget exhausted")
         }
         let token = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         elements[token] = ElementRecord(element: element, pid: app.processIdentifier,
-            started: date.timeIntervalSince1970, principal: SystemBridgeRuntime.principal,
+            started: date, principal: SystemBridgeRuntime.principal,
             expires: Date().addingTimeInterval(300))
         return token
     }
@@ -290,7 +303,7 @@ enum SystemControl {
               args["worker_generation"] as? String == String(describing: SystemBridgeRuntime.generation),
               let record = elements[token], record.expires > Date(),
               record.principal == SystemBridgeRuntime.principal,
-              record.pid == app.processIdentifier, record.started == app.launchDate?.timeIntervalSince1970 else {
+              record.pid == app.processIdentifier, record.started == startTime(app) else {
             throw failure("macos_element_expired", "Element reference is expired, foreign or belongs to another native worker")
         }
         var actual: pid_t = 0
@@ -1104,7 +1117,7 @@ enum SystemControl {
                     "removable": value.volumeIsRemovable ?? false, "local": value.volumeIsLocal ?? false]
             }, "effect": "none"]
         case "apps.list":
-            let all = try NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && $0.launchDate != nil }
+            let all = try NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && startTime($0) != nil }
                 .sorted { $0.processIdentifier < $1.processIdentifier }.map { try appIdentity($0) }
             return try applicationPage(all, args: args)
         case "apps.inspect":
