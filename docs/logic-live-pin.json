@@ -1,8 +1,8 @@
 {
  "schema": "kirabridge.logic-live-pin/1",
  "atlas": {
-  "repository": "landjunge/KiraBridge-App-Atlas",
-  "commit": "2cc2313af47ae78b7b3b2f653529c3770b47057e"
+  "repository": "landjunge/KiraBridge-App-Atlas-Public",
+  "commit": "f58831b2aaadc82cdc1bba84d7216419346ac414"
  },
  "adapter": {
   "name": "macos.logic.live",
