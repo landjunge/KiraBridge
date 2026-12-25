@@ -36,9 +36,10 @@ PUBLISH = re.compile(
     r"|^(änderungen|anzeige) speichern$",
     re.IGNORECASE,
 )
+# What the site says after the click. That it has the ad does not mean anybody can see it yet.
 DONE = re.compile(
-    r"(anzeige|inserat).{0,60}(online|aktiv|geprüft|prüfen|aufgegeben|veröffentlicht|gespeichert"
-    r"|erfolgreich|aktualisiert)",
+    r"(anzeige|inserat|änderung).{0,60}(bald online|online|aktiv|geprüft|prüfen|aufgegeben"
+    r"|veröffentlicht|gespeichert|erfolgreich|aktualisiert)",
     re.IGNORECASE | re.DOTALL,
 )
 NUMBER = re.compile(r"(?:/s-anzeige/[^?#]*?/|adId=|anzeige[/=-])(\d{5,})")
@@ -306,9 +307,8 @@ class Form:
     async def pictures(self) -> None:
         if not self.files:
             return
-        page = self.browser.page()
-        mark = f"{self.draft['id']}:{','.join(p.name for p in self.files)}"
-        if await page.evaluate("() => window.__kiraFotos || ''") == mark:
+        mark = photo_mark(self.draft, self.files)
+        if (await self.browser.note()).get("fotos") == mark:
             self.done["fotos"] = f"{len(self.files)}, schon übergeben"
             return
         inputs = [e for e in (await self.browser.look())["elemente"] if e["art"] == "datei"]
@@ -317,29 +317,35 @@ class Form:
                 "Feld für Fotos nicht gefunden." if not inputs else "Mehrere Felder."
             )
             return
-        count = (
-            "() => [...document.images].filter(i => /^(blob|data):/.test(i.src)"
-            " || i.closest('li,figure')).length"
-        )
-        before = await page.evaluate(count)
-        element, _ = await self.browser.element(inputs[0]["kennung"])
-        if not await element.evaluate("e => e.multiple") and len(self.files) > 1:
+        if not inputs[0].get("mehrere") and len(self.files) > 1:
             self.open["fotos"] = "Die Seite nimmt nur ein Foto auf einmal. Bitte selbst hinzufügen."
             return
-        await element.set_input_files([str(p) for p in self.files])
-        await page.evaluate("m => { window.__kiraFotos = m }", mark)
-        shown = 0
+        before = await self.browser.pictures()
+        if before["eigene"]:
+            self.open["fotos"] = (
+                f"Im Formular liegen schon {before['eigene']} andere Fotos. Bitte dort entfernen."
+            )
+            return
+        await self.browser.upload(inputs[0]["kennung"], self.files)
+        await self.browser.note(fotos=mark)
+        shown = last = -1
         for _ in range(60):
-            shown = await page.evaluate(count) - before
-            if shown >= len(self.files):
+            now = await self.browser.pictures()
+            shown = now["eigene"] + now["andere"] - before["andere"]
+            if shown >= len(self.files) and shown == last:
                 break
+            last = shown
             await asyncio.sleep(0.25)
-        if shown >= len(self.files):
-            self.done["fotos"] = f"{len(self.files)} sichtbar"
+        if shown == len(self.files):
+            self.done["fotos"] = f"{shown} sichtbar, Reihenfolge wie im Entwurf übergeben"
         else:
             self.open["fotos"] = (
                 f"{len(self.files)} übergeben, {max(0, shown)} als Vorschau erkannt. Bitte ansehen."
             )
+
+
+def photo_mark(draft: dict, files: list) -> str:
+    return f"{draft['id']}:{','.join(p.name for p in files)}"
 
 
 def differences(view: dict, draft: dict) -> list[str]:
@@ -387,7 +393,11 @@ def from_form(view: dict) -> dict:
     return drafts.cleaned(found)
 
 
-STATES = ("reserviert", "gelöscht", "deaktiviert", "abgelaufen", "in prüfung", "pausiert", "aktiv")
+STATES = (
+    *("reserviert", "gelöscht", "deaktiviert", "abgelaufen"),
+    *("bald online", "in prüfung", "wird geprüft", "pausiert", "aktiv"),
+)
+WAITING = ("bald online", "in prüfung", "wird geprüft")
 
 
 def own_ads(rows: list[dict]) -> list[dict]:

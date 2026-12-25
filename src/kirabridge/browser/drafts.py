@@ -206,30 +206,24 @@ def _source(path: Path) -> tuple[bytes, str]:
 async def ready_photos(draft: dict, folder: Path, browser) -> list[Path]:
     """Copies for upload: turned upright, at most 2000 pixels, without any metadata. A phone
     writes the place into every picture; that must not get into an ad. The originals stay."""
-    result, page = [], None
+    result = []
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    try:
-        for number, name in enumerate(draft.get("fotos") or [], 1):
-            source = Path(name)
-            if not source.is_file():
-                raise Refused("foto_fehlt", f"Foto liegt nicht mehr da: {name}")
-            raw = source.stat()
-            mark = hashlib.sha256(f"{name}|{raw.st_mtime_ns}|{raw.st_size}".encode()).hexdigest()
-            target = folder / f"{mark[:20]}.jpg"
-            if not target.exists():
-                if page is None:
-                    await browser.start()
-                    page = await browser.new_page(own=True)
-                data, kind = await asyncio.to_thread(_source, source)
-                try:
-                    small = await page.evaluate(SHRINK, [base64.b64encode(data).decode(), kind])
-                except Exception:
-                    raise Refused(
-                        "foto_format", f"Foto {number} ist nicht lesbar: {source.name}"
-                    ) from None
-                target.write_bytes(base64.b64decode(small))
-            result.append(target)
-    finally:
-        if page:
-            await page.close()
+    for number, name in enumerate(draft.get("fotos") or [], 1):
+        source = Path(name)
+        if not source.is_file():
+            raise Refused("foto_fehlt", f"Foto liegt nicht mehr da: {name}")
+        raw = source.stat()
+        mark = hashlib.sha256(f"{name}|{raw.st_mtime_ns}|{raw.st_size}".encode()).hexdigest()
+        target = folder / f"{mark[:20]}.jpg"
+        if not target.exists():
+            await browser.start()
+            data, kind = await asyncio.to_thread(_source, source)
+            try:
+                small = await browser.shrink(SHRINK, base64.b64encode(data).decode(), kind)
+            except Exception:
+                raise Refused(
+                    "foto_format", f"Foto {number} ist nicht lesbar: {source.name}"
+                ) from None
+            target.write_bytes(base64.b64decode(small))
+        result.append(target)
     return result

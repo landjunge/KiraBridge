@@ -136,6 +136,7 @@
     if (value !== null && value !== '') item.wert = value
     if (e.localName === 'select') item.moeglich = [...e.options].map(o => clean(o.innerText)).slice(0, 60)
     if (e.type === 'password') item.geheim = true
+    if (e.type === 'file' && e.multiple) item.mehrere = true
     if (e.required || e.getAttribute('aria-required') === 'true') item.pflicht = true
     if (e.maxLength > 0 && e.maxLength < 100000) item.max_zeichen = e.maxLength
     if (e.disabled || e.getAttribute('aria-disabled') === 'true') item.gesperrt = true
@@ -193,17 +194,33 @@
   let wait = 0
   const refresh = () => { wait = 0; scan(); onTop(); cover(); place() }
   const later = () => { if (!wait) wait = setTimeout(refresh, 80) }
-  new MutationObserver(list => {
+  const watcher = new MutationObserver(list => {
     if (list.some(m => m.target !== host && ![...m.addedNodes, ...m.removedNodes].includes(host))) later()
-  }).observe(document, {subtree: true, childList: true, attributes: true,
+  })
+  watcher.observe(document, {subtree: true, childList: true, attributes: true,
     attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-label', 'disabled', 'aria-expanded']})
   let frame = 0
   const move = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; place() }) }
   addEventListener('scroll', move, {capture: true, passive: true})
   addEventListener('resize', move)
-  setInterval(() => { if (shown && !document.hidden) { cover(); place() } }, 250) // late images, animations
+  const clock = setInterval(() => { if (shown && !document.hidden) { cover(); place() } }, 250) // late images, animations
 
+  const notes = {}
   window.__kiraBridge = {
+    // Takes everything back: no sheet, no watching, no listener stays behind.
+    stop() {
+      watcher.disconnect(); clearInterval(clock); clearTimeout(wait); cancelAnimationFrame(frame)
+      removeEventListener('scroll', move, {capture: true}); removeEventListener('resize', move)
+      host.remove(); byCode.clear(); boxes.clear(); delete window.__kiraBridge
+    },
+    // Remarks that live as long as this very page: which draft and which photos went into it.
+    note(o) { return {...Object.assign(notes, o || {})} },
+    // Photos chosen in the form (blob or data) and the other pictures standing in lists.
+    pictures() {
+      const all = [...document.images]
+      const own = all.filter(i => /^(blob:|data:image\/(jpe?g|png|webp|heic))/.test(i.src) && i.naturalWidth > 30)
+      return {eigene: own.length, andere: all.filter(i => !own.includes(i) && i.closest('li,figure')).length}
+    },
     configure(o) { next = Math.max(next, o.start); known = {...o.known, ...known}; shown = o.show; hidden = o.hide || null; refresh() },
     look() {
       const rows = scan(); cover(); place()

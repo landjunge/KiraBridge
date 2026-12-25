@@ -26,7 +26,11 @@ sind ein JSON-Objekt, `@datei.json` oder `-` für die Standardeingabe. Über MCP
 3. `anzeige.ausfuellen` – trägt alles in das Formular ein und liest es zurück. `offen` nennt Felder,
    die nicht gesetzt werden konnten.
 4. `anzeige.veroeffentlichen` – öffnet eine Freigabeseite. Erst der Klick des Menschen dort schickt
-   die Anzeige ab. `freigabe.stand` nennt danach das Ergebnis.
+   die Anzeige ab. `freigabe.stand` nennt danach das Ergebnis: `eingereicht` heißt, die Seite hat
+   sie und prüft sie noch; `online` wird ein Entwurf erst, wenn `anzeigen.liste` sie zeigt.
+
+Jeder Entwurf bekommt ein frisches Formular, damit nichts vom vorigen übrig bleibt. Steht dort schon
+etwas von Hand, fragt die Karte nach (`neu=true` verwirft es).
 
 Fotos werden als Kopie ohne Metadaten (auch ohne Aufnahmeort) und höchstens 2000 Pixel groß
 verwendet; die Originale bleiben unverändert.

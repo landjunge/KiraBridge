@@ -219,6 +219,31 @@ class Browser:
     async def text(self) -> str:
         return (await self._each("() => window.__kiraBridge.text()"))[0][1]
 
+    async def note(self, **values) -> dict:
+        return (await self._each("v => window.__kiraBridge.note(v)", values))[0][1]
+
+    async def pictures(self) -> dict:
+        return (await self._each("() => window.__kiraBridge.pictures()"))[0][1]
+
+    async def upload(self, code: str, files: list[Path]) -> None:
+        element, _ = await self.element(code)
+        await element.set_input_files([str(p) for p in files])
+
+    async def shrink(self, script: str, data: str, kind: str) -> str:
+        page = await self.new_page(own=True)
+        try:
+            return await page.evaluate(script, [data, kind])
+        finally:
+            await page.close()
+
+    async def show_page(self, html: str, picture: Path) -> str:
+        """A page of our own beside the site; returns where its picture lies."""
+        page = await self.new_page(own=True)
+        await page.set_content(html)
+        await page.bring_to_front()
+        await page.screenshot(path=str(picture), full_page=True)
+        return str(picture)
+
     async def set_overlay(self, show: bool) -> None:
         self.show = show
         for page in self.pages():

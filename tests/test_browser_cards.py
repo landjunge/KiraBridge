@@ -137,8 +137,16 @@ async def test_a_draft_goes_online_once_and_only_after_the_click(desk, site, tmp
     assert {k: sent[k] for k in AD} == {**AD, "preis": "1.250", "kategorie": "Audio & Hifi"}
     assert len(sent["bilder"]) == 3 and sent["typ"] == "O"
     # Published once: neither filling nor publishing starts again.
-    await refused(desk, "schon_veroeffentlicht", "anzeige.ausfuellen", entwurf=key)
-    await refused(desk, "schon_veroeffentlicht", "anzeige.veroeffentlichen", entwurf=key)
+    await refused(desk, "schon_abgeschickt", "anzeige.ausfuellen", entwurf=key)
+    await refused(desk, "schon_abgeschickt", "anzeige.veroeffentlichen", entwurf=key)
+    # Sent is not online: only the person's own list settles that.
+    assert done["ergebnis"]["eingereicht"] and "veroeffentlicht" not in done["ergebnis"]
+    states = []
+    for shown in ("Bald online", "Aktiv"):
+        site.ads["300101"]["zustand"] = shown
+        await ok(desk, "anzeigen.liste")
+        states.append((await ok(desk, "entwurf.lesen", entwurf=key))["status"])
+    assert states == ["eingereicht", "online"]
     listed = await ok(desk, "anzeigen.liste")
     assert "300101" in [a["anzeige"] for a in listed["anzeigen"]] and len(site.sent) == 1
 
@@ -162,6 +170,65 @@ async def test_no_and_a_changed_draft_publish_nothing(desk, site, tmp_path):
 
 
 @needs_browser
+async def test_a_second_ad_takes_nothing_from_the_first(desk, site, tmp_path):
+    await no_cookies(desk)
+    first = await draft(desk, tmp_path)
+    await ok(desk, "anzeige.ausfuellen", entwurf=first)
+    other = [png(tmp_path / f"lampe{i}.png", (200, i * 40, 10)) for i in range(2)]
+    second = (
+        await ok(
+            desk,
+            "entwurf.anlegen",
+            **{
+                **AD,
+                "titel": "Stehlampe Messing",
+                "kategorie": "Haus & Garten > Dekoration",
+                "zustand": "Neu",
+                "preis": "40",
+                "preisart": "Festpreis",
+                "versand": "Versand möglich",
+                "fotos": other[::-1],
+            },
+        )
+    )["entwurf"]
+    assert (await ok(desk, "anzeige.ausfuellen", entwurf=second))["offen"] == {}
+    page = desk.browser.page()
+    shown = await page.evaluate(
+        "() => ({titel: t.value, kategorie: kat, zustand, bilder: bilder.length,"
+        " preis: p.value, art: document.querySelector('[name=preisart]').value,"
+        " versand: document.querySelector('[name=v]:checked').value})"
+    )
+    assert shown == {
+        "titel": "Stehlampe Messing",
+        "kategorie": "Dekoration",
+        "zustand": "Neu",
+        "bilder": 2,
+        "preis": "40",
+        "art": "Festpreis",
+        "versand": "1",
+    }
+    # The photos themselves, in their order: the first one is the title picture.
+    pixel = await page.evaluate(
+        """async () => { const out = []; for (const b of bilder) { const i = new Image(); i.src = b;
+        await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1;
+        const x = c.getContext('2d'); x.drawImage(i, 0, 0, 1, 1);
+        out.push(x.getImageData(0, 0, 1, 1).data[1]) } return out }"""
+    )
+    assert abs(pixel[0] - 40) < 6 and pixel[1] < 6, pixel
+    # Other photos in the same draft: a fresh form again, not two more.
+    await ok(desk, "entwurf.aendern", entwurf=second, fotos=other[:1])
+    assert (await ok(desk, "anzeige.ausfuellen", entwurf=second))["offen"] == {}
+    assert await desk.browser.page().evaluate("() => bilder.length") == 1
+    # What the person typed is not thrown away unasked.
+    await ok(desk, "browser.oeffnen", seite="anzeige_aufgeben")
+    await desk.browser.page().fill("#t", "Von Hand")
+    said = await refused(desk, "formular_belegt", "anzeige.ausfuellen", entwurf=first)
+    assert "Von Hand" in said["hinweis"]
+    assert (await ok(desk, "anzeige.ausfuellen", entwurf=first, neu=True))["offen"] == {}
+    assert site.sent == []
+
+
+@needs_browser
 async def test_refusal_and_silence_of_the_site_are_told_apart(desk, site, tmp_path):
     await no_cookies(desk)
     key = await draft(desk, tmp_path)
@@ -175,7 +242,7 @@ async def test_refusal_and_silence_of_the_site_are_told_apart(desk, site, tmp_pa
     said = (await decide(desk, asked["freigabe"]))["ergebnis"]
     assert said["fehler"] == "unbestaetigt" and len(site.sent) == 1
     # Unclear is not free to repeat until the person or the list says so.
-    await refused(desk, "schon_veroeffentlicht", "anzeige.veroeffentlichen", entwurf=key)
+    await refused(desk, "schon_abgeschickt", "anzeige.veroeffentlichen", entwurf=key)
     assert len(site.sent) == 1
 
 

@@ -447,9 +447,9 @@ async def draft_change(desk, entwurf, status="", **values):
         raise Refused("wert_unbekannt", "status: nur 'entwurf' geht.")
     if not values and not status:
         raise Refused("angaben_falsch", "Nichts zu ändern angegeben.")
-    if draft["status"] == "veroeffentlicht" and not draft.get("aendert"):
+    if draft["status"] in ("eingereicht", "online") and not draft.get("aendert"):
         raise Refused(
-            "schon_veroeffentlicht",
+            "schon_abgeschickt",
             "Diese Anzeige ist online. Mit anzeigen.bearbeiten ändern.",
             anzeige=draft.get("anzeige"),
         )
@@ -468,7 +468,9 @@ async def draft_read(desk, entwurf):
 
 
 @card(
-    "entwurf.liste", "Alle Entwürfe mit dem, was noch fehlt", status="entwurf oder veroeffentlicht"
+    "entwurf.liste",
+    "Alle Entwürfe mit dem, was noch fehlt",
+    status="entwurf, eingereicht, unklar, online",
 )
 async def draft_list(desk, status=""):
     found = [
@@ -497,14 +499,11 @@ async def draft_preview(desk, entwurf):
     draft = desk.drafts.get(entwurf)
     await desk.browser.start()
     pictures = await drafts.ready_photos(draft, desk.photo_folder(), desk.browser)
-    page = await desk.browser.new_page(own=True)
-    await page.set_content(
-        page_html("Vorschau", drafts.body(draft, pictures), note="Noch nicht online.")
+    shown = await desk.browser.show_page(
+        page_html("Vorschau", drafts.body(draft, pictures), note="Noch nicht online."),
+        desk.folder / "vorschau.png",
     )
-    await page.bring_to_front()
-    path = desk.folder / "vorschau.png"
-    await page.screenshot(path=str(path), full_page=True)
-    return {**told(draft), "bild": str(path), "fotos_bereit": len(pictures)}
+    return {**told(draft), "bild": shown, "fotos_bereit": len(pictures)}
 
 
 # ---------------------------------------------------------------- publishing
@@ -515,18 +514,31 @@ def complaints(view: dict) -> list:
     ]
 
 
+async def written(desk, view: dict) -> str:
+    """What already stands in a form that no draft of ours was put into."""
+    said = [
+        str(e["wert"])[:60]
+        for f in ("titel", "beschreibung")
+        for e in site.named(view, site.NAMES[f], "feld")
+        if str(e.get("wert") or "").strip()
+    ]
+    count = (await desk.browser.pictures())["eigene"]
+    return ", ".join(said + ([f"{count} Fotos"] if count else []))
+
+
 @card(
     "anzeige.ausfuellen",
     "Entwurf in das Formular eintragen; es wird nichts veröffentlicht",
     "bedienen",
     entwurf="*z. B. e1",
+    neu="true: ein schon beschriebenes Formular verwerfen und frisch öffnen",
 )
-async def ad_fill(desk, entwurf):
+async def ad_fill(desk, entwurf, neu=False):
     draft = desk.drafts.get(entwurf)
     if draft["status"] != "entwurf" and not draft.get("aendert"):
         raise Refused(
-            "schon_veroeffentlicht",
-            "Dieser Entwurf ist schon online oder sein Ausgang unklar.",
+            "schon_abgeschickt",
+            "Dieser Entwurf ist schon abgeschickt oder sein Ausgang unklar.",
             status=draft["status"],
             anzeige=draft.get("anzeige"),
         )
@@ -539,10 +551,32 @@ async def ad_fill(desk, entwurf):
     view = None
     if desk.browser.active and desk.browser.allowed(desk.browser.active.url):
         view = await desk.browser.settle()
-    if not view or not site.named(view, site.NAMES["titel"], "feld"):
-        if draft.get("aendert"):
+        if not site.named(view, site.NAMES["titel"], "feld"):
+            view = None
+    # Every ad gets a form of its own: nothing of the ad before it, above all not its photos.
+    left = await desk.browser.note() if view else {}
+    same = left.get("entwurf") == entwurf and left.get("fotos") in (
+        None,
+        site.photo_mark(draft, files),
+    )
+    if draft.get("aendert"):
+        if left.get("entwurf") != entwurf:
             raise Refused("kein_formular", "Zuerst anzeigen.bearbeiten aufrufen.")
-        await desk.open_place("anzeige_aufgeben")
+    elif not same:
+        foreign = view and not left.get("entwurf") and await written(desk, view)
+        if foreign and fold(neu) not in ("true", "ja", "1"):
+            raise Refused(
+                "formular_belegt",
+                f"Im offenen Formular steht schon: {foreign}. neu=true verwirft es.",
+            )
+        if left.get("entwurf") or foreign or not view:
+            view = await desk.open_place("anzeige_aufgeben")
+            if found := await written(desk, view):
+                raise Refused(
+                    "formular_belegt",
+                    f"Die Seite bringt einen alten Entwurf mit: {found}. Bitte dort leeren.",
+                )
+    await desk.browser.note(entwurf=entwurf)
     result = await site.Form(desk.browser, draft, files).fill()
     # An error beside a field is the page's own word on what is wrong.
     view = await desk.browser.settle()
@@ -567,8 +601,8 @@ async def ad_publish(desk, entwurf):
     draft = desk.drafts.get(entwurf)
     if draft["status"] != "entwurf" and not draft.get("aendert"):
         raise Refused(
-            "schon_veroeffentlicht",
-            "Schon online oder Ausgang unklar: anzeigen.liste ansehen.",
+            "schon_abgeschickt",
+            "Schon abgeschickt oder Ausgang unklar: anzeigen.liste ansehen.",
             status=draft["status"],
             anzeige=draft.get("anzeige"),
         )
@@ -624,14 +658,16 @@ async def ad_publish(desk, entwurf):
                 number = site.NUMBER.search(view["url"])
                 number = number[1] if number else draft.get("anzeige")
                 desk.drafts.change(
-                    entwurf, status="veroeffentlicht", anzeige=number, aendert=False, ergebnis=now()
+                    entwurf, status="eingereicht", anzeige=number, aendert=False, ergebnis=now()
                 )
                 return {
                     "ok": True,
-                    "veroeffentlicht": True,
+                    "eingereicht": True,
+                    "online": "noch nicht bestätigt",
                     "anzeige": number,
                     "seite_meldet": site.DONE.search(said)[0][:200],
-                    "naechster_schritt": "anzeigen.liste zeigt, ob sie schon sichtbar ist.",
+                    "naechster_schritt": "Die Prüfung der Seite kann bis zu 24 Stunden dauern. "
+                    "anzeigen.liste zeigt, ob sie online ist. Nicht noch einmal abschicken.",
                 }
             errors = [e["name"] for e in view["elemente"] if e.get("fehler")]
             # An error that stood there before the click says nothing about this one.
@@ -663,11 +699,30 @@ async def ad_publish(desk, entwurf):
 
 
 # ---------------------------------------------------------------- own ads
+def reconcile(desk, ads: list[dict]) -> None:
+    """The person's own list settles what became of a draft that was sent."""
+    for draft in desk.drafts.all():
+        if draft["status"] not in ("eingereicht", "unklar"):
+            continue
+        hits = [a for a in ads if a["anzeige"] == draft.get("anzeige")] or [
+            a
+            for a in ads
+            if not draft.get("anzeige") and fold(a["titel"]) == fold(draft.get("titel", ""))
+        ]
+        if len(hits) == 1:
+            waiting = hits[0]["zustand"] in site.WAITING
+            state = "eingereicht" if waiting else "online"
+            if (draft["status"], draft.get("anzeige")) != (state, hits[0]["anzeige"]):
+                desk.drafts.change(draft["id"], status=state, anzeige=hits[0]["anzeige"])
+
+
 @card(
     "anzeigen.liste", "Eigene Anzeigen mit Preis und Zustand", zustand="z. B. aktiv oder reserviert"
 )
 async def ads_list(desk, zustand=""):
-    ads = [a for a in await desk.own() if not zustand or fold(zustand) in a["zustand"]]
+    every = await desk.own()
+    reconcile(desk, every)
+    ads = [a for a in every if not zustand or fold(zustand) in a["zustand"]]
     for ad in ads:
         ad["moeglich"] = [
             b["name"] for b in ad.pop("bedienung") if b["name"] and b["name"] != ad["titel"]
@@ -707,6 +762,7 @@ async def ad_edit(desk, anzeige):
                 "kategorie": site.UNCHANGED,
             }
         )
+    await desk.browser.note(entwurf=draft["id"])
     return {
         **told(draft),
         "anzeige": str(anzeige),
