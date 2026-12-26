@@ -93,18 +93,25 @@ class KirosAdapter(UnsupportedAdapter):
         above = old[-2] if len(old) > 1 else None
         if above is not None and start > 0 and new[start - 1] != above:
             return False
-        return _typed(new) == text
+        # Preserve internal spaces even when the last cell of a row is a space.
+        screen, _ = display_text(raw)
+        return "".join(screen.rstrip().split("\n")[start:]) == PROMPT_ROW + text
 
     def paste_source(self, text):
-        # Terminal soft-wraps long rows; compare the changed tail without row breaks.
+        # Match only the latest prompt. A substring in unrelated output
+        # or a partial line followed by a working indicator is not an echo.
         return (
-            "\nfunction observedPaste(before, after) {"
-            "const a=Array.from(before), b=Array.from(after);"
-            "let first=0, endA=a.length, endB=b.length;"
-            "while(first<endA && first<endB && a[first]===b[first]) first++;"
-            "while(endA>first && endB>first && a[endA-1]===b[endB-1]) {endA--;endB--;}"
-            "const changed=b.slice(first,endB).join('').replace(/\\n/g,'');"
-            f"return changed.includes({json.dumps(text)});"
+            "\nfunction observedPaste(before, after, columns) {"
+            r"if(!/(?:^|\n)kiros>\s*$/.test(before))return false;"
+            r"const rows=after.replace(/\r\n/g,'\n').trimEnd().split('\n');"
+            r"let i=rows.length-1;while(i>=0&&!/^kiros>(?: |$)/.test(rows[i]))i--;"
+            "if(i<0)return false;"
+            "const tail=rows.slice(i);"
+            "if(tail.length>1&&(!Number.isInteger(columns)||columns<20||columns>4096"
+            r"||tail.slice(0,-1).some(row=>/^[ -~]*$/.test(row)&&row.length!==columns)))"
+            "return false;"
+            r"const line=tail.join('\n').replace(/\n/g,'');"
+            f"return line==='kiros> '+{json.dumps(text)};"
             "}\n"
         )
 

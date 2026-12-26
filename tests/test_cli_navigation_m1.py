@@ -588,3 +588,54 @@ async def test_lost_escape_reply_is_unknown_and_replay_never_repeats_or_sends_te
         assert task["state"] == "unknown", task
         assert bridge.submit("chatgpt", value, "")["state"] == "unknown"
     assert transport["literal_calls"] == [("escape", None)]
+
+
+EDIT_HINT = "  esc again to edit previous message\n"
+LATEST = "  enter/esc latest · ? shortcuts                     ⚠ 2 warnings · f2 to view\n"
+CLIPPED = "last transcript line\n              ↓ Back to bottom · esc \n\n› " + FOOTER + LATEST
+
+
+@pytest.mark.parametrize("scrolled", [False, True])
+async def test_empty_codex_after_escape_is_submitted_once(key_visible, scrolled):
+    bridge, transport, row, observed = key_visible
+    empty = "› " + FOOTER + EDIT_HINT
+    args = await observed(CLIPPED if scrolled else empty)
+    args.pop("key")
+    args.update(text="check input", submit=True, require_idle=True, expected_agent_pid=901)
+    await install_escape(bridge, transport, empty)
+    transport["footer"] = FOOTER
+    result = await bridge.execute(
+        {
+            "id": "escape-then-prompt",
+            "principal": "chatgpt",
+            "operation": "session.input",
+            "args": args,
+        },
+        noop,
+        noop,
+    )
+    assert result["return_sent"] and result["insertion_verified"]
+    assert transport["literal_calls"] == ([("escape", None)] if scrolled else []) + [
+        ("paste", "check input"),
+        ("return", None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "› \n" + EDIT_HINT,
+        "› " + FOOTER + EDIT_HINT + "Approval required\n",
+        CLIPPED.replace("› ", "› draft"),
+        CLIPPED.replace("2 warnings", "0 warnings"),
+        "Approval required\n" + CLIPPED,
+    ],
+)
+async def test_unknown_escape_combinations_cannot_auto_navigate(key_visible, text):
+    bridge, transport, _, observed = key_visible
+    await observed(text)
+    state = await bridge.visible_handoffs.binding_readiness(
+        "chatgpt", "codex", bridge.config.visible_handoffs.bindings["codex"], {"text": text}
+    )
+    assert not state["ready"] and "return_to_input" not in state["allowed_actions"]
+    assert not transport["literal_calls"]

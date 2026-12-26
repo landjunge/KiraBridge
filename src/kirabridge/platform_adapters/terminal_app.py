@@ -113,6 +113,37 @@ async def _kiros_pids(pids):
     return await _interpreter_pids(pids, _KIROS_ARGS)
 
 
+def _gemini_launchers(rows):
+    """Gemini 0.37 pauses stdin and relaunches the same entry point via Node.
+
+    Only collapse the exact foreground wrapper pair. Independent CLI roots,
+    multiple children and differing arguments must remain ambiguous.
+    """
+    by_tty = {}
+    for pid, (_, _, _, tty, _) in rows.items():
+        by_tty.setdefault(tty, []).append(pid)
+    launchers = set()
+    for tty, ids in by_tty.items():
+        if len(ids) != 2 or not re.fullmatch(r"ttys[0-9]+", tty):
+            continue
+        for child in ids:
+            parent, group, front, _, args = rows[child]
+            if parent not in ids or parent == child or group != parent or front != parent:
+                continue
+            _, pgid, active, _, command = rows[parent]
+            if pgid != parent or active != parent or not command.startswith("node "):
+                continue
+            binary, _, argv = args.partition(" ")
+            if (
+                binary.startswith("/")
+                and binary.endswith("/node")
+                and argv == command[5:]
+                and _GEMINI_ARGS.fullmatch(command)
+            ):
+                launchers.add(parent)
+    return launchers
+
+
 async def _interpreter_pids(pids, pattern):
     """Match only the installed CLI entry point, never a project argument."""
     if not pids:
@@ -122,7 +153,7 @@ async def _interpreter_pids(pids, pattern):
         child = await asyncio.create_subprocess_exec(
             "/bin/ps",
             "-o",
-            "pid=,args=",
+            "pid=,ppid=,pgid=,tpgid=,tty=,args=" if pattern is _GEMINI_ARGS else "pid=,args=",
             "-p",
             ",".join(str(pid) for pid in sorted(pids)),
             stdout=asyncio.subprocess.PIPE,
@@ -139,12 +170,26 @@ async def _interpreter_pids(pids, pattern):
             except BridgeError:
                 pass
     found = set()
+    gemini_rows = {}
     # Arguments are matched only; they are never stored or logged.
     for line in output[:1048576].decode("utf-8", errors="replace").splitlines():
         pid, _, args = line.strip().partition(" ")
+        if pattern is _GEMINI_ARGS:
+            fields = line.split(None, 5)
+            if len(fields) != 6 or not all(v.isdigit() for v in fields[:3]):
+                continue
+            pid, parent, group, front, tty, args = fields
+            if int(pid) in pids and pattern.fullmatch(args):
+                gemini_rows[int(pid)] = (
+                    int(parent),
+                    int(group),
+                    int(front) if front.isdigit() else -1,
+                    tty,
+                    args,
+                )
         if pid.isdigit() and int(pid) in pids and pattern.fullmatch(args.strip()):
             found.add(int(pid))
-    return frozenset(found)
+    return frozenset(found - _gemini_launchers(gemini_rows))
 
 
 def _process_catalog_invalid(reason):
@@ -1005,6 +1050,15 @@ class TerminalAppTransport:
     def native_screen_guard(expected_screen, *, composer_only=False):
         if expected_screen is None:
             return ""
+        if composer_only == "kiros":
+            # The REPL owns only the final line. A previous TUI's modal
+            # text can still be in scrollback. Pin the entire observed tail
+            # rather than parsing those old controls as a live dialog.
+            from kirabridge.cli_adapters._legacy_readiness import composer_field
+
+            if composer_field("kiros", expected_screen) is None:
+                raise BridgeError("visible_target_unknown", "No current KirOS prompt")
+            composer_only = False
         if isinstance(composer_only, str):
             from kirabridge.cli_adapters.rendering import native_composer_guard
 

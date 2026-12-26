@@ -50,6 +50,7 @@ def test_captured_empty_placeholder_is_ready_and_typed_text_blocks():
     "placeholder",
     [
         "Ask anything...",
+        'Ask anything… "Fix a TODO in the codebase"',
         'Ask anything... "Fix broken tests"',
         'Ask anything... "Explain how authentication works"',
         'Ask anything... "How do environment variables work here?"',
@@ -65,6 +66,7 @@ def test_documented_empty_placeholders_are_recognized(placeholder):
     [
         'Ask anything... "a user typed this exact sentence"',
         "Ask anything... trailing",
+        'Ask anything… "keep this draft"',
         "hello probe",
     ],
 )
@@ -74,8 +76,9 @@ def test_unknown_or_real_text_is_never_accepted_as_empty(typed):
     assert not result["input_empty"]
 
 
-def test_shell_mode_is_unknown_not_an_empty_prompt_composer():
-    result = observe(frame('Run a command... "ls -la"'))
+@pytest.mark.parametrize("dots", ["...", "…"])
+def test_shell_mode_is_unknown_not_an_empty_prompt_composer(dots):
+    result = observe(frame(f'Run a command{dots} "ls -la"'))
     assert result["state"] == "unknown" and not result["input_empty"]
     assert result["reason"] == "opencode_shell_mode"
 

@@ -88,7 +88,21 @@ class ExtraTuiAdapter(UnsupportedAdapter):
     def observe(self, raw, binding, protocol=None):
         field = composer_field(self.name, raw)
         if field is None:
-            return {**super().observe(raw, binding), "reason": "prompt_not_found"}
+            # A login or trust dialog is not a request for another paste.
+            # Only classify otherwise unrecognized frames, never authorize a key.
+            tail = "\n".join(raw.rstrip().splitlines()[-24:])
+            reason = "prompt_not_found"
+            if "Do you trust the files in this folder?" in tail:
+                reason = "cli_folder_trust_required"
+            elif (
+                self.name == "gemini"
+                and "No authentication method selected." in tail
+                and "Sign in with Google" in tail
+            ) or (
+                self.name == "copilot" and "Please use /login to sign in to use Copilot" in tail
+            ):
+                reason = "cli_sign_in_required"
+            return {**super().observe(raw, binding), "reason": reason}
         busy = bool(_BUSY.search(raw.rstrip().split("\n\n")[-1]))
         state = "input_not_empty" if field else "working" if busy else "ready"
         return {

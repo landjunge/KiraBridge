@@ -74,25 +74,115 @@ def field_digest(rows):
     return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 
+def prior_echo_absent(target, raw, text):
+    """Exclude even old padded, styled or wrapped echoes. Never use this for positive proof."""
+    from kirabridge.cli_adapters._legacy_readiness import display_text
+
+    screen, controls = display_text(raw)
+    compact = "".join(text.split())
+    return bool(compact and not controls and compact not in "".join(screen.split()))
+
+
+def _history_entry(rows, text, *, codex):
+    """Only complete, unambiguous rows. Do not guess missing whitespace or soft wraps."""
+    lines = text.split("\n")
+    if text.strip() != text or any(
+        not line or not line.isprintable() or line.rstrip() != line for line in lines
+    ):
+        return False
+    markers = ("›", "»") if codex else ("❯",)
+    offsets = [i for i, row in enumerate(rows) if row.lstrip().startswith(markers)]
+    if not offsets:
+        return False
+    starts = ("› ",) if codex else ("❯ ", "❯ ")
+    first = tuple(marker + lines[0] for marker in starts)
+    last = offsets[-1]
+    if rows[last].rstrip() not in first or sum(rows[i].strip() in first for i in offsets) != 1:
+        return False
+    end = last + len(lines)
+    if [row.rstrip() for row in rows[last + 1 : end]] != ["  " + s for s in lines[1:]]:
+        return False
+    if end == len(rows):
+        return not codex  # Claude's composer separator immediately follows the history.
+    return not rows[end].strip() or (not codex and rows[end].startswith("⏺ "))
+
+
 def codex_transcript(raw, text):
-    """Match only the last complete single-line history prompt above the live widget."""
+    """Match only the last complete history prompt above the live widget."""
     from kirabridge.cli_adapters._legacy_readiness import display_text, input_view
 
     screen, controls = display_text(raw)
     widget = input_view("codex", screen)
-    if controls or not widget or not text or text.strip() != text or len(text.splitlines()) != 1:
+    if controls or not widget or not text or text.strip() != text:
         return False
-    rows = screen[: -len(widget)].splitlines()
-    markers = [i for i, row in enumerate(rows) if row.lstrip().startswith(("›", "»"))]
-    if not markers:
+    return _history_entry(screen[: -len(widget)].splitlines(), text, codex=True)
+
+
+def _kiros_transcript(raw, text):
+    """KirOS prints a dedicated working row once the REPL consumes the line."""
+    from kirabridge.cli_adapters._legacy_readiness import display_text
+    from kirabridge.cli_adapters.kiros import _WORKING, PROMPT, PROMPT_ROW
+
+    screen, controls = display_text(raw)
+    rows = screen.rstrip().split("\n")
+    if controls or not text or "\n" in text:
         return False
-    last = markers[-1]
-    return (
-        last + 1 < len(rows)
-        and not rows[last + 1].strip()
-        and rows[last].rstrip() == "› " + text
-        and sum(rows[i].strip() == "› " + text for i in markers) == 1
-    )
+    if rows[-1] == PROMPT:
+        rows.pop()
+    elif not _WORKING.fullmatch(rows[-1]):
+        return False
+    prompts = [i for i, row in enumerate(rows) if row == PROMPT or row.startswith(PROMPT_ROW)]
+    matches = []
+    for start, end in zip(prompts, prompts[1:] + [len(rows)], strict=False):
+        for i in range(start + 1, end):
+            if _WORKING.fullmatch(rows[i].rstrip()):
+                if all(rows[start:i]) and "".join(rows[start:i]).rstrip() == PROMPT_ROW + text:
+                    matches.append(start)
+                break
+    return bool(prompts and matches == [prompts[-1]])
+
+
+def _provider_refusal(target, raw, text):
+    """Distinguish a submitted turn rejected upstream from an unsent draft."""
+    import re
+
+    from kirabridge.cli_adapters._legacy_readiness import display_text
+
+    if target not in {"qwen", "opencode"} or not text or "\n" in text or text.strip() != text:
+        return None
+    screen, controls = display_text(raw)
+    if controls:
+        return None
+    rows = [line.strip() for line in screen.splitlines()]
+    marker = ("> " if target == "qwen" else "┃  ") + text
+    if rows.count(marker) != 1:
+        return None
+    index = rows.index(marker)
+    tail = rows[index + 1 :]
+    if target == "qwen":
+        if (
+            tail
+            and tail[0].startswith("✕ [API Error: membership required:")
+            and not any(
+                r.startswith("> ")
+                and r
+                not in {
+                    ">   Type your request, or /usage",
+                    ">   Type your message or @path/to/file",
+                }
+                for r in tail
+            )
+        ):
+            return "membership_required"
+    elif (
+        index > 0
+        and rows[index - 1] == "┃"
+        and tail[:2] == ["┃", ""]
+        and any(re.search(r"Free limit reached +esc$", r) for r in tail[2:5])
+        and any("You've used today's free messages." in r for r in tail[3:7])
+    ):
+        return "free_limit_reached"
+    return None
 
 
 async def follow_prompt(bridge, principal, task_id, arguments):
@@ -131,10 +221,11 @@ async def follow_prompt(bridge, principal, task_id, arguments):
         for pid, identity in ids.items():
             if await bridge.sessions.terminal_app.process_identity(pid, detailed=True) != identity:
                 raise BridgeError("visible_target_changed", "Process changed during read")
-    frame = composer(view["text"]) if target == "claude" else None
+    frame = composer(view["text"]) if target in {"claude", "local"} else None
     edit = edit_state(target, view["text"], binding, view.get("input_readiness") or {})
     text = args["text"]
     stage = "unconfirmed"
+    refusal = None
     if (
         edit
         and edit.field
@@ -143,33 +234,37 @@ async def follow_prompt(bridge, principal, task_id, arguments):
     ):
         stage = "still_visible_in_input"
     elif (
-        target == "codex"
-        and edit
-        and not edit.field
-        and receipt["insertion_verified"]
-        and observed.get("prior_echo_absent") is True
-        and codex_transcript(view["text"], text)
-    ):
-        stage = "matching_transcript_entry"
-    elif (
         frame
         and edit
         and receipt["insertion_verified"]
-        and text.strip() == text
-        and "\n" not in text
+        and "field_digest" not in observed
+        and typed(frame[1]) == text
     ):
-        above, rows, _ = frame
-        if "field_digest" not in observed and typed(rows) == text:
-            stage = "still_visible_in_input"
-        elif not typed(rows) and observed.get("prior_echo_absent") is True:
-            prompts = [s.rstrip() for s in above if s.startswith(("❯ ", "❯ "))]
-            if prompts and prompts[-1][2:] == text and sum(s[2:] == text for s in prompts) == 1:
+        stage = "still_visible_in_input"
+    elif (
+        receipt["insertion_verified"]
+        and (receipt["return_observed"] or observed.get("phase") == "submitting")
+        and observed.get("prior_echo_absent") is True
+        and not view.get("truncated")
+        and not view.get("output_truncated")
+        and (observed.get("history_baseline") == 1 or ("\n" not in text and target != "kiros"))
+    ):
+        refusal = _provider_refusal(target, view["text"], text)
+        if refusal:
+            stage = "provider_refused"
+        elif target == "kiros" and _kiros_transcript(view["text"], text):
+            stage = "matching_transcript_entry"
+        elif edit and not edit.field:
+            if target == "codex" and codex_transcript(view["text"], text):
+                stage = "matching_transcript_entry"
+            elif frame and _history_entry(frame[0], text, codex=False):
                 stage = "matching_transcript_entry"
     return {
         **view,
         "prompt_observation": {
             "task_id": task_id,
             "stage": stage,
+            **({"provider_error": refusal} if refusal else {}),
             "automatic_retry": False,
             "return_observed": receipt["return_observed"],
             "execution_confirmed": False,

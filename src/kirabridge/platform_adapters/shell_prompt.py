@@ -45,4 +45,9 @@ def empty_shell_prompt(text):
         if prefix and not _prompt_sp_prefix(prefix):
             return False
         return bool(re.fullmatch(_ARROW, line[arrow:]))
+    # After an alternate-screen CLI exits, Terminal may retain blank cells,
+    # zsh's PROMPT_SP marker and the default macOS prompt on a single row.
+    # No text before the marker or padding after the prompt is admissible.
+    if re.fullmatch(r" {1,4096}% {2,4096}[\w.-]+@[\w.-]+ [^\s%$#]{1,240} % ", line):
+        return True
     return bool(re.fullmatch(r"[^\n%$#]{1,240}[%$#] ", line))

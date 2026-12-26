@@ -99,6 +99,23 @@ class CodexAdapter:
             base = legacy.assess(self.name, normalized, binding, protocol)
             if base["ready"] and base["input_empty"]:
                 kind = "copy"
+        # A clipped transcript may have no blank line before the overlay.
+        # Enter navigates here. Only offer the guarded Escape for this exact
+        # empty composer and the paired latest/shortcuts footer.
+        transcript, _, overlay = block.rpartition("\n")
+        if (
+            not kind
+            and overlay.strip() == "↓ Back to bottom · esc"
+            and not legacy._DIALOG.search(transcript)
+            and re.fullmatch(binding.ready_pattern, lines[0].strip())
+            and len(footer) == 2
+            and re.fullmatch(r"GPT-\S+ [^·\n]+ · [^\n]+", footer[0])
+            and re.fullmatch(
+                r"enter/esc latest · \? shortcuts(?:[ \t]+⚠ [1-9][0-9]* warnings? · f2 to view)?",
+                footer[1],
+            )
+        ):
+            kind = "transcript"
         if not kind and re.fullmatch(r"↓ Back to bottom · esc", block.strip()):
             # Exact current UI control, not an assumed user scroll or free warning row.
             if footer and re.fullmatch(

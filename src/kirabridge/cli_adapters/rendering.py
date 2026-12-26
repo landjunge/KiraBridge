@@ -12,7 +12,13 @@ from pathlib import Path
 
 from kirabridge.bridge_core.models import BridgeError
 
-from ._legacy_readiness import codex_model_footer, display_text, input_view, stalled_goal_footer
+from ._legacy_readiness import (
+    CODEX_EDIT_HINT,
+    codex_model_footer,
+    display_text,
+    input_view,
+    stalled_goal_footer,
+)
 
 
 def _without_viewport_padding(suffix):
@@ -39,7 +45,7 @@ def _without_empty_composer_hint(suffix):
     rows = suffix.split("\n")
     if (
         len(rows) >= 2
-        and re.fullmatch(r"[ \t]*← for agents · \? for shortcuts", rows[-1])
+        and rows[-1].lstrip(" \t") in {"← for agents · ? for shortcuts", CODEX_EDIT_HINT}
         and codex_model_footer(rows[-2].lstrip(" \t"))
     ):
         # Operate only on the already-separated, pre-paste footer. Never strip
@@ -504,6 +510,7 @@ def canonical_codex_title(raw, cwd, title):
         end -= 1
     if end and rows[end - 1].strip() in {
         "← for agents · ? for shortcuts",
+        CODEX_EDIT_HINT,
         "← for agents · esc to interrupt",
         "tab to queue message",
     }:
@@ -599,6 +606,18 @@ function widget(screen) {
  let start, end, field;
  if(kind==='claude'||kind==='qwen'){
    const prompt=kind==='claude'?/^\s*❯/:/^> /;
+   if(kind==='qwen' && __INLINE_QWEN__){
+     const n=last(/\S/);
+     if(n>=3 && __QWEN_MODEL__.test(rows[n].trim())){
+       const top=rows[n-3].trimStart(), line=rows[n-2].trimStart(), bottom=rows[n-1].trimStart();
+       if(/^─{10,}$/.test(top)&&top.length===bottom.length&&/^> /.test(line)&&
+          __QWEN_MODE__.test(bottom)&&!modal.test(rows[n])){
+         const above=rows.slice(0,n-3).join('\n').trimEnd().split(/\n[ \t]*\n/).pop();
+         if(modal.test(above))return null;
+         return {raw:rows.slice(n-3,n+1),field:line.slice(2).replace(/ \u200b$/,'')};
+       }
+     }
+   }
    start=last(prompt)-1;
    if(start<0||!rule.test(rows[start]))return null;
    end=start+2;
@@ -669,7 +688,15 @@ def _widget_source(target):
             "\nfunction widget(screen){const field=extraField(screen);"
             "return field===null?null:{field};}\n"
         )
-    source = _NATIVE_FIELD
+    from .qwen import _INLINE_MODE, _MODEL
+
+    source = _NATIVE_FIELD.replace("__INLINE_QWEN__", json.dumps(target == "qwen"))
+    source = source.replace(
+        "__QWEN_MODEL__", "new RegExp(" + json.dumps("^" + _MODEL.pattern + "$") + ")"
+    )
+    source = source.replace(
+        "__QWEN_MODE__", "new RegExp(" + json.dumps("^" + _INLINE_MODE.pattern + "$") + ",'i')"
+    )
     for marker, pattern in (
         ("__STATUS__", "^" + STATUS_ROW + "$"),
         ("__DIALOG__", _DIALOG.pattern),
@@ -735,6 +762,10 @@ def native_paste_source(target, expected_screen, text):
     draft = composer_field(target, expected_screen)
     if draft is None:
         raise BridgeError("visible_target_unknown", "No current CLI composer")
+    if target == "kiros" and not draft:
+        # A REPL echo may span rows that cannot safely be treated as an
+        # editable widget. Verify this paste against the full requested line.
+        return adapter.paste_source(text)
     special = (
         adapter.paste_source(text) if not draft and target not in {"gemini", "copilot"} else None
     )

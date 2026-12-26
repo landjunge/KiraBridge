@@ -112,14 +112,15 @@ async def execute(
         approved = approved or release()
         follow_evidence = {}
         if args.expected_agent_pid:
-            from kirabridge.prompt_receipt import selection_digest
+            from kirabridge.prompt_receipt import prior_echo_absent, selection_digest
 
             selection = bridge.sessions.current_selection()
             if selection and selection[2]:
                 follow_evidence = {
                     "selection_digest": selection_digest(selection[2]),
                     "adapter": target,
-                    "prior_echo_absent": approved.text not in current["text"],
+                    "prior_echo_absent": prior_echo_absent(target, current["text"], approved.text),
+                    "history_baseline": 1,
                 }
 
         def evidence(**details):
@@ -295,20 +296,39 @@ async def execute(
                         cwd=before_cwd,
                         **verifier_options,
                     )
+            wrapped_kiros = False
             if edit is not None:
                 latest = await bridge.visible_handoffs.binding_readiness(
                     principal, target, binding, view
                 )
                 after = edit_state(target, view["text"], binding, latest)
-                if submit and (
-                    not after
-                    or after.working
+                # KirOS is a one-line REPL. Only this verified paste can prove
+                # that rows below its prompt belong to the same input. Keep
+                # arbitrary old transcript rows ineligible for standalone edits.
+                wrapped_kiros = (
+                    target == "kiros"
+                    and literal
+                    and verified
+                    and not draft
+                    and not after
+                    and state.get("ready")
+                    and latest.get("state") == "input_not_empty"
+                    and latest.get("protocol") is None
+                    and args.intent == "literal"
+                )
+                if (
+                    submit
+                    and not wrapped_kiros
                     and (
-                        args.require_idle
-                        or not bridge.config.visible_handoffs.allow_interim_messages
+                        not after
+                        or after.working
+                        and (
+                            args.require_idle
+                            or not bridge.config.visible_handoffs.allow_interim_messages
+                        )
+                        or args.intent == "interim"
+                        and not after.working
                     )
-                    or args.intent == "interim"
-                    and not after.working
                 ):
                     verified = False
             if verified and edit is not None and after and after.field and follow_evidence:
@@ -356,7 +376,8 @@ async def execute(
                     args.pane_id,
                     args.expected_pid,
                     expected_screen=view["text"],
-                    **({"composer_only": target} if edit is not None else {}),
+                    # Pin the complete buffer tail for a verified REPL wrap.
+                    **({"composer_only": target} if edit is not None and not wrapped_kiros else {}),
                 )
                 result = {**result, "return_sent": True}
                 await progress(

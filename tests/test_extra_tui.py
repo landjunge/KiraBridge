@@ -85,3 +85,41 @@ def test_extra_tui_native_field(renderer):
         False,
         False,
     ]
+
+
+def test_gemini_relaunch_requires_one_matching_foreground_pair():
+    from kirabridge.platform_adapters.terminal_app import _gemini_launchers
+
+    args = "node --no-warnings=DEP0040 /usr/local/bin/gemini"
+    parent = (5, 10, 10, "ttys005", args)
+    child = (10, 10, 10, "ttys005", "/usr/local/bin/" + args)
+    assert _gemini_launchers({10: parent, 12: child}) == {10}
+    for other in (
+        (5, *child[1:]),
+        (10, 12, 12, *child[3:]),
+        (10, 10, 99, *child[3:]),
+        (*child[:3], "ttys006", child[-1]),
+        (*child[:-1], child[-1] + " --resume"),
+    ):
+        assert not _gemini_launchers({10: parent, 12: other})
+    assert not _gemini_launchers({10: parent, 12: child, 13: child})
+
+
+@pytest.mark.parametrize(
+    "target, screen, reason",
+    [
+        (
+            "gemini",
+            "Sign in with Google\nNo authentication method selected.",
+            "cli_sign_in_required",
+        ),
+        ("grok", "Click to copy sign-in URL\nWaiting for approval…", "cli_sign_in_required"),
+        ("copilot", "Please use /login to sign in to use Copilot", "cli_sign_in_required"),
+        ("gemini", "Do you trust the files in this folder?", "cli_folder_trust_required"),
+        ("copilot", "Do you trust the files in this folder?", "cli_folder_trust_required"),
+    ],
+)
+def test_external_decisions_never_offer_input(target, screen, reason):
+    state = adapter_for(target).observe(screen, None)
+    assert state["reason"] == reason
+    assert not state["ready"] and not state["allowed_actions"]

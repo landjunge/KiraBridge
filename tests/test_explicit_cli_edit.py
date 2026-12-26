@@ -441,3 +441,35 @@ async def test_claude_stale_reference_recovers_only_before_return(monkeypatch):
         expected_screen="draft",
         identity_guard={1: "a"},
     )
+
+
+async def test_unreserved_edit_rechecks_field_without_redundant_preflight(key_visible, monkeypatch):  # noqa: F811
+    bridge, transport, row, _ = key_visible
+    configure(bridge, row, "codex")
+    transport["text"] = frame("codex", "")
+    checks = []
+    original = bridge.visible_handoffs.check_target
+
+    async def check(*args, **kwargs):
+        checks.append("read")
+        return await original(*args, **kwargs)
+
+    async def insert(pane, text, **guards):
+        assert checks == ["read"]
+        assert guards["expected_screen"] == transport["text"]
+        assert guards["composer_only"] == "codex"
+        transport["text"] = frame("codex", text)
+
+    monkeypatch.setattr(bridge.visible_handoffs, "check_target", check)
+    monkeypatch.setattr(bridge.sessions.terminal_app, "insert", insert)
+    result = await send(
+        bridge,
+        dict(
+            pane_id=row["pane_id"],
+            expected_pid=900,
+            expected_agent_pid=901,
+            text="probe",
+            submit=False,
+        ),
+    )
+    assert result["insertion_verified"] and not result["submitted"]

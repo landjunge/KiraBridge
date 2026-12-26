@@ -15,6 +15,10 @@ class GrokBuildAdapter:
 
     def observe(self, raw, binding, protocol=None):
         result = legacy.assess(self.name, raw, binding, protocol)
+        if result["reason"] == "prompt_not_found":
+            tail = "\n".join(raw.rstrip().splitlines()[-24:])
+            if "Click to copy sign-in URL" in tail and "Waiting for approval…" in tail:
+                result["reason"] = "cli_sign_in_required"
         return {
             **result,
             "ui_state": "composer" if result["ready"] else "unknown",
