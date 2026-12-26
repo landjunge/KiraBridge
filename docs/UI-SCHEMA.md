@@ -638,6 +638,13 @@ Manual KirOS input requires the selected pane and an active visible key window w
 
 OpenRouter model choices expose configured paid routes in blocked_models with reason tollgate_required. Only verified free routes are selectable on rc88.
 
+### Family-Programm im Showbox-Panel
+
+Das Panel `/showbox-panel` hat die Reiter Programm (Kampagnen-Player mit Kampagnenverwaltung),
+Filme (alle Canvas-Demos in Zufallsfolge, Pause/zurück/weiter, bei reduzierter Bewegung angehalten),
+Hilfe (durchsuchbare Liste), News (datiert, mit Quelle) und Extras (Uhr, eigene MP3). Hilfe und News
+werden erst beim Öffnen des Reiters geladen. Die Module stammen unverändert aus KirasShowbox.
+
 ### Showbox-Aktivhilfe im KiraBridge-Browser · Referenz
 
 Die isolierte Browser-Referenz wird am bestehenden KiraBridge-Console-Endpunkt

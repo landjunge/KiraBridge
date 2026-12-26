@@ -1,0 +1,61 @@
+{
+  "stand": "2026-12-26",
+  "meldungen": [
+    {
+      "datum": "2026-12-26",
+      "produkt": "KiraBridge",
+      "titel": "Aufträge an ChatGPT genauer belegt",
+      "text": "Die Zustellung an CLI-Werkzeuge wird geprüft, das Lesen in Terminal.app läuft stabiler. Stand ist als Kandidat RC97 gekennzeichnet.",
+      "quelle": "https://github.com/landjunge/KiraBridge/pull/589"
+    },
+    {
+      "datum": "2026-12-25",
+      "produkt": "KiraBridge",
+      "titel": "Symbole auf den App-Karten",
+      "text": "App-Karten zeigen jetzt das Symbol der jeweiligen App.",
+      "quelle": "https://github.com/landjunge/KiraBridge/commits/main"
+    },
+    {
+      "datum": "2026-12-24",
+      "produkt": "KiraBridge",
+      "titel": "Version auf 0.8.0 RC96 gesetzt",
+      "text": "Agentensitzungen sind wieder erreichbar; Logic-Spursteuerung und Kartenlesen wurden repariert.",
+      "quelle": "https://github.com/landjunge/KiraBridge/commits/main"
+    },
+    {
+      "datum": "2026-12-23",
+      "produkt": "ThreadDesk",
+      "titel": "Graphgröße bleibt messbar",
+      "text": "Die Graphansicht ermittelt ihre Größe auch, wenn WebKit Animationen pausiert.",
+      "quelle": "https://github.com/landjunge/ThreadDesk/pull/186"
+    },
+    {
+      "datum": "2026-12-22",
+      "produkt": "4AllPass",
+      "titel": "Zeitstempel bei Server-Schreibvorgängen",
+      "text": "Fehlende Erstellungszeiten werden unter PostgreSQL nachgetragen.",
+      "quelle": "https://github.com/landjunge/4AllPass/commits/main"
+    },
+    {
+      "datum": "2026-12-22",
+      "produkt": "Agent Authority",
+      "titel": "Arbeitskennungen aus KiraBridge sichtbar",
+      "text": "Ausdrücklich gemeldete KiraBridge-Arbeits-IDs erscheinen in den Ablaufbelegen.",
+      "quelle": "https://github.com/landjunge/AgentAuthority/commits/master"
+    },
+    {
+      "datum": "2026-12-21",
+      "produkt": "TollGate",
+      "titel": "Budgetreservierungen nacheinander",
+      "text": "Reservierungen je Projekt werden nacheinander verarbeitet; Sendungen warten auf den endgültigen Beleg.",
+      "quelle": "https://github.com/landjunge/TollGate/commits/main"
+    },
+    {
+      "datum": "2026-12-21",
+      "produkt": "4AllPass",
+      "titel": "Windows-Installer wiederhergestellt",
+      "text": "Der Windows-Installer baut wieder, mit nativer Fensterverriegelung.",
+      "quelle": "https://github.com/landjunge/4AllPass/commits/main"
+    }
+  ]
+}
