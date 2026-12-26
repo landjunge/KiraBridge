@@ -294,6 +294,12 @@ class TerminalAppTransport:
         if guard is not None:
             guard()
         await self.desktop.require_interactive()
+        if not mutation:
+            from kirabridge.platform_adapters.terminal_reader import reader_for
+
+            if pair := reader_for(self, source):
+                reader, command = pair
+                return await reader.observe(command)
         child = await asyncio.create_subprocess_exec(
             "/usr/bin/osascript",
             "-l",
@@ -483,33 +489,13 @@ class TerminalAppTransport:
         async with self._catalog_lock:
             return await self._native_catalog()
 
-    async def _native_catalog(self, target_tty=None):
-        # The process list is independent of the Terminal.app window/tab query below;
-        # run both concurrently instead of paying their latency one after the other.
-        ps_task = asyncio.create_task(
-            self._ps_catalog(target_tty) if target_tty is not None else self._ps_catalog()
-        )
-        try:
-            if target_tty is not None:
-                # A delayed process read must not leave us with an old window snapshot.
-                output, status = await ps_task
-                if status == 1 and not output:
-                    try:
-                        os.stat("/dev/" + target_tty)
-                    except FileNotFoundError:
-                        raise BridgeError(
-                            "session_selection_changed", "Selected terminal no longer exists"
-                        ) from None
-                    except OSError:
-                        pass  # Preserve process failure when absence is unproven.
-                if status != 0:
-                    raise _process_catalog_invalid("process_failed")
-            target = "/dev/" + target_tty if target_tty is not None else None
-            rows = await self.native(
-                "const targetTTY = "
-                + json.dumps(target)
-                + ";\n"
-                + r"""const app = Application("Terminal");
+    @staticmethod
+    def catalog_source(target):
+        return (
+            "const targetTTY = "
+            + json.dumps(target)
+            + ";\n"
+            + r"""const app = Application("Terminal");
     const windows = app.running() ? app.windows().map(w => {
      const tabs = w.tabs(), ttys = tabs.map(t => t.tty());
      // Only TTY uniqueness spans the desktop. Skip unrelated window metadata,
@@ -564,7 +550,31 @@ class TerminalAppTransport:
      }
     }
     JSON.stringify(rows);"""
-            )
+        )
+
+    async def _native_catalog(self, target_tty=None):
+        # The process list is independent of the Terminal.app window/tab query below;
+        # run both concurrently instead of paying their latency one after the other.
+        ps_task = asyncio.create_task(
+            self._ps_catalog(target_tty) if target_tty is not None else self._ps_catalog()
+        )
+        try:
+            if target_tty is not None:
+                # A delayed process read must not leave us with an old window snapshot.
+                output, status = await ps_task
+                if status == 1 and not output:
+                    try:
+                        os.stat("/dev/" + target_tty)
+                    except FileNotFoundError:
+                        raise BridgeError(
+                            "session_selection_changed", "Selected terminal no longer exists"
+                        ) from None
+                    except OSError:
+                        pass  # Preserve process failure when absence is unproven.
+                if status != 0:
+                    raise _process_catalog_invalid("process_failed")
+            target = "/dev/" + target_tty if target_tty is not None else None
+            rows = await self.native(self.catalog_source(target))
             if not isinstance(rows, list) or any(
                 not isinstance(row, dict)
                 or type(row.get("window_id")) is not int
@@ -1601,8 +1611,11 @@ class TerminalAppTransport:
         return result
 
     async def read(self, pane_id):
+        return await self.native(self.read_source(pane_id))
+
+    def read_source(self, pane_id):
         tty = json.dumps("/dev/" + pane_id.rsplit(":", 1)[-1])
-        return await self.native(
+        return (
             self.native_target(pane_id)
             + f"""
     function checkReadTarget() {{

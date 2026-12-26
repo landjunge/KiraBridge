@@ -1226,37 +1226,42 @@ class Bridge:
                 result = await kiros_terminal.send(args, mark_kiros_input, config=self.config)
                 self.sessions.input_release.sent(principal, task["id"])
                 return {**result, "pane_id": args.pane_id, "agent_confirmed": False}
-            if args.key is not None:
-                from kirabridge.session_return import execute
+            from kirabridge.platform_adapters.terminal_reader import read_scope
 
-                return await execute(self, task, args, running, progress)
-            selected = await self.sessions.handoff_selected(
-                principal, args.pane_id, args.expected_pid
-            )
-            wrapper_identity = self.tasks.native.followups.get(task["id"])
-            if (
-                wrapper_identity
-                and await self.sessions.terminal_app.process_identity(args.expected_pid)
-                != wrapper_identity
-            ):
-                raise BridgeError("visible_target_changed", "Wrapper shell generation changed")
-            target, selected_binding = self.sessions.explicit_agent_binding(selected)
-            if args.expected_agent_pid is not None or args.expected_cursor:
+            async with read_scope(self.sessions.terminal_app, args.pane_id):
+                if args.key is not None:
+                    from kirabridge.session_return import execute
+
+                    return await execute(self, task, args, running, progress)
+                selected = await self.sessions.handoff_selected(
+                    principal, args.pane_id, args.expected_pid
+                )
+                wrapper_identity = self.tasks.native.followups.get(task["id"])
                 if (
-                    not target
-                    or not selected_binding
-                    or selected_binding.pane_id != args.pane_id
-                    or selected_binding.expected_pid != args.expected_pid
-                    or (
-                        args.expected_agent_pid is not None
-                        and selected_binding.agent_pid != args.expected_agent_pid
-                    )
+                    wrapper_identity
+                    and await self.sessions.terminal_app.process_identity(args.expected_pid)
+                    != wrapper_identity
                 ):
-                    raise BridgeError("visible_target_changed", "Observed CLI identity changed")
-            if target:
-                from kirabridge.session_input_router import execute
+                    raise BridgeError("visible_target_changed", "Wrapper shell generation changed")
+                target, selected_binding = self.sessions.explicit_agent_binding(selected)
+                if args.expected_agent_pid is not None or args.expected_cursor:
+                    if (
+                        not target
+                        or not selected_binding
+                        or selected_binding.pane_id != args.pane_id
+                        or selected_binding.expected_pid != args.expected_pid
+                        or (
+                            args.expected_agent_pid is not None
+                            and selected_binding.agent_pid != args.expected_agent_pid
+                        )
+                    ):
+                        raise BridgeError("visible_target_changed", "Observed CLI identity changed")
+                if target:
+                    from kirabridge.session_input_router import execute
 
-                return await execute(self, task, args, target, selected_binding, running, progress)
+                    return await execute(
+                        self, task, args, target, selected_binding, running, progress
+                    )
 
             async def session_input_attempted():
                 await running(
