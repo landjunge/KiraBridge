@@ -2,7 +2,7 @@
 
 import asyncio
 
-from .cards import card
+from .cards import card, take_tab
 from .store import Refused, fold
 from .surface import compare, controls, on_screen, place, state_of
 
@@ -21,10 +21,25 @@ async def overlay_state(desk):
     if desk.browser.where != "chrome":
         return {"browser": "eigen", "schablone": "an" if desk.browser.show else "ausgeblendet"}
     tabs = [
-        {"tab": i, "seite": t.name, "schablone": t.state, "gemeint": t is desk.browser.active}
-        for i, t in enumerate(desk.browser.pages(), 1)
+        {
+            "tab": t.number,
+            "seite": t.name,
+            "schablone": t.state,
+            "gemeint": t is desk.browser.active,
+            "vorn": t.front,
+        }
+        for t in desk.browser.pages()
     ]
-    ready = bool(desk.browser.active and desk.browser.active.state in ("an", "arbeitet"))
+    meant = desk.browser.active
+    ready = bool(meant and not meant.gone and meant.state in ("an", "arbeitet"))
+    if not ready and desk.browser.others():
+        return {
+            "browser": "chrome",
+            "bedienbar": False,
+            "tabs": tabs,
+            "hinweis": "Der bisherige Tab ist zu, aus oder pausiert. browser.reiter wählt einen "
+            "der eingeschalteten.",
+        }
     return {
         "browser": "chrome",
         "bedienbar": ready,
@@ -43,10 +58,13 @@ async def overlay_state(desk):
     "Schablone im Chrome-Tab ein- oder ausschalten, nur auf Wunsch des Menschen",
     "bedienen",
     an="*true oder false",
+    reiter="Nummer aus schablone.stand; sonst der Tab, in dem gerade gearbeitet wird",
 )
-async def overlay_switch(desk, an):
+async def overlay_switch(desk, an, reiter=""):
     if desk.browser.where != "chrome":
         raise Refused("nur_chrome", "Im eigenen Browser: browser.schablone.")
+    if reiter not in ("", None):
+        take_tab(desk, reiter)
     await desk.browser.switch(fold(an) not in ("false", "nein", "aus", "0"))
     return {"seite": desk.browser.page().name, "schablone": desk.browser.page().state}
 

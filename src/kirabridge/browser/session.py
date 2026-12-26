@@ -37,6 +37,8 @@ class Browser:
         self.own = set()  # control pages: never read, never operated by a card
         self.source = overlay_source()
         self.known: dict = {}
+        self.numbers: dict = {}  # a tab keeps its number, and none is given twice
+        self.touched = False
         self.show = True
         self.accept_dialog = self.discard = False
         self.dialogs: list[str] = []
@@ -132,6 +134,21 @@ class Browser:
     async def _loaded(self, page) -> None:
         with contextlib.suppress(Exception):
             await self.install(page)
+
+    def number(self, page) -> int:
+        return self.numbers.setdefault(page, len(self.numbers) + 1)
+
+    def choose(self, page) -> None:
+        self.active = page
+
+    def tell(self) -> dict:
+        return {}
+
+    async def beside(self, before: set) -> list:
+        return []
+
+    async def hold(self, page) -> None:
+        """Before a released action: back to the tab it was asked for."""
 
     def pages(self) -> list:
         return [p for p in (self.context.pages if self.context else []) if p not in self.own]

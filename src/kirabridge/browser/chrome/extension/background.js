@@ -41,10 +41,13 @@ async function paint(id) {
 }
 async function turnOff(id, by) {
   // Off by the person's own hand stays off until the person turns it on again.
-  await change(t => { t[id] = {an: false, gesperrt: by === 'mensch' || (by !== 'freigabe' && !!t[id]?.gesperrt)} })
+  await change(t => { t[id] = {an: false, seit: Date.now(), gesperrt: by === 'mensch' || (by !== 'freigabe' && !!t[id]?.gesperrt)} })
   try { await chrome.tabs.sendMessage(id, {fn: 'stop'}) } catch {}
+  await stay(id, false)
   working.delete(id); await paint(id)
 }
+// Chrome puts tabs to sleep that lie in the background; what was filled in would be lost.
+async function stay(id, on) { try { await chrome.tabs.update(id, {autoDiscardable: !on}) } catch {} }
 async function turnOn(id, by) {
   const tab = await chrome.tabs.get(id)
   if (!supported(tab.url)) throw fail('fremde_seite', `Nur auf ${SITE.host} einschaltbar.`)
@@ -52,7 +55,8 @@ async function turnOn(id, by) {
     if (!await voice()) throw fail('nicht_erlaubt', 'Einschalten über KiraBridge ist in der Erweiterung abgeschaltet.')
     if ((await stateOf(id)).gesperrt) throw fail('vom_menschen_aus', 'Von Hand ausgeschaltet. Nur der Mensch schaltet hier wieder ein.')
   }
-  await change(t => { t[id] = {an: true, von: by} })
+  await change(t => { t[id] = {an: true, von: by, seit: Date.now()} })
+  await stay(id, true)
   send({ereignis: 'bereit', tab: id, url: tab.url})
   await paint(id)
 }
@@ -66,6 +70,10 @@ async function allowed(id) {
   try { tab = await chrome.tabs.get(id) } catch { throw fail('tab_weg', 'Diesen Tab gibt es nicht mehr.') }
   if (!(await stateOf(id)).an) throw fail('schablone_aus', 'Die Schablone ist in diesem Tab aus.')
   if (!supported(tab.url)) throw fail('pausiert', 'Diese Seite liest und bedient nur der Mensch.')
+  if (tab.discarded) { // asleep all the same: wake it, the page is a new one
+    await chrome.tabs.reload(id)
+    throw fail('nicht_geladen', 'Der Tab war schlafen gelegt und lädt neu.')
+  }
   return tab
 }
 async function load(id, options) {
@@ -109,7 +117,8 @@ const OPS = {
       if (supported(t.url) || (await stateOf(t.id)).an) {
         const seen = supported(t.url)
         list.push({id: t.id, url: seen ? t.url : '', titel: seen ? t.title : '(andere Seite)', aktiv: t.active,
-          fenster: t.windowId, zuletzt: t.lastAccessed || 0, zustand: await status(t)})
+          fenster: t.windowId, zuletzt: t.lastAccessed || 0, zustand: await status(t),
+          seit: (await stateOf(t.id)).seit || 0, oeffner: t.openerTabId})
       }
     }
     return list
@@ -207,6 +216,7 @@ chrome.tabs.onUpdated.addListener(async (id, info) => {
 })
 chrome.tabs.onActivated.addListener(({tabId}) => paint(tabId))
 chrome.tabs.onRemoved.addListener(id => { change(t => { delete t[id] }); working.delete(id); send({ereignis: 'tab_zu', tab: id}) })
+chrome.tabs.onReplaced.addListener((now, before) => change(t => { if (t[before]) { t[now] = t[before]; delete t[before] } }).then(() => ready(now)))
 chrome.windows.onRemoved.addListener(w => {
   for (const [id, p] of shownPages) if (p.fenster === w) { shownPages.delete(id); send({ereignis: 'seite_zu', seite: id}) }
 })

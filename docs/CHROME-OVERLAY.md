@@ -45,6 +45,20 @@ Klick auf das Symbol der Erweiterung, **Alt+Umschalt+K** oder per Sprache über 
 - Tippt oder klickt der Mensch, wartet die KI.
 - Freigaben erscheinen in einem eigenen Fenster der Erweiterung. Nur ein echter Klick dort zählt.
 
+## Mehrere Tabs
+
+- KiraBridge arbeitet in **einem** Tab und bleibt darin, auch wenn der Mensch woanders hinsieht.
+  Antworten nennen ihn (`im_reiter`) und sagen, wenn der Mensch einen anderen eingeschalteten Tab
+  vor sich hat (`mensch_sieht_reiter`).
+- Ist der Tab zu, aus oder auf einer fremden Seite, rückt kein anderer nach. Die Antwort nennt die
+  eingeschalteten Tabs, `browser.reiter` wählt. Ausnahme: ein Tab, den der Mensch erst danach
+  einschaltet, gilt als gewählt.
+- Die Nummer eines Tabs bleibt gleich und wird nicht neu vergeben, bis Chrome neu startet.
+- Kennungen gelten nur in ihrem Tab. Ab dem zweiten Tab tragen sie einen Buchstaben: `F206a`.
+- Eine Freigabe wirkt in dem Tab, für den sie erteilt wurde, sonst gar nicht.
+- Öffnet ein Klick einen neuen Tab, nennt ihn `neuer_reiter`. Er ist aus.
+- Eingeschaltete Tabs nimmt Chrome vom Schlafenlegen aus.
+
 ## Bedienkarten
 
 `schablone.erfassen` nimmt je Seite eine Karte auf (`kb-surface/1`, App Atlas
