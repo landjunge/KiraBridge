@@ -24,7 +24,7 @@ const RAW = [
   ['ap-import', '4AllPass', 'Browser-Import', 'Du wählst aus, was aus dem Browser kommt, prüfst es und übernimmst es in den Tresor.', ['Browser', 'Prüfen', 'Tresor'], 'ok', 8, 140],
   ['ap-autofill', '4AllPass', 'Autofill nach Wahl', 'Mit eingerichteter Erweiterung trägst du gespeicherte Zugangsdaten gezielt ein.', ['Tresor', 'Eintrag', 'Anmeldung'], 'ok', 9, 190],
   ['ap-backup', '4AllPass', 'Backup und Wiederherstellung', 'Das verschlüsselte Backup und das Wiederherstellungsmaterial werden getrennt aufbewahrt.', ['Tresor', 'Backup', 'Wiederherstellung'], 'ok', 10, 260],
-  ['ap-zugriff', '4AllPass', 'Zugriff erlauben', 'Eine Anfrage wartet, bis du sie bewusst erlaubst oder ablehnst.', ['Anfrage', 'Prüfen', 'Erlauben'], 'ok', 11, 100],
+  ['ap-zugriff', '4AllPass', 'Programmzugriff gesperrt', 'Programme kommen noch nicht an den Tresor. Auch nach „Erlauben“ wird die Anfrage abgewiesen.', ['Anfrage', 'Erlaubt', 'Gesperrt'], 'stop', 11, 100],
   ['tg-limit', 'TollGate', 'Limit prüfen', 'Jeder Aufruf über das Gateway wird gegen das Limit geprüft und erlaubt oder gestoppt.', ['Aufruf', 'Limit', 'Erlaubt'], 'ok', 12, 170],
   ['tg-schleife', 'TollGate', 'Tool-Schleife stoppen', 'Wiederholt ein Agent denselben Tool-Aufruf, stoppt TollGate die Schleife.', ['Aufruf', 'Wiederholt', 'Wiederholt', 'Stopp'], 'stop', 13, 350],
   ['tg-failover', 'TollGate', 'Anbieter fällt aus', 'Fällt ein Anbieter aus, wählt Route anhand der Gesundheitsdaten den nächsten.', ['Anbieter A', 'Ausfall', 'Anbieter B'], 'ok', 14, 30],
