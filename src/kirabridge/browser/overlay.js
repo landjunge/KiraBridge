@@ -262,7 +262,11 @@
       const fixed = e => { for (let p = e; p; p = p.parentElement) if (['fixed', 'sticky'].includes(getComputedStyle(p).position)) return true; return false }
       return scan().filter(r => r.e.type !== 'password' && (!hidden || !(new RegExp(hidden).test(r.e.href || '') || r.e.closest('article,[data-adid]')))).map(r => {
         const q = seen(r.e), fest = fixed(r.e)
-        return {kennung: r.code, art: role(r.e), name: r.label, gruppe: r.context, in_zeile: !!r.e.closest(ROW),
+        return {ziel: r.e.href || '', // to tell what belongs to the page from what people wrote; not kept
+          // A header inside the content is the head of an ad or a conversation, not the frame of the page.
+          rahmen: !!r.e.closest('nav,[role=navigation],[role=tablist],[role=banner],[role=contentinfo]') ||
+            (!!r.e.closest('header,footer') && !r.e.closest('main,[role=main],article,section')),
+          hier: !!r.e.hash && r.e.pathname === location.pathname, kennung: r.code, art: role(r.e), name: r.label, gruppe: r.context, in_zeile: !!r.e.closest(ROW),
           html: r.e.id || r.e.getAttribute('name') || '', fest, x: q.x + (fest ? 0 : scrollX), y: q.y + (fest ? 0 : scrollY),
           breite: q.width, hoehe: q.height, frei: role(r.e) !== 'datei' && q.y >= 0 && q.bottom <= innerHeight && !covered(r.e)}
       })

@@ -306,6 +306,52 @@ async def test_a_map_is_learned_recognised_and_checked(chrome):
     assert "zeile.knopf.verlaengern" in listed and "Regal" not in listed
 
 
+def test_a_map_keeps_nothing_people_wrote():
+    """As met on the real site: search texts in button names, titles of ads outside of lists."""
+
+    def row(name, art="knopf", **more):
+        place = {"x": 0, "y": 0, "breite": 9, "hoehe": 9, "fest": False, "frei": True}
+        return {"name": name, "art": art, "kennung": "K1", "gruppe": "", "html": ""} | {
+            "in_zeile": True, **place, **more
+        }  # fmt: skip
+
+    out = {"in_zeile": False}
+    base = "https://www.kleinanzeigen.de"
+    rows = [
+        row("Suchauftrag Geheimwunsch in Berlin löschen"),
+        row("Suchauftrag Zweitwunsch in ganz Deutschland"),
+        row("Mitteilungen aktivieren", "auswahl"),
+        row("Mitteilungen aktivieren", "auswahl"),
+        row("Mia Muster"),
+        row("Elektronik", "link", hier=True, ziel=base + "/p-anzeige-aufgeben.html#?path=161"),
+        row("Haustiere", rahmen=True),
+        row("Mein Regal", "link", ziel=base + "/s-anzeige/regal/1234567-1"),
+        row("Musiker gesucht", "link", ziel=base + "/zur-anzeige/1234567890", **out),
+        row("Mac Studio Berlin", "link", ziel=base + "/s-berlin/mac-studio/k0l3331", **out),
+        row("Autos", "link", ziel=base + "/s-autos/c216", **out),
+        row(
+            "Gitarre im Gespräch", "link", rahmen=True, ziel=base + "/zur-anzeige/123456789", **out
+        ),
+        row("Hilfe", "link", ziel="https://hilfe.example.org/neu?form=28014864126", **out),
+        row("Senden", **out),
+    ]
+    view = {"breite": 100, "hoehe": 100}
+    made = surface.controls(rows, view, lambda name: "", lambda about: "löschen" in about["name"])
+    assert [e["id"] for e in made] == [
+        "zeile.knopf.loeschen",
+        "zeile.knopf.ohne-namen",
+        "zeile.auswahl.mitteilungen-aktivieren",
+        "link.elektronik",
+        "knopf.haustiere",
+        "link.autos",
+        "link.hilfe",
+        "knopf.senden",
+    ]
+    assert made[0]["wirkung"] == "freigabe"
+    for text in ("wunsch", "Mia", "Regal", "Musiker", "Studio", "Gitarre"):
+        assert text not in str(made)
+
+
 @needs_browser
 async def test_a_refused_click_leaves_the_draft_open_and_the_strip_makes_way(chrome, tmp_path):
     await chrome.cookies_away()

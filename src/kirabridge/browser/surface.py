@@ -7,6 +7,7 @@ operated is found afresh on the live page every time."""
 
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -19,7 +20,7 @@ FITS = 0.85
 
 def slug(text: str) -> str:
     plain = text.casefold().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
-    return re.sub(r"[^a-z0-9]+", "-", fold(plain)).strip("-")[:48] or "ohne-namen"
+    return re.sub(r"[^a-z0-9]+", "-", fold(plain)).strip("-")[:48].strip("-") or "ohne-namen"
 
 
 def private(name: str) -> bool:
@@ -34,16 +35,57 @@ def state_of(url: str) -> str:
     return slug(re.sub(r"\d{4,}", "", first)) + deeper
 
 
+# What a control inside a row may be called in a map. Anything else there can be the title of an
+# ad, a search text or the name of a person.
+IN_ROWS = re.compile(
+    r"\b(reservierung aufheben|zur merkliste hinzufügen|als verkauft markieren|bearbeiten|löschen"
+    r"|deaktivieren|aktivieren|reservieren|verlängern|hochschieben|öffnen|anzeigen|ansehen|teilen"
+    r"|merken|melden|antworten|optionen|mehr|auswählen|schließen|entfernen)\b",
+    re.IGNORECASE,
+)
+
+
+def names_one(target: str) -> bool:
+    """Whether a link leads to one ad, person or search instead of a part of the site."""
+    parts = urlsplit(target)
+    # Numbers name one ad or person, /k0 a search; /c12 is a category of the site.
+    return bool(
+        re.search(r"\d{4,}|anzeige/|/k\d", parts.path)
+        or re.search(r"(keywords|userid|adid)=", parts.query, re.IGNORECASE)
+    )
+
+
+def public_name(row: dict, alike: int) -> str | None:
+    """The name if it surely belongs to the page; "" if only the control does; None for neither."""
+    name = row["name"]
+    if private(name):
+        return ""
+    if row.get("hier"):
+        return name
+    if row["art"] == "link" and names_one(row.get("ziel", "")):
+        return None if not (row["in_zeile"] and IN_ROWS.search(name)) else IN_ROWS.findall(name)[-1]
+    if row.get("rahmen"):
+        return name
+    if row["in_zeile"]:
+        if alike > 1 and row["art"] != "link":
+            return name
+        words = IN_ROWS.findall(name)
+        return words[-1] if words else None if row["art"] == "link" else ""
+    return name
+
+
 def controls(rows: list[dict], view: dict, meaning, releases) -> list[dict]:
     """The rows of the overlay as entries of a map. Rows of a list count once, unnamed."""
     result, used = [], set()
     width, height = view["breite"], view["hoehe"]
+    count = Counter((r["art"], r["name"]) for r in rows if r["in_zeile"])
     for row in rows:
-        if row["in_zeile"] and row["art"] == "link":
-            continue  # titles of ads and names of people
-        name = "" if private(row["name"]) else row["name"]
+        name = public_name(row, count[row["art"], row["name"]])
+        if name is None:
+            continue
+        each = row["in_zeile"] and not (row.get("rahmen") or row.get("hier"))
         key = f"{row['art']}.{slug(name or row['html'])}"
-        if row["in_zeile"]:
+        if each:
             key = "zeile." + key
             if key in used:
                 continue
@@ -53,7 +95,7 @@ def controls(rows: list[dict], view: dict, meaning, releases) -> list[dict]:
         while key in used:
             key, n = f"{base}-{n}", n + 1
         used.add(key)
-        about = {"art": row["art"], "name": name}
+        about = {"art": row["art"], "name": row["name"]}
         entry = {
             "id": key,
             "art": row["art"],
@@ -73,7 +115,7 @@ def controls(rows: list[dict], view: dict, meaning, releases) -> list[dict]:
             entry["html"] = row["html"]
         if row["fest"]:
             entry["fest"] = True
-        if row["in_zeile"]:
+        if each:
             entry["in_jeder_zeile"] = True
         result.append(entry)
     return result

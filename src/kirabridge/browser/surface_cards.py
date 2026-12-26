@@ -1,5 +1,7 @@
 """The cards for the overlay itself: its switch, and the maps of the pages."""
 
+import asyncio
+
 from .cards import card
 from .store import Refused, fold
 from .surface import compare, controls, on_screen, place, state_of
@@ -52,6 +54,12 @@ async def overlay_switch(desk, an):
 @card("schablone.erfassen", "Bedienkarte dieser Seite aufnehmen oder erneuern", "schreiben")
 async def map_learn(desk):
     state, live, view = await seen(desk)
+    for _ in range(8):  # parts of a page come late: until twice the same is there
+        before = {e["id"] for e in live}
+        await asyncio.sleep(0.7)
+        state, live, view = await seen(desk)
+        if live and before == {e["id"] for e in live}:
+            break
     if not live:
         raise Refused("nichts_zu_sehen", "Auf dieser Seite sind keine Bedienelemente zu sehen.")
     known, outcome = desk.maps.learn(state, live, view)

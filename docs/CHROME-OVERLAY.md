@@ -4,8 +4,10 @@ Eine Chrome-Erweiterung legt die Bedien-Schablone über Kleinanzeigen im **norma
 bestehenden Anmeldung. Der [eigene KiraBridge-Browser](BROWSER.md) bleibt daneben erhalten; beide
 nutzen dieselben Karten und Entwürfe.
 
-Stand: Quellcode, geprüft mit echtem Chromium an einer erfundenen Übungsseite. An der echten Seite
-noch nicht abgenommen, in keinem Installationspaket enthalten. Mac und Linux; auf Windows fehlt der
+Stand: Quellcode, geprüft mit echtem Chromium an einer erfundenen Übungsseite. Im normalen Chrome
+auf der echten Seite sind Verbindung, Schalter und das Aufnehmen der Bedienkarten von sechs Seiten
+geprüft (26.12.2026). Ausfüllen und Veröffentlichen sind dort noch nicht abgenommen. In keinem
+Installationspaket enthalten. Mac und Linux; auf Windows fehlt der
 Verbindungsweg noch.
 
 ## Einrichten
@@ -47,7 +49,9 @@ Klick auf das Symbol der Erweiterung, **Alt+Umschalt+K** oder per Sprache über 
 `schablone.erfassen` nimmt je Seite eine Karte auf (`kb-surface/1`, App Atlas
 `docs/SURFACE-CARD.md`): Kennung, Name, Funktion, Lage im Verhältnis zur sichtbaren Fläche, keine
 Inhalte. `schablone.karte` erkennt die Seite, lädt die Karte und nennt Abweichungen.
-`schablone.benennen` ergänzt Funktionen. Ändert sich die Seite, entsteht eine neue Version.
+Ein Name wird nur gespeichert, wenn er sicher zur Oberfläche gehört. Links zu einzelnen Anzeigen,
+Personen oder Suchen fehlen; Knöpfe in Listenzeilen heißen nach ihrer Tätigkeit oder bleiben ohne
+Namen. `schablone.benennen` ergänzt Funktionen. Ändert sich die Seite, entsteht eine neue Version.
 
 Geklickt wird nie nach gespeicherter Lage. Jedes Ziel wird auf der Seite neu gesucht und darauf
 geprüft, dass nichts darüber liegt.
