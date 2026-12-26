@@ -31,7 +31,8 @@ def functions(folder: Path = FOLDER) -> list[dict]:
     for path in sorted(folder.glob("*.json")):
         site = json.loads(path.read_text("utf-8"))
         found += [
-            {**f, "website": site["website"], "seite": site["name"]} for f in site["funktionen"]
+            {**f, "website": site["website"], "seite": site["name"], "rubrik": site.get("rubrik")}
+            for f in site["funktionen"]
         ]
     return found
 
@@ -95,6 +96,25 @@ def find(request: str, offered: list[dict] | None = None, most: int = 3) -> list
         return ranked(request, asked, offered, most)
     first = [f for f in offered if f["website"] == UNNAMED]
     return ranked(request, asked, first, most) or ranked(request, asked, offered, most)
+
+
+def menu(request: str = "") -> list[dict]:
+    """Every website once with its functions, for a person to look through; with a request only
+    what fits it, whatever heading it stands under."""
+    offered = functions()
+    if request.strip():
+        asked = [w for w in dict.fromkeys(words(request))]
+        names = {w for f in offered for w in called(f)}
+        offered = named(request) or offered
+        asked = [w for w in asked if w not in names]
+        offered = ranked(request, asked, offered, len(offered)) if asked else named(request)
+    sites = {}
+    for f in offered:
+        site = sites.setdefault(
+            f["website"], {"name": f["seite"], "rubrik": f["rubrik"], "funktionen": []}
+        )
+        site["funktionen"].append({k: f[k] for k in ("titel", "wirkung", "geprueft")})
+    return list(sites.values())
 
 
 def ranked(request: str, asked: list[str], offered: list[dict], most: int) -> list[dict]:
