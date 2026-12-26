@@ -14,6 +14,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .native import ACTIONS, FAILURES, native
 from .store import Refused, fold
 
 SETTLE = 4.0
@@ -34,11 +35,13 @@ class Browser:
     def __init__(self, folder: Path, profile, *, headless: bool = False):
         self.folder, self.profile, self.headless = folder, profile, headless
         self.playwright = self.context = self.active = None
+        self.native = None if headless else native()
         self.own = set()  # control pages: never read, never operated by a card
         self.source = overlay_source()
         self.known: dict = {}
         self.numbers: dict = {}  # a tab keeps its number, and none is given twice
         self.touched = False
+        self.shown: dict | None = None  # how the last release page came to the front
         self.show = True
         self.accept_dialog = self.discard = False
         self.dialogs: list[str] = []
@@ -143,6 +146,33 @@ class Browser:
 
     def tell(self) -> dict:
         return {}
+
+    # ---- windows ----
+    async def of_system(self, name: str, *args):
+        """One question to Windows about the windows of this browser; None if it does not say."""
+        if not self.native:
+            return None
+        try:
+            return await asyncio.to_thread(getattr(self.native, name), *args)
+        except FAILURES:
+            return None
+
+    async def bring(self, page) -> dict | None:
+        """The tab and its window to the front; on Windows also what truly came of it."""
+        await page.bring_to_front()
+        return await self.of_system("lift", await page.title())
+
+    async def window(self, action: str, place: dict) -> dict:
+        if not self.native:
+            raise Refused("nur_chrome", "Hier bewegt nur der Mensch dieses Fenster.")
+        page = self.page()
+        if action == "vorn":
+            await self.bring(page)
+        what = action if action in ACTIONS else ""
+        after = await self.of_system("set", await page.title(), what, place)
+        if not after:
+            raise Refused("fenster_unklar", "Windows nennt kein Fenster zu dieser Seite.")
+        return {**after, "einheit": "Bildschirmpixel"}
 
     async def beside(self, before: set) -> list:
         return []
@@ -264,7 +294,7 @@ class Browser:
 
         shown = await self.new_page(own=True)
         await shown.set_content(page_html(**page))
-        await shown.bring_to_front()
+        await self.bring(shown)
         await shown.screenshot(path=str(picture), full_page=True)
         return str(picture)
 
@@ -276,7 +306,7 @@ class Browser:
         await shown.expose_function("kiraBridgeEntscheidung", decided)
         await shown.set_content(page_html(**page))
         shown.on("close", lambda *_: closed())
-        await shown.bring_to_front()
+        self.shown = await self.bring(shown)
         return shown
 
     async def surface(self) -> list[dict]:
@@ -285,7 +315,11 @@ class Browser:
         ]
 
     async def geometry(self) -> dict:
-        return (await self._each("() => window.__kiraBridge.geometry()"))[0][1]
+        view = (await self._each("() => window.__kiraBridge.geometry()"))[0][1]
+        if self.native:
+            title = await self.page().title()
+            view["nativ"] = await self.of_system("place", title, None, view["dpr"])
+        return view
 
     async def prepare(self) -> None:
         """Before every card."""

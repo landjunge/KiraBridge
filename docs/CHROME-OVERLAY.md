@@ -8,8 +8,8 @@ Stand: Quellcode, geprüft mit echtem Chromium an einer erfundenen Übungsseite.
 auf der echten Seite sind Verbindung, Schalter und das Aufnehmen der Bedienkarten von sechs Seiten
 geprüft, ebenso das Ausfüllen mit zwei Testanzeigen (26.12.2026). Veröffentlichen, Verwalten und
 Nachrichten sind dort noch nicht abgenommen. In keinem
-Installationspaket enthalten. Mac und Linux; auf Windows fehlt der
-Verbindungsweg noch.
+Installationspaket enthalten. Läuft auf Mac, Windows und Linux; unter Windows bisher nur an der
+Übungsseite geprüft.
 
 ## Einrichten
 
@@ -58,6 +58,38 @@ Klick auf das Symbol der Erweiterung, **Alt+Umschalt+K** oder per Sprache über 
 - Eine Freigabe wirkt in dem Tab, für den sie erteilt wurde, sonst gar nicht.
 - Öffnet ein Klick einen neuen Tab, nennt ihn `neuer_reiter`. Er ist aus.
 - Eingeschaltete Tabs nimmt Chrome vom Schlafenlegen aus.
+
+## Fenster und Fokus
+
+`browser.fenster` holt das Fenster nach vorn, setzt es auf normal, maximiert oder minimiert und
+verschiebt es (`lage`). Die Antwort beschreibt, was danach wirklich gilt: `zustand`, `fenster`,
+`vorn` (hat die Tastatur), `sichtbar` (liegt oben), `erreicht`.
+
+Lesen und Ausfüllen brauchen keinen Fokus. Sie laufen auch, wenn Chrome minimiert ist oder hinter
+einem anderen Programm liegt, und nehmen dem Menschen die Tastatur nicht weg.
+
+## Windows
+
+`kirabridge browser chrome.einrichten` legt zusätzlich eine Startdatei `chrome-start.cmd` an und
+trägt sie für den angemeldeten Benutzer in die Registry ein
+(`HKCU\Software\Google\Chrome\NativeMessagingHosts`). Administratorrechte sind nicht nötig. Die
+Erweiterung lädt der Mensch wie auf dem Mac selbst.
+
+- Aufrufe gehen über eine benannte Leitung (Named Pipe), in die nur derselbe Benutzer schreiben
+  kann; Administratoren und das System können es wie überall unter Windows auch.
+- Windows gibt einem Programm im Hintergrund den Fokus oft nicht. KiraBridge umgeht das nicht: Das
+  Fenster kommt sichtbar nach oben, `vorn` ist dann `false`. Das gilt auch für Freigaben.
+- Bildschirmlagen (`abgleich`) misst Windows selbst, in echten Bildschirmpixeln. Nennt Chrome dabei eine unmögliche
+  Lage, zählt der untere Fensterrand (`berechnet` statt `gemessen`). Ist das Fenster
+  minimiert, nicht eindeutig oder anders groß als gemeldet, gibt es keine Lage.
+- HEIC-Fotos wandelt nur der Mac um; unter Windows vorher als JPG speichern.
+
+Geprüft wird bei jeder Änderung auf einem Windows-Desktop bei GitHub
+(`.github/workflows/browser-windows.yml`) mit sichtbaren Fenstern, echter Erweiterung und einer
+erfundenen Website, auch im installierten Google Chrome und bei 150 % Skalierung.
+`tests/test_windows_desktop.py` vergleicht mit Windows selbst: echte Tastendrücke in ein anderes
+Programm während des Ausfüllens, echte Mausklicks auf die genannten Punkte und auf den
+Freigabeknopf.
 
 ## Bedienkarten
 

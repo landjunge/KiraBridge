@@ -184,6 +184,12 @@ def on_screen(view: dict, frame: dict | None = None) -> dict:
 
     Screen places are in the points the system uses for windows; ``pixel`` is what one of them
     is in physical pixels. A frame of the window service, if given, has to agree."""
+    if view.get("aktiv") is False:
+        return {"sicher": "unbekannt", "grund": "Der Tab liegt hinter einem anderen"}
+    if view.get("zustand") == "minimized":
+        return {"sicher": "unbekannt", "grund": "Das Fenster ist minimiert"}
+    if "nativ" in view:
+        return on_windows(view, frame)
     zoom, window = view.get("zoom"), view.get("fenster")
     if not zoom or not window:
         return {"sicher": "unbekannt", "grund": "Fenster nicht bekannt"}
@@ -212,6 +218,59 @@ def on_screen(view: dict, frame: dict | None = None) -> dict:
     if sure == "unbekannt":
         result["grund"] = "Neben der Seite liegt eine Leiste. Maus einmal über die Seite bewegen."
     return result
+
+
+def settled(view: dict) -> bool:
+    """Windows and the page name the same size. Not so while a bar above the page comes or goes."""
+    page, slack = (view.get("nativ") or {}).get("seite"), 2 * view["dpr"] + 1
+    return not page or all(
+        abs(page[k] - view[k] * view["dpr"]) <= slack for k in ("breite", "hoehe")
+    )
+
+
+def on_windows(view: dict, frame: dict | None) -> dict:
+    """The same where Windows names the place of the page itself, in real pixels. Chrome's own
+    numbers are in points there, scaled anew on every monitor."""
+    unknown = {"sicher": "unbekannt"}
+    if not (known := view["nativ"]):
+        return {**unknown, "grund": "Windows nennt kein eindeutiges Fenster zu dieser Seite"}
+    window, page = known["fenster"], known["seite"]
+    if not page:
+        return {**unknown, "grund": "Das Fenster ist minimiert"}
+    if frame and max(abs(frame[k] - window[k]) for k in ("x", "y", "breite", "hoehe")) > 2:
+        return {
+            **unknown,
+            "grund": "Window-Service und Windows nennen verschiedene Fenster",
+            "windows": window,
+            "window_service": frame,
+        }
+    if not settled(view):
+        return {
+            **unknown,
+            "grund": "Die Seite ist auf dem Bildschirm anders groß als gemeldet",
+            "windows": page,
+            "seite": [view["breite"], view["hoehe"], view["dpr"]],
+        }
+    sure, y, inside = "gemessen", page["y"], known.get("innen")
+    if (
+        inside
+        and page["y"] <= inside["y"]
+        and inside["hoehe"] - page["hoehe"] > 2 * view["dpr"] + 1
+    ):
+        # Chrome at times names a page of the right size at the very top, where its tabs are.
+        if abs(inside["breite"] - page["breite"]) > 2:
+            return {**unknown, "grund": "Chrome nennt Windows eine falsche Lage der Seite"}
+        sure, y = "berechnet", inside["y"] + inside["hoehe"] - page["hoehe"]
+    return {
+        "sicher": sure,
+        "x": page["x"],
+        "y": y,
+        "faktor": round(view["dpr"], 4),
+        "pixel": 1,
+        "einheit": "Bildschirmpixel",
+        "bildschirm": view.get("bildschirm"),
+        "window_service": "stimmt überein" if frame else "nicht angegeben",
+    }
 
 
 def place(entry: dict, view: dict, screen: dict) -> dict:

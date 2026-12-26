@@ -2,7 +2,9 @@
 site. A test opens the extension's own small window and clicks its switch, as the person does."""
 
 import asyncio
+import contextlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -13,8 +15,12 @@ sys.path.insert(0, str(Path(__file__).parent / "fixtures"))
 from classifieds_site import Site
 from test_browser_cards import AD, needs_browser, png
 
-from kirabridge.browser import service, surface
+from kirabridge.browser import line, service, surface
 from kirabridge.browser.kleinanzeigen import Kleinanzeigen
+
+# For computers made for the test: the installed Google Chrome, and another scale of the screen.
+INSTALLED = os.environ.get("KIRABRIDGE_TEST_CHROME") == "installed"
+SCALE = os.environ.get("KIRABRIDGE_TEST_SCALE", "")
 
 
 class Chrome:
@@ -77,30 +83,64 @@ class Chrome:
         await self.page.click("text=Alle ablehnen")
 
 
+@contextlib.contextmanager
+def registry():
+    """Where the test browsers look on Windows; the person's own Chrome is not touched. Only a
+    computer made for the test names the installed Chrome."""
+    names = (r"Google\Chrome",) if INSTALLED else ("Chromium", r"Google\Chrome for Testing")
+    keys = tuple(rf"Software\{name}\NativeMessagingHosts" for name in names)
+    yield keys
+    if sys.platform == "win32":
+        import winreg
+
+        from kirabridge.browser.chrome.setup import NAME
+
+        for key in keys:
+            with contextlib.suppress(OSError):
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, rf"{key}\{NAME}")
+
+
 @pytest.fixture
 async def chrome(tmp_path):
+    with registry() as keys:
+        async for chrome in started(tmp_path, keys):
+            yield chrome
+
+
+async def started(tmp_path, keys):
     from playwright.async_api import async_playwright
 
     from kirabridge.browser.chrome.setup import extension_id, set_up
 
-    site, home, profile = Site(), tmp_path / "home", tmp_path / "profil"
-    made = set_up(home, hosts=profile / "NativeMessagingHosts", base=site.base)
+    # A name as people have it, with everything a start file can stumble over.
+    site, home, profile = Site(), tmp_path / "Zoë & Söhne 100%", tmp_path / "profil"
+    made = set_up(home, hosts=profile / "NativeMessagingHosts", keys=keys, base=site.base)
     folder = made["erweiterung"]
-    manifest = json.loads(Path(folder, "manifest.json").read_text())
+    manifest = json.loads(Path(folder, "manifest.json").read_text("utf-8"))
     async with async_playwright() as p:
         context = await p.chromium.launch_persistent_context(
             str(profile),
-            channel="chromium",
-            headless=True,
-            viewport=None,
-            args=[f"--disable-extensions-except={folder}", f"--load-extension={folder}"],
+            channel="chrome" if INSTALLED else "chromium",
+            headless="KIRABRIDGE_TEST_HEADED" not in os.environ,
+            # In a visible window the page is as large as the window, as with a person.
+            no_viewport="KIRABRIDGE_TEST_HEADED" in os.environ,
+            args=[f"--force-device-scale-factor={SCALE}"] * bool(SCALE)
+            + (
+                ["--enable-unsafe-extension-debugging"]
+                if INSTALLED
+                else [f"--disable-extensions-except={folder}", f"--load-extension={folder}"]
+            ),
+            ignore_default_args=["--disable-extensions"] if INSTALLED else None,
         )
+        if INSTALLED:  # Google's Chrome takes no extension from its command line
+            session = await context.browser.new_browser_cdp_session()
+            await session.send("Extensions.loadUnpacked", {"path": str(folder)})
         context.set_default_timeout(8000)
         chrome = Chrome(context, site, home, extension_id(manifest))
         chrome.page = context.pages[0]
         await chrome.page.goto(site.base + "/p-anzeige-aufgeben.html")
         for _ in range(300):
-            if service.socket_path(home, "chrome").exists() and context.service_workers:
+            if line.offered(line.address(home, "chrome")) and context.service_workers:
                 break
             await asyncio.sleep(0.1)
         else:

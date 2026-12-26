@@ -51,7 +51,15 @@ class Shelf:
                 json.dump(data, file, ensure_ascii=False, indent=1)
                 file.flush()
                 os.fsync(file.fileno())
-            os.replace(temporary, self.path)
+            for attempt in range(40):
+                try:
+                    os.replace(temporary, self.path)
+                    break
+                except PermissionError:
+                    # Windows: somebody, often the virus scanner, is just reading it.
+                    if os.name != "nt" or attempt == 39:
+                        raise
+                    time.sleep(0.05)
         except BaseException:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(temporary)

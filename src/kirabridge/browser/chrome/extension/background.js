@@ -140,6 +140,17 @@ const OPS = {
   async zeigen({tab}) {
     const t = await chrome.tabs.update(tab, {active: true})
     await chrome.windows.update(t.windowId, {focused: true})
+    return {titel: t.title}
+  },
+  async fenster_setzen({tab, zustand, lage}) {
+    const t = await allowed(tab), place = {}
+    for (const [k, v] of [['x', 'left'], ['y', 'top'], ['breite', 'width'], ['hoehe', 'height']]) if (k in lage) place[v] = lage[k]
+    // Chrome takes a state or a place, not both at once.
+    // From the taskbar a window first returns to what it was before, on Windows often maximized.
+    for (let i = 0; i < 6 && (await chrome.windows.get(t.windowId)).state !== zustand; i++) {
+      await chrome.windows.update(t.windowId, {state: zustand}); await pause(200)
+    }
+    if (Object.keys(place).length) await chrome.windows.update(t.windowId, place)
     return true
   },
   async fenster({tab}) {
@@ -148,7 +159,7 @@ const OPS = {
     const screens = await chrome.system.display.getInfo()
     const s = screens.find(d => x >= d.bounds.left && x < d.bounds.left + d.bounds.width &&
       y >= d.bounds.top && y < d.bounds.top + d.bounds.height) || screens[0]
-    return {zoom: await chrome.tabs.getZoom(tab), im_vordergrund: t.active && w.focused, zustand: w.state,
+    return {zoom: await chrome.tabs.getZoom(tab), im_vordergrund: t.active && w.focused, aktiv: t.active, titel: t.title, zustand: w.state,
       fenster: {x: w.left, y: w.top, breite: w.width, hoehe: w.height},
       bildschirm: s && {id: s.id, x: s.bounds.left, y: s.bounds.top, breite: s.bounds.width, hoehe: s.bounds.height}}
   },

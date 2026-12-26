@@ -3,6 +3,7 @@ in, for KiraBridge, the command line and the tests alike."""
 
 import asyncio
 import contextlib
+import os
 import re
 import subprocess
 import sys
@@ -186,10 +187,29 @@ def notification(title: str, text: str) -> bool:
     if sys.platform == "darwin":
         script = "on run a\ndisplay notification (item 2 of a) with title (item 1 of a)\nend run"
         command = ["/usr/bin/osascript", "-e", script, title, text]
+    elif sys.platform == "win32":
+        script = (
+            "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
+            "$n=New-Object System.Windows.Forms.NotifyIcon;"
+            "$n.Icon=[System.Drawing.SystemIcons]::Information;$n.Visible=$true;"
+            "$n.ShowBalloonTip(5000,$env:KB_TITLE,$env:KB_TEXT,'None');"
+            "Start-Sleep 5;$n.Dispose()"
+        )
+        command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script]
     else:
         command = ["notify-send", "--", title, text]
     try:
-        return subprocess.run(command, capture_output=True, timeout=10, check=False).returncode == 0
+        return (
+            subprocess.run(
+                command,
+                capture_output=True,
+                timeout=20,
+                check=False,
+                env={**os.environ, "KB_TITLE": title, "KB_TEXT": text or " "},
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            ).returncode
+            == 0
+        )
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -437,9 +457,52 @@ def take_tab(desk, wanted):
 )
 async def browser_tab(desk, reiter):
     page = take_tab(desk, reiter)
-    await page.bring_to_front()
+    shown = await desk.browser.bring(page)
     state = {"schablone": page.state} if desk.browser.where == "chrome" else {}
+    if shown:
+        state.update(shown)
     return {"reiter": desk.browser.number(page), "seite": await page.title(), **state}
+
+
+@card(
+    "browser.fenster",
+    "Fenster des Browsers nach vorn holen, verkleinern, vergrößern oder verschieben",
+    "bedienen",
+    aktion="vorn, normal, maximiert, minimiert oder stand",
+    lage="{x, y, breite, hoehe}, auch einzelne davon",
+)
+async def browser_window(desk, aktion="stand", lage=None):
+    aktion, lage = fold(aktion), lage or {}
+    if aktion not in ("vorn", "normal", "maximiert", "minimiert", "stand"):
+        raise Refused("angaben_falsch", "aktion: vorn, normal, maximiert, minimiert oder stand.")
+    if not isinstance(lage, dict) or not all(
+        k in ("x", "y", "breite", "hoehe")
+        and isinstance(v, int)
+        and not isinstance(v, bool)
+        and (k in "xy" or v >= 200)
+        for k, v in lage.items()
+    ):
+        raise Refused("angaben_falsch", "lage: ganze Zahlen x, y, breite, hoehe, ab 200 groß.")
+    if lage and aktion in ("maximiert", "minimiert"):
+        raise Refused("angaben_falsch", "Eine Lage hat nur ein normales Fenster.")
+    if lage:
+        aktion = "vorn" if aktion == "vorn" else "normal"
+    after = await desk.browser.window(aktion, lage)
+    reached = {
+        "stand": True,
+        "vorn": after["vorn"] or bool(after.get("sichtbar")),
+    }.get(aktion, after["zustand"] == aktion)
+    # Windows and Chrome may shift a window to where it fits; a few points are no failure.
+    reached = reached and all(abs(after["fenster"][k] - v) <= 2 for k, v in lage.items())
+    result = {**after, "erreicht": reached}
+    if aktion == "vorn" and not after["vorn"]:
+        result["hinweis"] = (
+            "Windows lässt das Fenster gerade nicht die Tastatur übernehmen."
+            if after.get("sichtbar")
+            else "Das Fenster ist nicht nach vorn gekommen; der Mensch klickt es in der Taskleiste "
+            "an."
+        )
+    return result
 
 
 @card(

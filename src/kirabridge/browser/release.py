@@ -23,6 +23,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:2px 16px}dt{color:#666}dd{mar
 .w{background:#fff4d6;border-radius:8px;padding:10px 14px;margin:14px 0}
 button{font:600 17px sans-serif;border:0;border-radius:9px;padding:13px 22px;
 margin:20px 12px 0 0;cursor:pointer}
+#knoepfe{position:sticky;bottom:0;background:#fff;padding-bottom:14px}
 #ja{background:#166534;color:#fff}#nein{background:#e4e4e0}"""
 
 
@@ -75,6 +76,7 @@ class Releases:
             "until": time.monotonic() + VALID,
             "result": None,
             "site": self.browser.active,
+            "seen": None,
         }
         self.items[item["id"]] = item
 
@@ -89,6 +91,7 @@ class Releases:
             decided,
             lambda: self._shut(item),
         )
+        item["seen"], self.browser.shown = self.browser.shown, None
         return self.state(item["id"])
 
     @staticmethod
@@ -112,7 +115,7 @@ class Releases:
                     await self.browser.hold(item["site"])
                     if site := self.browser.active:
                         with contextlib.suppress(Exception):
-                            await site.bring_to_front()
+                            await self.browser.bring(site)
                     item["result"] = await action()
                 except Refused as exc:
                     item["result"] = exc.reply()
@@ -147,6 +150,10 @@ class Releases:
                 "Noch nichts geschehen. Der Mensch entscheidet per Klick im KiraBridge-Browser. "
                 "Danach freigabe.stand abfragen."
             )
+            if item["seen"] and not item["seen"]["sichtbar"]:
+                reply["hinweis"] += (
+                    " Das Fenster liegt hinter anderen: Der Mensch öffnet es über die Taskleiste."
+                )
         if item["result"]:
             reply["ergebnis"] = item["result"]
         return reply

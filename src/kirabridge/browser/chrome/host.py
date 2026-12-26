@@ -9,7 +9,7 @@ import sys
 import threading
 from pathlib import Path
 
-from .. import cards, service
+from .. import cards, line, service
 from ..kleinanzeigen import Kleinanzeigen
 from .tab import ChromeTab, Link
 
@@ -49,7 +49,7 @@ async def serve(home: Path, base: str, incoming, outgoing) -> None:
 
     write(json.dumps({"hallo": 1}))
     threading.Thread(target=read, daemon=True).start()
-    await service.offer(desk, service.socket_path(home, "chrome"), gone, lead=False)
+    await service.offer(desk, line.address(home, "chrome"), gone, lead=False)
 
 
 def main() -> None:
