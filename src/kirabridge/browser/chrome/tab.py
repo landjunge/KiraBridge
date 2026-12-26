@@ -243,12 +243,15 @@ class ChromeTab(Browser):
             ],
         )
 
-    async def go(self, url: str) -> None:
+    async def go(self, url: str, discard: bool = False) -> None:
+        """``discard`` leaves without Chrome asking, for what is ours or may be thrown away."""
         if not self.allowed(url):
             raise Refused("fremde_seite", "Diese Adresse gehört nicht zum Profil.")
         await self.prepare()
         # A tab that is off is not moved either; this look says so.
         before = (await self.call("look"))["geburt"] if self.active else None
+        if discard and self.active:
+            await self.call("leave")
         tab = await self.link.ask("gehe", tab=self.active.id if self.active else None, url=url)
         for _ in range(250):  # until the tab shows the new page, not still the old one
             await asyncio.sleep(0.1)
@@ -264,7 +267,11 @@ class ChromeTab(Browser):
                 if exc.code != "unklar":
                     raise
         else:
-            raise Refused("seite_laedt_nicht", "Die Seite lädt nicht.")
+            raise Refused(
+                "seite_laedt_nicht",
+                "Die Seite lädt nicht. Vielleicht fragt Chrome, ob sie verlassen werden soll: "
+                "Das entscheidet der Mensch, oder verwerfen=true auf seinen Wunsch.",
+            )
         await self.settle()
 
     async def shrink(self, script: str, data: str, kind: str) -> str:

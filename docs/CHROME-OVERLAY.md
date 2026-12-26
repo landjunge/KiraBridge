@@ -6,7 +6,8 @@ nutzen dieselben Karten und Entwürfe.
 
 Stand: Quellcode, geprüft mit echtem Chromium an einer erfundenen Übungsseite. Im normalen Chrome
 auf der echten Seite sind Verbindung, Schalter und das Aufnehmen der Bedienkarten von sechs Seiten
-geprüft (26.12.2026). Ausfüllen und Veröffentlichen sind dort noch nicht abgenommen. In keinem
+geprüft, ebenso das Ausfüllen mit zwei Testanzeigen (26.12.2026). Veröffentlichen, Verwalten und
+Nachrichten sind dort noch nicht abgenommen. In keinem
 Installationspaket enthalten. Mac und Linux; auf Windows fehlt der
 Verbindungsweg noch.
 
@@ -60,6 +61,18 @@ geprüft, dass nichts darüber liegt.
 Zoom: `gemessen` (aus einer Mausbewegung), `berechnet` oder `unbekannt`. Bei `unbekannt` gibt es
 keine Bildschirmlage. Ein Rahmen vom Window-Service (`fenster`) muss übereinstimmen. Auf dem Mac
 hat KiraBridge noch keinen allgemeinen Window-Service; dort kommen die Angaben von Chrome.
+
+## Anzeige ausfüllen
+
+`anzeige.ausfuellen` wählt zuerst die Kategorie auf ihrer eigenen Seite, bis zu drei Ebenen:
+`Haus & Garten > Dekoration > Vasen`. Passt eine Ebene nicht, nennt die Antwort die Möglichkeiten.
+Danach folgt das Formular, jedes Feld wird zurückgelesen. Der Mensch entscheidet selbst über
+„Direkt kaufen“ und prüft vorgewählte Versandmethoden. Kostenpflichtige Zusätze wählt KiraBridge nie
+an und veröffentlicht nicht, solange einer angewählt ist. Fotos lädt die Seite schon beim Ausfüllen
+auf ihren Server.
+
+Verlässt KiraBridge ein selbst ausgefülltes Formular, leert es dieses vorher. Chrome fragt dann nicht
+„Website verlassen?“. Bei Eingaben des Menschen bleibt die Frage, außer er wünscht `verwerfen`.
 
 ## Grenzen
 

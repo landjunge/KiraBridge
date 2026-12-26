@@ -29,7 +29,7 @@ FORM = """<main><h1>Anzeige aufgeben</h1><div role=alert id=meldung></div>
 <button type=button id=vorschau>Vorschau</button> <button type=button id=ab>%(button)s</button></main>
 <script>
 const tree={'Elektronik':['Audio & Hifi','Foto'],'Haus & Garten':['Dekoration','Möbel']}, ad=%(ad)s, el=i=>document.getElementById(i)
-let kat=ad.kategorie||'', zustand=ad.zustand||'', bilder=[]
+let kat=ad.kategorie||'', zustand=ad.zustand||'', bilder=[], fertig=false
 function menu(host,names,pick){host.innerHTML='<div class=menu role=listbox></div>';for(const n of names){const d=document.createElement('div');d.setAttribute('role','option');d.tabIndex=0;d.textContent=n;d.onclick=()=>pick(n);host.firstChild.append(d)}}
 function felder(){ // drawn anew by the category, as such forms do
  el('dyn').innerHTML=kat?'<label id=zl>Zustand</label><button type=button id=zu aria-labelledby="zl zv" role=combobox><span id=zv></span></button><div id=zm></div>':''
@@ -46,9 +46,34 @@ el('ab').onclick=async()=>{const q=n=>document.querySelector('[name='+n+']'), ra
  const a=await(await fetch('/senden',{method:'POST',body:JSON.stringify(daten)})).json()
  if(a.fehler){el('meldung').textContent=a.fehler;el('t').setAttribute('aria-invalid','true');return}
  if(a.stumm)return
+ fertig=true
  location.href='/p-anzeige-bestaetigung.html?adId='+a.nummer}
 </script>"""
 PRICE_A = "<label for=p>Preis</label><input id=p name=preis inputmode=numeric><label for=pa>Preistyp</label><select id=pa name=preisart><option>Festpreis</option><option>VB</option><option>Zu verschenken</option></select>"
+# As met on a real site: the category on a page of its own, a dialog for the condition, a drawn
+# menu for the kind of price, shipping preset, a question on payment and extras that cost money.
+PRICE_C = """<label for=p>Preis* Erforderlich</label><input id=p name=preis><select name=preisart hidden><option>Festpreis</option><option>VB</option><option>Zu verschenken</option></select>
+<span id=pl>Preistyp</span><button type=button id=pb role=combobox aria-labelledby="pw pl"><span id=pw>Festpreis</span></button><div id=pm></div>
+<fieldset><legend>Direkt kaufen</legend><label><input type=radio name=dk> Ja, ich möchte die Vorteile von “Direkt kaufen” nutzen</label><label><input type=radio name=dk id=dn> Nein, “Direkt kaufen” nicht nutzen</label></fieldset>
+<button type=button id=vm hidden>Versandmethoden auswählen Paket 5,90 €</button><label><input type=checkbox id=hl> Highlight bis 2x mehr Sichtbarkeit</label>"""
+CATEGORIES = """<main><h1>Wähle deine Kategorie</h1><ul id=k1></ul><ul id=k2></ul><ul id=k3></ul><div id=w></div></main><script>
+const baum={'80':['Haus & Garten',1],'161':['Elektronik',1],'80/246':['Dekoration',1],'80/82':['Uhren (Wand/Tisch)'],'80/246/vasen':['Vasen'],'80/246/dekoration':['Dekoration'],'161/172':['Audio & Hifi'],'161/173':['Foto']}
+function zeigen(){const p=(location.hash.match(/path=([^&]+)/)||[])[1]||'',t=p?p.split('/'):[]
+ for(let i=0;i<3;i++){const o=t.slice(0,i).join('/');document.getElementById('k'+(i+1)).innerHTML=i>t.length?'':Object.entries(baum).filter(([k])=>k.split('/').length===i+1&&(k.split('/').slice(0,-1).join('/')===o)).map(([k,v])=>`<li><a href="#?path=${k}&isParent=${v[1]?true:undefined}">${v[0]}</a></li>`).join('')}
+ w.innerHTML='';if(p&&!baum[p][1])setTimeout(()=>{w.innerHTML='<button>Weiter</button>';w.firstChild.onclick=()=>{sessionStorage.kat=baum[p][0];location.href='/p-anzeige-aufgeben-schritt2.html'}},200)}
+onhashchange=()=>setTimeout(zeigen,150);zeigen()</script>"""
+FORM_C = """<script>
+el('t').labels[0].textContent='Titel* Erforderlich'
+{const a=document.createElement('a');a.href='#';a.textContent=sessionStorage.kat?'Kategorie ändern':'Wähle deine Kategorie';a.onclick=()=>{location.href='/p-anzeige-aufgeben.html'};el('k').parentElement.replaceWith(a)}
+kat=sessionStorage.kat||'';delete sessionStorage.kat
+addEventListener('beforeunload',e=>{if(el('t').value&&!fertig){e.preventDefault();e.returnValue='x'}})
+el('pb').onclick=()=>menu(el('pm'),['Festpreis','VB','Zu verschenken'],n=>{el('pm').innerHTML='';setTimeout(()=>{el('pw').textContent=n;document.querySelector('[name=preisart]').value=n},1200)})
+document.querySelector('[name=v][value="1"]').checked=true;el('vm').hidden=false
+for(const r of document.querySelectorAll('[name=v]'))r.onchange=()=>{el('vm').hidden=r.value!=='1'}
+felder=()=>{el('dyn').innerHTML=kat?`<button type=button id=zu>Zustand auswählen ${zustand||'Bitte wählen'}</button>`:'';if(kat)el('zu').onclick=()=>{const d=document.createElement('dialog')
+ d.innerHTML='<button>Schließen</button><fieldset><legend>Zustand</legend>'+['Neu','Sehr Gut','Gut','In Ordnung','Defekt'].map(n=>`<label><input type=radio name=zz value="${n}"> ${n}</label>`).join('')+'</fieldset><button>Abbrechen</button><button>Bestätigen</button>'
+ document.body.append(d);setTimeout(()=>d.showModal(),1200);d.lastChild.onclick=()=>{zustand=d.querySelector(':checked').value;d.remove();felder()}}}
+felder()</script>"""
 PRICE_B = (
     "<div><label for=p>Preis in Euro</label><input id=p name=preis></div><fieldset><legend>Preisart</legend>"
     + "".join(
@@ -155,7 +180,10 @@ class Site:
                 head % "Einloggen"
                 + "<main><label>E-Mail <input type=email></label><label>Passwort <input type=password></label><button>Einloggen</button></main>"
             )
-        if parts.path == "/p-anzeige-aufgeben.html":
+        second = parts.path == "/p-anzeige-aufgeben-schritt2.html"
+        if self.variant == "c" and parts.path == "/p-anzeige-aufgeben.html" and not parts.query:
+            return head % "Kategorie auswählen" + CONSENT + CATEGORIES
+        if parts.path == "/p-anzeige-aufgeben.html" or second:
             number = parse_qs(parts.query).get("adId", [""])[0]
             ad = {**self.ads[number], "nummer": number} if number else {}
             ad["zustand"] = ad.get("stand", "")
@@ -164,10 +192,11 @@ class Site:
                 + CONSENT
                 + FORM
                 % {
-                    "price": PRICE_A if self.variant == "a" else PRICE_B,
+                    "price": {"a": PRICE_A, "b": PRICE_B, "c": PRICE_C}[self.variant],
                     "ad": json.dumps(ad),
                     "button": "Änderungen speichern" if number else "Anzeige aufgeben",
                 }
+                + (FORM_C if self.variant == "c" else "")
             )
         if parts.path == "/p-anzeige-bestaetigung.html":
             return (

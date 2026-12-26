@@ -219,7 +219,16 @@
     pictures() {
       const all = [...document.images]
       const own = all.filter(i => /^(blob:|data:image\/(jpe?g|png|webp|heic))/.test(i.src) && i.naturalWidth > 30)
-      return {eigene: own.length, andere: all.filter(i => !own.includes(i) && i.closest('li,figure')).length}
+      // Sites that upload at once show the picture from their server, beside the field for files.
+      let area = null
+      const file = document.querySelector('input[type=file]')
+      for (let p = file?.parentElement; p && !p.querySelector('textarea,select,input:not([type=file]):not([type=hidden])'); p = p.parentElement) area = p
+      const drawn = e => { const r = e.getBoundingClientRect(); return r.width >= 40 && r.height >= 40 }
+      const near = area ? [...area.querySelectorAll('*')].filter(e => drawn(e) &&
+        (e.localName === 'img' ? !/\.svg/.test(e.src) : /url\("?(blob:|https?:)(?!.*\.svg)/.test(getComputedStyle(e).backgroundImage))) : []
+      const row = near.length > own.length ? near : own // told apart by the end of their address
+      const mark = e => { const s = (e.src || getComputedStyle(e).backgroundImage).split('?')[0]; return s.length + ':' + s.slice(-40) }
+      return {eigene: row.length, reihe: row.map(mark), andere: all.filter(i => !own.includes(i) && i.closest('li,figure')).length}
     },
     configure(o) { next = Math.max(next, o.start); known = {...o.known, ...known}; shown = o.show; hidden = o.hide || null; refresh() },
     look() {

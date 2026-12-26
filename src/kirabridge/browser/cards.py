@@ -133,8 +133,8 @@ class Desk:
         site.stopped(view)
         return view
 
-    async def open_place(self, place: str) -> dict:
-        await self.browser.go(self.profile.url(place))
+    async def open_place(self, place: str, discard: bool = False) -> dict:
+        await self.browser.go(self.profile.url(place), discard)
         return await self.view()
 
     # ---- the person's own ads ----
@@ -210,10 +210,13 @@ async def cards_list(desk, suche=""):
     "KiraBridge-Browser öffnen oder zu einer Seite gehen",
     "bedienen",
     seite="start, anzeige_aufgeben, meine_anzeigen, nachrichten, suchauftraege oder Adresse",
+    verwerfen="true: ungesicherte Eingaben der offenen Seite aufgeben, ohne Rückfrage von Chrome",
 )
-async def browser_open(desk, seite="start"):
+async def browser_open(desk, seite="start", verwerfen=False):
     try:
-        await desk.browser.go(desk.profile.url(seite))
+        await desk.browser.go(
+            desk.profile.url(seite), discard=fold(verwerfen) in ("true", "ja", "1")
+        )
         view = await desk.browser.settle()
     except Refused as exc:
         if exc.code not in ("schablone_aus", "pausiert") or desk.browser.where != "chrome":
@@ -588,9 +591,10 @@ async def ad_fill(desk, entwurf, neu=False):
             view = None
     # Every ad gets a form of its own: nothing of the ad before it, above all not its photos.
     left = await desk.browser.note() if view else {}
-    same = left.get("entwurf") == entwurf and left.get("fotos") in (
-        None,
-        site.photo_mark(draft, files),
+    same = (
+        left.get("entwurf") == entwurf
+        and left.get("fotos") in (None, site.photo_mark(draft, files))
+        and left.get("kategorie") in (None, draft["kategorie"])
     )
     if draft.get("aendert"):
         if left.get("entwurf") != entwurf:
@@ -602,15 +606,23 @@ async def ad_fill(desk, entwurf, neu=False):
                 "formular_belegt",
                 f"Im offenen Formular steht schon: {foreign}. neu=true verwirft es.",
             )
-        if left.get("entwurf") or foreign or not view:
-            view = await desk.open_place("anzeige_aufgeben")
+        own_page = view and site.named(view, site.NAMES["kategorie"], "link")
+        chosen = {}
+        if left.get("entwurf") or foreign or not view or own_page:
+            # Ours, empty, or given up with neu=true: Chrome need not ask about leaving it.
+            await desk.open_place("anzeige_aufgeben", discard=bool(view))
+            view, picked = await site.choose_category(desk.browser, draft["kategorie"])
+            if picked:
+                chosen = {"kategorie": draft["kategorie"]}
             if found := await written(desk, view):
                 raise Refused(
                     "formular_belegt",
                     f"Die Seite bringt einen alten Entwurf mit: {found}. Bitte dort leeren.",
                 )
+        await desk.browser.note(**chosen)
     await desk.browser.note(entwurf=entwurf)
     result = await site.Form(desk.browser, draft, files).fill()
+    await desk.browser.note(stand=drafts.digest(draft))
     # An error beside a field is the page's own word on what is wrong.
     view = await desk.browser.settle()
     errors = {e["name"]: e["fehler"] for e in view["elemente"] if e.get("fehler")}
@@ -640,13 +652,22 @@ async def ad_publish(desk, entwurf):
             anzeige=draft.get("anzeige"),
         )
     view = await desk.view()
+    filled = (await desk.browser.note()).get("stand")
 
     def button(view):
+        if extra := site.paid(view):
+            raise Refused(
+                "kostenpflichtig", f"Kostenpflichtiges ist angewählt: {', '.join(extra)}. Abwählen."
+            )
         if wrong := site.differences(view, draft):
             raise Refused(
                 "formular_weicht_ab",
                 "Zuerst anzeige.ausfuellen: das Formular zeigt etwas anderes.",
                 felder=wrong,
+            )
+        if filled not in (None, drafts.digest(draft)):
+            raise Refused(
+                "formular_weicht_ab", "Der Entwurf wurde geändert. Zuerst anzeige.ausfuellen."
             )
         hits = [
             e for e in view["elemente"] if e["art"] == "knopf" and site.PUBLISH.search(e["name"])

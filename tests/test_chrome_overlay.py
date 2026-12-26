@@ -189,7 +189,7 @@ async def new_draft(chrome, tmp_path, **changes):
 
 
 @needs_browser
-@pytest.mark.parametrize("variant", ["a", "b"])
+@pytest.mark.parametrize("variant", ["a", "b", "c"])
 async def test_an_ad_in_the_persons_own_chrome(chrome, tmp_path, variant):
     chrome.site.variant = variant
     await chrome.page.reload()
@@ -197,6 +197,13 @@ async def test_an_ad_in_the_persons_own_chrome(chrome, tmp_path, variant):
     await chrome.switch(True)
     key = await new_draft(chrome, tmp_path)
     filled = await chrome.ok("anzeige.ausfuellen", entwurf=key)
+    if variant == "c":
+        assert set(filled["offen"]) == {"direkt_kaufen"}, filled
+        await chrome.page.evaluate("() => { dn.checked = true; hl.checked = true }")
+        await chrome.refused("kostenpflichtig", "anzeige.veroeffentlichen", entwurf=key)
+        await chrome.page.evaluate("() => { hl.checked = false }")
+        filled = await chrome.ok("anzeige.ausfuellen", entwurf=key)  # again: the same form goes on
+        assert chrome.site.visits.count("/p-anzeige-aufgeben-schritt2.html") == 1
     assert filled["offen"] == {} and set(filled["ausgefuellt"]) == {*AD, "fotos"}, filled
     asked = await chrome.ok("anzeige.veroeffentlichen", entwurf=key)
     assert asked["zustand"] == "wartet" and chrome.site.sent == []
@@ -210,6 +217,67 @@ async def test_an_ad_in_the_persons_own_chrome(chrome, tmp_path, variant):
     ads = (await chrome.ok("anzeigen.liste"))["anzeigen"]
     assert "300101" in [a["anzeige"] for a in ads]
     assert (await chrome.ok("entwurf.lesen", entwurf=key))["status"] == "online"
+
+
+@needs_browser
+async def test_a_category_that_does_not_fit_is_said_and_another_takes_a_fresh_form(
+    chrome, tmp_path
+):
+    chrome.site.variant = "c"
+    await chrome.page.reload()
+    await chrome.cookies_away()
+    await chrome.switch(True)
+    key = await new_draft(chrome, tmp_path, kategorie="Haus & Garten > Dekoration", zustand="Gut")
+    said = await chrome.refused("kategorie", "anzeige.ausfuellen", entwurf=key)
+    assert said["moeglich"] == ["Vasen", "Dekoration"]
+    await chrome.ok("entwurf.aendern", entwurf=key, kategorie="Haus & Garten > Möbel")
+    said = await chrome.refused("kategorie", "anzeige.ausfuellen", entwurf=key)
+    assert "Uhren (Wand/Tisch)" in said["moeglich"]
+    await chrome.ok("entwurf.aendern", entwurf=key, kategorie="Haus & Garten > Uhren (Wand/Tisch)")
+    assert set((await chrome.ok("anzeige.ausfuellen", entwurf=key))["offen"]) == {"direkt_kaufen"}
+    assert await chrome.page.evaluate("() => [kat, zustand]") == ["Uhren (Wand/Tisch)", "Gut"]
+    # The draft changes: the form of before is not published, filling starts with a fresh one.
+    await chrome.ok("entwurf.aendern", entwurf=key, kategorie="Haus & Garten > Dekoration > Vasen")
+    await chrome.refused("formular_weicht_ab", "anzeige.veroeffentlichen", entwurf=key)
+    await chrome.ok("entwurf.aendern", entwurf=key, versand="Versand möglich")
+    still_open = (await chrome.ok("anzeige.ausfuellen", entwurf=key))["offen"]
+    assert set(still_open) == {"direkt_kaufen", "versandmethoden"}
+    assert "5,90" in still_open["versandmethoden"]
+    assert await chrome.page.evaluate("() => [kat, bilder.length]") == ["Vasen", 3]
+    assert chrome.site.sent == []
+
+
+@needs_browser
+async def test_leaving_a_filled_form_asks_only_about_what_the_person_typed(chrome, tmp_path):
+    chrome.site.variant = "c"
+    await chrome.page.reload()
+    await chrome.cookies_away()
+    await chrome.switch(True)
+    asked = []
+
+    async def seen(dialog):
+        asked.append(dialog.type)
+        await dialog.accept()
+
+    chrome.page.on("dialog", seen)
+    first = await new_draft(chrome, tmp_path)
+    await chrome.ok("anzeige.ausfuellen", entwurf=first)
+    await chrome.page.click("h1")  # Chrome asks only after the person touched the page
+    await asyncio.sleep(1.3)
+    second = await new_draft(chrome, tmp_path, titel="Stehlampe Messing")
+    await chrome.ok("anzeige.ausfuellen", entwurf=second)
+    assert asked == [] and await chrome.page.evaluate("() => t.value") == "Stehlampe Messing"
+    await chrome.page.click("h1")
+    await asyncio.sleep(1.3)
+    await chrome.ok("browser.oeffnen", seite="meine_anzeigen", verwerfen=True)
+    assert asked == []
+    # Without that word the question stays: here somebody typed.
+    await chrome.ok("browser.oeffnen", seite="/p-anzeige-aufgeben-schritt2.html")
+    await chrome.page.fill("#t", "Von Hand")
+    await chrome.page.click("h1")
+    await asyncio.sleep(1.3)
+    await chrome.ok("browser.oeffnen", seite="meine_anzeigen")
+    assert asked == ["beforeunload"]
 
 
 @needs_browser

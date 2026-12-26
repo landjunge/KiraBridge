@@ -38,7 +38,7 @@ class Browser:
         self.source = overlay_source()
         self.known: dict = {}
         self.show = True
-        self.accept_dialog = False
+        self.accept_dialog = self.discard = False
         self.dialogs: list[str] = []
         self.sending: dict = {}  # requests of the page that are still under way
         self.next = 1
@@ -122,6 +122,9 @@ class Browser:
             self.active = rest[-1] if rest else None
 
     async def _dialog(self, dialog) -> None:
+        if dialog.type == "beforeunload":  # "Leave site?": only what may be thrown away
+            await (dialog.accept() if self.discard else dialog.dismiss())
+            return
         self.dialogs.append(dialog.message[:300])
         accept, self.accept_dialog = self.accept_dialog, False
         await (dialog.accept() if accept else dialog.dismiss())
@@ -301,15 +304,21 @@ class Browser:
         )
 
     # ---- acting ----
-    async def go(self, url: str) -> None:
+    async def go(self, url: str, discard: bool = False) -> None:
         if not self.allowed(url):
             raise Refused("fremde_seite", "Diese Adresse gehört nicht zum Profil.")
         await self.start()
         page = self.active or await self.new_page()
+        self.discard = discard
         try:
             await page.goto(url, wait_until="domcontentloaded", timeout=30000)
         except Exception as exc:
-            raise Refused("seite_laedt_nicht", str(exc).splitlines()[0][:200]) from None
+            said = str(exc).splitlines()[0][:200]
+            if "ERR_ABORTED" in said:
+                said = "Auf der Seite steht Ungesichertes. verwerfen=true gibt es auf."
+            raise Refused("seite_laedt_nicht", said) from None
+        finally:
+            self.discard = False
         self.active = page
         await self.settle()
 

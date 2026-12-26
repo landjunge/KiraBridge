@@ -115,7 +115,7 @@ async def draft(desk, tmp_path, **changes):
 
 
 @needs_browser
-@pytest.mark.parametrize("variant", ["a", "b"])
+@pytest.mark.parametrize("variant", ["a", "b", "c"])
 async def test_a_draft_goes_online_once_and_only_after_the_click(desk, site, tmp_path, variant):
     site.variant = variant
     key = await draft(desk, tmp_path)
@@ -124,7 +124,7 @@ async def test_a_draft_goes_online_once_and_only_after_the_click(desk, site, tmp
     assert [b["name"] for b in before["knoepfe"]] == ["Alle akzeptieren", "Alle ablehnen"]
     await ok(desk, "browser.klicken", kennung=before["knoepfe"][1]["kennung"])
     filled = await ok(desk, "anzeige.ausfuellen", entwurf=key)
-    assert filled["offen"] == {}, filled
+    assert set(filled["offen"]) == ({"direkt_kaufen"} if variant == "c" else set()), filled
     assert set(filled["ausgefuellt"]) == {*AD, "fotos"}
     # Asking twice shows one release page, and nothing is sent by asking.
     first = await ok(desk, "anzeige.veroeffentlichen", entwurf=key)
@@ -226,6 +226,25 @@ async def test_a_second_ad_takes_nothing_from_the_first(desk, site, tmp_path):
     assert "Von Hand" in said["hinweis"]
     assert (await ok(desk, "anzeige.ausfuellen", entwurf=first, neu=True))["offen"] == {}
     assert site.sent == []
+
+
+@needs_browser
+async def test_only_what_is_ours_is_left_without_a_question(desk, site, tmp_path):
+    site.variant = "c"
+    await no_cookies(desk)
+    first = await draft(desk, tmp_path)
+    await ok(desk, "anzeige.ausfuellen", entwurf=first)
+    await desk.browser.page().click("h1")  # the question comes only after a touch
+    second = await draft(desk, tmp_path, titel="Stehlampe Messing")
+    await ok(desk, "anzeige.ausfuellen", entwurf=second)
+    assert await desk.browser.page().evaluate("() => t.value") == "Stehlampe Messing"
+    await desk.browser.page().fill("#t", "Von Hand")
+    await desk.browser.page().click("h1")
+    said = await refused(desk, "seite_laedt_nicht", "browser.oeffnen", seite="meine_anzeigen")
+    assert "verwerfen" in said["hinweis"]
+    assert await desk.browser.page().evaluate("() => t.value") == "Von Hand"
+    await ok(desk, "browser.oeffnen", seite="meine_anzeigen", verwerfen=True)
+    assert "meine-anzeigen" in desk.browser.page().url and site.sent == []
 
 
 @needs_browser

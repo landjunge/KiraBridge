@@ -73,6 +73,9 @@
     note: o => kira().note(o), pictures: () => kira().pictures(), surface: () => kira().surface(),
     configure: o => kira().configure(o),
     geometry: () => ({...kira().geometry(), maus: mouse && mouse.breite === innerWidth && mouse.hoehe === innerHeight ? mouse : null}),
+    // Leaving what may be thrown away: an emptied document has nothing unsaved left, so Chrome does
+    // not ask "Leave site?". Opening it anew also takes the page's own listeners away.
+    leave() { document.open(); document.close(); return true },
     async click(code) {
       const {press: e, x, y} = await target(code)
       // The answer goes out first: the click may replace this page.
