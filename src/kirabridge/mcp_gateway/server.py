@@ -111,6 +111,9 @@ def inline_task_timeout(operation: str) -> float:
         "handoff.start",
     }:
         return 1
+    if operation == "browser.card":
+        # A page needs a few seconds; answer with the result instead of "running".
+        return 18
     return 2
 
 
@@ -2893,7 +2896,19 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         annotations=write,
         description=(
             "Execute any authorized catalog operation; no Events subscription required. "
-            "Poll task_get for evidence. Same idempotent task_request implementation."
+            "Poll task_get for evidence. Same idempotent task_request implementation. "
+            "Kleinanzeigen, Discord: operation browser.card, arguments {card, params}. Start with "
+            "{card:'karten', params:{suche:'the wish in the person's words'}}: it answers the "
+            "function, its steps in order and what each step takes. New ad: "
+            "entwurf.anlegen, entwurf.vorschau, anzeige.ausfuellen, anzeige.veroeffentlichen; "
+            "the person releases it by a click in the browser, then ask freigabe.stand. "
+            "browser.sehen lists the controls on the page with codes for browser.klicken and "
+            "browser.eintragen. schablone.stand tells "
+            "whether the overlay in the person's Chrome is on; switch it on only when the person "
+            "asks. ok=false says what to do; never repeat 'unbestaetigt'. "
+            "Discord: same operation, name Discord in suche. It opens Discord, lays a text ready "
+            "to paste and reads the service status; it never reads messages or sends, because "
+            "Discord forbids automating a person's account."
         ),
     )
     server.add_tool(

@@ -225,6 +225,16 @@ async def test_chatgpt_tool_search(chat_client, key_visible, http_bridge, tmp_pa
                 assert len(hits) == 1
             if tool == "session_prompt":
                 assert "expected_agent_pid" in hits[0]["required"]
+        # A website is answered by its cards, and the arguments given can be sent as they are.
+        (hit,) = await search("Schreib in Discord, dass das Update da ist")
+        assert hit["operation"] == "browser.card" and hit["route"]["tool"] == "action_request"
+        request = {"operation": "browser.card", "arguments": hit["arguments"]}
+        request |= {"task_id": "discord-1", "idempotency_key": "discord-1"}
+        level, policy.permission_level = policy.permission_level, "full"
+        reply = await pool.call("chatgpt", "action_request", {"request": request})
+        policy.permission_level = level
+        assert reply.structuredContent["state"] == "completed", reply.structuredContent
+        assert "discord.nachricht" in str(reply.structuredContent["result"])
         hit = await search("Finder Datei löschen")
         assert hit and hit[0]["available"] is None and hit[0]["status"] == "not_probed", hit
         assert (await search("Finder read"))[0]["action_id"] == "script.get.file"

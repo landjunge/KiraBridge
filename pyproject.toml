@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kirabridge"
-version = "0.8.0rc97"
+version = "0.8.0rc98"
 description = "Private, permission-scoped desktop and agent bridge"
 license = "LicenseRef-Netzwerkpunkt-Personal-Use-1.0"
 license-files = ["LICENSE"]
@@ -16,6 +16,7 @@ dependencies = ["mcp>=1.30,<2", "httpx>=0.28,<1", "uvicorn>=0.34,<1", "websocket
 
 [project.optional-dependencies]
 midi = ["python-rtmidi==1.5.8"]
+browser = ["playwright==1.62.0"]
 
 [project.scripts]
 kirabridge = "kirabridge.cli:main"

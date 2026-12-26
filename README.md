@@ -38,7 +38,7 @@
 
 **Intel Mac:** The DMG button installs only the desktop app. For the app **and** the KiraBridge service, use `KiraBridge-macos.tar.gz` from the Intel release and follow the setup steps below.
 
-**Published downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. The source version **0.8.0rc97** is a private installation candidate. RC96 was installed on an Intel Mac on 2026-12-24. The downloads above remain unchanged. See [GitHub Releases](https://github.com/landjunge/KiraBridge/releases) for packages and checksums.
+**Published downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. The source version **0.8.0rc98** is a private installation candidate. RC96 was installed on an Intel Mac on 2026-12-24. The downloads above remain unchanged. See [GitHub Releases](https://github.com/landjunge/KiraBridge/releases) for packages and checksums.
 
 The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. The published Windows x64 preview is a standalone ZIP. Use the Windows setup guide below for installation. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
 
@@ -129,6 +129,12 @@ In development, use `tool_search` for permitted operations and app actions. Try 
 If the connection is missing after Mac login, use `kirabridge doctor --live` in the development version to check [background service approval](docs/INSTALL-EN.md#status-errors-and-rollback). macOS may require approval for the next login even while a service is running.
 
 In development, use `session_catalog` and `session_read` to identify a running Terminal.app agent. Send the exact text with `session_prompt`, using the pane ID, shell PID and agent PID. Read `prompt_delivery` on the same task to distinguish insertion, Return and an observed agent response. An existing draft stays editable until you confirm the combined text with `session_enter`. Use `terminal_control` for direct shell commands.
+
+**Atlas overlay for Chrome, source only, not built or installed yet:** an extension with a visible on/off switch puts the control overlay on Kleinanzeigen in your normal Chrome, with the sign-in you already have. Switched off, the AI has no access; during sign-in and payment it pauses by itself. Page maps remember controls and their places, never content. Tested on a made-up practice site; on the real one so far the connection, page maps and filling the form, not publishing. Details: [Atlas overlay](docs/CHROME-OVERLAY.md) (in German).
+
+**Discord cards, source only, not built or installed yet:** open Discord or a saved channel in Chrome, check a message and lay it ready on the clipboard, read the public service status. Discord forbids overlays and automated accounts, so KiraBridge neither reads messages nor sends; the person pastes and sends. Details: [Discord cards](docs/DISCORD.md) (in German).
+
+**KiraBridge browser, source only, not built or installed yet:** a visible browser window of its own with codes on the controls, for Kleinanzeigen first: draft ads, fill in the form, manage your own ads, draft replies, rate hits from saved-search mails. Signing in and every publication remain a click by the person in the browser. Tested on a made-up practice site; the form and management pages of the real site are not yet accepted. Details: [KiraBridge browser](docs/BROWSER.md) (in German).
 
 In the development version, worker cards retain the last confirmed state when a terminal scan is interrupted. Check that the session is currently confirmed before handing off work. See [Mac app controls](docs/MAC-APP-CONTROLS.md) for each app’s prerequisites. When [routing models](docs/MODEL-ROUTER.md), a fixed choice stays fixed. If it is unavailable, the router does not switch models. Automatic free routing requires confirmed zero prices for both input and output.
 

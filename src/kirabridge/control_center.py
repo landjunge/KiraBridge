@@ -54,6 +54,7 @@ class ControlCenter:
             Route("/api/apple-apps", self.apple_apps),
             Route("/api/app-cards", self.app_cards),
             Route("/api/app-cards/find", self.app_cards_find),
+            Route("/api/website-cards", self.website_cards),
             Route("/api/app-cards/icons", self.app_cards_icons),
             Route("/api/app-cards/describe", self.app_cards_describe),
             Route("/api/app-cards/preflight", self.app_cards_preflight, methods=["POST"]),
@@ -125,6 +126,13 @@ class ControlCenter:
 
     async def app_cards_find(self, request):
         return await self.card_read(request, "appcard.find")
+
+    async def website_cards(self, request):
+        from kirabridge.browser import finding
+
+        self.authenticate(request)
+        query = request.query_params.get("query", "")[:500]
+        return JSONResponse({"websites": await asyncio.to_thread(finding.menu, query)})
 
     async def app_cards_describe(self, request):
         return await self.card_read(request, "appcard.describe")
