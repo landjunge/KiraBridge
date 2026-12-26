@@ -1,19 +1,25 @@
 """Small permission-scoped projection for ChatGPT tool discovery."""
 
 from kirabridge.appcards.search import tokens
+from kirabridge.appcards.words import FILLERS
 from kirabridge.bridge_core.models import BridgeError
 
 ALIASES = {
+    "tool_search": "werkzeug werkzeuge suchen finden tools search",
     "session.input": "terminal agent prompt senden send message eingabe auftrag cli "
-    "codex claude gemini qwen grok copilot opencode kiros",
-    "session.catalog": "terminal agent sitzung finden liste list target ziel fenster tab pane",
-    "session.read": "terminal sitzung entwurf draft lesen read antwort agent screen bildschirm",
+    "codex claude gemini qwen grok copilot opencode kiros übergeben eingeben exact",
+    "session.catalog": "terminal agent sitzung finden liste list target ziel fenster tab pane "
+    "active aktiv aktive auswählen select find",
+    "session.open": "terminal öffnen neu neues neue sitzung fenster tab new window",
+    "session.read": "terminal sitzung entwurf draft lesen read antwort agent agenten screen "
+    "bildschirm erhalten last response reply letzte",
     "terminal.visible": "terminal shell befehl kommando command run execute ausführen starten",
-    "terminal.output": "terminal ausgabe lesen output stdout stderr",
+    "terminal.output": "terminal ausgabe lesen read output stdout stderr",
     "task.observe": "auftrag rückmeldung status fortschritt progress ergebnis result "
-    "events warten wait feedback annahme bestätigung",
-    "task_diagnose": "fehler ursache diagnose blockiert blockade failure cause error blocked",
-    "task_get": "quittung receipt nachweis evidence",
+    "events warten wait feedback annahme bestätigung anzeigen show lesen read",
+    "task_diagnose": "auftrag fehler ursache diagnose blockiert blockade failure cause "
+    "error blocked failed fehlgeschlagen",
+    "task_get": "quittung receipt nachweis evidence angenommen accepted",
     "task_list": "aufträge liste tasks",
     "task_events": "ereignisse verlauf history",
     "session_enter": "enter return eingabetaste entwurf absenden",
@@ -26,14 +32,18 @@ ALIASES = {
 DIRECT = {
     "session.input": "session_prompt",
     "session.catalog": "session_catalog",
+    "session.open": "session_open",
     "session.read": "session_read",
 }
 
 
 def matches(query, rows, security, principal, server, native_host, limit):
-    wanted = set(tokens(query))
+    raw = set(tokens(query))
+    wanted = (
+        raw - FILLERS - {"und", "and", "wurde", "was", "warum", "why", "bitte", "please"} or raw
+    )
     found = []
-    options = dict(rows)
+    options = {**rows, "tool_search": {"effect": "read", "route": {"tool": "tool_search"}}}
 
     def allowed(capability):
         try:
@@ -70,8 +80,14 @@ def matches(query, rows, security, principal, server, native_host, limit):
                 route = {"tool": "session_prompt"}
             else:
                 aliases = ""
+        elif name == "session.open":
+            if not can_read:
+                continue
+            route = {"tool": "session_open"}
         elif name in DIRECT and row["permission_decision"]["automatic"]:
             route = {"tool": DIRECT[name]}
+        if name == "task_get" and wanted & {"angenommen", "accepted", "quittung", "receipt"}:
+            aliases += " prompt auftrag task"
         tool = route["tool"]
         generic = tool in {"action_request", "read_query"}
         if tool in {"action_request", "terminal_control"} and not can_read:
@@ -107,4 +123,11 @@ def matches(query, rows, security, principal, server, native_host, limit):
             }
         found.append(((exact, len(hits), len(hits & names)), entry))
     found.sort(key=lambda pair: pair[0], reverse=True)
-    return [entry for _, entry in found[:limit]], bool(found and found[0][0][1] == len(wanted))
+    # Do not suggest sending another prompt for an acknowledgement query.
+    # Prefer exact tool names, then complete matches, before considering partials.
+    if found and found[0][0][0]:
+        return [entry for key, entry in found[:limit] if key[0]], True
+    complete = [entry for key, entry in found if key[1] == len(wanted)]
+    if complete:
+        return complete[:limit], True
+    return [entry for _, entry in found[:limit]], False

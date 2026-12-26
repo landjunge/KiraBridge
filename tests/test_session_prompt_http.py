@@ -198,13 +198,25 @@ async def test_chatgpt_tool_search(chat_client, key_visible, http_bridge, tmp_pa
             ("Fehler Ursache", "task_diagnose"),
             ("Entwurf Enter", "session_enter"),
             ("task_get", "task_get"),
+            ("Wurde der Prompt angenommen", "task_get"),
+            ("Warum ist der Auftrag blockiert", "task_diagnose"),
+            ("Terminal auswählen", "session_catalog"),
+            ("Find active session", "session_catalog"),
+            ("last response", "session_read"),
+            ("read stdout", "read_query"),
+            ("Ergebnis lesen", "read_query"),
+            ("Werkzeuge suchen", "tool_search"),
         ]:
             hits = await search(q)
             assert hits and hits[0]["route"]["tool"] == tool, hits
             if tool == "read_query":
                 assert hits[0]["operation"] == (
-                    "task.observe" if "Auftrag" in q else "terminal.output"
+                    "terminal.output"
+                    if q in ("read stdout", "Terminal Ausgabe lesen")
+                    else "task.observe"
                 )
+            if tool in {"task_get", "task_diagnose"}:
+                assert len(hits) == 1
             if tool == "session_prompt":
                 assert "expected_agent_pid" in hits[0]["required"]
         hit = await search("Finder Datei löschen")
