@@ -56,6 +56,13 @@
       "titel": "Windows-Installer wiederhergestellt",
       "text": "Der Windows-Installer baut wieder, mit nativer Fensterverriegelung.",
       "quelle": "https://github.com/landjunge/4AllPass/commits/main"
+    },
+    {
+      "datum": "2026-12-21",
+      "produkt": "KirOS",
+      "titel": "Budgetfreigaben an angemeldete Eigentümer gebunden",
+      "text": "Projektfreigaben laufen über eine einzige TollGate-Stelle. Bisher nur mit einem Testanbieter geprüft.",
+      "quelle": "https://github.com/landjunge/KirOS/pull/59"
     }
   ]
 }

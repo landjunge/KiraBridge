@@ -171,6 +171,18 @@ async function run() {
         const panel = native.locator(`.showbox[data-showbox-app=${app}][data-showbox-seite=${side}][data-showbox-state=ready]`);
         await panel.waitFor();
         if (!live) assert.equal(await panel.getAttribute("data-showbox-campaign"), `${app}-${side}`);
+        const family = native.locator(".showbox-family");
+        await family.locator("[data-sf-tab=films]").click();
+        await family.locator(".sf-stage canvas").waitFor();
+        await family.locator("[data-sf-tab=help]").click();
+        const help = JSON.parse(await readFile(join(root, `src/kirabridge/console_assets/hilfe-${app}.json`), "utf8"));
+        await family.locator(".sf-list button").first().waitFor();
+        assert.equal(await family.locator(".sf-list button").count(),
+          help.gruppen.flatMap(group => group.eintraege).length);
+        await family.locator("[data-sf-tab=news]").click();
+        await family.locator(".sf-news a").first().waitFor();
+        await family.locator("[data-sf-tab=extras]").click();
+        await family.locator(".sf-clock").waitFor();
         nativeChannels.push(`${app}/${side}`);
       }
     }
