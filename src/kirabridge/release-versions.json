@@ -1,6 +1,6 @@
 {
   "schema": "kirabridge.release-versions.v1",
-  "version": "0.8.0rc96",
+  "version": "0.8.0rc97",
   "repositories": {
     "THREADDESK": "8dff7834882c0001090af88483895a35fb52b192",
     "KIROS": "69f51b85b1160f64aa6a5832b97d4b23942e0025",

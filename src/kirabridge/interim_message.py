@@ -183,20 +183,26 @@ async def execute(
             bridge.sessions.require_current_catalog(binding.pane_id)
             await running({**evidence, "phase": "inserting", "return_sent": False})
             bridge.sessions.require_input_access(principal, binding.pane_id)
-            await bridge.sessions.terminal_app.insert(
+            transport_result = await bridge.sessions.terminal_app.insert(
                 binding.pane_id,
                 approved.text,
                 identity_guard=selection[2],
                 expected_screen=before,
                 agent_target=target,
                 composer_only=guard,
+                capture_echo=True,
             )
-            after = await bridge.sessions.terminal_app.read(binding.pane_id)
+            # Private, transaction-local observation. Never persist or return the screen.
+            echo = transport_result.get("echo") if isinstance(transport_result, dict) else None
+            after = (
+                echo["screen"] if echo else await bridge.sessions.terminal_app.read(binding.pane_id)
+            )
             if editable and state["draft_present"]:
                 if not insertion_matches(target, before, after, approved.text):
                     raise UncertainExecution(
                         "visible_insert_unknown", "Draft change unverified; no Return"
                     )
+                evidence.update(paste_event_sent=True, insertion_verified=True)
                 await progress({**evidence, "phase": "draft_preserved", "return_sent": False})
                 bridge.tasks.input_policy.sent(principal, task["id"])
                 return {
@@ -211,11 +217,15 @@ async def execute(
                     "agent_confirmed": False,
                     "execution_confirmed": False,
                 }
-            columns = await bridge.sessions.terminal_app.input_columns(
-                binding.pane_id,
-                identity_guard=selection[2],
-                expected_screen=after,
-                composer_only=guard,
+            columns = (
+                echo["columns"]
+                if echo
+                else await bridge.sessions.terminal_app.input_columns(
+                    binding.pane_id,
+                    identity_guard=selection[2],
+                    expected_screen=after,
+                    composer_only=guard,
+                )
             )
 
             def verify(old, new):
@@ -239,6 +249,8 @@ async def execute(
                 raise UncertainExecution(
                     "visible_insert_unknown", "Interim paste unverified; no Return"
                 )
+            evidence.update(paste_event_sent=True, insertion_verified=True)
+            await progress({**evidence, "phase": "inserted", "return_sent": False})
             if queued and not (
                 explicit_edit
                 and args.intent == "interim"
@@ -251,6 +263,7 @@ async def execute(
                 raise UncertainExecution(
                     "visible_insert_unknown", "Codex offers only a queue. No Tab or Return sent"
                 )
+            # Coordinator return validates the exact writer and current turn here.
             await progress({**evidence, "phase": "submitting", "return_sent": False})
             try:
                 bridge.sessions.require_input_access(principal, binding.pane_id)
@@ -280,6 +293,7 @@ async def execute(
         "scope": "visible_input_delivery",
         "input_kind": "interim_message",
         "submitted": True,
+        "insertion_verified": True,
         "return_sent": True,
         "tab_sent": False,
         "evidence": evidence,

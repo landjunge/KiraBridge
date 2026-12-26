@@ -119,7 +119,21 @@ def test_native_read_tail_bounds_complete_unicode_points(javascript):
 
 
 @pytest.mark.parametrize("operation", ["paste", "return"])
-@pytest.mark.parametrize("change", ["stable", "switch", "reorder", "search", "duplicate", "ended"])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "stable",
+        "switch",
+        "reorder",
+        "search",
+        "duplicate",
+        "ended",
+        "sheet",
+        "field-switch",
+        "background",
+        "ax-error",
+    ],
+)
 async def test_last_buffer_read_cannot_redirect_native_input(javascript, operation, change):
     @asynccontextmanager
     async def clipboard(_):
@@ -165,7 +179,21 @@ async def test_last_buffer_read_cannot_redirect_native_input(javascript, operati
         const Application=name=>name==='System Events'
           ?{processes:{byName:()=>owner},keyCode:()=>sent++}
           :{running:()=>true,windows,activate:()=>{}};
-        const ObjC={import:()=>{}},$={NSPasteboard:{generalPasteboard:{changeCount:7}}};
+        const ObjC={import:()=>{},bindFunction:()=>{},unwrap:x=>x,castRefToObject:x=>x};
+        const $=x=>x, Ref=()=>[]; let reads=0;
+        $.NSPasteboard={generalPasteboard:{changeCount:7}};
+        $.NSClassFromString=()=>({runningApplicationsWithBundleIdentifier:()=>({
+          count:1,objectAtIndex:()=>({processIdentifier:7})})});
+        $.AXUIElementCreateApplication=x=>x;
+        $.CFEqual=(a,b)=>a===b;
+        $.AXUIElementCopyAttributeValue=(el,name,out)=>{
+          if(change==='ax-error')return -25202;
+          if(name==='AXFocusedUIElement') reads++;
+          out[0]={AXFocusedUIElement:change==='field-switch'?reads:1,
+             AXWindow:change==='sheet'?3:2,AXFocusedWindow:2,AXFrontmost:change!=='background',
+             AXRole:change==='search'?'AXTextField':'AXTextArea'}[name];
+          return 0;
+        };
         const delay=()=>{};
         try {eval("""
         + json.dumps(source)

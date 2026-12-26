@@ -294,6 +294,12 @@ class TerminalAppTransport:
         if guard is not None:
             guard()
         await self.desktop.require_interactive()
+        if not mutation:
+            from kirabridge.platform_adapters.terminal_reader import reader_for
+
+            if pair := reader_for(self, source):
+                reader, command = pair
+                return await reader.observe(command)
         child = await asyncio.create_subprocess_exec(
             "/usr/bin/osascript",
             "-l",
@@ -483,33 +489,13 @@ class TerminalAppTransport:
         async with self._catalog_lock:
             return await self._native_catalog()
 
-    async def _native_catalog(self, target_tty=None):
-        # The process list is independent of the Terminal.app window/tab query below;
-        # run both concurrently instead of paying their latency one after the other.
-        ps_task = asyncio.create_task(
-            self._ps_catalog(target_tty) if target_tty is not None else self._ps_catalog()
-        )
-        try:
-            if target_tty is not None:
-                # A delayed process read must not leave us with an old window snapshot.
-                output, status = await ps_task
-                if status == 1 and not output:
-                    try:
-                        os.stat("/dev/" + target_tty)
-                    except FileNotFoundError:
-                        raise BridgeError(
-                            "session_selection_changed", "Selected terminal no longer exists"
-                        ) from None
-                    except OSError:
-                        pass  # Preserve process failure when absence is unproven.
-                if status != 0:
-                    raise _process_catalog_invalid("process_failed")
-            target = "/dev/" + target_tty if target_tty is not None else None
-            rows = await self.native(
-                "const targetTTY = "
-                + json.dumps(target)
-                + ";\n"
-                + r"""const app = Application("Terminal");
+    @staticmethod
+    def catalog_source(target):
+        return (
+            "const targetTTY = "
+            + json.dumps(target)
+            + ";\n"
+            + r"""const app = Application("Terminal");
     const windows = app.running() ? app.windows().map(w => {
      const tabs = w.tabs(), ttys = tabs.map(t => t.tty());
      // Only TTY uniqueness spans the desktop. Skip unrelated window metadata,
@@ -564,7 +550,31 @@ class TerminalAppTransport:
      }
     }
     JSON.stringify(rows);"""
-            )
+        )
+
+    async def _native_catalog(self, target_tty=None):
+        # The process list is independent of the Terminal.app window/tab query below;
+        # run both concurrently instead of paying their latency one after the other.
+        ps_task = asyncio.create_task(
+            self._ps_catalog(target_tty) if target_tty is not None else self._ps_catalog()
+        )
+        try:
+            if target_tty is not None:
+                # A delayed process read must not leave us with an old window snapshot.
+                output, status = await ps_task
+                if status == 1 and not output:
+                    try:
+                        os.stat("/dev/" + target_tty)
+                    except FileNotFoundError:
+                        raise BridgeError(
+                            "session_selection_changed", "Selected terminal no longer exists"
+                        ) from None
+                    except OSError:
+                        pass  # Preserve process failure when absence is unproven.
+                if status != 0:
+                    raise _process_catalog_invalid("process_failed")
+            target = "/dev/" + target_tty if target_tty is not None else None
+            rows = await self.native(self.catalog_source(target))
             if not isinstance(rows, list) or any(
                 not isinstance(row, dict)
                 or type(row.get("window_id")) is not int
@@ -749,10 +759,31 @@ class TerminalAppTransport:
     @staticmethod
     def native_keyboard_guard():
         return """
-    // Global keys and Paste can reach a search field or sheet inside Terminal.
-    const focused=se.processes.byName("Terminal").attributes.byName("AXFocusedUIElement");
-    if(focused.value().role()!=="AXTextArea")
-     throw Error("Selected terminal focus changed: keyboard target is not the terminal");
+    // System Events resolves AXFocusedUIElement by a positional object path.
+    // A repaint can invalidate it between value() and role(). Keep the AX
+    // element itself, and require its window to be the current key window.
+    {
+     ObjC.bindFunction("AXUIElementCreateApplication",["void *",["int"]]);
+     ObjC.bindFunction("CFEqual",["bool",["void *","void *"]]);
+     ObjC.bindFunction("AXUIElementCopyAttributeValue",["int",["void *","id","void **"]]);
+     const running=$.NSClassFromString("NSRunningApplication");
+     const apps=running.runningApplicationsWithBundleIdentifier(
+        "com.apple.Terminal");
+     if(Number(apps.count)!==1) throw Error("Selected terminal focus changed: ambiguous Terminal");
+     const owner=$.AXUIElementCreateApplication(apps.objectAtIndex(0).processIdentifier);
+     const attribute=(element,name)=>{
+      const out=Ref();
+      const code=$.AXUIElementCopyAttributeValue(element,$(name),out);
+      if(code!==0) throw Error("Selected terminal focus changed: "+name+" AX error "+code);
+      return out[0];
+     };
+     const value=(element,name)=>ObjC.unwrap(ObjC.castRefToObject(attribute(element,name)));
+     const field=attribute(owner,"AXFocusedUIElement");
+     if(value(field,"AXRole")!=="AXTextArea" || !value(owner,"AXFrontmost") ||
+        !$.CFEqual(attribute(owner,"AXFocusedWindow"),attribute(field,"AXWindow")) ||
+        !$.CFEqual(field,attribute(owner,"AXFocusedUIElement")))
+      throw Error("Selected terminal focus changed: keyboard target is not the terminal");
+    }
 """
 
     @staticmethod
@@ -777,15 +808,32 @@ class TerminalAppTransport:
     }}
 """
 
-    def native_focus(self, pane_id, *, include_surface=False):
+    def native_focus(self, pane_id, *, include_surface=False, activate_shell=False):
         window, tty = pane_id.split(":")[1:]
         attempts = int(TerminalAppTransport.FOCUS_ATTEMPTS)
         last_attempt = attempts - 1
+        # Shell dispatch proves a fresh post-activation prompt. Window creation
+        # must never restore a minimized anchor. Only reuse focus for existing targets.
+        activation = (
+            "tab.selected=true; app.activate(); w.frontmost=true; delay(0.15);"
+            if activate_shell
+            else f"""
+    const front=app.windows()[0];
+    const minimized=typeof w.miniaturized==="function" && w.miniaturized();
+    if(!front || front.id()!=={int(window)} ||
+       front.selectedTab().tty()!=={json.dumps("/dev/" + tty)} ||
+       !se.processes.byName("Terminal").frontmost() || minimized) {{
+     if(minimized) w.miniaturized=false;
+     tab.selected=true; app.activate(); w.frontmost=true; delay(0.15);
+    }}
+"""
+        )
         source = (
             self.native_target(pane_id)
             + f"""
-    const w=targetWindow; tab.selected=true; app.activate(); w.frontmost=true; delay(0.15);
+    const w=targetWindow;
     const se=Application("System Events");
+    {activation}
     // Activation/index alone can restore another key window on macOS. Resolve the
     // exact Window menu entry; duplicate/changing titles never select a substitute.
     const currentWindows=app.windows();
@@ -1176,6 +1224,7 @@ class TerminalAppTransport:
         shell_snapshot=None,
         agent_target=None,
         composer_only=False,
+        capture_echo=False,
         require_physical_visibility=False,
         principal="local",
         before_transport=None,
@@ -1262,12 +1311,15 @@ class TerminalAppTransport:
                     + """
         checkClipboard(); checkFocus();
         paste.actions.byName("AXPress").perform();
-        let echoed=false, clipped=false; const echoDeadline=Date.now()+4000;
+        let echoed=false, clipped=false, screen, columns;
+        const echoDeadline=Date.now()+4000;
         while(Date.now()<echoDeadline) {
-         delay(0.1); checkFocus();
-         if(observedPaste(beforePaste,"""
+         delay(0.025); checkFocus();
+         columns=Number(tab.numberOfColumns());
+         screen="""
                     + self.native_input_tail(65536)
-                    + """,Number(tab.numberOfColumns()))) { echoed=true; break; }
+                    + """;
+         if(observedPaste(beforePaste,screen,columns)) { echoed=true; break; }
         """
                     + (
                         "if(clippedTailCandidate("
@@ -1283,7 +1335,16 @@ class TerminalAppTransport:
         if(!echoed&&!clipped) throw Error("Paste not observed; no Return sent"
           +(typeof __pasteDiag!=='undefined'&&__pasteDiag
             ?"; diag="+JSON.stringify(__pasteDiag):""));
-        JSON.stringify({paste_event_sent:true,return_sent:false,clipped_candidate:clipped});""",
+        const receipt={paste_event_sent:true,return_sent:false,clipped_candidate:clipped};
+        """
+                    + (
+                        "checkFocus(); checkTargetIdentity();"
+                        "if(columns===Number(tab.numberOfColumns()) && Number.isInteger(columns)"
+                        " && columns>=20 && columns<=4096) receipt.echo={columns,screen};"
+                        if capture_echo and identity_guard
+                        else ""
+                    )
+                    + "JSON.stringify(receipt);",
                     mutation=True,
                 )
 
@@ -1550,8 +1611,11 @@ class TerminalAppTransport:
         return result
 
     async def read(self, pane_id):
+        return await self.native(self.read_source(pane_id))
+
+    def read_source(self, pane_id):
         tty = json.dumps("/dev/" + pane_id.rsplit(":", 1)[-1])
-        return await self.native(
+        return (
             self.native_target(pane_id)
             + f"""
     function checkReadTarget() {{
@@ -1812,7 +1876,7 @@ JSON.stringify(detach());
             )
             pane = f"terminal:{receipt['window_id']}:{Path(receipt['tty']).name}"
             target = self.native_target(pane)
-            focus = self.native_focus(pane)[len(target) :]
+            focus = self.native_focus(pane, activate_shell=True)[len(target) :]
             await self.native(
                 self.created_tab_guard(receipt)
                 + focus
@@ -1998,9 +2062,9 @@ JSON.stringify(detach());
         if before_transport is not None and not require_physical_visibility:
             await before_transport()
         target = self.native_target(row["pane_id"])
-        focused = self.native_focus(row["pane_id"], include_surface=require_physical_visibility)[
-            len(target) :
-        ]
+        focused = self.native_focus(
+            row["pane_id"], include_surface=require_physical_visibility, activate_shell=True
+        )[len(target) :]
         if not require_physical_visibility:
             focused += "\ncheckFocus(); JSON.stringify(" + self.native_input_tail(65536) + ");"
         identity_check = (
