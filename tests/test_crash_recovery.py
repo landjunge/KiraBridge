@@ -46,7 +46,8 @@ async def test_real_dispatcher_sigkill_never_duplicates(tmp_path):
     )
     child_pid = None
     try:
-        async with asyncio.timeout(10):
+        # A loaded CI runner needs more than 10 s to start the dispatcher process.
+        async with asyncio.timeout(60):
             while (
                 original.store.get(value.task_id)["state"] != State.RUNNING
                 or not (workspace / "effect").exists()
