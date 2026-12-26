@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 @preconcurrency import WebKit
 
 /// A dedicated Showbox document used by both native hosts. Its configuration
-/// deliberately uses a fresh user-content controller with no IPC handlers.
+/// deliberately uses a fresh user-content controller with only the fixed chapter marker.
 @MainActor
 final class FamilyShowboxSurface: NSObject, WKNavigationDelegate, WKUIDelegate {
     let view: WKWebView
@@ -18,6 +18,9 @@ final class FamilyShowboxSurface: NSObject, WKNavigationDelegate, WKUIDelegate {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = store
         configuration.userContentController = WKUserContentController()
+        configuration.userContentController.addScriptMessageHandler(StoryChapter(channel.workspace.rawValue) { message in
+            message.webView?.url == address && message.frameInfo.request.url == address
+        }, contentWorld: .page, name: "storyChapter")
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.mediaTypesRequiringUserActionForPlayback = []
         self.address = address
@@ -100,5 +103,50 @@ final class FamilyShowboxSurface: NSObject, WKNavigationDelegate, WKUIDelegate {
             else { completionHandler(nil); return }
             completionHandler(dialog.urls)
         }
+    }
+}
+
+// A panel can only read its own continuation and mark the next chapter.
+// No URLs, file names, user content or app launches are accepted from JavaScript.
+@MainActor
+private final class StoryChapter: NSObject, WKScriptMessageHandlerWithReply {
+    let product: String
+    let owns: (WKScriptMessage) -> Bool
+    init(_ product: String, owns: @escaping (WKScriptMessage) -> Bool) {
+        self.product = product
+        self.owns = owns
+    }
+
+    func userContentController(_ controller: WKUserContentController,
+                               didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        let routes = ["kirabridge":"threaddesk", "threaddesk":"kiros", "kiros":"tollgate",
+                      "tollgate":"4allpass", "4allpass":"agent-authority", "agent-authority":"blockdesign"]
+        guard message.frameInfo.isMainFrame, owns(message),
+              let target = routes[product], let op = message.body as? String else {
+            replyHandler(false, nil)
+            return
+        }
+        let base = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/KirasShowbox")
+        do {
+            if op == "complete" {
+                try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+                try Data(UUID().uuidString.utf8).write(to: base.appendingPathComponent(target), options: .atomic)
+                replyHandler(true, nil)
+                return
+            }
+            if op == "read" {
+                let file = try FileHandle(forReadingFrom: base.appendingPathComponent(product))
+                defer { try? file.close() }
+                let data = try file.read(upToCount: 37) ?? Data()
+                if let token = String(data: data, encoding: .utf8), token.count <= 36,
+                   !token.isEmpty, token.allSatisfy({ $0.isHexDigit || $0 == "-" }) {
+                    replyHandler(token, nil)
+                    return
+                }
+            }
+        } catch { /* No pending chapter or local storage unavailable. */ }
+        replyHandler(false, nil)
     }
 }

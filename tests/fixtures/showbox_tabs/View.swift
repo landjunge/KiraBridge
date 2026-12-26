@@ -46,7 +46,9 @@ struct TestShowboxTabs {
         box.view.frame = host.bounds
         box.view.layoutSubtreeIfNeeded()
 
-        // Defaults: tab row visible, regular content selected, no player.
+        // First visit starts the story. Returning to the normal view still works.
+        check(box.showboxSelected && box.playerLoaded, "intro selected")
+        box.select(showbox: false)
         check(box.tabsVisible && !box.showboxSelected && !box.playerLoaded, "default state")
         check(!regular.view.isHidden && regular.view.frame.minY == FamilyLayout.tabBarHeight, "content below tab row: \(regular.view.frame)")
         check(abs(regular.view.frame.height - (600 - FamilyLayout.tabBarHeight)) < 1, "content height")

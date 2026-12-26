@@ -56,7 +56,7 @@ struct FamilyShowboxChannel: Hashable {
     }
 
     func isOpen(in defaults: FamilyShowboxPreferences) -> Bool {
-        enabled(in: defaults) && defaults.bool(forKey: key(.open))
+        enabled(in: defaults) && (defaults.object(forKey: key(.open)) as? Bool ?? true)
     }
 
     func setEnabled(_ value: Bool, in defaults: FamilyShowboxPreferences) {

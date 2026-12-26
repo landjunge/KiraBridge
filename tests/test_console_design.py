@@ -32,11 +32,13 @@ async def test_showbox_routes_allow_only_the_required_public_origin(bridge):
         assert f"frame-src 'self' http://localhost:{PORT}" in root_policy
         assert "connect-src 'self'" in root_policy
         assert "goodsrv.de" not in root_policy
+        assert "raw.githubusercontent.com" not in root_policy
         panel = await client.get("/showbox-panel?app=kiros&seite=rechts")
         assert panel.status_code == 200
         assert "<main data-family-showbox-document>" in panel.text
         policy = panel.headers["content-security-policy"]
         assert "media-src 'self' blob:" in policy
+        assert "https://raw.githubusercontent.com/landjunge/KirasShowbox/main/stories/" in policy
         assert "img-src 'self' blob:" in policy
         assert "connect-src 'self' https://v2202608211799501333.goodsrv.de/showbox/v1/" in policy
         assert f"frame-ancestors http://127.0.0.1:{PORT}" in policy
@@ -50,6 +52,7 @@ async def test_showbox_routes_allow_only_the_required_public_origin(bridge):
         for path in (
             "/center-showboxes.mjs",
             "/showbox-panel.mjs",
+            "/family-story.mjs",
             "/showbox.mjs",
             "/showbox.css",
             "/family-showbox.css",

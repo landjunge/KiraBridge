@@ -42,7 +42,7 @@ for (channel, address) in zip(channels, addresses) {
         "http://localhost:8766/showbox-panel?app=" + channel.workspace.rawValue +
         "&seite=" + channel.side.rawValue + "&lang=de&theme=dark")
     precondition(channel.enabled(in: preferences))
-    precondition(!channel.isOpen(in: preferences))
+    precondition(channel.isOpen(in: preferences))
     precondition(FamilyShowboxChannel.permitsNavigation(
         to: address, ownedAddress: address, mainFrame: true
     ))

@@ -49,6 +49,7 @@ async function representativeSelection(page, rail, app) {
   await page.locator(rail + ' [role="tab"]').nth(1).click();
   const frame = page.frameLocator(rail + " iframe");
   const player = frame.locator(".showbox[data-showbox-app=" + app + "]");
+  await frame.locator("[data-sf-tab=program]").click();
   await player.waitFor({ state: "visible" });
   await frame.locator(".showbox[data-showbox-state=ready]").waitFor({ state: "visible" });
   const frameOrigin = await frame.locator("html").evaluate(() => location.origin);
@@ -98,7 +99,13 @@ async function run() {
     const localPort = new URL(fixture.url).port;
     assert.match(rootPolicy, new RegExp(`frame-src 'self' http://localhost:${localPort}`));
     assert.doesNotMatch(rootPolicy, /goodsrv\.de/);
-    if (!live) assert.equal(feedRequests, 0, "collapsed Showbox panels do not fetch campaigns");
+    if (!live) assert.equal(feedRequests, 0, "intro does not fetch campaigns");
+    const a = page.frameLocator("#agent-sidebar iframe");
+    const b = page.frameLocator("#details-panel iframe");
+    await a.locator(".fs-story").waitFor();
+    await b.locator(".fs-story").waitFor();
+    await b.locator('[aria-label="Nächste Frage"]').click();
+    await a.locator(".fs-title").filter({hasText:"2 / 7"}).waitFor();
     const normal = [];
     for (const rail of ["#agent-sidebar", "#details-panel"]) normal.push(await representativeSelection(page, rail, "kirabridge"));
     if (!live) assert.ok(feedRequests > 0, "opening a Showbox tab starts the configured feed read");
@@ -132,7 +139,7 @@ async function run() {
     const personal = fixtureCampaign("kirabridge", "links", "personal");
     await writeFile(join(directory, "projekt.json"), JSON.stringify(personal));
     execFileSync("zip", ["-q", "private.zip", "projekt.json"], { cwd: directory });
-    await leftFrame.locator('input[type="file"]').setInputFiles(join(directory, "private.zip"));
+    await leftFrame.locator('.family-showbox-management input[type="file"]').setInputFiles(join(directory, "private.zip"));
     await leftFrame.locator('.showbox[data-showbox-campaign="personal"]').waitFor({ state: "visible" });
     assert.equal(await leftFrame.locator("select").last().inputValue(), "personal");
 
@@ -162,6 +169,7 @@ async function run() {
     );
     assert.equal(await native.locator("html").getAttribute("lang"), "en");
     assert.equal(await native.locator("html").getAttribute("data-showbox-theme"), "light");
+    await native.locator("[data-sf-tab=program]").click();
     await native.locator(".showbox[data-showbox-app=kiros][data-showbox-state=ready]").waitFor();
     assert.equal(await native.locator(".showbox").getAttribute("data-showbox-seite"), "rechts");
     const nativeChannels = [];
@@ -169,6 +177,7 @@ async function run() {
       for (const side of ["links", "rechts"]) {
         await native.goto(fixture.url + `/showbox-panel?app=${app}&seite=${side}&lang=en&theme=light`);
         const panel = native.locator(`.showbox[data-showbox-app=${app}][data-showbox-seite=${side}][data-showbox-state=ready]`);
+        await native.locator("[data-sf-tab=program]").click();
         await panel.waitFor();
         if (!live) assert.equal(await panel.getAttribute("data-showbox-campaign"), `${app}-${side}`);
         const family = native.locator(".showbox-family");
@@ -226,6 +235,7 @@ async function run() {
       const watched = await context.newPage();
       await watched.clock.install();
       await watched.goto(fixture.url + "/showbox-panel?app=kiros&seite=links&lang=de&theme=dark");
+      await watched.locator("[data-sf-tab=program]").click();
       await watched.locator(".showbox[data-showbox-state=ready]").waitFor({ state: "visible" });
       await watched.locator("[data-sf-tab=films]").click();
       await watched.waitForLoadState("networkidle");

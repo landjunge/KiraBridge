@@ -94,7 +94,7 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
         self.regularTitleKey = regularTitleKey
         self.preferences = preferences
         tabsVisible = preferences?.object(forKey: FamilyShowbox.enabledKey(side)) as? Bool ?? true
-        showboxSelected = tabsVisible && (preferences?.bool(forKey: FamilyShowbox.selectedKey(side)) ?? false)
+        showboxSelected = tabsVisible && (preferences?.object(forKey: FamilyShowbox.selectedKey(side)) as? Bool ?? true)
         super.init(nibName: nil, bundle: nil)
         addChild(content)
     }
@@ -192,7 +192,11 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
         let url = FamilyShowbox.panelURL(app: appName, side: side, language: FamilyLocalization.language,
                                          theme: currentTheme())
         pendingURL = url
-        let page = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.addScriptMessageHandler(StoryChapter(appName) { message in
+            message.webView?.url == url && message.frameInfo.request.url == url
+        }, contentWorld: .page, name: "storyChapter")
+        let page = WKWebView(frame: .zero, configuration: configuration)
         page.navigationDelegate = self
         page.uiDelegate = self
         page.underPageBackgroundColor = Palette.surface
@@ -242,5 +246,50 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
             return
         }
         decisionHandler(FamilyShowbox.isPanelURL(navigationAction.request.url) ? .allow : .cancel)
+    }
+}
+
+// A panel can only read its own continuation and mark the next chapter.
+// No URLs, file names, user content or app launches are accepted from JavaScript.
+@MainActor
+private final class StoryChapter: NSObject, WKScriptMessageHandlerWithReply {
+    let product: String
+    let owns: (WKScriptMessage) -> Bool
+    init(_ product: String, owns: @escaping (WKScriptMessage) -> Bool) {
+        self.product = product
+        self.owns = owns
+    }
+
+    func userContentController(_ controller: WKUserContentController,
+                               didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        let routes = ["kirabridge":"threaddesk", "threaddesk":"kiros", "kiros":"tollgate",
+                      "tollgate":"4allpass", "4allpass":"agent-authority", "agent-authority":"blockdesign"]
+        guard message.frameInfo.isMainFrame, owns(message),
+              let target = routes[product], let op = message.body as? String else {
+            replyHandler(false, nil)
+            return
+        }
+        let base = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/KirasShowbox")
+        do {
+            if op == "complete" {
+                try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+                try Data(UUID().uuidString.utf8).write(to: base.appendingPathComponent(target), options: .atomic)
+                replyHandler(true, nil)
+                return
+            }
+            if op == "read" {
+                let file = try FileHandle(forReadingFrom: base.appendingPathComponent(product))
+                defer { try? file.close() }
+                let data = try file.read(upToCount: 37) ?? Data()
+                if let token = String(data: data, encoding: .utf8), token.count <= 36,
+                   !token.isEmpty, token.allSatisfy({ $0.isHexDigit || $0 == "-" }) {
+                    replyHandler(token, nil)
+                    return
+                }
+            }
+        } catch { /* No pending chapter or local storage unavailable. */ }
+        replyHandler(false, nil)
     }
 }

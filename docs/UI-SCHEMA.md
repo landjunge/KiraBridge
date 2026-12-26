@@ -58,7 +58,7 @@ switches between that side's regular content and its Showbox player; the
 per-side **Showbox tabs** settings toggle visibility. Tab selection and the
 visibility setting are stored per product and side. The tabs use accessible
 `tablist`/`tab` roles and ArrowLeft/ArrowRight/Home/End navigation.
-Campaign feed requests start when a Showbox tab is selected; a previously
+Campaign feed requests start when the Program tab is selected; a previously
 selected tab is restored and may refresh immediately.
 
 The player offers previous/next campaign, play/stop, mute/unmute, and a
@@ -68,7 +68,7 @@ configured Showbox origin; the page does not send console credentials or a
 referrer. In the standalone console, the player runs in a loopback `localhost`
 frame separate from the authenticated `127.0.0.1` console document. The root
 console CSP permits only that local frame and same-origin connections; the
-panel CSP permits connections only below the fixed `/showbox/v1/` feed path.
+panel CSP also admits the fixed GitHub raw path for KirasShowbox main/stories text pairs.
 The iframe cannot access the parent document or its console storage. The trusted
 first-party panel code does own its separate campaign store and can navigate its
 own frame, so this is not a hard navigation sandbox for compromised panel code.
@@ -640,7 +640,15 @@ OpenRouter model choices expose configured paid routes in blocked_models with re
 
 ### Family-Programm im Showbox-Panel
 
-Das Panel `/showbox-panel` hat die Reiter Programm (Kampagnen-Player mit Kampagnenverwaltung),
+Beim ersten Öffnen startet Story in beiden sichtbaren Seitenleisten. Die Frageseite wechselt.
+Eine verbleibende Seite zeigt das Paar zusammen. Stopp, Pause und Fragewechsel gelten für beide
+Seiten. Next Show wechselt die Folge, Shuffle die Auswahl und Autoplay den automatischen Übergang.
+Unter dem Bild stehen Themenauswahl und Kapitelposition. Kein Reiter löst eine Fachaktion aus.
+Bei reduzierter Bewegung erscheinen beide Texte sofort. Die Show startet dann pausiert.
+Der native Handler storyChapter nimmt vom gebundenen Hauptdokument nur read und complete an.
+Er liest eine lokale Kapitelkennung oder markiert den nächsten Einstieg, ohne das Ziel zu öffnen.
+
+Das Panel `/showbox-panel` hat neben Story die Reiter Programm (Kampagnen-Player mit Kampagnenverwaltung),
 Filme (Canvas-Demos in Zufallsfolge, jede Minute die nächste, Pause/zurück/weiter, bei reduzierter
 Bewegung angehalten; allgemeine Demos in jeder App, Demos zu KiraBridge oder KirOS nur im eigenen Kanal),
 Hilfe (durchsuchbare Liste), News (datiert, mit Quelle) und Extras (Uhr, eigene MP3). Hilfe und News

@@ -1,6 +1,7 @@
 // Gemeinsames Family-Programm der Showbox: Filme, Aktivhilfe, News und Extras.
 // Jede App bindet dieselbe Datei ein. Netzabrufe passieren erst, wenn der
 // Nutzer den betreffenden Reiter öffnet oder den Knopf drückt.
+import { mountStory } from "./family-story.mjs";
 import { createShowboxDemo } from "./showbox-demos.mjs";
 import { ABLAEUFE, mischen } from "./showbox-ablaeufe.mjs";
 import { DRAHT } from "./showbox-drahtgitter.mjs";
@@ -64,7 +65,7 @@ export function validNews(value) {
 }
 
 export function mountFamilyShowbox(host, {
-  app, locale = "de", baseUrl = "", assetBase = new URL(".", import.meta.url).href,
+  app, side = "links", relay, onChapter, locale = "de", baseUrl = "", assetBase = new URL(".", import.meta.url).href,
   helpRoot, helpUrl, mountProgram, weather = true, pointing = true,
 }) {
   const document = host.ownerDocument;
@@ -100,13 +101,13 @@ export function mountFamilyShowbox(host, {
   root.append(bar);
   host.append(root);
 
-  const names = [...(mountProgram ? ["program"] : []), "films", "help", "news", "extras"];
+  const names = ["story", ...(mountProgram ? ["program"] : []), "films", "help", "news", "extras"];
   const panels = {};
   const tabs = {};
   let current = names[0];
 
   for (const name of names) {
-    const tab = button(words[name]);
+    const tab = button(name === "story" ? "Story" : words[name]);
     tab.classList.add("sf-tab");
     tab.setAttribute("role", "tab");
     tab.dataset.sfTab = name;
@@ -345,7 +346,8 @@ export function mountFamilyShowbox(host, {
     }
   }
 
-  function select(name) {
+  let story;
+  function select(name, broadcast = true) {
     const returning = name === "program" && current !== name;
     current = name;
     for (const key of names) {
@@ -360,17 +362,20 @@ export function mountFamilyShowbox(host, {
     if (name === "news") loadNews();
     if (name === "films" && !player) show();
     else playback();
+    story?.select(name, broadcast);
     if (returning) program?.refresh?.();
   }
 
   // Der Kampagnen-Player darf nur abrufen, solange sein Reiter offen ist (zweites Argument).
   const program = mountProgram?.(panels.program, () => current === "program");
-  select(names[0]);
+  story = mountStory({app, side, locale, product: PRODUCTS[app], panel: panels.story, node, button, listen, relay, onChapter, select});
+  select(story.start ? "story" : (story.previous === "program" && mountProgram ? "program" : "films"), false);
 
   return {
     select,
     destroy() {
       setActive(false);
+      story.destroy();
       scope.abort();
       watcher?.disconnect();
       window.clearTimeout(timer);

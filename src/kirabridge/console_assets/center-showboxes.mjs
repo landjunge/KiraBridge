@@ -173,7 +173,7 @@ function switchApp(app) {
   currentApp = app;
   for (const rail of rails) {
     rail.enabled.checked = readPreference(rail.side, "visible") !== "false";
-    rail.showing = rail.enabled.checked && readPreference(rail.side, "open") === "true";
+    rail.showing = rail.enabled.checked && readPreference(rail.side, "open") !== "false";
   }
   helpReference?.setAvailable(app === "kirabridge");
   for (const rail of rails) updateRail(rail);

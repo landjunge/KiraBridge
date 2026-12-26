@@ -58,7 +58,7 @@ export function mountShowboxPanel(host, app, seite, locale) {
     family?.destroy();
     familyLocale = language;
     family = mountFamilyShowbox(host, {
-      app, locale: language, baseUrl: SHOWBOX_ORIGIN, pointing: false, weather: false,
+      app, side: seite, locale: language, baseUrl: SHOWBOX_ORIGIN, pointing: false, weather: false,
       helpUrl: `/hilfe-${app}.json`,
       mountProgram: (container, open) => {
         programOpen = open;
