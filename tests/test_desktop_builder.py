@@ -42,12 +42,16 @@ def test_family_window_keeps_build4_layout_with_magnet_and_centered_title():
     # KiraBridge leads the Magnet group on open instead of adopting a smaller peer frame.
     assert "hasPeers: FamilyHostProduct.isKirOS\n" in window
     assert window.index("startupSize(") < window.index("FamilyWindowMagnet(window:")
-    # The Magnet button stays centered; the release title sits beside it, not on the left.
+    # Center only the magnet. Keep both sidebar controls together.
     assert 'toolbar.centeredItemIdentifier = .init("toolbar.magnet")' in window
     assert "window.titleVisibility = .hidden" in window
     magnet_item = app.split('case "toolbar.magnet":', 1)[1].split("case ", 1)[0]
-    assert "NSStackView(views: [button, title])" in magnet_item
-    assert "Self.releaseTitle(" in magnet_item
+    assert "item.view = button" in magnet_item
+    assert 'case "toolbar.version":' in app and "Self.releaseTitle(" not in magnet_item
+    assert '.init("toolbar.sidebar"), .init("toolbar.inspector")' in app
+    center = (desktop / "FamilyCenter.swift").read_text()
+    assert "[.team, .terminals, .permissions]" in center
+    assert "showsTeamMenuInCenter = visible\n" in shell
     assert 'return "v\\(release) · \\(commit.prefix(7))"' in app
     # Icon and name buttons share one action: ThreadDesk opens in the Family window.
     assert "onFocusProduct" not in app + shell

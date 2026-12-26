@@ -167,7 +167,7 @@ final class FamilyWindowMagnet {
     static func hasRunningPeers() -> Bool {
         let ownPID = ProcessInfo.processInfo.processIdentifier
         return NSWorkspace.shared.runningApplications.contains { application in
-            application.processIdentifier != ownPID
+            application.processIdentifier != ownPID && application.activationPolicy == .regular
                 && application.bundleIdentifier.map { bundleIDs.values.contains($0) } == true
         }
     }
@@ -181,10 +181,16 @@ final class FamilyWindowMagnet {
         return (runningBundles.first ?? preferredBundle ?? installedBundle, false)
     }
 
+    // --system-operation shares KiraBridge's bundle ID but runs as an
+    // accessory. Neither it nor a prohibited snapshot owns the Family UI.
+    static func ownsDesktop(_ policy: NSApplication.ActivationPolicy) -> Bool {
+        policy == .regular
+    }
+
     static func runningOwners(_ product: String) -> [NSRunningApplication] {
         guard let id = bundleIDs[product] else { return [] }
         return NSRunningApplication.runningApplications(withBundleIdentifier: id)
-            .filter { $0.processIdentifier != getpid() && !$0.isTerminated }
+            .filter { $0.processIdentifier != getpid() && !$0.isTerminated && ownsDesktop($0.activationPolicy) }
     }
 
     static func runningKirOS() -> [NSRunningApplication] { runningOwners("kiros") }
@@ -245,29 +251,40 @@ final class FamilyWindowMagnet {
         return expected
     }
 
+    enum FocusFailure: String, Error {
+        case ambiguous = "family.multipleOwners"
+        case unavailable = "family.targetUnavailable"
+        case unconfirmed = "family.focusUnconfirmed"
+    }
+
     /// The user's native icon click uses Launch Services only for fixed Family bundle identities.
     /// The authenticated WebKit and MCP switch path retains its existing contract.
     static func focus(_ product: String, preferredBundle: URL? = nil,
-                      completion: @escaping (Bool) -> Void) {
-        guard let id = bundleIDs[product] else { completion(false); return }
+                      completion: @escaping (Result<Void, FocusFailure>) -> Void) {
+        guard let id = bundleIDs[product] else { completion(.failure(.unavailable)); return }
         let workspace = NSWorkspace.shared
-        let instances = NSRunningApplication.runningApplications(withBundleIdentifier: id)
-            .filter { !$0.isTerminated && $0.bundleURL != nil }
-        if (product == "kiros" || product == "kirabridge"), !instances.isEmpty {
+        let instances: [NSRunningApplication]
+        if product == "kiros" || product == "kirabridge" {
             let peers = runningOwners(product)
             if NSRunningApplication.current.bundleIdentifier == id {
-                completion(peers.isEmpty && NSRunningApplication.current.isActive)
-            } else if peers.count == 1, let peer = peers.first {
-                reopenKirOS(peer, completion: completion)
-            } else {
-                completion(false)
+                guard peers.isEmpty else { completion(.failure(.ambiguous)); return }
+                completion(NSRunningApplication.current.isActive ? .success(()) : .failure(.unconfirmed))
+                return
             }
-            return
+            guard peers.count <= 1 else { completion(.failure(.ambiguous)); return }
+            if let peer = peers.first {
+                reopenKirOS(peer) { completion($0 ? .success(()) : .failure(.unconfirmed)) }
+                return
+            }
+            instances = []
+        } else {
+            instances = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+                .filter { !$0.isTerminated && $0.bundleURL != nil }
         }
         guard let url = uniqueTarget(product, preferred: preferredBundle,
                                      running: instances.compactMap(\.bundleURL)),
               instances.count <= 1, Bundle(url: url)?.bundleIdentifier == id else {
-            completion(false)
+            completion(.failure(.unavailable))
             return
         }
         let configuration = NSWorkspace.OpenConfiguration()
@@ -275,11 +292,10 @@ final class FamilyWindowMagnet {
         configuration.createsNewApplicationInstance = false
         workspace.openApplication(at: url, configuration: configuration) { application, error in
             DispatchQueue.main.async {
-                completion(
-                    error == nil
+                let opened = error == nil
                         && application?.bundleIdentifier == id
                         && application?.bundleURL?.standardizedFileURL == url.standardizedFileURL
-                )
+                completion(opened ? .success(()) : .failure(.unconfirmed))
             }
         }
     }

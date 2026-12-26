@@ -110,9 +110,12 @@ let restarted = try store.join(at: initial, hasPeers: false)
 precondition(restarted.frame?.rect == initial)
 waitFor { first.frame == initial && second.frame == initial && third.frame == initial }
 
-var unknownOpened: Bool?
-FamilyWindowMagnet.focus("external-app") { unknownOpened = $0 }
-precondition(unknownOpened == false)
+let policies: [NSApplication.ActivationPolicy] = [.regular, .accessory, .prohibited]
+precondition(policies.filter(FamilyWindowMagnet.ownsDesktop) == [.regular])
+precondition([.regular, .regular, .accessory].filter(FamilyWindowMagnet.ownsDesktop).count == 2)
+var failure: FamilyWindowMagnet.FocusFailure?
+FamilyWindowMagnet.focus("external-app") { if case .failure(let reason) = $0 { failure = reason } }
+precondition(failure == .unavailable)
 precondition(NSApplication.shared.windows.allSatisfy { !$0.isVisible })
 print("AppKit frames, toggle, cold join and change observation passed")
 """,

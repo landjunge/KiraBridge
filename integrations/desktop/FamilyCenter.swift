@@ -337,7 +337,7 @@ final class CenterViewController: NSViewController {
     }
     @objc private func retryConsole() { onConsoleRetry?() }
     @objc private func openCard(_ sender: NSButton) {
-        let destinations: [ConsoleDestination] = [.team, .team, .permissions]
+        let destinations: [ConsoleDestination] = [.team, .terminals, .permissions]
         guard destinations.indices.contains(sender.tag) else { return }
         onDestination?(destinations[sender.tag])
     }
@@ -403,7 +403,7 @@ final class CenterViewController: NSViewController {
 
     private func metric<Value>(_ read: ConsoleRead<Value>, format: (Value) -> String) -> String {
         switch read {
-        case .loading: return "—"
+        case .loading: return workspaceText("Wird geladen …", "Loading …")
         case .unavailable: return L("center.metricUnavailable")
         case .available(let value): return format(value)
         }

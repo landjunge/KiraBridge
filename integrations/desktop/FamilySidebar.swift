@@ -55,63 +55,6 @@ final class AgentRowView: SurfaceView {
     }
 }
 
-private final class KirOSCardRoleButton: NSButton {
-    static let side: CGFloat = 25
-    private let configured: Bool
-    private let tint: NSColor
-    private let onEdit: (() -> Void)?
-
-    init(_ title: String, role: String, configured: Bool, tint: NSColor, onEdit: (() -> Void)? = nil) {
-        self.configured = configured
-        self.tint = tint
-        self.onEdit = onEdit
-        super.init(frame: .zero)
-        self.title = title
-        font = .systemFont(ofSize: 11, weight: .semibold)
-        isBordered = false
-        focusRingType = .none
-        target = self
-        action = #selector(editTeam)
-        isEnabled = onEdit != nil
-        let status = onEdit == nil ? workspaceText("Globale Rolle außerhalb von Teams", "Global role outside teams")
-            : configured ? workspaceText("Konfigurierte Rolle", "Configured role")
-                         : workspaceText("Inaktiv", "Inactive")
-        let edit = onEdit == nil ? "" : " · " + workspaceText("Teamprofil bearbeiten", "Edit team profile")
-        setAccessibilityLabel(role)
-        setAccessibilityValue(status)
-        toolTip = role + " · " + status + edit
-        setAccessibilityHelp(toolTip)
-    }
-
-    required init?(coder: NSCoder) { nil }
-    @objc private func editTeam() { onEdit?() }
-    override func becomeFirstResponder() -> Bool { needsDisplay = true; return super.becomeFirstResponder() }
-    override func resignFirstResponder() -> Bool { needsDisplay = true; return super.resignFirstResponder() }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let color = configured ? tint : Palette.muted
-        let bezel = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 3, yRadius: 3)
-        if configured {
-            tint.withAlphaComponent(0.16).setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill()
-        }
-        color.withAlphaComponent(cell?.isHighlighted == true ? 0.30 : configured ? 0.20 : 0.09).setFill()
-        bezel.fill()
-        color.withAlphaComponent(configured ? 0.88 : 0.45).setStroke()
-        bezel.stroke()
-        if window?.firstResponder === self {
-            NSColor.keyboardFocusIndicatorColor.setStroke()
-            NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4).stroke()
-        }
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: font ?? NSFont.systemFont(ofSize: 11), .foregroundColor: color,
-        ]
-        let size = (title as NSString).size(withAttributes: attributes)
-        (title as NSString).draw(at: NSPoint(x: (bounds.width - size.width) / 2,
-                                             y: (bounds.height - size.height) / 2), withAttributes: attributes)
-    }
-}
-
 private final class KirOSMemberCard: SurfaceView {
     static let height: CGFloat = 84
     let header = AgentRowView(frame: .zero)
@@ -121,7 +64,8 @@ private final class KirOSMemberCard: SurfaceView {
     private let work = NSTextField(labelWithString: workspaceText("Arbeit unbestätigt", "Work unverified"))
     private let profileTip: String
     private let border: NSColor
-    private let roleButtons: [KirOSCardRoleButton]
+    private let editProfile = NSButton()
+    private let editAction: () -> Void
     private let solo: Bool
     var isSelected = false { didSet { needsDisplay = true } }
 
@@ -140,16 +84,18 @@ private final class KirOSMemberCard: SurfaceView {
         let model = member.model ?? workspaceText("Standardmodell", "Default model")
         detail = NSTextField(labelWithString: member.name.isEmpty ? model : member.cli.displayName + " · " + model)
         border = Self.cliBorders[member.cli] ?? Palette.muted
-        roleButtons = solo ? [] : [
-            KirOSCardRoleButton("W", role: "Worker", configured: member.role == .worker,
-                               tint: Palette.green, onEdit: editTeam),
-            KirOSCardRoleButton("K", role: workspaceText("Koordinator", "Coordinator"),
-                               configured: member.role == .coordinator,
-                               tint: Palette.adaptive("9fc6ff", "255ba8"), onEdit: editTeam),
-            KirOSCardRoleButton("H", role: workspaceText("Hausmeister", "Caretaker"),
-                               configured: false, tint: Palette.risk),
-        ]
+        editAction = editTeam
         super.init(frame: .zero)
+        let role = member.role == .coordinator ? workspaceText("Koordinator", "Coordinator") : "Worker"
+        detail.stringValue = role + " · " + detail.stringValue
+        editProfile.title = solo ? workspaceText("Profil bearbeiten", "Edit profile")
+                                 : workspaceText("Rolle ändern", "Change role")
+        editProfile.bezelStyle = .rounded
+        editProfile.controlSize = .small
+        editProfile.target = self
+        editProfile.action = #selector(edit)
+        editProfile.toolTip = profileTip
+        editProfile.setAccessibilityHelp(profileTip)
         header.drawsSurface = false
         header.setAccessibilityElement(true)
         header.setAccessibilityRole(.button)
@@ -169,10 +115,12 @@ private final class KirOSMemberCard: SurfaceView {
             header.addSubview(label)
         }
         addSubview(header)
-        roleButtons.forEach { addSubview($0) }
+        addSubview(editProfile)
     }
 
     required init?(coder: NSCoder) { nil }
+
+    @objc private func edit() { editAction() }
 
     func updateProcesses(_ states: [KirOSProfileProcess]) {
         process.stringValue = solo && states.allSatisfy({ $0 == .saved })
@@ -197,12 +145,10 @@ private final class KirOSMemberCard: SurfaceView {
         name.frame = NSRect(x: 6, y: 1, width: labelWidth, height: 16)
         detail.frame = NSRect(x: 6, y: 17, width: labelWidth, height: 15)
         process.frame = NSRect(x: 6, y: 33, width: labelWidth, height: 16)
-        let side = KirOSCardRoleButton.side
-        let workX = 8 + CGFloat(roleButtons.count) * (side + 4)
+        let width = min(bounds.width, max(110, editProfile.intrinsicContentSize.width))
+        editProfile.frame = NSRect(x: 3, y: 54, width: width, height: 26)
+        let workX = editProfile.frame.maxX + 4
         work.frame = NSRect(x: workX, y: 59, width: max(0, bounds.width - workX - 9), height: 16)
-        for (index, button) in roleButtons.enumerated() {
-            button.frame = NSRect(x: 8 + CGFloat(index) * (side + 4), y: 54, width: side, height: side)
-        }
     }
 
     override func draw(_ dirtyRect: NSRect) {

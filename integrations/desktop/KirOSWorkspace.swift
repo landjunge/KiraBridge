@@ -192,7 +192,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     private let canvas = KirOSCanvas()
     private let status = NSTextField(wrappingLabelWithString: "")
     private var splitHandles: [KirOSDragRegion] = []
-    private var canvasMessage: NSTextField?
+    private var canvasMessage: NSStackView?
     var showsTeamMenuInCenter = false {
         didSet {
             if oldValue != showsTeamMenuInCenter, isViewLoaded {
@@ -330,12 +330,17 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     @objc func editSelectedTeam() {
         if let selectedTeam, !selectedTeam.isSolo { presentEditor(for: selectedTeam) }
     }
-    @objc func addSoloWorker() {
+    @objc func addSoloWorker() { presentSoloEditor() }
+
+    private func presentSoloEditor(editing member: KirOSMember? = nil) {
         guard isSolo, acceptsWork, editor == nil, let window = view.window ?? editorParentWindow?() else { return }
         let original = workspace.teams.first(where: \.isSolo)
-        let draft = KirOSTeam(id: KirOSTeam.soloID, name: "Solo", members: [KirOSMember(cli: .codex)])
-        let editor = KirOSTeamEditor(team: draft, running: [], focusedMember: draft.members.first?.id,
-                                     readModels: readTeamModels, singleWorker: true)
+        if let member, original?.members.contains(member) != true { return }
+        let profile = member ?? KirOSMember(cli: .codex)
+        let draft = KirOSTeam(id: KirOSTeam.soloID, name: "Solo", members: [profile])
+        let protected = Set((original?.layout.panes ?? []).filter { sessions[$0.id]?.ended == false }.map(\.memberID))
+        let editor = KirOSTeamEditor(team: draft, running: protected, focusedMember: profile.id,
+                                     readModels: readTeamModels, singleWorker: true, editingSolo: member != nil)
         guard let sheet = editor.window else { return }
         self.editor = editor
         editor.onSave = { [weak self] edited in
@@ -343,16 +348,27 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
                 return workspaceText("Worker konnte nicht gespeichert werden.", "Worker could not be saved.")
             }
             var solo = original ?? KirOSTeam(id: KirOSTeam.soloID, name: "Solo")
-            solo.members += edited.members
-            if self.saveTeam(solo, expectedOriginal: original) { return nil }
+            guard let updated = edited.members.first, updated.id == profile.id, updated.role == .worker else {
+                return workspaceText("Ungültiges Einzelprofil.", "Invalid solo profile.")
+            }
+            if let index = solo.members.firstIndex(where: { $0.id == updated.id }) {
+                solo.members[index] = updated
+            } else {
+                solo.members.append(updated)
+            }
+            if self.saveTeam(solo, expectedOriginal: original) {
+                self.selectProfile(updated.id)
+                return nil
+            }
             return self.alert ?? workspaceText("Worker konnte nicht gespeichert werden.", "Worker could not be saved.")
         }
         window.beginSheet(sheet) { [weak self] _ in self?.editor = nil }
     }
 
     func editTeamMember(_ id: UUID) {
-        guard let team = selectedTeam, !team.isSolo, team.members.contains(where: { $0.id == id }) else { return }
-        presentEditor(for: team, focusedMember: id)
+        guard let team = selectedTeam, let member = team.members.first(where: { $0.id == id }) else { return }
+        if team.isSolo { presentSoloEditor(editing: member) }
+        else { presentEditor(for: team, focusedMember: id) }
     }
 
     func closeTerminals(completion: (() -> Void)? = nil) {
@@ -564,7 +580,9 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             return
         }
         guard member.hasLaunchModel else {
-            report(workspaceText("Wähle im Teamdialog ein Modell für dieses Profil.",
+            report(team.isSolo
+                ? workspaceText("Wähle unter „Einzelworker bearbeiten“ ein Modell.", "Choose a model in Edit solo worker.")
+                : workspaceText("Wähle im Teamdialog ein Modell für dieses Profil.",
                                  "Choose a model for this profile in the team editor."))
             return
         }
@@ -931,7 +949,10 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             }
         case .configuration:
             if team.isSolo {
-                rows = [propertiesText("\(member.cli.displayName) · \(member.launchModelLabel)")]
+                rows = [propertiesText(workspaceText("Nächster Start · ", "Next launch · ") +
+                                       "\(member.cli.displayName) · \(member.launchModelLabel)"),
+                        action(workspaceText("Einzelworker bearbeiten", "Edit solo worker"), "square.and.pencil",
+                               { [weak self] in self?.presentSoloEditor(editing: member) }, showsTitle: true)]
             } else {
                 let edit = action(workspaceText("Team bearbeiten", "Edit team"), "square.and.pencil", { [weak self] in
                     self?.editTeamMember(member.id)
@@ -941,6 +962,11 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         case .sessions:
             rows = propertySessionRows(for: member, in: team)
         case .communication:
+            if team.isSolo {
+                rows = [propertiesText(workspaceText("Aufträge direkt im Terminal eingeben. Antworten erscheinen dort.",
+                                                     "Enter tasks directly in the terminal and read replies there."))]
+                break
+            }
             let link = team.bridgeTeamID == nil
                 ? workspaceText("KiraBridge-Teamverknüpfung fehlt.", "A KiraBridge team link is missing.")
                 : workspaceText("KiraBridge-Teamverknüpfung gespeichert.", "KiraBridge team link saved.")
@@ -1145,7 +1171,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
 
     private func makeTeamPicker() -> NSButton {
         let title = workspace.teamChoices.first { $0.id == selectedTeam?.id }?.title
-            ?? workspaceText("Einzelmodus", "Single-user mode")
+            ?? workspaceText("Einzelworker · Team wählen", "Solo worker · Choose team")
         let button = NSButton(title: title, target: self, action: #selector(showTeamMenu(_:)))
         button.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
         button.imagePosition = .imageTrailing
@@ -1154,13 +1180,27 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         button.setAccessibilityLabel(workspaceText("Team wählen", "Choose team"))
         button.setAccessibilityValue(title)
         button.toolTip = title
-        button.widthAnchor.constraint(lessThanOrEqualToConstant: 170).isActive = true
+        button.widthAnchor.constraint(lessThanOrEqualToConstant: 210).isActive = true
         button.heightAnchor.constraint(equalToConstant: 26).isActive = true
         let menu = NSMenu()
         let noTeam = NSMenuItem(title: workspaceText("Einzelmodus", "Single-user mode"), action: #selector(chooseTeam(_:)), keyEquivalent: "")
         noTeam.target = self
         noTeam.state = isSolo ? .on : .off
         menu.addItem(noTeam)
+        if let solo = workspace.teams.first(where: \.isSolo), !solo.members.isEmpty {
+            let item = NSMenuItem(title: workspaceText("Einzelworker wählen", "Choose solo worker"),
+                                  action: nil, keyEquivalent: "")
+            let profiles = NSMenu()
+            for member in solo.members {
+                let profile = NSMenuItem(title: member.displayName + " · " + member.launchModelLabel,
+                                         action: #selector(chooseSoloProfile(_:)), keyEquivalent: "")
+                profile.target = self
+                profile.representedObject = member.id
+                profiles.addItem(profile)
+            }
+            item.submenu = profiles
+            menu.addItem(item)
+        }
         for choice in workspace.teamChoices {
             let item = NSMenuItem(title: choice.title, action: #selector(chooseTeam(_:)), keyEquivalent: "")
             item.target = self
@@ -1186,6 +1226,12 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
 
     @objc private func showTeamMenu(_ sender: NSButton) {
         sender.menu?.popUp(positioning: nil, at: .zero, in: sender)
+    }
+
+    @objc private func chooseSoloProfile(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        selectTeam(nil)
+        if isSolo { selectProfile(id) }
     }
 
     @objc private func chooseTeam(_ sender: NSMenuItem) {
@@ -1549,17 +1595,17 @@ extension KirOSWorkspaceController {
         for (id, host) in hosts where !displayed.contains(id) { host.removeFromSuperview() }
         canvasMessage?.removeFromSuperview()
         canvasMessage = nil
-        if selectedTeam == nil {
-            showEmpty(showsTeamMenuInCenter
-                ? workspaceText("Wähle oder erstelle ein Team.", "Choose or create a team.")
-                : workspaceText("Wähle oder erstelle links ein Team.", "Choose or create a team on the left."))
-        } else if panes.isEmpty && original == nil {
-            let noMembers = selectedTeam?.members.isEmpty == true
-            showEmpty(noMembers
-                ? workspaceText("Füge zuerst ein Teammitglied mit CLI, Modell und Rolle hinzu.",
-                                "First add a team member with a CLI, model and role.")
-                : workspaceText("Wähle unter „Neue Sitzung“ ein Teammitglied.",
-                                "Choose a team member under New session."))
+        if panes.isEmpty && original == nil {
+            if isSolo {
+                showEmpty(selectedTeam?.members.isEmpty != false
+                    ? workspaceText("Starte ohne Team oder Koordinator.", "Work without a team or coordinator.")
+                    : workspaceText("Einzelworker unter „Neue Sitzung“ starten.", "Start a solo worker under New session."))
+            } else if let team = selectedTeam {
+                let hint = team.members.isEmpty
+                    ? workspaceText("Mitglieder über „Team bearbeiten“ hinzufügen.", "Add members under Edit team.")
+                    : workspaceText("Mitglied unter „Neue Sitzung“ starten.", "Start a member under New session.")
+                showEmpty(team.name + " · " + hint)
+            }
         }
         if let original, original.host.superview !== canvas { canvas.addSubview(original.host) }
         for pane in panes {
@@ -1615,15 +1661,30 @@ extension KirOSWorkspaceController {
         notice.alignment = .center
         notice.font = .systemFont(ofSize: 13)
         notice.textColor = Palette.muted
-        canvas.addSubview(notice)
-        canvasMessage = notice
+        let controls = NSStackView()
+        controls.orientation = .vertical
+        controls.alignment = .centerX
+        controls.spacing = 10
+        controls.addArrangedSubview(notice)
+        notice.widthAnchor.constraint(equalTo: controls.widthAnchor).isActive = true
+        if isSolo {
+            controls.addArrangedSubview(action(workspaceText("Einzelworker hinzufügen", "Add solo worker"),
+                "person.badge.plus", { [weak self] in self?.addSoloWorker() }, showsTitle: true))
+            controls.addArrangedSubview(action(workspaceText("Neues Team", "New team"),
+                "person.2", { [weak self] in self?.createTeam() }, showsTitle: true))
+        } else {
+            controls.addArrangedSubview(action(workspaceText("Team bearbeiten", "Edit team"),
+                "square.and.pencil", { [weak self] in self?.editSelectedTeam() }, showsTitle: true))
+        }
+        canvas.addSubview(controls)
+        canvasMessage = controls
     }
 
     private func placePanes() {
         let bounds = canvas.bounds
         if let message = canvasMessage {
             let width = min(max(0, bounds.width - 32), 420)
-            let height = message.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 100)).height ?? 22
+            let height = isSolo ? CGFloat(116) : CGFloat(80)
             message.frame = NSRect(x: (bounds.width - width) / 2, y: (bounds.height - height) / 2,
                                    width: width, height: height)
         }
@@ -2031,6 +2092,10 @@ struct KirOSTeamModelOptions: Decodable {
 
 typealias KirOSTeamModelReader = (KirOSTeamModelQuery, @escaping (KirOSTeamModelOptions?) -> Void) -> Void
 
+private final class KirOSMemberList: NSView {
+    override var isFlipped: Bool { true }
+}
+
 private final class KirOSTeamEditor: NSWindowController {
     private var draft: KirOSTeam
     private let running: Set<UUID>
@@ -2043,6 +2108,7 @@ private final class KirOSTeamEditor: NSWindowController {
     private let members = NSStackView()
     private let feedback = NSTextField(wrappingLabelWithString: "")
     private var rows: [KirOSMemberRow] = []
+    private var hasModelError = false
     private let singleWorker: Bool
     private let readModels: KirOSTeamModelReader?
     private var modelRequests: [KirOSTeamModelQuery: [(KirOSTeamModelOptions?) -> Void]] = [:]
@@ -2051,18 +2117,19 @@ private final class KirOSTeamEditor: NSWindowController {
     var onSave: ((KirOSTeam) -> String?)?
 
     init(team: KirOSTeam?, running: Set<UUID>, focusedMember: UUID?, readModels: KirOSTeamModelReader?,
-         singleWorker: Bool = false) {
+         singleWorker: Bool = false, editingSolo: Bool = false) {
         draft = team ?? KirOSTeam(name: "")
         self.running = running
         self.singleWorker = singleWorker
-        // The solo sheet receives a new draft member, never a saved workspace binding.
-        self.savedMembers = singleWorker ? [:] : Dictionary(
+        // Only a previously saved profile can use an existing account binding.
+        self.savedMembers = singleWorker && !editingSolo ? [:] : Dictionary(
             uniqueKeysWithValues: (team?.members ?? []).map { ($0.id, $0) }
         )
         self.readModels = readModels
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 650, height: 410),
                             styleMask: [.titled], backing: .buffered, defer: false)
-        panel.title = singleWorker ? workspaceText("Worker hinzufügen", "Add worker")
+        panel.title = editingSolo ? workspaceText("Einzelworker bearbeiten", "Edit solo worker")
+            : singleWorker ? workspaceText("Worker hinzufügen", "Add worker")
             : team == nil ? workspaceText("Neues Team", "New team")
                           : workspaceText("Team bearbeiten", "Edit team")
         super.init(window: panel)
@@ -2108,7 +2175,7 @@ private final class KirOSTeamEditor: NSWindowController {
         scroller.hasVerticalScroller = true
         scroller.autohidesScrollers = true
         scroller.borderType = .bezelBorder
-        let rowsView = NSView()
+        let rowsView = KirOSMemberList()
         rowsView.translatesAutoresizingMaskIntoConstraints = false
         scroller.documentView = rowsView
         rowsView.addSubview(members)
@@ -2184,15 +2251,33 @@ private final class KirOSTeamEditor: NSWindowController {
         rows = draft.members.map { member in
             let row = KirOSMemberRow(member: member, canRemove: !running.contains(member.id),
                                     workspaceID: savedMembers[member.id] == nil ? nil : draft.id,
-                                    singleWorker: singleWorker,
+                                    savedCLI: savedMembers[member.id]?.cli, singleWorker: singleWorker,
                                     activeSession: running.contains(member.id),
                                     readModels: readModels == nil ? nil : modelsForMember)
+            row.onModelChange = { [weak self] in self?.clearResolvedModelError() }
             row.onRemove = { [weak self] in self?.removeMember(member.id) }
             row.onRoleChange = { [weak self] in self?.chooseCoordinator(member.id) }
             members.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: members.widthAnchor).isActive = true
             return row
         }
+        clearResolvedModelError()
+    }
+
+    private var invalidModelRow: KirOSMemberRow? {
+        guard readModels != nil else { return nil }
+        return rows.first { row in
+            let current = row.value
+            if let original = savedMembers[current.id],
+               current.cli == original.cli, current.model == original.model { return false }
+            return !row.modelConfirmed
+        }
+    }
+
+    private func clearResolvedModelError() {
+        guard hasModelError, invalidModelRow == nil else { return }
+        feedback.isHidden = true
+        hasModelError = false
     }
 
     private func modelsForMember(_ query: KirOSTeamModelQuery, done: @escaping (KirOSTeamModelOptions?) -> Void) {
@@ -2211,7 +2296,11 @@ private final class KirOSTeamEditor: NSWindowController {
         window?.makeFirstResponder(nil)
         draft.members = rows.map(\.value) + [KirOSMember(cli: .codex)]
         renderRows()
-        if let latest = rows.last { window?.makeFirstResponder(latest.nameField) }
+        if let latest = rows.last {
+            window?.makeFirstResponder(latest.nameField)
+            window?.contentView?.layoutSubtreeIfNeeded()
+            latest.scrollToVisible(latest.bounds)
+        }
     }
 
     private func removeMember(_ id: UUID) {
@@ -2244,14 +2333,10 @@ private final class KirOSTeamEditor: NSWindowController {
             showError(workspaceText("Die KiraBridge-Team-ID darf Buchstaben, Ziffern, Bindestriche und Unterstriche enthalten.",
                                     "The KiraBridge team ID can contain letters, numbers, hyphens and underscores."))
             window?.makeFirstResponder(bridgeField)
-        } else if readModels != nil, let row = rows.first(where: { row in
-            let current = row.value
-            if let original = savedMembers[current.id],
-               current.cli == original.cli, current.model == original.model { return false }
-            return !row.modelConfirmed
-        }) {
+        } else if let row = invalidModelRow {
             showError(workspaceText("Wähle für jedes neue oder geänderte Profil ein bestätigtes TollGate-Modell.",
                                     "Choose a confirmed TollGate model for each new or changed profile."))
+            hasModelError = true
             row.scrollToVisible(row.bounds)
         } else if let save = onSave {
             if let error = save(draft) { showError(error) }
@@ -2260,6 +2345,7 @@ private final class KirOSTeamEditor: NSWindowController {
     }
 
     private func showError(_ message: String) {
+        hasModelError = false
         feedback.stringValue = message
         feedback.isHidden = false
     }
@@ -2271,12 +2357,19 @@ private final class KirOSTeamEditor: NSWindowController {
     }
 }
 
-private final class KirOSMemberRow: NSStackView {
+private final class KirOSMemberRow: NSStackView, NSComboBoxDelegate {
     let id: UUID
     let nameField = NSTextField(string: "")
     private let original: KirOSMember
     private let cli = NSPopUpButton()
     private let model = NSComboBox()
+    private let modelHint = NSTextField(wrappingLabelWithString: "")
+    private let costs = NSButton(checkboxWithTitle: workspaceText("Kosten anzeigen", "Show costs"),
+                                 target: nil, action: nil)
+    private let costDetail = NSTextField(wrappingLabelWithString: "")
+    private var prices: [String: String] = [:]
+    private let savedCLI: KirOSCLI?
+    var onModelChange: (() -> Void)?
     private let balanceLabel = NSTextField(labelWithString: "")
     private let role = NSPopUpButton()
     private let wake = NSButton(checkboxWithTitle: workspaceText("Kira bei Abschluss wecken",
@@ -2291,15 +2384,16 @@ private final class KirOSMemberRow: NSStackView {
     private var selectedModelID: String { modelByLabel[model.stringValue] ?? model.stringValue }
     private var requestID = UUID()
 
-    init(member: KirOSMember, canRemove: Bool, workspaceID: UUID?, singleWorker: Bool = false,
+    init(member: KirOSMember, canRemove: Bool, workspaceID: UUID?, savedCLI: KirOSCLI?, singleWorker: Bool = false,
          activeSession: Bool, readModels: KirOSTeamModelReader?) {
         id = member.id
         original = member
         self.workspaceID = workspaceID
+        self.savedCLI = savedCLI
         self.readModels = readModels
         super.init(frame: .zero)
         orientation = .horizontal
-        alignment = .centerY
+        alignment = .top
         spacing = 7
         nameField.stringValue = member.name
         nameField.placeholderString = workspaceText("Name (optional)", "Name (optional)")
@@ -2307,11 +2401,24 @@ private final class KirOSMemberRow: NSStackView {
         cli.addItems(withTitles: KirOSCLI.allCases.map(\.displayName))
         cli.selectItem(withTitle: member.cli.displayName)
         cli.setAccessibilityLabel("CLI")
-        cli.isEnabled = !activeSession
+        cli.isEnabled = !activeSession && member.accessReference == nil
+        if member.accessReference != nil {
+            cli.toolTip = workspaceText("Der Zugang ist an diese CLI gebunden.", "Access is bound to this CLI.")
+        }
         cli.target = self
         cli.action = #selector(changeCLI)
         model.isEditable = readModels == nil
         model.completes = false
+        model.delegate = self
+        costs.controlSize = .small
+        costs.target = self
+        costs.action = #selector(updateCost)
+        costs.isHidden = true
+        for label in [modelHint, costDetail] {
+            label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            label.textColor = .secondaryLabelColor
+            label.isHidden = true
+        }
         model.stringValue = member.model ?? ""
         model.placeholderString = workspaceText("Modell auswählen", "Choose model")
         balanceLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -2322,7 +2429,7 @@ private final class KirOSMemberRow: NSStackView {
             model.isEnabled = false
             let explanation = workspaceText("Diese laufende CLI unterstützt hier keinen Modellwechsel.",
                                             "This running CLI cannot change models here.")
-            model.toolTip = explanation
+            showModelHint(explanation)
             model.setAccessibilityHelp(explanation)
         } else {
             updateModelChoices()
@@ -2345,21 +2452,26 @@ private final class KirOSMemberRow: NSStackView {
         wake.state = member.wakeKiraOnCompletion == true ? .on : .off
         wake.toolTip = workspaceText("Die Antwort geht an den ursprünglichen Chat.",
                                      "Send the reply to the originating chat.")
-        let modelColumn = NSStackView(views: [model, balanceLabel, wake])
+        let modelColumn = NSStackView(views: [model, modelHint, balanceLabel, costs, costDetail, wake])
         modelColumn.orientation = .vertical
         modelColumn.alignment = .leading
         modelColumn.spacing = 2
         for view in [nameField, cli, modelColumn, role, remove] as [NSView] {
             addArrangedSubview(view)
         }
-        nameField.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
-        cli.widthAnchor.constraint(greaterThanOrEqualToConstant: 100).isActive = true
-        model.widthAnchor.constraint(greaterThanOrEqualToConstant: 115).isActive = true
+        nameField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        nameField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        cli.widthAnchor.constraint(equalToConstant: 100).isActive = true
+        modelColumn.widthAnchor.constraint(equalToConstant: singleWorker ? 290 : 200).isActive = true
+        for view in [model, modelHint, balanceLabel, costDetail] as [NSView] {
+            view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            view.widthAnchor.constraint(equalTo: modelColumn.widthAnchor).isActive = true
+        }
         if singleWorker {
             role.isHidden = true
             remove.isHidden = true
         } else {
-            role.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
+            role.widthAnchor.constraint(equalToConstant: 110).isActive = true
         }
     }
 
@@ -2370,6 +2482,27 @@ private final class KirOSMemberRow: NSStackView {
     @objc private func changeCLI() {
         model.stringValue = ""
         updateModelChoices()
+    }
+
+    private func showModelHint(_ text: String) {
+        model.toolTip = text
+        modelHint.stringValue = text
+        modelHint.isHidden = false
+    }
+
+    @objc private func updateCost() {
+        let detail = prices[selectedModelID]
+        costDetail.stringValue = detail ?? ""
+        costDetail.isHidden = costs.state != .on || detail == nil
+        costs.isHidden = detail == nil
+    }
+
+    func comboBoxSelectionDidChange(_ notification: Notification) {
+        // AppKit updates the combo box text after sending the selection notification.
+        DispatchQueue.main.async { [weak self] in
+            self?.updateCost()
+            self?.onModelChange?()
+        }
     }
 
     private func updateModelChoices() {
@@ -2384,11 +2517,14 @@ private final class KirOSMemberRow: NSStackView {
         model.removeAllItems()
         model.stringValue = saved
         model.isEnabled = false
-        model.toolTip = workspaceText("TollGate-Katalog wird gelesen.", "Reading the TollGate catalogue.")
+        prices = [:]
+        updateCost()
+        showModelHint(workspaceText("TollGate-Katalog wird gelesen.", "Reading the TollGate catalogue."))
         balanceLabel.isHidden = true
         balanceLabel.toolTip = nil
-        let query = KirOSTeamModelQuery(cli: current, workspaceID: workspaceID,
-                                        memberID: workspaceID == nil ? nil : id)
+        let binding = current == savedCLI ? workspaceID : nil
+        let query = KirOSTeamModelQuery(cli: current, workspaceID: binding,
+                                        memberID: binding == nil ? nil : id)
         readModels(query) { [weak self] options in
             guard let self, self.requestID == request, self.selectedCLI == current else { return }
             if let options, options.cli == current, let balance = options.account_balance {
@@ -2397,11 +2533,12 @@ private final class KirOSMemberRow: NSStackView {
                 self.balanceLabel.isHidden = false
             }
             if current == .codex && options?.credential_status == "chatgpt_login_required" {
-                self.model.toolTip = workspaceText("Codex benötigt eine Anmeldung mit ChatGPT.", "Sign into Codex using ChatGPT.")
+                self.showModelHint(workspaceText("Codex benötigt eine Anmeldung mit ChatGPT.", "Sign into Codex using ChatGPT."))
                 return
             }
             guard let options, options.cli == current, options.status == "available" else {
-                self.model.toolTip = workspaceText("TollGate-Katalog nicht verfügbar.", "TollGate catalogue unavailable.")
+                self.showModelHint(workspaceText("Kein Katalog. CLI und TollGate prüfen oder CLI wechseln.",
+                                                 "No catalogue. Check the CLI and TollGate or switch CLI."))
                 return
             }
             self.chatGPTLogin = current == .codex && options.credential_status == "chatgpt_login"
@@ -2410,7 +2547,7 @@ private final class KirOSMemberRow: NSStackView {
                 return price.free || self.chatGPTLogin || options.credential_status == "configured_access"
             }
             self.confirmedModels = Set(selectable)
-            let labels = selectable.compactMap { id -> String? in
+            let details = selectable.compactMap { id -> String? in
                 guard let price = options.pricing?[id] else { return nil }
                 if self.chatGPTLogin {
                     let cache = price.cache_read.map { " · Cache " + $0 } ?? ""
@@ -2424,6 +2561,13 @@ private final class KirOSMemberRow: NSStackView {
                 )
                 return "\(id) — \(suffix)"
             }
+            self.prices = Dictionary(uniqueKeysWithValues: zip(selectable, details))
+            let labels = selectable.map { id in
+                let kind = self.chatGPTLogin ? "ChatGPT"
+                    : options.pricing?[id]?.free == true ? workspaceText("kostenlos", "free")
+                    : workspaceText("kostenpflichtig", "paid")
+                return id + " — " + kind
+            }
             self.modelByLabel = Dictionary(uniqueKeysWithValues: zip(labels, selectable))
             self.model.addItems(withObjectValues: labels)
             if let index = selectable.firstIndex(of: saved) {
@@ -2433,15 +2577,22 @@ private final class KirOSMemberRow: NSStackView {
                 self.model.stringValue = saved
             }
             self.model.isEnabled = !selectable.isEmpty
-            if selectable.count < options.models.count {
+            self.updateCost()
+            self.onModelChange?()
+            self.modelHint.isHidden = true
+            if selectable.isEmpty {
+                self.showModelHint(options.models.isEmpty
+                    ? workspaceText("Keine Modelle. CLI wechseln oder TollGate prüfen.",
+                                    "No models. Switch CLI or check TollGate.")
+                    : workspaceText("Preis oder Zugang fehlt. TollGate und 4AllPass prüfen oder CLI wechseln.",
+                                    "Price or access missing. Check TollGate and 4AllPass or switch CLI."))
+            } else if selectable.count < options.models.count {
                 self.model.toolTip = workspaceText(
                     "Nur Modelle mit bestätigtem Preis. Kostenpflichtige Modelle brauchen einen freigegebenen Zugang.",
                     "Models need a confirmed price. Paid models require an authorized access."
                 )
             } else {
-                self.model.toolTip = selectable.isEmpty
-                    ? workspaceText("Kein bestätigtes Modell für diese CLI.", "No confirmed model for this CLI.")
-                    : workspaceText("Modelle und Preise aus TollGate.", "Models and prices from TollGate.")
+                self.model.toolTip = workspaceText("Modelle und Preise aus TollGate.", "Models and prices from TollGate.")
             }
         }
     }

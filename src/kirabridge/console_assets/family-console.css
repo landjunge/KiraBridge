@@ -185,23 +185,23 @@
 :root[data-theme="light"] .cli-card[data-agent="gemini"] { --cli-border: #435f9d; }
 :root[data-theme="light"] .cli-card[data-agent="opencode"] { --cli-border: #785b17; }
 :root[data-theme="light"] .cli-card[data-agent="aider"] { --cli-border: #296953; }
-.cli-card-actions .role-indicator {
-  box-sizing: border-box;
-  width: 25px;
-  height: 25px;
-  min-width: 25px;
-  min-height: 25px;
-  flex: 0 0 25px;
-  padding: 0;
-  color: var(--np-muted);
-  font-weight: 700;
+.cli-card-actions button {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
+.cli-card-actions .play { flex: 1 1 auto; }
+.cli-card-actions .role-indicator {
+  min-height: 32px;
+  flex: 1 1 auto;
+  color: var(--np-text);
+}
+.cli-card-actions .coordinator { flex-basis: 100%; }
+.cli-card-actions [hidden], .cli-action-status:empty { display: none; }
 .role-indicator.worker-role { --role-color: #7bdaa7; }
 .role-indicator.coordinator { --role-color: #9fc6ff; }
-.role-indicator.housekeeper-role { --role-color: #f49b9b; }
 :root[data-theme="light"] .role-indicator.worker-role { --role-color: #246943; }
 :root[data-theme="light"] .role-indicator.coordinator { --role-color: #255ba8; }
-:root[data-theme="light"] .role-indicator.housekeeper-role { --role-color: #963737; }
 .cli-card-actions .role-indicator:is([data-active="true"],[aria-pressed="true"]) {
   color: var(--np-surface);
   background: var(--role-color);

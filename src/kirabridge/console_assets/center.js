@@ -363,7 +363,7 @@ function agentStatus(agent){
  if(active===null)return ["warning",localized("Status nicht bestätigt","Status unconfirmed")];
  if(active)return agent.cli==="kiros"?
   ["neutral",localized("KirOS-Prozess beobachtet","KirOS process observed")]:
-  ["success",localized("Aktiv","Active")];
+  ["success",localized("Sitzung aktiv","Session active")];
  if(agent.installed)return ["neutral",localized("Installiert","Installed")];
  return ["neutral",localized("Nicht verfügbar","Unavailable")];
 }
@@ -424,6 +424,9 @@ function updateCard(card,agent){
  card.querySelector(".agent-state").dataset.state=tone;
  card.querySelector(".agent-state span:last-child").textContent=status;
  const play=card.querySelector(".play"), startReason=launchReason(agent);
+ const showTerminals=agent.cli!=="kiros"&&agentActivity(agent)===true;
+ play.hidden=showTerminals;
+ card.querySelector(".show-terminals").hidden=!showTerminals;
  play.disabled=Boolean(startReason);
  play.title=startReason||localized("Sichtbares Terminal öffnen","Open a visible terminal");
  card.querySelectorAll(".cli-controls select").forEach(select=>select.disabled=Boolean(startReason)||select.options.length<2);
@@ -431,18 +434,21 @@ function updateCard(card,agent){
  const mark=card.querySelector(".coordinator");
  mark.disabled=!role.type;
  mark.setAttribute("aria-pressed",String(Boolean(role.current)));
- mark.title=role.reason||localized("Als Koordinator wählen","Set as coordinator");
+ mark.hidden=soloWorkspace();
+ mark.textContent=role.current?localized("Aktueller Koordinator","Current coordinator"):
+  role.type==="role"?localized("Als Koordinator festlegen","Set as coordinator"):
+  localized("Koordination übergeben","Hand over coordination");
+ mark.title=role.reason||mark.textContent;
  mark.setAttribute("aria-label",mark.title);
  const member=propertyTeamStatus(coordinatorSnapshot)?null:binding.member;
  const worker=member?.active===true&&member.role==="worker"&&!role.current;
  const workerButton=card.querySelector(".worker-role");
  workerButton.dataset.active=String(worker);
- workerButton.title=worker?
-  localized("Worker im aktuellen Team · Eigenschaften öffnen","Worker in the current team · Open properties"):
-  binding.reason||localized("Worker-Rolle im aktuellen Team prüfen","Check the worker role in the current team");
- workerButton.setAttribute("aria-label",workerButton.title);
+ workerButton.textContent=worker?localized("Worker-Eigenschaften","Worker properties"):
+  localized("Eigenschaften","Properties");
+ workerButton.title=localized("Eigenschaften und Berechtigungen öffnen","Open properties and permissions");
  const cardReason=card.querySelector(".cli-action-status");
- cardReason.textContent=startReason;
+ cardReason.textContent=showTerminals?"":startReason;
  const details=card.querySelector(".agent-details-trigger");
  details.setAttribute("aria-controls","inline-agent-details");
  details.setAttribute("aria-expanded",String(propertiesOpen&&selectedAgent===agent.id));
@@ -511,17 +517,18 @@ function agentCard(agent,group){
   field.append(node("span",localized("Profil","Profile")),select);card.append(field);
  }
  const {controls,model,effort,permission}=agentLaunchControls(agent);
- if(controls.children.length&&!agent.retired)card.append(controls);
+ if(controls.children.length&&!agent.retired){
+  controls.prepend(node("strong",localized("Nächster Start","Next launch"),"small"));
+  card.append(controls);
+ }
  card.append(wakeOption(agent));
  const actions=node("div",undefined,"cli-card-actions");
  const play=node("button",localized("Starten","Start"),"play np-button");
- const worker=node("button","W","role-indicator worker-role np-button");
- const coordinator=node("button","K","role-indicator coordinator np-button");
- const housekeeper=node("button","H","role-indicator housekeeper-role np-button");
- for(const button of [play,worker,coordinator,housekeeper])button.type="button";
- housekeeper.disabled=true;
- housekeeper.title=localized("Hausmeister · globale Betreiberrolle","Housekeeper · global operator role");
- housekeeper.setAttribute("aria-label",housekeeper.title);
+ const terminals=node("button",localized("Terminal wählen","Select terminal"),"show-terminals np-button");
+ terminals.addEventListener("click",()=>showView("terminals"));
+ const worker=node("button",undefined,"role-indicator worker-role np-button");
+ const coordinator=node("button",undefined,"role-indicator coordinator np-button");
+ for(const button of [play,terminals,worker,coordinator])button.type="button";
  play.addEventListener("click",()=>startAgent(agent,{
   model:model.value,effort:effort.value,permission:permission.value,
  }));
@@ -530,7 +537,7 @@ function agentCard(agent,group){
   selectPropertyTab("permissions",true);
  });
  coordinator.addEventListener("click",()=>requestCoordinatorHandoff(agent));
- actions.append(play,worker,coordinator,housekeeper);
+ actions.append(play,terminals,worker,coordinator);
  card.append(node("p",undefined,"cli-action-status small"),actions);
  updateCard(card,agent);
  return card;
@@ -643,7 +650,11 @@ function describeTeamRole(role){
   reviewer:localized("Prüfung","Reviewer"),observer:localized("Beobachtung","Observer")};
  return labels[role];
 }
+function soloWorkspace(){
+ return nativeConsole&&workspaceTeam?.selected===false;
+}
 function propertyTeamStatus(team){
+ if(soloWorkspace())return localized("Einzelmodus · kein Team gewählt","Solo mode · no team selected");
  if(workspaceTeam?.selected&&!workspaceTeam.id)return localized(
   "Dieses KirOS-Team ist mit keinem KiraBridge-Team verknüpft.","This KirOS team is not linked to a KiraBridge team.");
  if(!workspaceTeam||teamLoad)return localized("Teamstatus wird geladen …","Loading team status …");
@@ -867,7 +878,7 @@ if(nativeConsole)window.kbSetWorkspaceTeam=(bridgeTeamID,hasSelectedTeam)=>{
  workspaceTeam={selected,id};
  teamLoad=null;coordinatorSnapshot=null;coordinatorPrincipal=null;coordinatorTeamId=null;
  coordinatorBusy=false;teamMembers={};teamProfilePrincipals=new Map();agentMessages=null;
- if(selected&&!id){renderCoordinatorSummary();updateAgentCardStatuses();}
+ if(soloWorkspace()||!id){renderCoordinatorSummary();updateAgentCardStatuses();}
  else loadCoordinator();
 };
 function renderCoordinatorSummary(){
@@ -887,9 +898,12 @@ function renderKirOSStatus(){
 function renderAgentCards(){
  renderKirOSStatus();
  const host=$("cli-cards"),status=$("cli-status");
+ $("cli-mode-note").textContent=localized(
+  "Einzelworker starten ohne Team. Der Hausmeister ist ein globaler Dienst und wird separat eingerichtet.",
+  "Individual workers can start without a team. The housekeeper is a global service configured separately.");
  const lastFocus=document.activeElement;
  const focusCard=lastFocus.closest?.(".cli-card")?.dataset.agentId;
- const focusKey=["play","coordinator","agent-details-trigger"].find(key=>lastFocus.classList?.contains(key));
+ const focusKey=["play","show-terminals","worker-role","coordinator","agent-details-trigger"].find(key=>lastFocus.classList?.contains(key));
  const focusField=lastFocus.matches?.(".cli-controls select")?lastFocus.dataset.choiceKey:null;
  const agents=agentCatalog?.agents||[], groups=agentCatalog?.cli_cards;
  host.replaceChildren(...(groups||[]).flatMap(group=>{
@@ -934,7 +948,7 @@ async function readCoordinator(scope){
 function loadCoordinator(){
  if(teamLoad)return teamLoad;
  const scope=workspaceTeam;
- if(!scope||(scope.selected&&!scope.id))return null;
+ if(!scope||soloWorkspace()||(scope.selected&&!scope.id))return null;
  const pending=readCoordinator(scope).catch(()=>null).then(value=>{
   if(scope!==workspaceTeam)return;
   coordinatorTeamId=value?.id||null;coordinatorSnapshot=value?.snapshot||null;

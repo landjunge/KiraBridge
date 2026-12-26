@@ -525,21 +525,33 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         openStandaloneFamilyProduct(appId)
     }
 
+    private var switchRequest: UUID?
+    private var switchErrorText: String?
+
     private func openStandaloneFamilyProduct(_ appId: String) {
         guard snapshot == nil else { return }
+        let request = UUID()
+        switchRequest = request
+        switchErrorText = nil
         familyContent?.header.showDetail(L("family.switching"))
         let preferredBundle = appId == "kiros"
             ? FamilyInstalledKirOS.forActiveRelease(
                 home: FileManager.default.homeDirectoryForCurrentUser
             )?.standaloneAppBundle()
             : nil
-        FamilyWindowMagnet.focus(appId, preferredBundle: preferredBundle) { [weak self] opened in
-            guard let self else { return }
-            if opened || (appId == "kiros" && FamilyWindowMagnet.runningKirOS().isEmpty
-                          && preferredBundle == nil && self.familyContent?.selectModule(1) == true) {
-                self.familyContent?.header.showDetail("")
+        FamilyWindowMagnet.focus(appId, preferredBundle: preferredBundle) { [weak self] result in
+            guard let self, self.switchRequest == request else { return }
+            self.switchRequest = nil
+            if case .failure(let reason) = result,
+               !(reason == .unavailable && appId == "kiros" && FamilyWindowMagnet.runningKirOS().isEmpty
+                 && preferredBundle == nil && self.familyContent?.selectModule(1) == true) {
+                let name = FamilyWorkArea(rawValue: appId)?.title ?? (appId == "kiros" ? "KirOS" : "KiraBridge")
+                let time = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+                let message = [name, time, L(reason.rawValue)].joined(separator: " · ")
+                self.switchErrorText = message
+                self.familyContent?.header.showDetail(message)
             } else {
-                self.familyContent?.header.showDetail(L("family.failed"))
+                self.familyContent?.header.showDetail("")
             }
         }
     }
@@ -649,9 +661,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 #endif
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        let common: [NSToolbarItem.Identifier] = [.init("toolbar.sidebar"), .flexibleSpace, .init("toolbar.magnet"), .flexibleSpace]
+        let common: [NSToolbarItem.Identifier] = [.init("toolbar.version"), .flexibleSpace, .init("toolbar.magnet"), .flexibleSpace]
         let permissions: [NSToolbarItem.Identifier] = FamilyHostProduct.isKirOS ? [] : [.init("toolbar.permissions")]
-        return common + permissions + [.init("toolbar.settings"), .init("toolbar.inspector")]
+        return common + permissions + [.init("toolbar.settings"), .init("toolbar.sidebar"), .init("toolbar.inspector")]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -672,7 +684,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             button.bezelStyle = .toolbar
             button.setButtonType(.pushOnPushOff)
             magnetButton = button
-            // The centered group carries the window title: release version · source commit.
+            item.view = button
+            syncMagnetButton()
+        case "toolbar.version":
             let title = NSTextField(labelWithString: Self.releaseTitle(
                 release: Bundle.main.object(forInfoDictionaryKey: "KiraBridgeVersion") as? String,
                 sourceCommit: Bundle.main.object(forInfoDictionaryKey: "KiraBridgeSourceCommit") as? String
@@ -680,12 +694,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             title.font = .systemFont(ofSize: 13, weight: .semibold)
             title.textColor = .secondaryLabelColor
             title.lineBreakMode = .byTruncatingTail
-            let group = NSStackView(views: [button, title])
-            group.orientation = .horizontal
-            group.alignment = .centerY
-            group.spacing = 6
-            item.view = group
-            syncMagnetButton()
+            item.view = title
         case "toolbar.permissions":
             item.image = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: item.label)
             item.action = #selector(openConsolePermissions)
@@ -1023,6 +1032,15 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     @objc private func reopenKirOS(_ notification: Notification) {
         guard snapshot == nil else { return }
         _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+        // The returning host may still show an earlier outgoing failure.
+        // Leave unrelated service and permission notices untouched.
+        guard windows.first?.isVisible == true else { return }
+        let obsolete = switchRequest == nil ? switchErrorText : L("family.switching")
+        switchRequest = nil
+        switchErrorText = nil
+        if let obsolete, familyContent?.header.detail.stringValue == obsolete {
+            familyContent?.header.showDetail("")
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

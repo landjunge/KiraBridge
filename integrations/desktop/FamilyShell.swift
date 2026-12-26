@@ -585,7 +585,7 @@ final class FamilyContentController: NSViewController {
 
     func updateKirOSTeamMenu() {
         let visible = split.main.terminalVisible && productView == nil
-        kirosWorkspace?.showsTeamMenuInCenter = visible && (!split.sidebarVisible || kirosWorkspace?.isSolo == true)
+        kirosWorkspace?.showsTeamMenuInCenter = visible
     }
 
     func localizeWorkArea() { productTabs?.localize() }
