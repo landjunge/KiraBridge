@@ -1,0 +1,143 @@
+App	ID	Container	x	y	Breite	Höhe	AX-Rolle	Text oder Funktion	Sichtbereich
+kb	kb.Header.Icon.kirabridge	Header.Icon	577	49	46	46	Button	KiraBridge Ausgewählt KiraBridge · Status ungeprüft · Version 0.8.0 kirabridge	im Rahmen
+kb	kb.Header.Icon.threaddesk	Header.Icon	625	49	46	46	Button	ThreadDesk · Status ungeprüft · Version unbekannt threaddesk	im Rahmen
+kb	kb.Header.Icon.4allpass	Header.Icon	673	49	46	46	Button	4AllPass · Status ungeprüft · Version unbekannt 4allpass	im Rahmen
+kb	kb.Header.Icon.tollgate	Header.Icon	721	49	46	46	Button	TollGate · Status ungeprüft · Version unbekannt tollgate	im Rahmen
+kb	kb.Header.Icon.agent-authority	Header.Icon	769	49	46	46	Button	Agent Authority · Status ungeprüft · Version unbekannt agent-authority	im Rahmen
+kb	kb.Header.Icon.kiros	Header.Icon	817	49	46	46	Button	KirOS · Teams und Terminals öffnen kiros	im Rahmen
+kb	kb.Header.Text.kirabridge	Header.Text	379	105	112	27	Button	KiraBridge Ausgewählt KiraBridge · Status ungeprüft · Version 0.8.0	im Rahmen
+kb	kb.Header.Text.threaddesk	Header.Text	493	105	112	27	Button	ThreadDesk · Status ungeprüft · Version unbekannt	im Rahmen
+kb	kb.Header.Text.4allpass	Header.Text	607	105	112	27	Button	4AllPass · Status ungeprüft · Version unbekannt	im Rahmen
+kb	kb.Header.Text.tollgate	Header.Text	721	105	112	27	Button	TollGate · Status ungeprüft · Version unbekannt	im Rahmen
+kb	kb.Header.Text.agent-authority	Header.Text	835	105	112	27	Button	Agent Authority · Status ungeprüft · Version unbekannt	im Rahmen
+kb	kb.Header.Text.kiros	Header.Text	949	105	112	27	Button	KirOS · Teams und Terminals öffnen	im Rahmen
+kb	kb.Header.Dienst.kirabridge-dienst-neu-starten	Header.Dienst	177	75	27	23	Button	KiraBridge-Dienst neu starten	im Rahmen
+kb	kb.Links.agenten	Links	16	143	130	23	RadioButton	Agenten	im Rahmen
+kb	kb.Links.showbox-links	Links	146	143	129	23	RadioButton	Showbox links	im Rahmen
+kb	kb.Links.naechste-kampagne	Links	174	456	26	26	Button	Nächste Kampagne	im Rahmen
+kb	kb.Links.vorherige-kampagne	Links	202	456	26	26	Button	Vorherige Kampagne	im Rahmen
+kb	kb.Links.stoppen	Links	230	456	26	26	Button	Stoppen	im Rahmen
+kb	kb.Links.ton-einschalten	Links	258	456	26	26	Button	Ton einschalten	im Rahmen
+kb	kb.Links.kampagne-verwalten	Links	8	497	276	16	DisclosureTriangle	Kampagne verwalten	im Rahmen
+kb	kb.Mitte.trenner-links	Mitte	292	138	1	680	Splitter	Trenner links	im Rahmen
+kb	kb.Mitte.arbeitsflaeche	Mitte	309	152	144	21	RadioButton	Arbeitsfläche	im Rahmen
+kb	kb.Mitte.status	Mitte	453	152	100	21	RadioButton	Status	im Rahmen
+kb	kb.Mitte.postfach	Mitte	553	152	116	21	RadioButton	Postfach	im Rahmen
+kb	kb.Mitte.arbeitsflaeche-werkzeuge-arbeitsflaeche	Mitte	974	152	154	24	MenuButton	Arbeitsfläche Werkzeuge Arbeitsfläche	im Rahmen
+kb	kb.Mitte.chatgpt-gespraech-oeffnen	Mitte	577	-60	119	28	Link	ChatGPT: Gespräch öffnen	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.grok-chat-gespraech-oeffnen	Mitte	984	-60	120	28	Link	Grok Chat: Gespräch öffnen	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.lokale-kopplung-loesen	Mitte	951	21	152	28	Button	Lokale Kopplung lösen	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.terminal-1	Mitte	309	108	264	110	Button	Terminal 1	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.terminal-2	Mitte	580	108	265	110	Button	Terminal 2	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.terminal-3	Mitte	852	108	264	110	Button	Terminal 3	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.neu-laden	Mitte	1035	230	81	28	Button	Neu laden	im Rahmen
+kb	kb.Mitte.Claude.eigenschaften-claude	Mitte.Claude	318	275	47	24	Button	Eigenschaften: Claude	im Rahmen
+kb	kb.Mitte.Claude.ausfuehrungsprofil	Mitte.Claude	393	320	171	18	PopUpButton	Ausführungsprofil claude	im Rahmen
+kb	kb.Mitte.Claude.denkstufe	Mitte.Claude	393	366	171	18	PopUpButton	Denkstufe CLI-Standard	im Rahmen
+kb	kb.Mitte.Claude.rechte	Mitte.Claude	393	390	171	18	PopUpButton	Rechte Gemäß CLI und Profil Der Plan-Modus verwendet die Regeln der jeweiligen CLI.	im Rahmen
+kb	kb.Mitte.Claude.kira-bei-abschluss-wecken	Mitte.Claude	316	414	248	28	CheckBox	Kira bei Abschluss wecken	im Rahmen
+kb	kb.Mitte.Claude.starten	Mitte.Claude	318	486	156	28	Button	Starten Die Sitzung läuft bereits. Öffne sie unter Terminals.	im Rahmen
+kb	kb.Mitte.Claude.w	Mitte.Claude	478	487	26	26	Button	W Worker im aktuellen Team · Eigenschaften öffnen Worker im aktuellen Team · Eigenschaften öffnen	im Rahmen
+kb	kb.Mitte.Claude.k	Mitte.Claude	508	487	26	26	CheckBox	K Als Koordinator wählen Als Koordinator wählen Als Koordinator wählen	im Rahmen
+kb	kb.Mitte.Claude.h	Mitte.Claude	538	487	26	26	Button	H Hausmeister · globale Betreiberrolle Hausmeister · globale Betreiberrolle	im Rahmen
+kb	kb.Mitte.Codex.eigenschaften-codex	Mitte.Codex	589	275	44	24	Button	Eigenschaften: Codex	im Rahmen
+kb	kb.Mitte.Codex.denkstufe	Mitte.Codex	664	342	172	18	PopUpButton	Denkstufe CLI-Standard	im Rahmen
+kb	kb.Mitte.Codex.rechte	Mitte.Codex	664	366	172	18	PopUpButton	Rechte Gemäß CLI und Profil „Nur lesen“ startet Codex mit einer schreibgeschützten Sandbox.	im Rahmen
+kb	kb.Mitte.Codex.kira-bei-abschluss-wecken	Mitte.Codex	587	390	249	28	CheckBox	Kira bei Abschluss wecken	im Rahmen
+kb	kb.Mitte.Codex.starten	Mitte.Codex	589	486	157	28	Button	Starten Die Sitzung läuft bereits. Öffne sie unter Terminals.	im Rahmen
+kb	kb.Mitte.Codex.w	Mitte.Codex	750	487	26	26	Button	W Worker im aktuellen Team · Eigenschaften öffnen Worker im aktuellen Team · Eigenschaften öffnen	im Rahmen
+kb	kb.Mitte.Codex.k	Mitte.Codex	780	487	26	26	CheckBox	K Als Koordinator wählen Als Koordinator wählen Als Koordinator wählen	im Rahmen
+kb	kb.Mitte.Codex.h	Mitte.Codex	810	487	26	26	Button	H Hausmeister · globale Betreiberrolle Hausmeister · globale Betreiberrolle	im Rahmen
+kb	kb.Mitte.Copilot.eigenschaften-copilot	Mitte.Copilot	861	275	49	24	Button	Eigenschaften: Copilot	im Rahmen
+kb	kb.Mitte.Copilot.kira-bei-abschluss-wecken	Mitte.Copilot	859	327	248	28	CheckBox	Kira bei Abschluss wecken	im Rahmen
+kb	kb.Mitte.Copilot.starten	Mitte.Copilot	861	486	156	28	Button	Starten Sichtbares Terminal öffnen	im Rahmen
+kb	kb.Mitte.Copilot.w	Mitte.Copilot	1022	487	25	26	Button	W Worker-Rolle im aktuellen Team prüfen Worker-Rolle im aktuellen Team prüfen	im Rahmen
+kb	kb.Mitte.Copilot.k	Mitte.Copilot	1052	487	25	26	CheckBox	K Aktueller Koordinator Aktueller Koordinator Aktueller Koordinator	im Rahmen
+kb	kb.Mitte.Copilot.h	Mitte.Copilot	1082	487	25	26	Button	H Hausmeister · globale Betreiberrolle Hausmeister · globale Betreiberrolle	im Rahmen
+kb	kb.Mitte.Gemini.eigenschaften-gemini	Mitte.Gemini	318	540	47	24	Button	Eigenschaften: Gemini	im Rahmen
+kb	kb.Mitte.Gemini.kira-bei-abschluss-wecken	Mitte.Gemini	316	592	248	28	CheckBox	Kira bei Abschluss wecken	im Rahmen
+kb	kb.Mitte.Gemini.starten	Mitte.Gemini	318	667	156	28	Button	Starten Sichtbares Terminal öffnen	im Rahmen
+kb	kb.Mitte.Gemini.w	Mitte.Gemini	478	668	26	26	Button	W Worker im aktuellen Team · Eigenschaften öffnen Worker im aktuellen Team · Eigenschaften öffnen	im Rahmen
+kb	kb.Mitte.Gemini.k	Mitte.Gemini	508	668	26	26	CheckBox	K Als Koordinator wählen Als Koordinator wählen Als Koordinator wählen	im Rahmen
+kb	kb.Mitte.Gemini.h	Mitte.Gemini	538	668	26	26	Button	H Hausmeister · globale Betreiberrolle Hausmeister · globale Betreiberrolle	im Rahmen
+kb	kb.Mitte.Grok.eigenschaften-grok-build-cli	Mitte.Grok	589	540	108	24	Button	Eigenschaften: Grok Build (CLI)	im Rahmen
+kb	kb.Mitte.Grok.kira-bei-abschluss-wecken-profil-fehlt	Mitte.Grok	587	570	249	28	CheckBox	Kira bei Abschluss wecken (Profil fehlt)	im Rahmen
+kb	kb.Mitte.Grok.starten	Mitte.Grok	589	667	157	28	Button	Starten Dieser Agent wird nicht mehr gestartet.	im Rahmen
+kb	kb.Mitte.Grok.w	Mitte.Grok	750	668	26	26	Button	W Worker im aktuellen Team · Eigenschaften öffnen Worker im aktuellen Team · Eigenschaften öffnen	im Rahmen
+kb	kb.Mitte.Grok.k	Mitte.Grok	780	668	26	26	CheckBox	K Als Koordinator wählen Als Koordinator wählen Als Koordinator wählen	im Rahmen
+kb	kb.Mitte.Grok.h	Mitte.Grok	810	668	26	26	Button	H Hausmeister · globale Betreiberrolle Hausmeister · globale Betreiberrolle	im Rahmen
+kb	kb.Mitte.KirOS.eigenschaften-kiros	Mitte.KirOS	861	540	40	24	Button	Eigenschaften: KirOS	im Rahmen
+kb	kb.Mitte.KirOS.startmodell	Mitte.KirOS	936	585	171	18	PopUpButton	Startmodell CLI-Standard	im Rahmen
+kb	kb.Mitte.KirOS.rechte	Mitte.KirOS	936	609	171	18	PopUpButton	Rechte Ohne Werkzeuge Dateiwerkzeuge lesen und schreiben nur im KirOS-Arbeitsordner.	im Rahmen
+kb	kb.Mitte.KirOS.kira-bei-abschluss-wecken	Mitte.KirOS	859	633	248	28	CheckBox	Kira bei Abschluss wecken	im Rahmen
+kb	kb.Mitte.KirOS.starten	Mitte.KirOS	861	667	156	28	Button	Starten Sichtbares Terminal öffnen	im Rahmen
+kb	kb.Mitte.KirOS.w	Mitte.KirOS	1022	668	25	26	Button	W Worker im aktuellen Team · Eigenschaften öffnen Worker im aktuellen Team · Eigenschaften öffnen	im Rahmen
+kb	kb.Mitte.KirOS.k	Mitte.KirOS	1052	668	25	26	CheckBox	K Als Koordinator wählen Als Koordinator wählen Als Koordinator wählen	im Rahmen
+kb	kb.Mitte.KirOS.h	Mitte.KirOS	1082	668	25	26	Button	H Hausmeister · globale Betreiberrolle Hausmeister · globale Betreiberrolle	im Rahmen
+kb	kb.Mitte.OpenCode.eigenschaften-opencode	Mitte.OpenCode	318	721	72	24	Button	Eigenschaften: OpenCode	im Rahmen
+kb	kb.Mitte.OpenCode.ausfuehrungsprofil	Mitte.OpenCode	393	751	171	18	PopUpButton	Ausführungsprofil opencode	im Rahmen
+kb	kb.Mitte.OpenCode.startmodell	Mitte.OpenCode	393	775	171	18	PopUpButton	Startmodell ollama/kirabridge-team:latest	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.OpenCode.kira-bei-abschluss-wecken	Mitte.OpenCode	316	799	248	28	CheckBox	Kira bei Abschluss wecken	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.OpenCode.starten	Mitte.OpenCode	318	846	156	28	Button	Starten Sichtbares Terminal öffnen	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.OpenCode.w	Mitte.OpenCode	478	847	26	26	Button	W Dieses Profil ist im angezeigten Team keinem aktiven Mitglied zugeordnet. Dieses Profil ist im angezeigten Team keinem aktiven Mitglied zugeordnet.	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.OpenCode.k	Mitte.OpenCode	508	847	26	26	CheckBox	K Dieses Profil ist im angezeigten Team keinem aktiven Mitglied zugeordnet. Dieses Profil ist im angezeigten Team keinem aktiven Mitglied zugeordnet. Dieses Profi	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.OpenCode.h	Mitte.OpenCode	538	847	26	26	Button	H Hausmeister · globale Betreiberrolle Hausmeister · globale Betreiberrolle	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.Qwen.eigenschaften-qwen	Mitte.Qwen	589	721	40	24	Button	Eigenschaften: Qwen	im Rahmen
+kb	kb.Mitte.Qwen.rechte	Mitte.Qwen	664	788	172	18	PopUpButton	Rechte Gemäß CLI und Profil Der Plan-Modus verwendet die Regeln der jeweiligen CLI.	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.Qwen.kira-bei-abschluss-wecken	Mitte.Qwen	587	812	249	28	CheckBox	Kira bei Abschluss wecken	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.Qwen.starten	Mitte.Qwen	589	846	157	28	Button	Starten Sichtbares Terminal öffnen	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.Qwen.w	Mitte.Qwen	750	847	26	26	Button	W Dieses Profil ist im angezeigten Team keinem aktiven Mitglied zugeordnet. Dieses Profil ist im angezeigten Team keinem aktiven Mitglied zugeordnet.	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.Qwen.k	Mitte.Qwen	780	847	26	26	CheckBox	K Dieses Profil ist im angezeigten Team keinem aktiven Mitglied zugeordnet. Dieses Profil ist im angezeigten Team keinem aktiven Mitglied zugeordnet. Dieses Profi	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.Qwen.h	Mitte.Qwen	810	847	26	26	Button	H Hausmeister · globale Betreiberrolle Hausmeister · globale Betreiberrolle	Scrollbereich / verdeckt oder teilweise
+kb	kb.Mitte.trenner-rechts	Mitte	1147	138	1	680	Splitter	Trenner rechts	im Rahmen
+kb	kb.Rechts.details	Rechts	1164	143	130	23	RadioButton	Details	im Rahmen
+kb	kb.Rechts.showbox-rechts	Rechts	1294	143	129	23	RadioButton	Showbox rechts	im Rahmen
+kb	kb.Rechts.naechste-kampagne	Rechts	1322	456	26	26	Button	Nächste Kampagne	im Rahmen
+kb	kb.Rechts.vorherige-kampagne	Rechts	1350	456	26	26	Button	Vorherige Kampagne	im Rahmen
+kb	kb.Rechts.stoppen	Rechts	1378	456	26	26	Button	Stoppen	im Rahmen
+kb	kb.Rechts.ton-einschalten	Rechts	1406	456	26	26	Button	Ton einschalten	im Rahmen
+kb	kb.Rechts.kampagne-verwalten	Rechts	1156	497	276	16	DisclosureTriangle	Kampagne verwalten	im Rahmen
+kb	kb.Fenster.agentenleiste-ausblenden	Fenster	76	0	37	38	Button	Agentenleiste ausblenden	im Rahmen
+kb	kb.Fenster.magnet	Fenster	636	7	29	24	CheckBox	Magnetmodus (AX meldet Aus, Hilfe an)	im Rahmen
+kb	kb.Fenster.rechte	Fenster	1328	0	37	38	Button	Rechte	im Rahmen
+kb	kb.Fenster.einstellungen	Fenster	1365	0	34	38	Button	Einstellungen	im Rahmen
+kb	kb.Fenster.detailleiste-ausblenden	Fenster	1399	0	37	38	Button	Detailleiste ausblenden	im Rahmen
+kb	kb.Fenster.schliessen	Fenster	11	11	16	16	Button	Schließen	im Rahmen
+kb	kb.Fenster.zoom	Fenster	51	11	16	16	Button	Zoom	im Rahmen
+kb	kb.Fenster.minimieren	Fenster	31	11	16	16	Button	Minimieren	im Rahmen
+kos	kos.Header.Icon.kirabridge	Header.Icon	577	49	46	46	Button	KiraBridge · Status ungeprüft · Version unbekannt kirabridge	im Rahmen
+kos	kos.Header.Icon.threaddesk	Header.Icon	625	49	46	46	Button	ThreadDesk · Status ungeprüft · Version unbekannt threaddesk	im Rahmen
+kos	kos.Header.Icon.4allpass	Header.Icon	673	49	46	46	Button	4AllPass · Status ungeprüft · Version unbekannt 4allpass	im Rahmen
+kos	kos.Header.Icon.tollgate	Header.Icon	721	49	46	46	Button	TollGate · Status ungeprüft · Version unbekannt tollgate	im Rahmen
+kos	kos.Header.Icon.agent-authority	Header.Icon	769	49	46	46	Button	Agent Authority · Status ungeprüft · Version unbekannt agent-authority	im Rahmen
+kos	kos.Header.Icon.kiros	Header.Icon	817	49	46	46	Button	KirOS Ausgewählt KirOS · Teams und Terminals öffnen kiros	im Rahmen
+kos	kos.Header.Text.kirabridge	Header.Text	379	105	112	27	Button	KiraBridge · Status ungeprüft · Version unbekannt	im Rahmen
+kos	kos.Header.Text.threaddesk	Header.Text	493	105	112	27	Button	ThreadDesk · Status ungeprüft · Version unbekannt	im Rahmen
+kos	kos.Header.Text.4allpass	Header.Text	607	105	112	27	Button	4AllPass · Status ungeprüft · Version unbekannt	im Rahmen
+kos	kos.Header.Text.tollgate	Header.Text	721	105	112	27	Button	TollGate · Status ungeprüft · Version unbekannt	im Rahmen
+kos	kos.Header.Text.agent-authority	Header.Text	835	105	112	27	Button	Agent Authority · Status ungeprüft · Version unbekannt	im Rahmen
+kos	kos.Header.Text.kiros	Header.Text	949	105	112	27	Button	KirOS Ausgewählt KirOS · Teams und Terminals öffnen	im Rahmen
+kos	kos.Links.agenten	Links	16	143	130	23	RadioButton	Agenten	im Rahmen
+kos	kos.Links.showbox-links	Links	146	143	129	23	RadioButton	Showbox links	im Rahmen
+kos	kos.Links.naechste-kampagne	Links	174	456	26	26	Button	Nächste Kampagne	im Rahmen
+kos	kos.Links.vorherige-kampagne	Links	202	456	26	26	Button	Vorherige Kampagne	im Rahmen
+kos	kos.Links.stoppen	Links	230	456	26	26	Button	Stoppen	im Rahmen
+kos	kos.Links.ton-einschalten	Links	258	456	26	26	Button	Ton einschalten	im Rahmen
+kos	kos.Links.kampagne-verwalten	Links	8	497	276	16	DisclosureTriangle	Kampagne verwalten	im Rahmen
+kos	kos.Mitte.trenner-links	Mitte	292	138	1	680	Splitter	Trenner links	im Rahmen
+kos	kos.Mitte.teamwahl	Mitte	304	143	99	28	Button	Einzelmodus Team wählen Einzelmodus Einzelmodus	im Rahmen
+kos	kos.Mitte.trenner-rechts	Mitte	1147	138	1	680	Splitter	Trenner rechts	im Rahmen
+kos	kos.Rechts.details	Rechts	1164	143	130	23	RadioButton	Details	im Rahmen
+kos	kos.Rechts.showbox-rechts	Rechts	1294	143	129	23	RadioButton	Showbox rechts	im Rahmen
+kos	kos.Rechts.naechste-kampagne	Rechts	1322	456	26	26	Button	Nächste Kampagne	im Rahmen
+kos	kos.Rechts.vorherige-kampagne	Rechts	1350	456	26	26	Button	Vorherige Kampagne	im Rahmen
+kos	kos.Rechts.stoppen	Rechts	1378	456	26	26	Button	Stoppen	im Rahmen
+kos	kos.Rechts.ton-einschalten	Rechts	1406	456	26	26	Button	Ton einschalten	im Rahmen
+kos	kos.Rechts.kampagne-verwalten	Rechts	1156	497	276	16	DisclosureTriangle	Kampagne verwalten	im Rahmen
+kos	kos.Fenster.teamleiste-ausblenden	Fenster	76	0	37	38	Button	Teamleiste ausblenden	im Rahmen
+kos	kos.Fenster.magnet	Fenster	635	7	29	24	CheckBox	Magnetmodus (AX meldet Aus, Hilfe an)	im Rahmen
+kos	kos.Fenster.einstellungen	Fenster	1365	0	34	38	Button	Einstellungen	im Rahmen
+kos	kos.Fenster.ergebnisvorschau-ausblenden	Fenster	1399	0	37	38	Button	Ergebnisvorschau ausblenden	im Rahmen
+kos	kos.Fenster.schliessen	Fenster	11	11	16	16	Button	Schließen	im Rahmen
+kos	kos.Fenster.zoom	Fenster	51	11	16	16	Button	Zoom	im Rahmen
+kos	kos.Fenster.minimieren	Fenster	31	11	16	16	Button	Minimieren	im Rahmen
