@@ -11,9 +11,10 @@ from pathlib import Path
 
 from . import deals, drafts
 from . import kleinanzeigen as site
-from .release import Releases, facts, page_html
+from .release import Releases, facts
 from .session import Browser
 from .store import Refused, Shelf, euros, fold, now
+from .surface import Maps
 
 CARDS: dict[str, dict] = {}
 WATCH = 5 * 60
@@ -51,16 +52,19 @@ def described(name: str) -> dict:
 class Desk:
     """Everything one person's browser cards work with."""
 
-    def __init__(self, folder: Path, *, profile=None, headless: bool = False, notify=None):
+    def __init__(
+        self, folder: Path, *, profile=None, headless: bool = False, notify=None, browser=None
+    ):
         self.folder = Path(folder)
         self.profile = profile or site.Kleinanzeigen()
         self.lock = asyncio.Lock()
-        self.browser = Browser(self.folder / "browser", self.profile, headless=headless)
+        self.browser = browser or Browser(self.folder / "browser", self.profile, headless=headless)
         self.releases = Releases(self.browser, self.lock)
         self.drafts = Shelf(self.folder, "entwuerfe", "e")
         self.replies = Shelf(self.folder, "antworten", "a")
         self.searches = Shelf(self.folder, "suchen", "s")
         self.inbox = self.folder / "eingang"
+        self.maps = Maps(self.folder / "bedienkarten", self.profile.host, "Kleinanzeigen")
         self.allowed_path = None
         self.notify = notify or notification
         self.watched_at = None
@@ -98,6 +102,7 @@ class Desk:
                 )
             async with self.lock:
                 self.allowed_path = allowed_path
+                await self.browser.prepare()
                 return {"ok": True, "karte": name, **await CARDS[name]["run"](self, **params)}
         except Refused as exc:
             return {**exc.reply(), "karte": name}
@@ -128,8 +133,8 @@ class Desk:
         site.stopped(view)
         return view
 
-    async def open_place(self, place: str) -> dict:
-        await self.browser.go(self.profile.url(place))
+    async def open_place(self, place: str, discard: bool = False) -> dict:
+        await self.browser.go(self.profile.url(place), discard)
         return await self.view()
 
     # ---- the person's own ads ----
@@ -205,10 +210,23 @@ async def cards_list(desk, suche=""):
     "KiraBridge-Browser öffnen oder zu einer Seite gehen",
     "bedienen",
     seite="start, anzeige_aufgeben, meine_anzeigen, nachrichten, suchauftraege oder Adresse",
+    verwerfen="true: ungesicherte Eingaben der offenen Seite aufgeben, ohne Rückfrage von Chrome",
 )
-async def browser_open(desk, seite="start"):
-    await desk.browser.go(desk.profile.url(seite))
-    view = await desk.browser.settle()
+async def browser_open(desk, seite="start", verwerfen=False):
+    try:
+        await desk.browser.go(
+            desk.profile.url(seite), discard=fold(verwerfen) in ("true", "ja", "1")
+        )
+        view = await desk.browser.settle()
+    except Refused as exc:
+        if exc.code not in ("schablone_aus", "pausiert") or desk.browser.where != "chrome":
+            raise
+        opened = desk.browser.active
+        return {
+            "seite": opened.name if opened else "",
+            "wartet_auf": exc.code,
+            "hinweis": exc.message,
+        }
     try:
         site.stopped(view)
     except Refused as exc:
@@ -334,6 +352,8 @@ async def browser_overlay(desk, an):
 
 @card("browser.bild", "Bild der Seite mit Schablone speichern")
 async def browser_picture(desk):
+    if desk.browser.where == "chrome":
+        raise Refused("nur_eigener_browser", "Ein Bild vom Bildschirm macht KiraBridge selbst.")
     if not desk.browser.allowed(desk.browser.page().url):
         raise Refused("fremde_seite", "Diese Seite gehört nicht zum Profil.")
     path = desk.folder / "ansicht.png"
@@ -383,6 +403,8 @@ async def browser_tab(desk, reiter):
     "browser.schliessen", "KiraBridge-Browser schließen; die Anmeldung bleibt erhalten", "bedienen"
 )
 async def browser_close(desk):
+    if desk.browser.where == "chrome":
+        raise Refused("nur_eigener_browser", "Dein Chrome wird nicht geschlossen.")
     await desk.browser.stop()
     return {"offen": False}
 
@@ -500,13 +522,27 @@ async def draft_preview(desk, entwurf):
     await desk.browser.start()
     pictures = await drafts.ready_photos(draft, desk.photo_folder(), desk.browser)
     shown = await desk.browser.show_page(
-        page_html("Vorschau", drafts.body(draft, pictures), note="Noch nicht online."),
+        {"title": "Vorschau", "body": drafts.body(draft, pictures), "note": "Noch nicht online."},
         desk.folder / "vorschau.png",
     )
     return {**told(draft), "bild": shown, "fotos_bereit": len(pictures)}
 
 
 # ---------------------------------------------------------------- publishing
+@contextlib.asynccontextmanager
+async def not_sent(back):
+    """A click that was refused did not happen: what it was for stays open."""
+    try:
+        yield
+    except Refused as exc:
+        if exc.code in ("unklar", "chrome_antwortet_nicht"):
+            raise Refused(
+                "unbestaetigt", "Ausgang unklar. Nicht wiederholen, auf der Seite nachsehen."
+            ) from None
+        back()
+        raise
+
+
 def complaints(view: dict) -> list:
     return [
         view["meldungen"],
@@ -555,9 +591,10 @@ async def ad_fill(desk, entwurf, neu=False):
             view = None
     # Every ad gets a form of its own: nothing of the ad before it, above all not its photos.
     left = await desk.browser.note() if view else {}
-    same = left.get("entwurf") == entwurf and left.get("fotos") in (
-        None,
-        site.photo_mark(draft, files),
+    same = (
+        left.get("entwurf") == entwurf
+        and left.get("fotos") in (None, site.photo_mark(draft, files))
+        and left.get("kategorie") in (None, draft["kategorie"])
     )
     if draft.get("aendert"):
         if left.get("entwurf") != entwurf:
@@ -569,15 +606,23 @@ async def ad_fill(desk, entwurf, neu=False):
                 "formular_belegt",
                 f"Im offenen Formular steht schon: {foreign}. neu=true verwirft es.",
             )
-        if left.get("entwurf") or foreign or not view:
-            view = await desk.open_place("anzeige_aufgeben")
+        own_page = view and site.named(view, site.NAMES["kategorie"], "link")
+        chosen = {}
+        if left.get("entwurf") or foreign or not view or own_page:
+            # Ours, empty, or given up with neu=true: Chrome need not ask about leaving it.
+            await desk.open_place("anzeige_aufgeben", discard=bool(view))
+            view, picked = await site.choose_category(desk.browser, draft["kategorie"])
+            if picked:
+                chosen = {"kategorie": draft["kategorie"]}
             if found := await written(desk, view):
                 raise Refused(
                     "formular_belegt",
                     f"Die Seite bringt einen alten Entwurf mit: {found}. Bitte dort leeren.",
                 )
+        await desk.browser.note(**chosen)
     await desk.browser.note(entwurf=entwurf)
     result = await site.Form(desk.browser, draft, files).fill()
+    await desk.browser.note(stand=drafts.digest(draft))
     # An error beside a field is the page's own word on what is wrong.
     view = await desk.browser.settle()
     errors = {e["name"]: e["fehler"] for e in view["elemente"] if e.get("fehler")}
@@ -607,13 +652,22 @@ async def ad_publish(desk, entwurf):
             anzeige=draft.get("anzeige"),
         )
     view = await desk.view()
+    filled = (await desk.browser.note()).get("stand")
 
     def button(view):
+        if extra := site.paid(view):
+            raise Refused(
+                "kostenpflichtig", f"Kostenpflichtiges ist angewählt: {', '.join(extra)}. Abwählen."
+            )
         if wrong := site.differences(view, draft):
             raise Refused(
                 "formular_weicht_ab",
                 "Zuerst anzeige.ausfuellen: das Formular zeigt etwas anderes.",
                 felder=wrong,
+            )
+        if filled not in (None, drafts.digest(draft)):
+            raise Refused(
+                "formular_weicht_ab", "Der Entwurf wurde geändert. Zuerst anzeige.ausfuellen."
             )
         hits = [
             e for e in view["elemente"] if e["art"] == "knopf" and site.PUBLISH.search(e["name"])
@@ -645,7 +699,8 @@ async def ad_publish(desk, entwurf):
         old_url, old_errors = view["url"], complaints(view)
         # From here on the outcome counts as unclear until the page says otherwise.
         desk.drafts.change(entwurf, status="unklar")
-        await desk.browser.click(code)
+        async with not_sent(lambda: desk.drafts.change(entwurf, status=draft["status"])):
+            await desk.browser.click(code)
         end = time.monotonic() + 15
         while time.monotonic() < end:
             view = await desk.browser.settle()
@@ -1005,7 +1060,8 @@ async def reply_send(desk, antwort):
             " ".join(reply["text"].split())
         )
         desk.replies.change(antwort, status="unklar")
-        await desk.browser.click(hits[0]["kennung"])
+        async with not_sent(lambda: desk.replies.change(antwort, status="entwurf")):
+            await desk.browser.click(hits[0]["kennung"])
         end = time.monotonic() + 12
         while time.monotonic() < end:
             view = await desk.browser.settle()
@@ -1261,8 +1317,15 @@ async def watch_once(desk) -> list[dict]:
     return done
 
 
-async def watch(desk) -> None:
+async def watch(desk, other: Path | None = None) -> None:
+    """``other``: the socket of the service that does this when it runs."""
     while True:
+        if other and other.exists():
+            await asyncio.sleep(WATCH)
+            continue
         with contextlib.suppress(OSError, ValueError):
             await watch_once(desk)
         await asyncio.sleep(WATCH)
+
+
+from . import surface_cards  # noqa: E402, F401 - registers its cards here

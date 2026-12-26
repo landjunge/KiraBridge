@@ -2777,7 +2777,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "entwurf.anlegen, entwurf.vorschau, anzeige.ausfuellen, anzeige.veroeffentlichen; "
             "the person releases it by a click in the browser, then ask freigabe.stand. "
             "browser.sehen lists the controls on the page with codes for browser.klicken and "
-            "browser.eintragen. ok=false says what to do; never repeat 'unbestaetigt'."
+            "browser.eintragen. schablone.stand tells "
+            "whether the overlay in the person's Chrome is on; switch it on only when the person "
+            "asks. ok=false says what to do; never repeat 'unbestaetigt'."
         ),
     )
     server.add_tool(

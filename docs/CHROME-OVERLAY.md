@@ -1,0 +1,82 @@
+# Atlas-Schablone für Chrome
+
+Eine Chrome-Erweiterung legt die Bedien-Schablone über Kleinanzeigen im **normalen Chrome** mit der
+bestehenden Anmeldung. Der [eigene KiraBridge-Browser](BROWSER.md) bleibt daneben erhalten; beide
+nutzen dieselben Karten und Entwürfe.
+
+Stand: Quellcode, geprüft mit echtem Chromium an einer erfundenen Übungsseite. Im normalen Chrome
+auf der echten Seite sind Verbindung, Schalter und das Aufnehmen der Bedienkarten von sechs Seiten
+geprüft, ebenso das Ausfüllen mit zwei Testanzeigen (26.12.2026). Veröffentlichen, Verwalten und
+Nachrichten sind dort noch nicht abgenommen. In keinem
+Installationspaket enthalten. Mac und Linux; auf Windows fehlt der
+Verbindungsweg noch.
+
+## Einrichten
+
+```
+uv sync --extra browser
+.venv/bin/kirabridge browser chrome.einrichten
+```
+
+Der Befehl legt den Ordner der Erweiterung an und trägt in Chrome das Programm ein, das die
+Erweiterung starten darf. Danach in Chrome `chrome://extensions` öffnen, **Entwicklermodus**
+einschalten, **Entpackte Erweiterung laden** und den genannten Ordner wählen. Ab dann gehen Karten
+an Chrome; `--in eigen` (MCP: `browser: "eigen"`) wählt den eigenen Browser.
+
+## Der Schalter
+
+Klick auf das Symbol der Erweiterung, **Alt+Umschalt+K** oder per Sprache über KiraBridge
+(`schablone.schalten`). Er gilt für einen Tab. Auf der Seite steht dann ein Streifen mit
+**Ausschalten**; er weicht Bedienelementen aus.
+
+| Zeichen | Bedeutung |
+|---|---|
+| AUS | Seite erkannt, KI hat keinen Zugriff. Kein Skript liest oder beobachtet die Seite |
+| AN | KI kann diesen Tab bedienen |
+| KI | KI bedient gerade |
+| II | Pausiert: Anmeldung, Passwort-, Passkey-, Einmalcode- oder Kartenfeld |
+| ! | An, aber KiraBridge ist nicht verbunden |
+
+- Eine erkannte Seite schaltet sich nie von selbst ein.
+- Von Hand ausgeschaltet bleibt aus: KiraBridge kann diesen Tab nicht wieder einschalten.
+- Einschalten per Sprache lässt sich im Fenster der Erweiterung verbieten.
+- Bei einer Anmeldung verschwindet die Schablone ganz. Die Anmeldeseite selbst liegt außerhalb der
+  Rechte der Erweiterung. Cookies und Passwörter werden nie gelesen.
+- Tippt oder klickt der Mensch, wartet die KI.
+- Freigaben erscheinen in einem eigenen Fenster der Erweiterung. Nur ein echter Klick dort zählt.
+
+## Bedienkarten
+
+`schablone.erfassen` nimmt je Seite eine Karte auf (`kb-surface/1`, App Atlas
+`docs/SURFACE-CARD.md`): Kennung, Name, Funktion, Lage im Verhältnis zur sichtbaren Fläche, keine
+Inhalte. `schablone.karte` erkennt die Seite, lädt die Karte und nennt Abweichungen.
+Ein Name wird nur gespeichert, wenn er sicher zur Oberfläche gehört. Links zu einzelnen Anzeigen,
+Personen oder Suchen fehlen; Knöpfe in Listenzeilen heißen nach ihrer Tätigkeit oder bleiben ohne
+Namen. `schablone.benennen` ergänzt Funktionen. Ändert sich die Seite, entsteht eine neue Version.
+
+Geklickt wird nie nach gespeicherter Lage. Jedes Ziel wird auf der Seite neu gesucht und darauf
+geprüft, dass nichts darüber liegt.
+
+`abgleich` rechnet Seitenpunkte in Bildschirmpunkte um, mit Fenster, Bildschirm, Skalierung und
+Zoom: `gemessen` (aus einer Mausbewegung), `berechnet` oder `unbekannt`. Bei `unbekannt` gibt es
+keine Bildschirmlage. Ein Rahmen vom Window-Service (`fenster`) muss übereinstimmen. Auf dem Mac
+hat KiraBridge noch keinen allgemeinen Window-Service; dort kommen die Angaben von Chrome.
+
+## Anzeige ausfüllen
+
+`anzeige.ausfuellen` wählt zuerst die Kategorie auf ihrer eigenen Seite, bis zu drei Ebenen:
+`Haus & Garten > Dekoration > Vasen`. Passt eine Ebene nicht, nennt die Antwort die Möglichkeiten.
+Danach folgt das Formular, jedes Feld wird zurückgelesen. Der Mensch entscheidet selbst über
+„Direkt kaufen“ und prüft vorgewählte Versandmethoden. Kostenpflichtige Zusätze wählt KiraBridge nie
+an und veröffentlicht nicht, solange einer angewählt ist. Fotos lädt die Seite schon beim Ausfüllen
+auf ihren Server.
+
+Verlässt KiraBridge ein selbst ausgefülltes Formular, leert es dieses vorher. Chrome fragt dann nicht
+„Website verlassen?“. Bei Eingaben des Menschen bleibt die Frage, außer er wünscht `verwerfen`.
+
+## Grenzen
+
+- Nutzungsbedingungen § 5: Fremde Anzeigen werden nicht gelesen, die Suche wird nicht im Takt
+  abgefragt.
+- Rückfragen, die Chrome selbst anzeigt, beantwortet der Mensch.
+- Noch offen: andere Browser und Programmfenster, Autofill über 4AllPass.

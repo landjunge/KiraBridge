@@ -35,7 +35,7 @@ def facts(title: str, text: str = "", **lines) -> str:
     return f"<h2>{html.escape(title)}</h2><dl>{rows}</dl>{shown}"
 
 
-def page_html(title: str, body: str, *, button: str = "", note: str = "") -> str:
+def page_html(title: str, body: str, button: str = "", note: str = "") -> str:
     buttons = (
         f'<button id="ja">{html.escape(button)}</button><button id="nein">Nicht jetzt</button>'
         "<script>for(const b of document.querySelectorAll('button'))b.onclick=e=>{"
@@ -76,20 +76,18 @@ class Releases:
             "result": None,
         }
         self.items[item["id"]] = item
-        page = await self.browser.new_page(own=True)
-        item["page"] = page
 
         async def decided(yes: bool) -> None:
             task = asyncio.create_task(self._decided(item, yes, action))
             self.running.add(task)
             task.add_done_callback(self.running.discard)
 
-        await page.expose_function("kiraBridgeEntscheidung", decided)
-        await page.set_content(
-            page_html(title, body, button=button, note="Das geschieht erst mit deinem Klick.")
+        note = "Das geschieht erst mit deinem Klick."
+        item["page"] = await self.browser.ask_page(
+            {"title": title, "body": body, "button": button, "note": note},
+            decided,
+            lambda: self._shut(item),
         )
-        page.on("close", lambda *_: self._shut(item))
-        await page.bring_to_front()
         return self.state(item["id"])
 
     @staticmethod

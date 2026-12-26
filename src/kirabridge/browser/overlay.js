@@ -83,7 +83,7 @@
   function covered(e) {
     const r = seen(e), x = r.x + r.width / 2, y = r.y + r.height / 2
     if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false
-    let top = document.elementFromPoint(x, y)
+    let top = document.elementsFromPoint(x, y).find(t => !t.hasAttribute('data-kirabridge'))
     while (top && top.shadowRoot) {
       const inner = top.shadowRoot.elementFromPoint(x, y)
       if (!inner || inner === top) break
@@ -192,7 +192,7 @@
   // Asking what lies on top costs a little for each control: not at every scrolled pixel.
   const cover = () => { for (const r of byCode.values()) r.under = r.e.isConnected && covered(r.e) }
   let wait = 0
-  const refresh = () => { wait = 0; scan(); onTop(); cover(); place() }
+  const refresh = () => { wait = 0; if (options.guard && options.guard()) return; scan(); onTop(); cover(); place() }
   const later = () => { if (!wait) wait = setTimeout(refresh, 80) }
   const watcher = new MutationObserver(list => {
     if (list.some(m => m.target !== host && ![...m.addedNodes, ...m.removedNodes].includes(host))) later()
@@ -219,7 +219,16 @@
     pictures() {
       const all = [...document.images]
       const own = all.filter(i => /^(blob:|data:image\/(jpe?g|png|webp|heic))/.test(i.src) && i.naturalWidth > 30)
-      return {eigene: own.length, andere: all.filter(i => !own.includes(i) && i.closest('li,figure')).length}
+      // Sites that upload at once show the picture from their server, beside the field for files.
+      let area = null
+      const file = document.querySelector('input[type=file]')
+      for (let p = file?.parentElement; p && !p.querySelector('textarea,select,input:not([type=file]):not([type=hidden])'); p = p.parentElement) area = p
+      const drawn = e => { const r = e.getBoundingClientRect(); return r.width >= 40 && r.height >= 40 }
+      const near = area ? [...area.querySelectorAll('*')].filter(e => drawn(e) &&
+        (e.localName === 'img' ? !/\.svg/.test(e.src) : /url\("?(blob:|https?:)(?!.*\.svg)/.test(getComputedStyle(e).backgroundImage))) : []
+      const row = near.length > own.length ? near : own // told apart by the end of their address
+      const mark = e => { const s = (e.src || getComputedStyle(e).backgroundImage).split('?')[0]; return s.length + ':' + s.slice(-40) }
+      return {eigene: row.length, reihe: row.map(mark), andere: all.filter(i => !own.includes(i) && i.closest('li,figure')).length}
     },
     configure(o) { next = Math.max(next, o.start); known = {...o.known, ...known}; shown = o.show; hidden = o.hide || null; refresh() },
     look() {
@@ -247,9 +256,40 @@
       return [...found.values()]
     },
     text() { return (document.querySelector('main,[role=main]') || document.body).innerText.slice(0, 20000) },
+    // Where a click on this control would land, and whether it really lands there now.
+    target(code) {
+      scan()
+      const r = byCode.get(code)
+      if (!r || !r.e.isConnected) return null
+      const q = seen(r.e), x = q.x + q.width / 2, y = q.y + q.height / 2, own = r.e.getBoundingClientRect()
+      const drawn = r.e.labels && r.e.labels[0] && (own.width < 3 || getComputedStyle(r.e).opacity === '0')
+      return {e: r.e, press: drawn ? r.e.labels[0] : r.e, x, y,
+        frei: q.width > 1 && x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight && !covered(r.e)}
+    },
+    // What a map needs: places and names, no values. Rows stand for all rows of their kind.
+    surface() {
+      const fixed = e => { for (let p = e; p; p = p.parentElement) if (['fixed', 'sticky'].includes(getComputedStyle(p).position)) return true; return false }
+      return scan().filter(r => r.e.type !== 'password' && (!hidden || !(new RegExp(hidden).test(r.e.href || '') || r.e.closest('article,[data-adid]')))).map(r => {
+        const q = seen(r.e), fest = fixed(r.e)
+        return {ziel: r.e.href || '', // to tell what belongs to the page from what people wrote; not kept
+          // A header inside the content is the head of an ad or a conversation, not the frame of the page.
+          rahmen: !!r.e.closest('nav,[role=navigation],[role=tablist],[role=banner],[role=contentinfo]') ||
+            (!!r.e.closest('header,footer') && !r.e.closest('main,[role=main],article,section')),
+          hier: !!r.e.hash && r.e.pathname === location.pathname, kennung: r.code, art: role(r.e), name: r.label, gruppe: r.context, in_zeile: !!r.e.closest(ROW),
+          html: r.e.id || r.e.getAttribute('name') || '', fest, x: q.x + (fest ? 0 : scrollX), y: q.y + (fest ? 0 : scrollY),
+          breite: q.width, hoehe: q.height, frei: role(r.e) !== 'datei' && q.y >= 0 && q.bottom <= innerHeight && !covered(r.e)}
+      })
+    },
+    geometry() {
+      const d = document.documentElement
+      return {breite: innerWidth, hoehe: innerHeight, dpr: devicePixelRatio, scroll_x: scrollX, scroll_y: scrollY,
+        inhalt_breite: d.scrollWidth, inhalt_hoehe: d.scrollHeight, seitenleiste: innerWidth - d.clientWidth}
+    },
     find(code) { scan(); const r = byCode.get(code); return r && r.e.isConnected ? r.e : null },
     about(code) { scan(); const r = byCode.get(code); return r ? describe(r) : null },
     mark(code) { marked = code; place() },
+    // How many controls a box at this place would lie on.
+    under(b) { return [...byCode.values()].filter(r => { const q = seen(r.e); return q.width > 1 && !r.under && q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top }).length },
     drawn() { return [...boxes].map(([code, b]) => ({code, x: parseFloat(b.style.left), y: parseFloat(b.style.top)})) },
     boxOf(code) { const r = byCode.get(code); if (!r) return null; const q = seen(r.e); return {x: q.x, y: q.y} },
   }

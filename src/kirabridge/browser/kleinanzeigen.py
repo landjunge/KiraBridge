@@ -7,7 +7,8 @@ of other people's ads are never read here, and a login page or a block ends the 
 
 import asyncio
 import re
-from urllib.parse import quote, urlsplit
+import time
+from urllib.parse import quote, unquote, urlsplit
 
 from . import drafts
 from .session import same_value
@@ -43,7 +44,9 @@ DONE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 NUMBER = re.compile(r"(?:/s-anzeige/[^?#]*?/|adId=|anzeige[/=-])(\d{5,})")
-CONFIRM = re.compile(r"^(übernehmen|auswählen|fertig|weiter|kategorie wählen)$", re.IGNORECASE)
+CONFIRM = re.compile(
+    r"^(übernehmen|auswählen|fertig|weiter|bestätigen|kategorie wählen)$", re.IGNORECASE
+)
 
 # draft field -> what the form calls it
 NAMES = {
@@ -67,6 +70,10 @@ ALIASES = {
     "Angebot": ("Ich biete", "Angebot"),
     "Gesuch": ("Ich suche", "Gesuch"),
 }
+# Extras of the site that cost money. Nothing here ever ticks them, or publishes with one ticked.
+PAID = re.compile(r"^(highlight|(wiederholtes )?hochschieben|top-anzeige|galerie)\b", re.IGNORECASE)
+CLOSE = re.compile(r"^(schließen|abbrechen)$", re.IGNORECASE)
+LEVEL = re.compile(r"#\?path=([^&]+)")
 UNCHANGED = "unverändert"  # the category of an ad that is only being edited
 PLACES = {
     "start": "/",
@@ -104,6 +111,13 @@ class Kleinanzeigen:
     def hidden(self, url: str) -> str:
         """Everywhere but on the person's own pages the overlay leaves out whatever is an ad."""
         return "" if re.match(r"/[mp]-", urlsplit(url).path) else "/s-anzeige/"
+
+    def meaning(self, name: str) -> str:
+        """What a control is for, as far as its own name says it."""
+        for field, rule in NAMES.items():
+            if re.search(rule, name, re.IGNORECASE):
+                return f"Anzeige: {field}"
+        return ""
 
     def needs_release(self, about: dict) -> bool:
         """Whether a plain click could publish, send, delete or buy something."""
@@ -154,11 +168,98 @@ def named(view: dict, pattern: str, *kinds: str) -> list[dict]:
 
 def shows(item: dict, value: str) -> bool:
     said = fold(f"{item['name']} {item.get('wert') or ''}")
+    for longer in drafts.CONDITIONS:  # "Sehr Gut" does not show "Gut"
+        if fold(value) != fold(longer) and fold(value) in fold(longer).split():
+            said = said.replace(fold(longer), "")
     return any(re.search(rf"(^|\W){re.escape(fold(a))}($|\W)", said) for a in names_of(value))
 
 
 def names_of(value: str) -> tuple:
     return ALIASES.get(value, (value,))
+
+
+def in_front(view: dict, wanted: list[dict]) -> None:
+    if any(e.get("verdeckt") for e in wanted):
+        raise Refused(
+            "etwas_davor",
+            "Vor dem Formular liegt ein Hinweis der Seite. Ihn zuerst schließen.",
+            knoepfe=[
+                {"kennung": e["kennung"], "name": e["name"]}
+                for e in view["elemente"]
+                if e["art"] == "knopf" and e["im_bild"] and not e.get("verdeckt")
+            ][:8],
+        )
+
+
+def steps_of(category: str) -> list[str]:
+    return [s.strip() for s in re.split(r"\s*[>›]\s*|\s+/\s+", category) if s.strip()]
+
+
+def levels(view: dict) -> dict[str, dict]:
+    """The links of a category page by their place in the tree, such as 80/246/vasen."""
+    links = [(LEVEL.search(e.get("ziel", "")), e) for e in view["elemente"]]
+    return {unquote(m[1]): e for m, e in links if m}
+
+
+def paid(view: dict) -> list[str]:
+    return [e["name"] for e in view["elemente"] if e.get("wert") is True and PAID.search(e["name"])]
+
+
+async def choose_category(browser, category: str) -> tuple[dict, bool]:
+    """Where the site asks for the category on a page of its own, before the form.
+
+    The form that follows, and whether the category was chosen on the way there."""
+
+    async def until(found, seconds=8):
+        end = time.monotonic() + seconds
+        while True:
+            view = await browser.settle()
+            stopped(view)
+            if (hit := found(view)) or time.monotonic() > end:
+                return view, hit
+            await asyncio.sleep(0.25)
+
+    def title(view):
+        return named(view, NAMES["titel"], "feld")
+
+    view, _ = await until(lambda v: levels(v) or title(v))
+    if title(view) or not levels(view):
+        return view, False
+    in_front(view, list(levels(view).values()))
+    at = ""
+
+    def below(view):
+        return {p: e for p, e in levels(view).items() if p.rpartition("/")[0] == at}
+
+    for step in steps_of(category):
+        view, offered = await until(below, 4)
+        hits = [p for p, e in offered.items() if fold(e["name"]) == fold(step)]
+        if len(hits) != 1:
+            raise Refused(
+                "kategorie",
+                f"„{step}“ steht nicht zur Wahl. Den Weg im Entwurf ändern.",
+                moeglich=[e["name"] for e in offered.values()],
+            )
+        await browser.click(offered[hits[0]]["kennung"])
+        at = hits[0]
+
+    def further(view):
+        return [e for e in view["elemente"] if e["art"] == "knopf" and fold(e["name"]) == "weiter"]
+
+    view, ready = await until(lambda v: below(v) or further(v))
+    if deeper := below(view):
+        raise Refused(
+            "kategorie",
+            f"„{category}“ hat noch Unterkategorien. Eine davon im Entwurf ergänzen.",
+            moeglich=[e["name"] for e in deeper.values()],
+        )
+    if len(ready) != 1 or f"path={at}" not in unquote(view["url"]):
+        raise Refused("kategorie", "Die Seite hat die Kategorie nicht übernommen. Bitte ansehen.")
+    await browser.click(ready[0]["kennung"])
+    view, there = await until(title, 15)
+    if not there:
+        raise Refused("kein_formular", "Nach der Kategorie kam kein Formular. Bitte ansehen.")
+    return view, True
 
 
 class Form:
@@ -181,28 +282,41 @@ class Form:
                 seite=view["titel"],
             )
         first = [e for f in ("titel", "kategorie") for e in named(view, NAMES[f], "feld", "knopf")]
-        if any(e.get("verdeckt") for e in first):
-            raise Refused(
-                "etwas_davor",
-                "Vor dem Formular liegt ein Hinweis der Seite. Ihn zuerst schließen.",
-                knoepfe=[
-                    {"kennung": e["kennung"], "name": e["name"]}
-                    for e in view["elemente"]
-                    if e["art"] == "knopf" and e["im_bild"] and not e.get("verdeckt")
-                ][:8],
-            )
+        in_front(view, first)
         # The category changes which fields there are, so it goes before them.
+        if (await self.browser.note()).get("kategorie") == self.draft.get("kategorie"):
+            self.done["kategorie"] = self.draft["kategorie"]  # chosen on the page before the form
         for field in ("art", "titel", "kategorie", "zustand", "beschreibung", "preisart", "preis"):
             await self.one(field)
         for field in ("versand", "plz", "ort"):
             await self.one(field)
         await self.pictures()
+        await self.for_the_person()
         return {"ausgefuellt": self.done, "offen": self.open}
+
+    async def for_the_person(self) -> None:
+        """What the page still wants or has preset, and what is not in the draft."""
+        view = await self.browser.look()
+        choices = [e for e in view["elemente"] if isinstance(e.get("wert"), bool)]
+        direct = [e for e in choices if "direkt kaufen" in fold(e["name"])]
+        if direct and not any(e["wert"] for e in direct):
+            self.open["direkt_kaufen"] = "Ja oder Nein entscheidet der Mensch auf der Seite."
+        preset = [e["name"] for e in choices if e["wert"] and e["name"] in drafts.SHIPPING]
+        if not self.draft.get("versand") and preset:
+            self.open["versand"] = f"Fehlt im Entwurf. Die Seite gibt „{preset[0]}“ vor."
+        ways = [e["name"] for e in view["elemente"] if e["name"].startswith("Versandmethoden ")]
+        if ways and preset != ["Nur Abholung"]:
+            said = ways[0].removeprefix("Versandmethoden auswählen").strip()
+            self.open["versandmethoden"] = f"Vorgabe der Seite, bitte prüfen: {said or 'keine'}"
+        if extra := paid(view):
+            self.open["kostenpflichtig"] = f"Bitte abwählen: {', '.join(extra)}"
 
     async def one(self, field: str) -> None:
         value = self.draft.get(field)
-        if value in (None, "") or (
-            field == "preis" and self.draft.get("preisart") == "Zu verschenken"
+        if (
+            field in self.done
+            or value in (None, "")
+            or (field == "preis" and self.draft.get("preisart") == "Zu verschenken")
         ):
             return
         if (field == "art" and value == "Angebot") or value == UNCHANGED:
@@ -215,6 +329,15 @@ class Form:
             )
         except Refused as exc:
             self.open[field] = exc.message
+
+    async def until(self, found, seconds: float = 4) -> bool:
+        """Pages take a choice over after a while; only then what they show counts."""
+        end = time.monotonic() + seconds
+        while not found((await self.browser.settle())["elemente"]):
+            if time.monotonic() > end:
+                return False
+            await asyncio.sleep(0.25)
+        return True
 
     async def type(self, field: str, value: str) -> str:
         hits = named(await self.browser.look(), NAMES[field], "feld")
@@ -242,8 +365,10 @@ class Form:
             if not beside[0]["wert"]:
                 await self.browser.fill(beside[0]["kennung"], "ja")
                 await self.browser.settle()
-            now = (await self.browser.element(beside[0]["kennung"]))[1]
-            if now.get("wert") is True:
+            chosen = beside[0]["kennung"]
+            if await self.until(
+                lambda v: any(e["kennung"] == chosen and e.get("wert") is True for e in v)
+            ):
                 return value
             raise Refused("auswahl", "Die Seite hat die Auswahl nicht übernommen.")
         hits = [
@@ -254,6 +379,8 @@ class Form:
         if len(hits) != 1:
             raise Refused("auswahl", "Auswahl nicht gefunden." if not hits else "Mehrere passen.")
         item = hits[0]
+        if field == "kategorie" and item["art"] == "link":
+            raise Refused("auswahl", "Die Kategorie hier bitte selbst auf der Seite ändern.")
         if options := item.get("moeglich"):
             match = [o for o in options if any(fold(o) == fold(a) for a in names_of(value))] or [
                 o for o in options if shows({"name": o}, value)
@@ -262,12 +389,10 @@ class Form:
                 raise Refused("auswahl", f"Möglich sind: {', '.join(options)}")
             return (await self.browser.fill(item["kennung"], match[0]))["wert"]
         if item["art"] == "feld":
+            if shows({"name": "", "wert": item.get("wert")}, value):
+                return str(item["wert"])
             return str((await self.browser.fill(item["kennung"], value))["wert"])
-        steps = (
-            [s.strip() for s in re.split(r"\s*[>›/]\s*", value)]
-            if field == "kategorie"
-            else [value]
-        )
+        steps = steps_of(value) if field == "kategorie" else [value]
         if shows(item, steps[-1]):
             return steps[-1]
         return await self.menu(field, item, steps)
@@ -277,20 +402,33 @@ class Form:
         before = {e["kennung"] for e in (await self.browser.look())["elemente"]}
         await self.browser.click(item["kennung"])
         for step in steps:
-            view = await self.browser.settle()
-            fresh = [e for e in view["elemente"] if e["kennung"] not in before]
-            hits = [
-                e
-                for e in fresh or view["elemente"]
-                if any(fold(e["name"]) == fold(a) for a in names_of(step))
-            ]
+            end = time.monotonic() + 5
+            while True:  # a dialog may take its time to appear
+                view = await self.browser.settle()
+                fresh = [e for e in view["elemente"] if e["kennung"] not in before]
+                hits = [
+                    e
+                    for e in fresh or view["elemente"]
+                    if any(fold(e["name"]) == fold(a) for a in names_of(step))
+                ]
+                if len(hits) == 1 or time.monotonic() > end:
+                    break
+                await asyncio.sleep(0.25)
             if len(hits) != 1:
+                # An open dialog would lie on everything that comes after.
+                away = [e for e in fresh if e["art"] == "knopf" and CLOSE.match(e["name"])]
+                if away:
+                    await self.browser.click(away[-1]["kennung"])
                 offered = [e["name"] for e in fresh if e["name"]][:40]
                 raise Refused("auswahl", f"'{step}' steht nicht zur Wahl. Möglich: {offered}")
             await self.browser.click(hits[0]["kennung"])
+
+        def taken(elements):
+            hits = named({"elemente": elements}, NAMES[field], "auswahl", "knopf", "link")
+            return any(shows(e, steps[-1]) for e in hits)
+
         view = await self.browser.settle()
-        hits = named(view, NAMES[field], "auswahl", "knopf", "link")
-        if not any(shows(e, steps[-1]) for e in hits):
+        if not taken(view["elemente"]):
             buttons = [
                 e
                 for e in view["elemente"]
@@ -298,9 +436,7 @@ class Form:
             ]
             if len(buttons) == 1:
                 await self.browser.click(buttons[0]["kennung"])
-                view = await self.browser.settle()
-                hits = named(view, NAMES[field], "auswahl", "knopf", "link")
-        if not any(shows(e, steps[-1]) for e in hits):
+        if not await self.until(taken):
             raise Refused("auswahl", "Gewählt, aber die Seite zeigt es nicht an. Bitte ansehen.")
         return steps[-1]
 
@@ -317,31 +453,47 @@ class Form:
                 "Feld für Fotos nicht gefunden." if not inputs else "Mehrere Felder."
             )
             return
-        if not inputs[0].get("mehrere") and len(self.files) > 1:
-            self.open["fotos"] = "Die Seite nimmt nur ein Foto auf einmal. Bitte selbst hinzufügen."
-            return
         before = await self.browser.pictures()
         if before["eigene"]:
             self.open["fotos"] = (
                 f"Im Formular liegen schon {before['eigene']} andere Fotos. Bitte dort entfernen."
             )
             return
-        await self.browser.upload(inputs[0]["kennung"], self.files)
-        await self.browser.note(fotos=mark)
-        shown = last = -1
-        for _ in range(60):
-            now = await self.browser.pictures()
-            shown = now["eigene"] + now["andere"] - before["andere"]
-            if shown >= len(self.files) and shown == last:
+        # One after the other: handed over together they may arrive in any order, and the first
+        # one is the title picture.
+        row, in_order = [], True
+        for count, file in enumerate(self.files, 1):
+            inputs = [e for e in (await self.browser.look())["elemente"] if e["art"] == "datei"]
+            if len(inputs) != 1:
                 break
-            last = shown
-            await asyncio.sleep(0.25)
+            await self.browser.upload(inputs[0]["kennung"], [file])
+            now = await self.shown(before, count)
+            in_order = in_order and now["reihe"][: len(row)] == row
+            row = now["reihe"]
+            if now["zahl"] != count:
+                break
+        shown = (await self.shown(before, len(self.files), 2))["zahl"]
         if shown == len(self.files):
-            self.done["fotos"] = f"{shown} sichtbar, Reihenfolge wie im Entwurf übergeben"
-        else:
+            await self.browser.note(fotos=mark)
+        if shown != len(self.files):
             self.open["fotos"] = (
-                f"{len(self.files)} übergeben, {max(0, shown)} als Vorschau erkannt. Bitte ansehen."
+                f"{shown} von {len(self.files)} Fotos sind zu sehen. Bitte ansehen, "
+                "fehlende dort hinzufügen."
             )
+        elif not in_order:
+            self.open["fotos"] = f"{shown} sichtbar, aber umgeordnet. Bitte das Titelbild prüfen."
+        else:
+            self.done["fotos"] = f"{shown} sichtbar, einzeln in der Reihenfolge des Entwurfs"
+
+    async def shown(self, before: dict, wanted: int, seconds: float = 20) -> dict:
+        end, last = time.monotonic() + seconds, -1
+        while True:
+            now = await self.browser.pictures()
+            now["zahl"] = max(0, now["eigene"] + now["andere"] - before["andere"])
+            if (now["zahl"] >= wanted and now["zahl"] == last) or time.monotonic() > end:
+                return now
+            last = now["zahl"]
+            await asyncio.sleep(0.25)
 
 
 def photo_mark(draft: dict, files: list) -> str:
@@ -386,7 +538,7 @@ def from_form(view: dict) -> dict:
                 e
                 for e in named(view, NAMES[field], "auswahl", "knopf")
                 if not isinstance(e.get("wert"), bool)
-                and fold(e.get("wert") or e["name"]) in [fold(a) for a in names_of(value)]
+                and shows({"name": e.get("wert") or e["name"]}, value)
             ]
             if tiles or menus:
                 found[field] = value
