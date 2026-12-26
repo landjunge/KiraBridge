@@ -72,6 +72,7 @@ async def test_cold_doctor_overlaps_independent_checks(doctor, monkeypatch):
 
 @pytest.fixture
 def doctor(tmp_path, monkeypatch):
+    monkeypatch.setattr(operator_control.macos_login, "login_status", lambda: {})
     path = tmp_path / "settings.toml"
     path.write_text(
         f'data_dir = "{tmp_path / "state"}"\n'
@@ -391,3 +392,30 @@ async def test_doctor_reports_grok_build_separately_from_grok_chat(
         next(row for row in snapshot["services"] if row["id"] == "grok")["active"]
         is process_detected
     )
+
+
+@pytest.mark.parametrize("running", [True, False])
+async def test_login_denied_even_when_launchd_enabled(doctor, monkeypatch, running):
+    if not running:
+        doctor.loaded.remove("bridge")
+    doctor.loaded.remove("chatgpt")
+    doctor.maintenance = {"id": "known", "state": "failed_blocked", "error": None}
+    monkeypatch.setattr(
+        operator_control.macos_login,
+        "login_status",
+        lambda: {
+            SERVICE_LABELS["bridge"]: "requires_approval",
+            SERVICE_LABELS["chatgpt"]: "requires_approval",
+            "com.kirabridge.approvals": "requires_approval",
+            "com.kirabridge.chat-events-http": "enabled",
+        },
+    )
+    result = await doctor.control.doctor(repair=True)
+    rows = by_id(result)
+    assert rows["bridge"]["message_en"].startswith("Running" if running else "Stopped")
+    for key in ("bridge", "chatgpt", "login_approvals"):
+        assert rows[key]["status"] == "attention"
+        assert "Anmeldeobjekte" in rows[key]["message"]
+    assert not result["all_ok"] and not result["repair_available"]
+    assert not doctor.starts
+    doctor.control.operations.recover.assert_not_awaited()

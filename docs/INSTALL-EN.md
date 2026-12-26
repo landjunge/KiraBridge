@@ -153,6 +153,8 @@ Open on first launch.
 
 ## Status, errors and rollback
 
+On macOS 13 or later, run `~/.local/bin/kirabridge doctor --live` after a login failure to identify services that require approval. A running process or an enabled launchctl job does not establish permission to start at login. Review background activity in **System Settings → General → Login Items & Extensions** for the services you use. The bridge, approval service and ChatGPT tunnel have separate service definitions. Check diagnostics again after approval. At the next regular login verify the dispatcher and the connection from ChatGPT.
+
 `~/.local/bin/kirabridge status` reads the responding version and service state.
 `python3.11 KiraBridge/installer/install.py status` also reports the installed commit.
 Only after active work is resolved, the operator can restart using

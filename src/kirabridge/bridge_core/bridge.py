@@ -1244,7 +1244,9 @@ class Bridge:
                 ):
                     raise BridgeError("visible_target_changed", "Wrapper shell generation changed")
                 target, selected_binding = self.sessions.explicit_agent_binding(selected)
-                if args.expected_agent_pid is not None or args.expected_cursor:
+                # A cursor also identifies an observed idle shell. Its exact
+                # screen is checked at the shell transport boundary below.
+                if args.expected_agent_pid is not None or (target and args.expected_cursor):
                     if (
                         not target
                         or not selected_binding

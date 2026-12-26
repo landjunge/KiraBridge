@@ -126,6 +126,8 @@ For a visible terminal, the CLI process itself must write the thread log. A shar
 
 In development, use `tool_search` for permitted operations and app actions. Try “send agent prompt”, “task progress” or “error cause”. Check app availability with `appcard.describe`. For `read_query` with `task.observe`, set `return_on_event=true` for early progress. Reuse the same `task_id` and pass the previous `next_after` as `events_after`.
 
+If the connection is missing after Mac login, use `kirabridge doctor --live` in the development version to check [background service approval](docs/INSTALL-EN.md#status-errors-and-rollback). macOS may require approval for the next login even while a service is running.
+
 In development, use `session_catalog` and `session_read` to identify a running Terminal.app agent. Send the exact text with `session_prompt`, using the pane ID, shell PID and agent PID. Read `prompt_delivery` on the same task to distinguish insertion, Return and an observed agent response. An existing draft stays editable until you confirm the combined text with `session_enter`. Use `terminal_control` for direct shell commands.
 
 In the development version, worker cards retain the last confirmed state when a terminal scan is interrupted. Check that the session is currently confirmed before handing off work. See [Mac app controls](docs/MAC-APP-CONTROLS.md) for each app’s prerequisites. When [routing models](docs/MODEL-ROUTER.md), a fixed choice stays fixed. If it is unavailable, the router does not switch models. Automatic free routing requires confirmed zero prices for both input and output.

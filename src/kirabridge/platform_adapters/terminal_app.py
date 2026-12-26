@@ -987,6 +987,8 @@ class TerminalAppTransport:
         # was supplied. Agent composers use their own composer checks.
         if verify_shell:
             await self.verify_shell_readiness(row, surface["screen"])
+            if expected_screen is not None and surface["screen"] != expected_screen:
+                raise BridgeError("visible_input_changed", "Shell changed while focusing")
         return await self.prove_existing_target(row, surface["surface"], principal=principal)
 
     async def verify_shell_readiness(self, row, screen=None):
@@ -2079,11 +2081,14 @@ JSON.stringify(detach());
         require_physical_visibility=False,
         principal="local",
         tab_receipt=None,
+        expected_screen=None,
     ):
         """Check process start time/UID/TTY and empty input in the same native dispatch."""
         if identity.split()[1] != Path(row["tty"]).name:
             raise BridgeError("visible_target_changed", "Selected process TTY changed")
         screen = await self.read(row["pane_id"])
+        if expected_screen is not None and screen != expected_screen:
+            raise BridgeError("visible_input_changed", "Shell changed since session.read")
         await self.verify_shell_readiness(row, screen)
         detailed = len(identity.split(None, 8)) == 9
         if expected_cwd is not None:
@@ -2170,6 +2175,8 @@ JSON.stringify(detach());
             for k in ("cg_window_id", "owner_pid", "application_start", "tty", "terminal_window_id")
         ):
             raise BridgeError("visible_target_changed", "Created tab moved")
+        if expected_screen is not None and screen != expected_screen:
+            raise BridgeError("visible_input_changed", "Shell changed while focusing")
         # Tab selection may reflow history or change blank row padding. Accept
         # only the fresh history tail read AFTER that transition in the same
         # focus call. Compare it byte-for-byte later, without another selection
@@ -2349,7 +2356,17 @@ JSON.stringify(detach());
             mutation=True,
         )
 
-    async def send(self, pane_id, text, *, submit, require_idle, identity_guard=None, row=None):
+    async def send(
+        self,
+        pane_id,
+        text,
+        *,
+        submit,
+        require_idle,
+        identity_guard=None,
+        row=None,
+        expected_screen=None,
+    ):
         if not submit:
             raise BridgeError("session_submit_required", "Terminal.app input submits a line")
         if not identity_guard:
@@ -2360,6 +2377,8 @@ JSON.stringify(detach());
         # input first, refuse unless it is an empty shell prompt, and freeze that exact
         # screen in the same native call so a change between check and send is refused.
         screen = await self.read(pane_id)
+        if expected_screen is not None and screen != expected_screen:
+            raise BridgeError("visible_input_changed", "Shell changed since session.read")
         await self.verify_shell_readiness(row if row is not None else {"pane_id": pane_id}, screen)
         await self.native(
             self.native_target(pane_id)

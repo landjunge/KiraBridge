@@ -1451,6 +1451,13 @@ class SessionManager:
                     "visible_terminal_required",
                     "ChatGPT direct input requires a visible Terminal.app window",
                 )
+            captured = None
+            if args.expected_cursor:
+                self.authorization.principal(principal, "session.inspect")
+                captured = self.audit.captured_input_view(
+                    principal, args.pane_id, args.expected_pid, args.expected_cursor
+                )
+            screen_guard = {"expected_screen": captured} if captured is not None else {}
             plain_paste = args.pane_id.startswith("terminal:") and not args.submit
             args = self.input_release.dispatch(principal, args, task_id)
 
@@ -1468,6 +1475,8 @@ class SessionManager:
             if plain_paste:
                 self.terminal_app.validate_shell_paste_text(args.text)
                 context = await self.terminal_app.prepare_shell_paste(selected)
+                if captured is not None and context["screen"] != captured:
+                    raise BridgeError("visible_input_changed", "Shell changed since session.read")
                 if visible_direct:
                     self.require_input_access(principal, args.pane_id)
                 else:
@@ -1489,6 +1498,7 @@ class SessionManager:
                     args.text,
                     identity,
                     before_transport=guarded_attempt,
+                    **screen_guard,
                     **physical_visibility,
                 )
             else:
@@ -1511,6 +1521,7 @@ class SessionManager:
                     require_idle=args.require_idle,
                     **({"identity_guard": identities} if identities is not None else {}),
                     **({"row": selected} if args.pane_id.startswith("terminal:") else {}),
+                    **screen_guard,
                 )
             self.input_release.sent(principal, task_id)
         return {

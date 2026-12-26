@@ -19,6 +19,7 @@ class InputRelease(Protocol):
 
 class SessionAudit(Protocol):
     def observe_terminal(self, principal, result): ...
+    def captured_input_view(self, principal, pane_id, expected_pid, cursor): ...
 
 
 class SessionTransport(Protocol):

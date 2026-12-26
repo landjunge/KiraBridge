@@ -627,3 +627,25 @@ async def test_exact_team_work_push_excludes_history_and_foreign_session(push, b
     push.collect()
     push.recover()
     assert not await push.deliver_once()
+
+
+@pytest.mark.parametrize("active", [False, None, "false", 1])
+async def test_startup_waits_only_for_explicit_inactive_dispatcher(active):
+    from kirabridge.event_push import wait_backend_ready
+
+    calls = []
+
+    async def call(method, args):
+        calls.append((method, args))
+        return {"structuredContent": {"dispatcher_active": active if len(calls) == 1 else True}}
+
+    async def sleep(seconds):
+        assert seconds == 0.5
+
+    if active is False:
+        await wait_backend_ready(call, sleep=sleep)
+        assert calls == [("bridge_health", {})] * 2
+    else:
+        with pytest.raises(EventError, match="backend_readiness_failed"):
+            await wait_backend_ready(call, sleep=sleep)
+        assert calls == [("bridge_health", {})]

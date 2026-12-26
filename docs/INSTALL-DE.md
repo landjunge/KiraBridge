@@ -167,6 +167,8 @@ macOS verlangt daher beim ersten Öffnen ggf. Rechtsklick → Öffnen.
 
 ## Status und Rückweg
 
+Bei Ausfällen nach der Anmeldung zeigt `~/.local/bin/kirabridge doctor --live` ab macOS 13, welche Hintergrunddienste eine Freigabe benötigen. Ein laufender Prozess und der Eintrag „enabled“ bei launchctl belegen den nächsten Autostart nicht. Prüfe unter **Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen** die Hintergrundaktivität für die gewünschten Dienste. Die Bridge, der Freigabedienst und der ChatGPT-Tunnel haben getrennte Dienstdefinitionen. Prüfe nach der Freigabe die Diagnose erneut und beim nächsten regulären Login den Dispatcher und die Verbindung aus ChatGPT.
+
 `~/.local/bin/kirabridge status` liest den tatsächlich antwortenden Dienst.
 `python3.11 KiraBridge/installer/install.py status` nennt zusätzlich den
 installierten Commit. Nach geklärter Leerlaufsituation kann der Betreiber

@@ -45,3 +45,35 @@ function Application(){return {processes:{byName:()=>({windows:indexed([win])})}
         assert (
             "Tab membership unconfirmed" in result.stderr or "No unique tab group" in result.stderr
         )
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node required for JXA fixture")
+def test_tab_inventory_pins_new_pair_even_when_a_finished_tab_retains_its_tty():
+    from kirabridge.platform_adapters.macos.terminal_tab import _OBSERVE_INVENTORY
+
+    source = (
+        """
+const assert=require("node:assert/strict");
+const anchor="/dev/ttys000", recycled="/dev/ttys001";
+const prior=[[1,anchor],[2,recycled]], before=JSON.stringify(prior.slice().sort());
+let current=prior;
+const inventory=()=>current;
+"""
+        + _OBSERVE_INVENTORY
+        + """
+assert.equal(observeInventory(),null);
+current=[[1,anchor],[3,recycled]];
+assert.throws(observeInventory,/inventory changed/);
+current=[...prior,[3,recycled],[4,"/dev/ttys002"]];
+assert.throws(observeInventory,/inventory changed/);
+current=[...prior,[3,anchor]];
+assert.throws(observeInventory,/Source TTY/);
+current=[[3,recycled],...prior];
+assert.deepEqual(observeInventory(),[3,recycled]);
+current=[...prior,[4,recycled]];
+assert.throws(observeInventory,/New tab changed/);
+current=prior;
+assert.throws(observeInventory,/inventory changed/);
+"""
+    )
+    subprocess.run(["node", "-e", source], check=True, timeout=5)
