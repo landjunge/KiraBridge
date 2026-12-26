@@ -74,6 +74,7 @@ class Releases:
             "state": "wartet",
             "until": time.monotonic() + VALID,
             "result": None,
+            "site": self.browser.active,
         }
         self.items[item["id"]] = item
 
@@ -105,10 +106,13 @@ class Releases:
         else:
             item["state"] = "laeuft"
             async with self.lock:
-                if site := self.browser.active:
-                    with contextlib.suppress(Exception):
-                        await site.bring_to_front()
+                chosen = self.browser.active
                 try:
+                    # In the tab it was asked for, even if another one was chosen meanwhile.
+                    await self.browser.hold(item["site"])
+                    if site := self.browser.active:
+                        with contextlib.suppress(Exception):
+                            await site.bring_to_front()
                     item["result"] = await action()
                 except Refused as exc:
                     item["result"] = exc.reply()
@@ -119,6 +123,9 @@ class Releases:
                         "hinweis": "Ausgang unklar. Nicht wiederholen, auf der Seite nachsehen.",
                         "grund": str(exc).splitlines()[0][:200],
                     }
+                finally:
+                    if chosen is not item["site"]:
+                        self.browser.active = chosen
             item["state"] = "erledigt" if item["result"].get("ok") else "nicht_erledigt"
         with contextlib.suppress(Exception):
             await item["page"].close()

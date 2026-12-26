@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import deals, drafts
+from . import deals, drafts, finding
 from . import kleinanzeigen as site
 from .release import Releases, facts
 from .session import Browser
@@ -101,9 +101,10 @@ class Desk:
                     angaben=described(name)["angaben"],
                 )
             async with self.lock:
-                self.allowed_path = allowed_path
+                self.allowed_path, self.browser.touched = allowed_path, False
                 await self.browser.prepare()
-                return {"ok": True, "karte": name, **await CARDS[name]["run"](self, **params)}
+                reply = await CARDS[name]["run"](self, **params)
+                return {"ok": True, "karte": name, **self.browser.tell(), **reply}
         except Refused as exc:
             return {**exc.reply(), "karte": name}
         except Exception as exc:
@@ -194,15 +195,39 @@ def notification(title: str, text: str) -> bool:
 
 
 # ---------------------------------------------------------------- general
-@card("karten", "Alle Karten mit ihren Angaben", suche="Wort, z. B. 'reservieren'; leer = alle")
+@card(
+    "karten",
+    "Passende Funktion mit ihrem Ablauf finden; ohne Angabe alle Karten",
+    suche="der Wunsch in eigenen Worten, z. B. 'Hat mir jemand geschrieben?'; leer = alle",
+)
 async def cards_list(desk, suche=""):
-    words = fold(suche).split()
-    found = [
-        described(n)
-        for n, c in CARDS.items()
-        if all(w in fold(n + " " + c["titel"]) for w in words)
+    plain = fold(suche).split()
+    named = [n for n, c in CARDS.items() if all(w in fold(n + " " + c["titel"]) for w in plain)]
+    if not plain:
+        return {"karten": [described(n) for n in named], "genau": True}
+    hits = finding.find(suche)
+    shown = [
+        {
+            "funktion": f["id"],
+            "titel": f["titel"]["de"],
+            "wirkung": f["wirkung"],
+            "ablauf": f["ablauf"],
+            "geprueft": f["geprueft"],
+            **({"hinweis": f["hinweis"]} if "hinweis" in f else {}),
+        }
+        for f in hits
     ]
-    return {"karten": found or [described(n) for n in CARDS], "genau": bool(found)}
+    steps = [n for n in hits[0]["ablauf"] if n in CARDS] if hits else []
+    if not steps and not named:
+        return {
+            "karten": [],
+            "genau": False,
+            "vorhanden": {n: c["titel"] for n, c in CARDS.items()},
+            "hinweis": "Nichts gefunden. Mit einem Namen aus 'vorhanden' erneut suchen.",
+        }
+    # The steps of the best function with all they take, so no second question is needed.
+    chosen = steps or named[:8]
+    return {"funktionen": shown, "karten": [described(n) for n in chosen], "genau": True}
 
 
 @card(
@@ -280,6 +305,7 @@ async def browser_click(desk, kennung, name=""):
     if name and fold(name) not in fold(f"{about['name']} {about.get('gehoert_zu', '')}"):
         raise Refused("anderes_element", f"{kennung} heißt '{about['name']}', nicht '{name}'.")
     before = await desk.browser.look()
+    tabs = {desk.browser.number(p) for p in desk.browser.pages()}
     if desk.profile.needs_release(about):
         page, where = desk.browser.page(), before["url"]
 
@@ -315,9 +341,17 @@ async def browser_click(desk, kennung, name=""):
             action=press,
         )
     await desk.browser.click(kennung)
-    view = await desk.browser.settle()
+    try:
+        view = await desk.browser.settle()
+    except Refused as exc:
+        if desk.browser.where != "chrome":
+            raise
+        # The click did happen; only what came of it cannot be read.
+        return {"geklickt": about["name"], "wartet_auf": exc.code, "hinweis": exc.message}
     old = {e["kennung"] for e in before["elemente"]}
+    opened = await desk.browser.beside(tabs)
     return {
+        **({"neuer_reiter": opened} if opened else {}),
         "geklickt": about["name"],
         "kennung": kennung,
         "seite": view["titel"],
@@ -367,11 +401,11 @@ async def browser_state(desk):
     pages = desk.browser.pages()
     tabs = [
         {
-            "reiter": i,
+            "reiter": desk.browser.number(p),
             "seite": await p.title() if desk.browser.allowed(p.url) else "(andere Seite)",
             "aktiv": p is desk.browser.active,
         }
-        for i, p in enumerate(pages, 1)
+        for p in pages
     ]
     waiting = [desk.releases.state(k) for k in desk.releases.items]
     return {
@@ -384,6 +418,17 @@ async def browser_state(desk):
     }
 
 
+def take_tab(desk, wanted):
+    """The tab with this number becomes the one cards work in."""
+    pages = {str(desk.browser.number(p)): p for p in desk.browser.pages()}
+    if str(wanted) not in pages:
+        raise Refused(
+            "nicht_gefunden", f"Reiter {wanted} gibt es nicht.", vorhanden=[int(n) for n in pages]
+        )
+    desk.browser.choose(pages[str(wanted)])
+    return pages[str(wanted)]
+
+
 @card(
     "browser.reiter",
     "Zu einem anderen Reiter wechseln",
@@ -391,12 +436,10 @@ async def browser_state(desk):
     reiter="*Nummer aus browser.stand",
 )
 async def browser_tab(desk, reiter):
-    pages = desk.browser.pages()
-    if not str(reiter).isdigit() or not 1 <= int(reiter) <= len(pages):
-        raise Refused("nicht_gefunden", f"Es gibt {len(pages)} Reiter.")
-    desk.browser.active = pages[int(reiter) - 1]
-    await desk.browser.active.bring_to_front()
-    return {"seite": await desk.browser.active.title()}
+    page = take_tab(desk, reiter)
+    await page.bring_to_front()
+    state = {"schablone": page.state} if desk.browser.where == "chrome" else {}
+    return {"reiter": desk.browser.number(page), "seite": await page.title(), **state}
 
 
 @card(

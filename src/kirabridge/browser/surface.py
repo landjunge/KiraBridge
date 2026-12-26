@@ -223,6 +223,8 @@ def place(entry: dict, view: dict, screen: dict) -> dict:
     middle = (left + width * view["breite"] / 2, top + height * view["hoehe"] / 2)
     result = {"id": entry["id"], "kennung": entry["kennung"], "sichtbar": entry["frei"]}
     result["seite"] = [round(v, 1) for v in middle]
+    # The same place as in a map: in shares of the visible area, whatever its size is now.
+    result["rechteck"] = entry["relativ"]
     if entry["frei"] and screen["sicher"] != "unbekannt":
         spot = (
             screen["x"] + middle[0] * screen["faktor"],

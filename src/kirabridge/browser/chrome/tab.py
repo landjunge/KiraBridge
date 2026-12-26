@@ -59,14 +59,32 @@ class Link:
 
 
 class Tab:
-    def __init__(self, link: Link, about: dict):
-        self.link, self.id = link, about["id"]
+    def __init__(self, link: Link, about: dict, number: int):
+        self.link, self.id, self.number, self.gone = link, about["id"], number, False
+        self.closed = 0.0
+        self.known: dict = {}  # codes of this tab only: the same page may be open in another
         self.update(about)
 
     def update(self, about: dict) -> None:
         self.url, self.name = about["url"], about["titel"]
         self.on = about["zustand"] in ("an", "arbeitet")
         self.state, self.front, self.last = about["zustand"], about["aktiv"], about["zuletzt"]
+        self.since, self.opener = about.get("seit", 0), about.get("oeffner")
+
+    def lost_at(self) -> float:
+        """When work here became impossible; never, if that is not known."""
+        if self.gone:
+            return self.closed or float("inf")
+        return self.since if self.state == "aus" else float("inf")
+
+    @property
+    def mark(self) -> str:
+        """Ends every code of this tab, so that no code fits in two tabs."""
+        text, n = "", self.number - 1
+        while n:
+            n, rest = divmod(n - 1, 26)
+            text = chr(97 + rest) + text
+        return text
 
     async def title(self) -> str:
         return self.name
@@ -89,7 +107,9 @@ class ChromeTab(Browser):
     def __init__(self, folder: Path, profile, link: Link):
         super().__init__(folder, profile)
         self.link, self.context = link, True
-        self.tabs: dict[int, Tab] = {}
+        self.tabs: dict[int, Tab] = {}  # those showing the site
+        self.met: dict[int, Tab] = {}  # every tab seen so far: a number is never given twice
+        self.used = 0.0  # when the tab in use was last fit to work in, or was chosen
         self.questions: dict[str, tuple] = {}
         self.clicked, self.quiet = 0.0, 0.0
         self.count = itertools.count(1)
@@ -103,17 +123,60 @@ class ChromeTab(Browser):
         """Chrome belongs to the person; it is never closed from here."""
 
     async def prepare(self) -> None:
-        seen = {a["id"]: a for a in await self.link.ask("tabs")}
-        self.tabs = {k: self.tabs.get(k) or Tab(self.link, a) for k, a in seen.items() if a["url"]}
-        for key, tab in self.tabs.items():
-            tab.update(seen[key])
-        if self.active is None or self.active.id not in self.tabs or not self.active.on:
+        """Work stays in its tab. When that one is closed, off or elsewhere, no other tab takes its
+        place by itself: only one the person switched on after that, or one that is chosen."""
+        await self.refresh()
+        tab = self.active
+        if tab and tab.on and not tab.gone:
+            self.used = time.time() * 1000
+            return
+        ready = self.others()
+        fresh = [t for t in ready if tab and t.since > max(self.used, tab.lost_at())]
+        if tab is None:
             # The tab the person switched on; among several the one looked at last.
-            ready = sorted(self.tabs.values(), key=lambda t: (t.on, t.last), reverse=True)
-            self.active = ready[0] if ready else None
+            if found := max(ready or self.tabs.values(), key=lambda t: t.last, default=None):
+                self.choose(found)
+        elif fresh:
+            self.choose(max(fresh, key=lambda t: t.since))
+        elif not ready and (tab.gone or tab.state == "aus"):
+            # All are off, so nothing can happen in a wrong one; this only says which is meant.
+            self.active = None
+            if self.tabs:
+                self.choose(max(self.tabs.values(), key=lambda t: t.last))
+
+    async def refresh(self) -> None:
+        seen = {a["id"]: a for a in await self.link.ask("tabs")}
+        for key, about in seen.items():
+            if key in self.met:
+                self.met[key].update(about)
+            else:
+                self.met[key] = Tab(self.link, about, len(self.met) + 1)
+        self.tabs = {k: self.met[k] for k, a in seen.items() if a["url"]}
+        if self.active:
+            # Closed, or off and gone to a page this extension does not name.
+            self.active.gone = self.active.id not in seen
+
+    def choose(self, page) -> None:
+        self.active, self.used = page, time.time() * 1000
+        page.gone = False
+
+    def others(self) -> list:
+        return [t for t in self.tabs.values() if t.on and t is not self.active]
+
+    def number(self, page) -> int:
+        return page.number
 
     def pages(self) -> list:
-        return list(self.tabs.values())
+        return sorted(self.tabs.values(), key=lambda t: t.number)
+
+    def lost(self) -> Refused:
+        ready = [{"reiter": t.number, "seite": t.name} for t in self.others()]
+        return Refused(
+            "reiter_weg",
+            f"Reiter {self.active.number}, in dem gearbeitet wurde, ist zu oder zeigt eine andere "
+            "Seite. Nichts getan. Mit browser.reiter einen anderen wählen.",
+            eingeschaltet=ready,
+        )
 
     def page(self):
         if self.active is None:
@@ -121,17 +184,50 @@ class ChromeTab(Browser):
                 "kein_tab",
                 "In Chrome ist keine unterstützte Seite offen. browser.oeffnen öffnet sie.",
             )
+        self.touched = True
+        if self.active.gone:
+            raise self.lost()
         return self.active
 
-    async def load(self, tab: int, url: str) -> None:
+    def tell(self) -> dict:
+        """In which tab a card worked, and whether the person now looks at another one."""
+        if not self.active or not self.touched:
+            return {}
+        told = {"im_reiter": self.active.number}
+        front = [t for t in self.others() if t.front and t.last > self.active.last]
+        if front:
+            told["mensch_sieht_reiter"] = max(front, key=lambda t: t.last).number
+        return told
+
+    async def beside(self, before: set) -> list:
+        """Tabs the page opened by itself since ``before``. They are off until switched on."""
+        await self.refresh()
+        return [
+            {"reiter": t.number, "seite": t.name, "schablone": t.state}
+            for t in self.pages()
+            if t.number not in before and self.active and t.opener == self.active.id
+        ]
+
+    async def hold(self, page) -> None:
+        await self.refresh()
+        if page and (page.gone or page.id not in self.tabs or not page.on):
+            raise Refused(
+                "reiter_weg",
+                f"Reiter {page.number}, für den die Freigabe galt, ist zu, ausgeschaltet oder "
+                "zeigt eine andere Seite. Nichts getan.",
+            )
+        self.active = page
+
+    async def load(self, tab: Tab, url: str) -> None:
         start, self.next = self.next, self.next + 200
         self._remember()
         await self.link.ask(
             "laden",
-            tab=tab,
+            tab=tab.id,
             optionen={
                 "start": start,
-                "known": dict(list(self.known.items())[-600:]),
+                "known": dict(list(tab.known.items())[-600:]),
+                "suffix": tab.mark,
                 "show": self.show,
                 "hide": self.profile.hidden(url),
             },
@@ -148,18 +244,27 @@ class ChromeTab(Browser):
                         "schablone_aus",
                         "Die Schablone ist in diesem Tab aus. Der Mensch schaltet sie in Chrome "
                         "ein, oder auf seinen Wunsch schablone.schalten an=true.",
+                        reiter=tab.number,
+                        eingeschaltet=[
+                            {"reiter": t.number, "seite": t.name} for t in self.others()
+                        ],
                     ) from None
+                if exc.code == "tab_weg":
+                    tab.gone = True
+                    if tab is self.active:
+                        raise self.lost() from None
                 if exc.code != "nicht_geladen" or attempt == 23:
                     raise
-            await self.load(tab.id, tab.url)
+            await self.load(tab, tab.url)
             await asyncio.sleep(0.1)
 
     # ---- reading ----
     async def look(self) -> dict:
+        tab = self.page()
         view = await self.call("look")
         self.next = max(self.next, view["next"])
-        self.known.update(view["known"])
-        self.page().url, self.page().name = view["url"], view["titel"]
+        tab.known.update(view["known"])
+        tab.url, tab.name = view["url"], view["titel"]
         return {
             k: view[k]
             for k in ("url", "titel", "elemente", "meldungen", "ausgelassen", "bereit", "geburt")
@@ -248,18 +353,28 @@ class ChromeTab(Browser):
         if not self.allowed(url):
             raise Refused("fremde_seite", "Diese Adresse gehört nicht zum Profil.")
         await self.prepare()
+        at = self.active
+        self.touched = True
+        if at and (at.gone or not at.url):
+            # The person is on another site there: that tab is left alone, and so are the others.
+            if self.others():
+                raise self.lost()
+            at = None
         # A tab that is off is not moved either; this look says so.
-        before = (await self.call("look"))["geburt"] if self.active else None
-        if discard and self.active:
+        before = (await self.call("look"))["geburt"] if at else None
+        if discard and at:
             await self.call("leave")
-        tab = await self.link.ask("gehe", tab=self.active.id if self.active else None, url=url)
+        tab = await self.link.ask("gehe", tab=at.id if at else None, url=url)
         for _ in range(250):  # until the tab shows the new page, not still the old one
             await asyncio.sleep(0.1)
-            await self.prepare()
-            if self.active is None or self.active.id != tab:
+            await self.refresh()
+            if at is None:
                 if tab in self.tabs:
-                    self.active = self.tabs[tab]
+                    at = self.tabs[tab]
+                    self.choose(at)
                 continue
+            if at.gone:
+                raise self.lost()
             try:
                 if (await self.call("look"))["geburt"] != before:
                     break
@@ -315,14 +430,22 @@ class ChromeTab(Browser):
         )
 
     async def switch(self, on: bool) -> None:
-        await self.link.ask("schalten", tab=self.page().id, an=on)
-        await self.prepare()
+        tab = self.page()
+        await self.link.ask("schalten", tab=tab.id, an=on)
+        await self.refresh()
+        self.choose(tab)
 
     async def event(self, message: dict) -> None:
         kind = message.get("ereignis")
         if kind == "bereit":
             with contextlib.suppress(Refused):
-                await self.load(message["tab"], message["url"])
+                if message["tab"] not in self.met:
+                    await self.refresh()
+                if tab := self.met.get(message["tab"]):
+                    await self.load(tab, message["url"])
+        elif kind == "tab_zu":
+            if tab := self.met.get(message["tab"]):
+                tab.closed = time.time() * 1000
         elif kind == "entscheidung" and message.get("seite") in self.questions:
             decided, _ = self.questions.pop(message["seite"])
             await decided(message.get("ja") is True)

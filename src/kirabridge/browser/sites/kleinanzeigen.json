@@ -1,0 +1,615 @@
+{
+ "format": "kb-sitefunctions/1",
+ "website": "kleinanzeigen",
+ "name": "Kleinanzeigen",
+ "version": 1,
+ "funktionen": [
+  {
+   "id": "anzeige.neu",
+   "titel": {
+    "de": "Neue Anzeige erstellen und veröffentlichen",
+    "en": "Create and publish a new ad"
+   },
+   "worte": {
+    "de": [
+     "anzeige erstellen",
+     "aufgeben",
+     "einstellen",
+     "inserieren",
+     "inserat",
+     "annonce",
+     "verkaufen",
+     "anbieten",
+     "veröffentlichen",
+     "online stellen",
+     "hochladen",
+     "loswerden",
+     "reinstellen",
+     "zu verkaufen",
+     "abzugeben",
+     "verschenken"
+    ],
+    "en": [
+     "create ad",
+     "new listing",
+     "post",
+     "publish",
+     "sell",
+     "for sale",
+     "put up",
+     "offer",
+     "list item",
+     "give away",
+     "get rid of"
+    ]
+   },
+   "wirkung": "freigabe",
+   "ablauf": [
+    "entwurf.anlegen",
+    "entwurf.vorschau",
+    "anzeige.ausfuellen",
+    "anzeige.veroeffentlichen",
+    "freigabe.stand"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Fehlende Angaben zuerst erfragen: Preis, Zustand, Versand oder Abholung, PLZ, Fotos."
+  },
+  {
+   "id": "anzeige.ausfuellen",
+   "titel": {
+    "de": "Anzeige nur ausfüllen, ohne sie zu veröffentlichen",
+    "en": "Fill in the ad without publishing it"
+   },
+   "worte": {
+    "de": [
+     "formular ausfüllen",
+     "eintragen",
+     "vorbereiten",
+     "nicht veröffentlichen",
+     "noch nicht aufgeben"
+    ],
+    "en": [
+     "fill in form",
+     "prepare",
+     "do not publish"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "entwurf.anlegen",
+    "anzeige.ausfuellen"
+   ],
+   "geprueft": "live"
+  },
+  {
+   "id": "entwurf.verwalten",
+   "titel": {
+    "de": "Entwürfe ansehen, ändern oder löschen",
+    "en": "View, change or delete drafts"
+   },
+   "worte": {
+    "de": [
+     "entwurf",
+     "entwürfe",
+     "entwurf ändern",
+     "entwurf löschen",
+     "angefangene anzeige",
+     "was fehlt noch"
+    ],
+    "en": [
+     "draft",
+     "drafts",
+     "edit draft",
+     "delete draft",
+     "unfinished"
+    ]
+   },
+   "wirkung": "schreiben",
+   "ablauf": [
+    "entwurf.liste",
+    "entwurf.lesen",
+    "entwurf.aendern",
+    "entwurf.loeschen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "entwurf.vorschau",
+   "titel": {
+    "de": "Vorschau einer Anzeige zeigen",
+    "en": "Show a preview of the ad"
+   },
+   "worte": {
+    "de": [
+     "vorschau",
+     "vorher",
+     "aussehen",
+     "probeweise ansehen"
+    ],
+    "en": [
+     "preview",
+     "look like",
+     "looks"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "entwurf.liste",
+    "entwurf.vorschau"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "anzeigen.liste",
+   "titel": {
+    "de": "Eigene Anzeigen und ihren Zustand auflisten",
+    "en": "List my ads and their status"
+   },
+   "worte": {
+    "de": [
+     "meine anzeigen",
+     "welche anzeigen",
+     "übersicht",
+     "online",
+     "aktiv",
+     "abgelaufen",
+     "status",
+     "im angebot",
+     "läuft noch",
+     "wie viele"
+    ],
+    "en": [
+     "my ads",
+     "listings",
+     "which ads",
+     "online",
+     "active",
+     "status"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "anzeigen.liste"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "anzeigen.bearbeiten",
+   "titel": {
+    "de": "Eigene Anzeige ändern, zum Beispiel den Preis",
+    "en": "Change my ad, for example its price"
+   },
+   "worte": {
+    "de": [
+     "ändern",
+     "bearbeiten",
+     "preis senken",
+     "preis ändern",
+     "text ändern",
+     "günstiger",
+     "korrigieren",
+     "neue fotos",
+     "billiger",
+     "teurer",
+     "verbessern",
+     "tippfehler",
+     "anpassen",
+     "austauschen",
+     "reduzieren"
+    ],
+    "en": [
+     "edit",
+     "change price",
+     "lower price",
+     "update ad",
+     "correct",
+     "cheaper",
+     "typo",
+     "fix"
+    ]
+   },
+   "wirkung": "freigabe",
+   "ablauf": [
+    "anzeigen.liste",
+    "anzeigen.bearbeiten",
+    "entwurf.aendern",
+    "anzeige.ausfuellen",
+    "anzeige.veroeffentlichen",
+    "freigabe.stand"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "anzeigen.reservieren",
+   "titel": {
+    "de": "Eigene Anzeige als reserviert markieren",
+    "en": "Mark my ad as reserved"
+   },
+   "worte": {
+    "de": [
+     "reservieren",
+     "reserviert",
+     "zurücklegen",
+     "zugesagt",
+     "abholen"
+    ],
+    "en": [
+     "reserve",
+     "reserved",
+     "hold"
+    ]
+   },
+   "wirkung": "freigabe",
+   "ablauf": [
+    "anzeigen.liste",
+    "anzeigen.reservieren",
+    "freigabe.stand"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "anzeigen.reservierung_aufheben",
+   "titel": {
+    "de": "Reservierung aufheben",
+    "en": "Remove the reservation"
+   },
+   "worte": {
+    "de": [
+     "reservierung aufheben",
+     "heb auf",
+     "nicht mehr reserviert",
+     "wieder frei",
+     "abgesprungen",
+     "wieder verfügbar",
+     "doch nicht"
+    ],
+    "en": [
+     "unreserve",
+     "remove reservation",
+     "available again"
+    ]
+   },
+   "wirkung": "freigabe",
+   "ablauf": [
+    "anzeigen.liste",
+    "anzeigen.reservierung_aufheben",
+    "freigabe.stand"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "anzeigen.verlaengern",
+   "titel": {
+    "de": "Laufzeit einer eigenen Anzeige verlängern",
+    "en": "Extend my ad"
+   },
+   "worte": {
+    "de": [
+     "verlängern",
+     "länger",
+     "laufzeit",
+     "läuft ab",
+     "läuft aus",
+     "weiterlaufen"
+    ],
+    "en": [
+     "extend",
+     "renew",
+     "expires",
+     "prolong"
+    ]
+   },
+   "wirkung": "freigabe",
+   "ablauf": [
+    "anzeigen.liste",
+    "anzeigen.verlaengern",
+    "freigabe.stand"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "anzeigen.entfernen",
+   "titel": {
+    "de": "Eigene Anzeige endgültig löschen",
+    "en": "Delete my ad for good"
+   },
+   "worte": {
+    "de": [
+     "anzeige löschen",
+     "entfernen",
+     "offline nehmen",
+     "verkauft",
+     "rausnehmen",
+     "nimm raus",
+     "weg damit"
+    ],
+    "en": [
+     "delete ad",
+     "remove listing",
+     "take down",
+     "sold"
+    ]
+   },
+   "wirkung": "freigabe",
+   "ablauf": [
+    "anzeigen.liste",
+    "anzeigen.entfernen",
+    "freigabe.stand"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "nachrichten.lesen",
+   "titel": {
+    "de": "Nachrichten und Anfragen lesen",
+    "en": "Read messages and enquiries"
+   },
+   "worte": {
+    "de": [
+     "nachrichten",
+     "anfragen",
+     "geschrieben",
+     "wer hat",
+     "interessenten",
+     "posteingang",
+     "unterhaltung",
+     "gemeldet",
+     "postfach",
+     "interesse",
+     "gefragt"
+    ],
+    "en": [
+     "messages",
+     "inbox",
+     "enquiries",
+     "who wrote",
+     "write to me",
+     "conversation",
+     "anyone interested"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "anfragen.liste",
+    "anfragen.lesen"
+   ],
+   "geprueft": "live"
+  },
+  {
+   "id": "nachrichten.antworten",
+   "titel": {
+    "de": "Auf eine Nachricht antworten",
+    "en": "Reply to a message"
+   },
+   "worte": {
+    "de": [
+     "antworten",
+     "antwort",
+     "zurückschreiben",
+     "zusagen",
+     "absagen",
+     "nachricht senden",
+     "schreib",
+     "zurück",
+     "richte aus",
+     "zu wenig",
+     "ablehnen",
+     "preisvorschlag"
+    ],
+    "en": [
+     "reply",
+     "answer",
+     "respond",
+     "write back",
+     "send message",
+     "tell the buyer",
+     "decline"
+    ]
+   },
+   "wirkung": "freigabe",
+   "ablauf": [
+    "anfragen.liste",
+    "anfragen.lesen",
+    "antwort.entwerfen",
+    "antwort.senden",
+    "freigabe.stand"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "suche.schnaeppchen",
+   "titel": {
+    "de": "Schnäppchensuche anlegen und als Suchauftrag öffnen",
+    "en": "Set up a bargain search and open it as a saved search"
+   },
+   "worte": {
+    "de": [
+     "schnäppchen",
+     "suchen",
+     "suche anlegen",
+     "suchauftrag",
+     "gebraucht finden",
+     "kaufen",
+     "höchstens",
+     "benachrichtigen",
+     "brauche",
+     "bescheid",
+     "gebrauchtes",
+     "günstiges",
+     "auftaucht",
+     "unter euro",
+     "ausschau halten"
+    ],
+    "en": [
+     "bargain",
+     "search",
+     "find used",
+     "saved search",
+     "alert",
+     "buy",
+     "under",
+     "used",
+     "cheap",
+     "notify",
+     "look for"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "suche.anlegen",
+    "suche.oeffnen"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Kleinanzeigen verbietet das automatische Auslesen. Neue Treffer kommen über die Mail des Suchauftrags."
+  },
+  {
+   "id": "suche.verwalten",
+   "titel": {
+    "de": "Gespeicherte Schnäppchensuchen ansehen oder löschen",
+    "en": "View or delete saved bargain searches"
+   },
+   "worte": {
+    "de": [
+     "gespeicherte suchen",
+     "meine suchen",
+     "suche löschen",
+     "wonach suche ich"
+    ],
+    "en": [
+     "saved searches",
+     "my searches",
+     "delete search"
+    ]
+   },
+   "wirkung": "schreiben",
+   "ablauf": [
+    "suche.liste",
+    "suche.loeschen"
+   ],
+   "geprueft": "entwurf"
+  },
+  {
+   "id": "suche.treffer",
+   "titel": {
+    "de": "Neue Treffer bewerten, die günstigsten zuerst",
+    "en": "Rate new hits, cheapest first"
+   },
+   "worte": {
+    "de": [
+     "treffer",
+     "neue treffer",
+     "bewerten",
+     "guter preis",
+     "vergleichspreis",
+     "lohnt sich",
+     "marktpreis"
+    ],
+    "en": [
+     "hits",
+     "results",
+     "good deal",
+     "compare price",
+     "worth it"
+    ]
+   },
+   "wirkung": "schreiben",
+   "ablauf": [
+    "suche.liste",
+    "treffer.aufnehmen",
+    "vergleich.hinzufuegen",
+    "treffer.liste"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "schablone.stand",
+   "titel": {
+    "de": "Prüfen, ob die Schablone und Chrome bereit sind",
+    "en": "Check whether the overlay and Chrome are ready"
+   },
+   "worte": {
+    "de": [
+     "schablone",
+     "bereit",
+     "verbunden",
+     "erweiterung",
+     "chrome",
+     "funktioniert",
+     "browser bedienen",
+     "zugriff"
+    ],
+    "en": [
+     "overlay",
+     "ready",
+     "connected",
+     "extension",
+     "chrome"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "schablone.stand"
+   ],
+   "geprueft": "live"
+  },
+  {
+   "id": "schablone.schalten",
+   "titel": {
+    "de": "Schablone ein- oder ausschalten",
+    "en": "Switch the overlay on or off"
+   },
+   "worte": {
+    "de": [
+     "einschalten",
+     "ausschalten",
+     "anmachen",
+     "ausmachen",
+     "anhalten",
+     "schablone an",
+     "schablone aus",
+     "schablone ab"
+    ],
+    "en": [
+     "switch overlay on",
+     "off",
+     "turn on",
+     "turn off",
+     "pause"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "schablone.schalten"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "schablone.karte",
+   "titel": {
+    "de": "Seite erkennen und ihre Bedienkarte prüfen",
+    "en": "Recognise the page and check its map"
+   },
+   "worte": {
+    "de": [
+     "bedienkarte",
+     "seite erkennen",
+     "karte prüfen",
+     "karte erneuern",
+     "elemente"
+    ],
+    "en": [
+     "page map",
+     "recognise page",
+     "renew map",
+     "controls"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "schablone.karte",
+    "schablone.erfassen"
+   ],
+   "geprueft": "live"
+  }
+ ]
+}
