@@ -2782,8 +2782,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "whether the overlay in the person's Chrome is on; switch it on only when the person "
             "asks. ok=false says what to do; never repeat 'unbestaetigt'. "
             "Discord: same operation, name Discord in suche. It opens Discord, lays a text ready "
-            "to paste and reads the service status; it never reads messages or sends, because "
-            "Discord forbids automating a person's account."
+            "to paste and reads the service status. Asked to read, answer, react or manage there: "
+            "run card discord.grenzen first, then tell the person its reason and what it can do "
+            "instead; never read the screen for it."
         ),
     )
     server.add_tool(
