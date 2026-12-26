@@ -1011,6 +1011,7 @@ enum SystemControl {
         } else {
             let attributes = ["value": kAXValueAttribute, "focused": kAXFocusedAttribute,
                 "selected": kAXSelectedAttribute, "expanded": kAXExpandedAttribute,
+                "selected_children": kAXSelectedChildrenAttribute,
                 "minimized": kAXMinimizedAttribute, "position": kAXPositionAttribute, "size": kAXSizeAttribute]
             guard let key = args["attribute"] as? String, let name = attributes[key], let input = args["value"] else {
                 throw failure("invalid_arguments", "Unsupported accessibility attribute")
@@ -1020,7 +1021,15 @@ enum SystemControl {
                 throw failure("macos_attribute_read_only", "Selected element does not expose a writable attribute")
             }
             let value: CFTypeRef
-            if key == "position", let coordinates = input as? [Double], coordinates.count == 2 {
+            if key == "selected_children" {
+                let child = try element(args.merging(["element_token": input]) { _, new in new }, app: app)
+                var parent: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(child, kAXParentAttribute as CFString, &parent) == .success,
+                      let found = parent, CFEqual(found, selected) else {
+                    throw failure("invalid_arguments", "Only a direct child can be selected")
+                }
+                value = [child] as CFArray
+            } else if key == "position", let coordinates = input as? [Double], coordinates.count == 2 {
                 var point = CGPoint(x: coordinates[0], y: coordinates[1])
                 guard let wrapped = AXValueCreate(.cgPoint, &point) else { throw failure("invalid_arguments", "Invalid position") }
                 value = wrapped
