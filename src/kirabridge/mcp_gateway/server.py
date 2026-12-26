@@ -494,6 +494,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         full (default) preserves original MCP envelopes. Neither removes data fields.
         task.observe accepts existing task_id, wait_seconds<=18 and events_after:
         waits without execution/retry and returns task plus events in one response.
+        return_on_event=true wakes on new progress. Continue with events_after=next_after.
 
         query.operation: file.read (path, max_bytes<=65536, offset or tail,
         encoding=utf-8|base64, expected_identity). For complete/binary logs use
@@ -1402,6 +1403,65 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                     if observe_terminals
                     else snapshot(bridge, identity(ctx))
                 )
+        return result
+
+    @server.tool(annotations=read)
+    async def tool_search(
+        query: str, ctx: Context, limit: int = 5, language: Literal["de", "en"] = "de"
+    ) -> dict[str, Any]:
+        """Find permitted operations or app actions by German or English keywords.
+        Try Terminal Agent Prompt senden, Auftrag Rückmeldung Status, Finder Dateigröße.
+        Routes are templates. No execution, target probing or app availability check.
+        """
+        from kirabridge.mcp_gateway.tool_search import matches
+
+        if not query.strip() or len(query) > 200 or not 1 <= limit <= 10:
+            return {
+                "error": {
+                    "code": "invalid_arguments",
+                    "message": "Use 1–200 characters and limit 1–10",
+                }
+            }
+        catalog = await operation_catalog(ctx, overview=True)
+        if "error" in catalog:
+            return catalog
+        rows = catalog["operations"]
+        hits, complete = matches(
+            query,
+            rows,
+            bridge.security,
+            identity(ctx),
+            server,
+            bridge.macos.host_platform == "darwin",
+            limit,
+        )
+        result = {"results": hits, "discovery": catalog["discovery"]}
+        if not complete and rows.get("appcard.find", {}).get("permission_decision", {}).get(
+            "automatic"
+        ):
+            cards = await read_query(
+                {
+                    "operation": "appcard.find",
+                    "arguments": {
+                        "query": query,
+                        "limit": limit,
+                        "language": language,
+                        "catalog_only": True,
+                    },
+                },
+                ctx,
+            )
+            if "error" in cards:
+                return cards
+            data = cards.get("result", cards)
+            result["partial_match"] = data.get("partial_match", False)
+            app_hits = data["results"]
+            for card in app_hits:
+                if "appcard.describe" in rows:
+                    card["next_operation"] = "appcard.describe"
+            result["results"] = (
+                (hits + app_hits) if data.get("partial_match") and hits else (app_hits + hits)
+            )[:limit]
         return result
 
     def credential_session_for(ctx, actor, request):

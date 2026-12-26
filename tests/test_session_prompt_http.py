@@ -145,3 +145,83 @@ def test_pending_approval_and_unknown_input_are_not_confirmation():
     receipt = prompt_receipt(task)
     assert receipt["stage"] == "outcome_unknown" and receipt["insertion_verified"]
     assert not receipt["return_observed"] and not receipt["automatic_retry"]
+
+
+async def test_chatgpt_tool_search(chat_client, key_visible, http_bridge, tmp_path, monkeypatch):
+    from test_appcard_run import finder_card
+    from test_appcard_search import install
+
+    from kirabridge.appcards import runtime
+
+    card = finder_card()
+    card["actions"].append(
+        {
+            "id": "script.get.file",
+            "title": "Read",
+            "effect": "read",
+            "params": {"object": {"type": "app_object"}},
+            "routes": [
+                {
+                    "id": "jxa",
+                    "kind": "apple_event",
+                    "command": "get",
+                    "class": "file",
+                    "property": "size",
+                }
+            ],
+        }
+    )
+    install(tmp_path, monkeypatch, card)
+    monkeypatch.setattr(runtime, "ranked", lambda item: pytest.fail("No host probes"))
+    bridge, *_ = key_visible
+    monkeypatch.setitem(bridge.macos.capability_probe.facts, "platform", "darwin")
+    policy = bridge.config.principals["chatgpt"]
+    policy.capabilities.extend(["accessibility.action", "process.inspect"])
+    policy.permission_level = "medium"
+    _, endpoint = http_bridge
+    async with MCPClientPool() as pool:
+        await pool.connect(Peer("chatgpt", url=endpoint, token=chat_client))
+
+        async def search(q):
+            reply = await pool.call("chatgpt", "tool_search", {"query": q})
+            assert not reply.isError, reply.content
+            return reply.structuredContent["results"]
+
+        for q, tool in [
+            ("Terminal Agent Prompt senden", "session_prompt"),
+            ("Sitzung finden", "session_catalog"),
+            ("Auftrag Rückmeldung Status", "read_query"),
+            ("Terminal Ausgabe lesen", "read_query"),
+            ("read draft", "session_read"),
+            ("Fehler Ursache", "task_diagnose"),
+            ("Entwurf Enter", "session_enter"),
+            ("task_get", "task_get"),
+        ]:
+            hits = await search(q)
+            assert hits and hits[0]["route"]["tool"] == tool, hits
+            if tool == "read_query":
+                assert hits[0]["operation"] == (
+                    "task.observe" if "Auftrag" in q else "terminal.output"
+                )
+            if tool == "session_prompt":
+                assert "expected_agent_pid" in hits[0]["required"]
+        hit = await search("Finder Datei löschen")
+        assert hit and hit[0]["available"] is None and hit[0]["status"] == "not_probed", hit
+        assert (await search("Finder read"))[0]["action_id"] == "script.get.file"
+        policy.permission_level = "ask"
+        policy.automatic_operations = []
+        for name in ("session.catalog", "session.read"):
+            route = (await search(name))[0]
+            assert route["permission_decision"]["approval_required"]
+            assert route["route"]["tool"] == "action_request"
+        policy.permission_level = "medium"
+        monkeypatch.setitem(bridge.macos.capability_probe.facts, "platform", "linux")
+        assert all(
+            hit.get("route", {}).get("tool") != "session_prompt"
+            for hit in await search("Terminal Agent Prompt senden")
+        )
+        policy.capabilities = [
+            c for c in policy.capabilities if c not in {"task.read", "accessibility.action"}
+        ]
+        assert not await search("Auftrag Rückmeldung Status")
+        assert not await search("Finder Datei löschen")

@@ -5,6 +5,7 @@ from copy import deepcopy
 from kirabridge.bridge_core.models import BridgeError, digest
 
 PROXY_INSTRUCTIONS = (
+    "Find operations with tool_search. "
     "ChatGPT shell: terminal_control (terminal.visible): an idle confirmed "
     "visible shell on macOS "
     "or a fresh owned PTY on Linux; never type into a busy/unconfirmed window or use a hidden "

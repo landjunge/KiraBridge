@@ -163,3 +163,19 @@ def test_compound_query_words_are_split_and_fillers_dropped():
     assert search.query_words("Dateigröße im Finder") == ["datei", "groesse", "finder"]
     assert search.query_words("Erstellungsdatum der Datei") == ["erstellungsdatum", "datei"]
     assert search.query_words("im") == ["im"]
+
+
+def test_companion_replaced_same_length_and_mtime(tmp_path, monkeypatch):
+    import os
+
+    store, card = install(tmp_path, monkeypatch)
+    companion(store, card, tmp_path / "source")
+    path = tmp_path / "source/search/finder.json"
+    old = path.stat()
+    assert search.find(store, "wegwerfen")["results"]
+    new = path.with_suffix(".tmp")
+    new.write_text(path.read_text().replace("wegwerfen", "neueswort"))
+    os.utime(new, ns=(old.st_atime_ns, old.st_mtime_ns))
+    new.replace(path)
+    assert not search.find(store, "wegwerfen")["results"]
+    assert search.find(store, "neueswort")["results"]

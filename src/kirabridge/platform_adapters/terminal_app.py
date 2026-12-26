@@ -798,15 +798,16 @@ class TerminalAppTransport:
     }}
 """
 
-    def native_focus(self, pane_id, *, include_surface=False):
+    def native_focus(self, pane_id, *, include_surface=False, activate_shell=False):
         window, tty = pane_id.split(":")[1:]
         attempts = int(TerminalAppTransport.FOCUS_ATTEMPTS)
         last_attempt = attempts - 1
-        source = (
-            self.native_target(pane_id)
-            + f"""
-    const w=targetWindow;
-    const se=Application("System Events");
+        # Shell dispatch proves a fresh post-activation prompt. Window creation
+        # must never restore a minimized anchor. Only reuse focus for existing targets.
+        activation = (
+            "tab.selected=true; app.activate(); w.frontmost=true; delay(0.15);"
+            if activate_shell
+            else f"""
     const front=app.windows()[0];
     const minimized=typeof w.miniaturized==="function" && w.miniaturized();
     if(!front || front.id()!=={int(window)} ||
@@ -815,6 +816,14 @@ class TerminalAppTransport:
      if(minimized) w.miniaturized=false;
      tab.selected=true; app.activate(); w.frontmost=true; delay(0.15);
     }}
+"""
+        )
+        source = (
+            self.native_target(pane_id)
+            + f"""
+    const w=targetWindow;
+    const se=Application("System Events");
+    {activation}
     // Activation/index alone can restore another key window on macOS. Resolve the
     // exact Window menu entry; duplicate/changing titles never select a substitute.
     const currentWindows=app.windows();
@@ -1854,7 +1863,7 @@ JSON.stringify(detach());
             )
             pane = f"terminal:{receipt['window_id']}:{Path(receipt['tty']).name}"
             target = self.native_target(pane)
-            focus = self.native_focus(pane)[len(target) :]
+            focus = self.native_focus(pane, activate_shell=True)[len(target) :]
             await self.native(
                 self.created_tab_guard(receipt)
                 + focus
@@ -2040,9 +2049,9 @@ JSON.stringify(detach());
         if before_transport is not None and not require_physical_visibility:
             await before_transport()
         target = self.native_target(row["pane_id"])
-        focused = self.native_focus(row["pane_id"], include_surface=require_physical_visibility)[
-            len(target) :
-        ]
+        focused = self.native_focus(
+            row["pane_id"], include_surface=require_physical_visibility, activate_shell=True
+        )[len(target) :]
         if not require_physical_visibility:
             focused += "\ncheckFocus(); JSON.stringify(" + self.native_input_tail(65536) + ");"
         identity_check = (
