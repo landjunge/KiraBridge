@@ -201,8 +201,12 @@ class Native:
         if not (window := self.find(title)):
             return None
         target = self._target(window)
-        if action in ACTIONS:
+        for _ in range(4):
+            # From the taskbar a window first returns to what it was before, often maximized.
+            if action not in ACTIONS or self._state(self.service.inspect(target)) == action:
+                break
             self._try(target, ACTIONS[action])
+            time.sleep(0.25)
         if place:
             names = {"x": "x", "y": "y", "breite": "width", "hoehe": "height"}
             now = self.service.inspect(target)["rect"]

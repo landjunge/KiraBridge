@@ -30,12 +30,17 @@ pytestmark = [
 ]
 KEPT = os.environ.get("KIRABRIDGE_TEST_EVIDENCE")
 OTHER = """
-import sys, tkinter
+import os, sys, tkinter
 root = tkinter.Tk(); root.title('Brief der Person'); root.geometry('700x500+60+60')
 text = tkinter.Text(root, font=('Segoe UI', 16)); text.pack(fill='both', expand=True)
 def keep(_=None):
     open(sys.argv[1], 'w', encoding='utf-8').write(text.get('1.0', 'end-1c'))
-text.bind('<KeyRelease>', keep); root.after(200, lambda: (root.lift(), text.focus_force(), keep()))
+def rise():  # as if picked in the taskbar; the focus comes with the click on it
+    if os.path.exists(sys.argv[1] + '.vor'):
+        root.attributes('-topmost', True); root.update(); root.attributes('-topmost', False)
+        os.remove(sys.argv[1] + '.vor')
+    root.after(50, rise)
+text.bind('<KeyRelease>', keep); root.after(200, lambda: (keep(), rise()))
 root.mainloop()
 """
 
@@ -113,6 +118,10 @@ async def letter(tmp_path):
 
     class Letter:
         def take(self):
+            wish = Path(f"{kept}.vor")
+            wish.touch()
+            while wish.exists():
+                time.sleep(0.05)
             at = window["rect"]
             click(at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)
             time.sleep(0.3)

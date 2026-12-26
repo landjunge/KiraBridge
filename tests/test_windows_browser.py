@@ -73,7 +73,7 @@ def test_no_place_where_windows_is_not_sure():
 
 
 def test_the_start_file_keeps_every_letter():
-    made = batch(Path("C:/a b"), ["C:/Zoë/python.exe", "--home", "C:/100% & mehr"], Path("C:/l"))
-    assert '"C:/Zoë/python.exe" "--home" "C:/100%% & mehr" 2>>"C:/l"' in made
+    made = batch(Path("a b"), ["C:/Zoë/python.exe", "--home", "C:/100% & mehr"], Path("log"))
+    assert '"C:/Zoë/python.exe" "--home" "C:/100%% & mehr" 2>>"log"' in made
     lines = made.split("\r\n")
     assert lines[:2] == ["@echo off", "chcp 65001 >nul"] and "\n" not in "".join(lines)

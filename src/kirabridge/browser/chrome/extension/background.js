@@ -146,7 +146,10 @@ const OPS = {
     const t = await allowed(tab), place = {}
     for (const [k, v] of [['x', 'left'], ['y', 'top'], ['breite', 'width'], ['hoehe', 'height']]) if (k in lage) place[v] = lage[k]
     // Chrome takes a state or a place, not both at once.
-    if ((await chrome.windows.get(t.windowId)).state !== zustand) await chrome.windows.update(t.windowId, {state: zustand})
+    // From the taskbar a window first returns to what it was before, on Windows often maximized.
+    for (let i = 0; i < 6 && (await chrome.windows.get(t.windowId)).state !== zustand; i++) {
+      await chrome.windows.update(t.windowId, {state: zustand}); await pause(200)
+    }
     if (Object.keys(place).length) await chrome.windows.update(t.windowId, place)
     return true
   },

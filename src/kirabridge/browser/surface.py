@@ -237,7 +237,12 @@ def on_windows(view: dict, frame: dict | None) -> dict:
             "window_service": frame,
         }
     if abs(page["breite"] - view["breite"] * view["dpr"]) > 2 * view["dpr"] + 1:
-        return {**unknown, "grund": "Die Seite ist auf dem Bildschirm anders groß als gemeldet"}
+        return {
+            **unknown,
+            "grund": "Die Seite ist auf dem Bildschirm anders groß als gemeldet",
+            "windows": page,
+            "seite": [view["breite"], view["hoehe"], view["dpr"]],
+        }
     return {
         "sicher": "gemessen",
         "x": page["x"],
