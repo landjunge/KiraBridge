@@ -69,7 +69,7 @@
    "ablauf": [
     "discord.oeffnen"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "chatgpt"
   },
   {
    "id": "discord.nachricht",
@@ -173,7 +173,7 @@
    "ablauf": [
     "discord.nachricht"
    ],
-   "geprueft": "uebungsseite",
+   "geprueft": "chatgpt",
    "hinweis": "Sendet nicht. Den fertigen Text übergeben; Einfügen und Senden macht der Mensch."
   },
   {
@@ -244,7 +244,7 @@
    "ablauf": [
     "discord.stand"
    ],
-   "geprueft": "live"
+   "geprueft": "chatgpt"
   },
   {
    "id": "discord.orte",
@@ -303,7 +303,7 @@
     "discord.merken",
     "discord.vergessen"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "chatgpt"
   },
   {
    "id": "discord.grenzen",
@@ -421,7 +421,7 @@
    "ablauf": [
     "discord.grenzen"
    ],
-   "geprueft": "live"
+   "geprueft": "chatgpt"
   }
  ]
 }

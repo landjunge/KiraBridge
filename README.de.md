@@ -38,7 +38,7 @@
 
 **Intel-Mac:** Der DMG-Knopf installiert nur die Desktop-App. Für die App **und** den KiraBridge-Dienst brauchst du `KiraBridge-macos.tar.gz` aus dem Intel-Release. Folge dafür der Anleitung weiter unten.
 
-**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Der Quellstand **0.8.0rc99** ist ein privater Installationskandidat. RC96 wurde am 24.12.2026 auf einem Intel-Mac installiert. Die Downloads oben bleiben unverändert. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
+**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Der Quellstand **0.8.0rc100** ist ein privater Installationskandidat. RC96 wurde am 24.12.2026 auf einem Intel-Mac installiert. Die Downloads oben bleiben unverändert. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
 
 Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Die veröffentlichte Windows-x64-Vorabversion ist ein eigenständiges ZIP. Folge zur Einrichtung der verlinkten Windows-Anleitung. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
 
@@ -132,7 +132,9 @@ In der Entwicklungsversion findest du laufende Agenten in Terminal.app mit `sess
 
 **Atlas-Schablone für Chrome, Quellstand, noch nicht gebaut oder installiert:** Eine Erweiterung mit sichtbarem An/Aus-Schalter legt die Bedien-Schablone über Kleinanzeigen im normalen Chrome mit deiner bestehenden Anmeldung. Ausgeschaltet hat die KI keinen Zugriff, bei Anmeldung und Zahlung pausiert sie von selbst. Bedienkarten merken sich je Seite Elemente und Lage, keine Inhalte. Geprüft an einer erfundenen Übungsseite; auf der echten Seite bisher Verbindung, Bedienkarten und Ausfüllen, noch kein Veröffentlichen. Details: [Atlas-Schablone](docs/CHROME-OVERLAY.md).
 
-**Discord-Karten, Quellstand, noch nicht gebaut oder installiert:** Discord oder einen gemerkten Kanal in Chrome öffnen, eine Nachricht prüfen und in die Zwischenablage legen, den öffentlichen Dienststatus lesen. Discord verbietet Schablonen und automatisch bediente Konten; KiraBridge liest deshalb keine Nachrichten und sendet nichts, Einfügen und Senden macht der Mensch. Details: [Discord-Karten](docs/DISCORD.md).
+**Discord-Karten, in privaten Testfassungen abgenommen, nicht veröffentlicht:** Discord oder einen gemerkten Kanal in Chrome öffnen, eine Nachricht prüfen und in die Zwischenablage legen, den öffentlichen Dienststatus lesen. Discord verbietet Schablonen und automatisch bediente Konten; KiraBridge liest deshalb keine Nachrichten und sendet nichts, Einfügen und Senden macht der Mensch. Details: [Discord-Karten](docs/DISCORD.md).
+
+**eBay-Karten, Quellstand:** Bereich, Artikel oder gefilterte Suche öffnen, Texte bereitlegen, vor Auktionsende an das eigene Limit erinnern und ein automatisches Gebot an einer erfundenen Auktion üben. eBay untersagt KI-Bots; KiraBridge liest dort nichts, bietet und kauft nicht. Details: [eBay-Karten](docs/EBAY.md).
 
 **KiraBridge-Browser, Quellstand, noch nicht gebaut oder installiert:** Ein eigenes sichtbares Browserfenster mit Kennungen an den Bedienelementen, zuerst für Kleinanzeigen: Anzeigen entwerfen, Formular ausfüllen, eigene Anzeigen verwalten, Antworten entwerfen, Treffer aus Suchauftrags-Mails bewerten. Anmelden und jede Veröffentlichung bleiben ein Klick des Menschen im Browser. Geprüft an einer erfundenen Übungsseite; Formular und Verwaltung der echten Seite sind noch nicht abgenommen. Details: [KiraBridge-Browser](docs/BROWSER.md).
 

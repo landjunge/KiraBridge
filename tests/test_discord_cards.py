@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from kirabridge.browser import cards, discord, finding, service
+from kirabridge.browser import cards, discord, finding, handover, service
 
 LINK = "https://discord.com/channels/123456789012345678/234567890123456789"
 
@@ -60,16 +60,16 @@ def test_a_chrome_that_keeps_running_is_not_ended(monkeypatch, tmp_path):
     mark = tmp_path / "alive"
     code = f"import time,pathlib; time.sleep(1.5); pathlib.Path({str(mark)!r}).touch()"
     monkeypatch.setattr(service, "chrome_command", lambda: [sys.executable, "-c", code])
-    monkeypatch.setattr(discord, "START_SECONDS", 0.2)
-    discord.open_link(LINK)
+    monkeypatch.setattr(handover, "START_SECONDS", 0.2)
+    handover.open_link(LINK)
     until = time.monotonic() + 15
     while not mark.exists() and time.monotonic() < until:
         time.sleep(0.1)
     assert mark.exists()
-    monkeypatch.setattr(discord, "START_SECONDS", 15)
+    monkeypatch.setattr(handover, "START_SECONDS", 15)
     monkeypatch.setattr(service, "chrome_command", lambda: [sys.executable, "-c", "exit(3)"])
     with pytest.raises(discord.Refused):
-        discord.open_link(LINK)
+        handover.open_link(LINK)
 
 
 def test_a_card_asked_by_its_name_is_the_answer(desk):
