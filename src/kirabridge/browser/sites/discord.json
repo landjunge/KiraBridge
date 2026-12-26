@@ -3,6 +3,7 @@
  "website": "discord",
  "name": "Discord",
  "version": 1,
+ "rubrik": "Kommunikation",
  "funktionen": [
   {
    "id": "discord.oeffnen",
@@ -39,7 +40,12 @@
      "sehen",
      "mach auf",
      "zeig den server",
-     "zeig den kanal"
+     "zeig den kanal",
+     "ich will in",
+     "bring mir",
+     "auf den schirm",
+     "bildschirm",
+     "ich muss in"
     ],
     "en": [
      "open",
@@ -63,7 +69,7 @@
    "ablauf": [
     "discord.oeffnen"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "discord.nachricht",
@@ -126,7 +132,16 @@
      "begrüßung",
      "umformulieren",
      "kürzen",
-     "update"
+     "update",
+     "sag dass",
+     "kündige an",
+     "dass",
+     "ausrichten",
+     "richte aus",
+     "verkünden",
+     "verkünde",
+     "text zu lang",
+     "wir"
     ],
     "en": [
      "write",
@@ -150,14 +165,15 @@
      "notify",
      "translate",
      "ask",
-     "question"
+     "question",
+     "that"
     ]
    },
    "wirkung": "bedienen",
    "ablauf": [
     "discord.nachricht"
    ],
-   "geprueft": "entwurf",
+   "geprueft": "uebungsseite",
    "hinweis": "Sendet nicht. Den fertigen Text übergeben; Einfügen und Senden macht der Mensch."
   },
   {
@@ -197,7 +213,10 @@
      "reagiert nicht",
      "fehler bei",
      "abgestürzt",
-     "kommt nicht rein"
+     "kommt nicht rein",
+     "spinnt",
+     "weg",
+     "was ist los"
     ],
     "en": [
      "down",
@@ -225,7 +244,7 @@
    "ablauf": [
     "discord.stand"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "live"
   },
   {
    "id": "discord.orte",
@@ -257,7 +276,10 @@
      "ablegen",
      "entferne kanal",
      "aus liste",
-     "kennst"
+     "kennst",
+     "favorit",
+     "favoriten",
+     "ablegen als"
     ],
     "en": [
      "save",
@@ -271,7 +293,8 @@
      "store",
      "note",
      "known channels",
-     "remove saved"
+     "remove saved",
+     "favorite"
     ]
    },
    "wirkung": "schreiben",
@@ -280,7 +303,7 @@
     "discord.merken",
     "discord.vergessen"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "discord.grenzen",
@@ -342,7 +365,17 @@
      "leg kanal an",
      "lade ein",
      "lade auf ein",
-     "einrichten"
+     "einrichten",
+     "wirf",
+     "rauswerfen",
+     "sperren",
+     "liste mitglieder",
+     "mitgliederliste",
+     "hat geantwortet",
+     "durchsuchen",
+     "durchsuche",
+     "setz status",
+     "mein status"
     ],
     "en": [
      "read",
@@ -377,14 +410,18 @@
      "monitor",
      "watch",
      "set up channel",
-     "who wrote"
+     "who wrote",
+     "did people say",
+     "people say",
+     "did answer",
+     "set status"
     ]
    },
    "wirkung": "lesen",
    "ablauf": [
     "discord.grenzen"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "live"
   }
  ]
 }

@@ -270,7 +270,16 @@ async def cards_list(desk, suche=""):
         }
     # The steps of the best function with all they take, so no second question is needed.
     chosen = steps or named[:8]
-    return {"funktionen": shown, "karten": [described(n) for n in chosen], "genau": True}
+    reply = {"funktionen": shown, "karten": [described(n) for n in chosen], "genau": True}
+    # Words alone put some requests in the wrong place. Who reads the answer can tell.
+    others = [f for f in finding.named(suche) if f not in hits]
+    if others:
+        reply["auch_moeglich"] = {f["ablauf"][0]: f["titel"]["de"] for f in others}
+        reply["hinweis"] = (
+            "Passt die erste Funktion nicht zum Wunsch, eine aus 'auch_moeglich' nehmen und mit "
+            "ihrem Kartennamen erneut suchen."
+        )
+    return reply
 
 
 @card(

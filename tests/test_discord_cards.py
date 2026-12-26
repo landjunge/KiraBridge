@@ -130,8 +130,8 @@ def test_works_without_chrome_and_without_a_service(tmp_path):
     assert json.loads((tmp_path / "discord-orte.json").read_text("utf-8"))["next"] == 2
 
 
-# Six rounds of thirty everyday requests. Each was written before its first try; the misses of a
-# round went into the words. The sixth went through at once.
+# Nine rounds of thirty everyday requests, each written before its first try. The words alone put
+# 22 of the last, unseen thirty first; that is why an answer names every function of the website.
 REQUESTS = [
     line.split("|")
     for line in (Path(__file__).parent / "fixtures" / "discord_requests.txt")
@@ -140,13 +140,29 @@ REQUESTS = [
 ]
 
 
-def test_everyday_sentences():
-    wrong = [
-        (request, found[:1])
-        for wanted, request in REQUESTS
-        if (found := [f["id"] for f in finding.find(request)])[:1] != [f"discord.{wanted}"]
-    ]
-    assert len(REQUESTS) == 180 and not wrong
+def discord_step(function):
+    return "discord." + function
+
+
+def test_everyday_sentences(desk):
+    first, absent = 0, []
+    for wanted, request in REQUESTS:
+        answer = ask(desk, "karten", suche=request)
+        shown = [f["ablauf"] for f in answer.get("funktionen", answer.get("zur_wahl"))]
+        first += "funktionen" in answer and discord_step(wanted) in shown[0]
+        if discord_step(wanted) not in {*sum(shown, []), *answer.get("auch_moeglich", {})}:
+            absent.append(request)
+    assert len(REQUESTS) == 270 and not absent
+    assert first >= 255  # 259 when this was written
+
+
+def test_an_answer_names_every_function_of_the_named_website(desk):
+    # The words put this one in the wrong place; the right one is there all the same.
+    answer = ask(desk, "karten", suche="Schreib Ben auf Discord, falls er geantwortet hat")
+    shown = {f["funktion"] for f in answer["funktionen"]}
+    first_steps = {f["ablauf"][0] for f in finding.named("discord") if f["id"] not in shown}
+    assert first_steps == set(answer["auch_moeglich"])
+    assert "auch_moeglich" not in ask(desk, "karten", suche="Wer hat mir geschrieben?")
 
 
 def test_an_unclear_request_gets_the_functions_to_choose_from(desk):

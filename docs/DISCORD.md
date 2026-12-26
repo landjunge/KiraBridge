@@ -31,6 +31,14 @@ weder die Chrome-Erweiterung noch den KiraBridge-Browser, kein Konto und keinen 
 Inhalt der Zwischenablage wird ersetzt. Ob Discord nach dem Öffnen angemeldet ist oder den Kanal
 zeigt, erfährt KiraBridge nicht.
 
+## Finden aus Alltagssätzen
+
+Neun Runden mit je 30 frischen Aufträgen, deutsch und englisch. Fehlgriffe einer Runde wurden
+verbessert. In der letzten, vorher nicht gesehenen Runde stand die richtige Funktion bei 22 von 30
+an erster Stelle. Weil mehr Wörter das nicht zuverlässig beheben, nennt `karten` bei genannter
+Website immer alle ihre Funktionen (`auch_moeglich`, `zur_wahl`); die richtige fehlte dadurch bei
+keinem der 270 Aufträge. Ob ChatGPT dann richtig wählt, zeigt erst die Abnahme dort.
+
 ## Offen
 
 - Abnahme in ChatGPT mit einer installierten Fassung.

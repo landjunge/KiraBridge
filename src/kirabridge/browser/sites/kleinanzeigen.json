@@ -3,6 +3,7 @@
  "website": "kleinanzeigen",
  "name": "Kleinanzeigen",
  "version": 1,
+ "rubrik": "Marktplätze",
  "funktionen": [
   {
    "id": "anzeige.neu",
