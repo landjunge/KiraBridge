@@ -79,7 +79,8 @@ Erweiterung lädt der Mensch wie auf dem Mac selbst.
   kann; Administratoren und das System können es wie überall unter Windows auch.
 - Windows gibt einem Programm im Hintergrund den Fokus oft nicht. KiraBridge umgeht das nicht: Das
   Fenster kommt sichtbar nach oben, `vorn` ist dann `false`. Das gilt auch für Freigaben.
-- Bildschirmlagen (`abgleich`) misst Windows selbst, in echten Bildschirmpixeln. Ist das Fenster
+- Bildschirmlagen (`abgleich`) misst Windows selbst, in echten Bildschirmpixeln. Nennt Chrome dabei eine unmögliche
+  Lage, zählt der untere Fensterrand (`berechnet` statt `gemessen`). Ist das Fenster
   minimiert, nicht eindeutig oder anders groß als gemeldet, gibt es keine Lage.
 - HEIC-Fotos wandelt nur der Mac um; unter Windows vorher als JPG speichern.
 

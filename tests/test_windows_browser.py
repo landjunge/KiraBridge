@@ -74,6 +74,16 @@ def test_no_place_where_windows_is_not_sure():
     )
 
 
+def test_a_page_named_where_the_tabs_are_is_reckoned_from_below():
+    inside = {"x": 0, "y": 0, "breite": 1500, "hoehe": 1000}
+    wrong = {**NATIVE, "innen": inside, "seite": {**NATIVE["seite"], "y": 0}}
+    screen = on_screen({**VIEW, "nativ": wrong})
+    assert (screen["sicher"], screen["y"]) == ("berechnet", 130)
+    beside = {**wrong, "innen": {**inside, "breite": 1900}}  # something lies beside the page
+    assert on_screen({**VIEW, "nativ": beside})["sicher"] == "unbekannt"
+    assert on_screen({**VIEW, "nativ": {**NATIVE, "innen": inside}})["sicher"] == "gemessen"
+
+
 def test_the_start_file_keeps_every_letter():
     made = batch(Path("a b"), ["C:/Zoë/python.exe", "--home", "C:/100% & mehr"], Path("log"))
     assert '"C:/Zoë/python.exe" "--home" "C:/100%% & mehr" 2>>"log"' in made

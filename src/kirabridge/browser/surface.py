@@ -251,10 +251,20 @@ def on_windows(view: dict, frame: dict | None) -> dict:
             "windows": page,
             "seite": [view["breite"], view["hoehe"], view["dpr"]],
         }
+    sure, y, inside = "gemessen", page["y"], known.get("innen")
+    if (
+        inside
+        and page["y"] <= inside["y"]
+        and inside["hoehe"] - page["hoehe"] > 2 * view["dpr"] + 1
+    ):
+        # Chrome at times names a page of the right size at the very top, where its tabs are.
+        if abs(inside["breite"] - page["breite"]) > 2:
+            return {**unknown, "grund": "Chrome nennt Windows eine falsche Lage der Seite"}
+        sure, y = "berechnet", inside["y"] + inside["hoehe"] - page["hoehe"]
     return {
-        "sicher": "gemessen",
+        "sicher": sure,
         "x": page["x"],
-        "y": page["y"],
+        "y": y,
         "faktor": round(view["dpr"], 4),
         "pixel": 1,
         "einheit": "Bildschirmpixel",

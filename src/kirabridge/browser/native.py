@@ -138,12 +138,23 @@ class Native:
                     )
         return max(found, key=lambda r: r["breite"] * r["hoehe"], default=None)
 
+    def inside(self, window: dict) -> dict:
+        """The window without its frame, in real pixels of the screen."""
+        from ctypes import wintypes
+
+        top, rect, corner = int(window["target"]["hwnd"]), self.rect(), wintypes.POINT(0, 0)
+        with self.service.api.physical_coordinates():
+            self.user.GetClientRect(ctypes.c_void_p(top), ctypes.byref(rect))
+            self.user.ClientToScreen(ctypes.c_void_p(top), ctypes.byref(corner))
+        return {"x": corner.x, "y": corner.y, "breite": rect.right, "hoehe": rect.bottom}
+
     def place(self, title: str, around: dict | None, scale: float) -> dict | None:
         """The window of this page and the page in it."""
         if not (window := self.find(title, around, scale)):
             return None
         return {
             "fenster": scaled(window["rect"]),
+            "innen": self.inside(window),
             "seite": None if window["minimized"] else self.page(window),
             "zustand": self._state(window),
             "vorn": window["foreground"],

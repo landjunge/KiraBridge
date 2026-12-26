@@ -269,7 +269,7 @@ async def test_a_place_in_the_answer_is_where_the_control_is(chrome):  # noqa: F
         await chrome.page.evaluate("() => scrollTo(0, 60)")
         await chrome.ok("schablone.erfassen")
         answer = await chrome.ok("schablone.karte", suche="titel")
-        assert answer["abgleich"]["sicher"] == "gemessen", answer["abgleich"]
+        assert answer["abgleich"]["sicher"] in ("gemessen", "berechnet"), answer["abgleich"]
         frame = of_browser()["rect"]
         own = {"x": "x", "y": "y", "breite": "width", "hoehe": "height"}
         same = await chrome.ok(
@@ -286,7 +286,13 @@ async def test_a_place_in_the_answer_is_where_the_control_is(chrome):  # noqa: F
             note("Klick daneben", fenster=state, zoom=factor, getroffen=hit, **title)
             note("Lage dabei", vorher=answer["abgleich"], nachher=of_browser())
             pytest.fail(f"{state} {factor}: {hit} {title['bildschirm']} {title['seite']}")
-        note("Echter Klick auf „Titel“", fenster=state, zoom=factor, punkt=title["bildschirm"])
+        note(
+            "Echter Klick auf „Titel“",
+            fenster=state,
+            zoom=factor,
+            punkt=title["bildschirm"],
+            lage=answer["abgleich"]["sicher"],
+        )
         await asyncio.sleep(1.3)
     picture("klick-zoom-125")
     await chrome.ok("browser.fenster", aktion="minimiert")
