@@ -1,7 +1,7 @@
 # Discord-Karten
 
-KiraBridge hilft bei Discord, ohne Discord zu bedienen. Stand: Quellcode mit Tests, in keinem
-Installationspaket enthalten, in ChatGPT noch nicht abgenommen.
+KiraBridge hilft bei Discord, ohne Discord zu bedienen. Stand: in ChatGPT abgenommen am
+27.12.2026 mit den privaten Testfassungen 0.8.0rc98 und rc99; nicht veröffentlicht.
 
 ## Warum keine Bedien-Schablone
 
@@ -37,11 +37,14 @@ Neun Runden mit je 30 frischen Aufträgen, deutsch und englisch. Fehlgriffe eine
 verbessert. In der letzten, vorher nicht gesehenen Runde stand die richtige Funktion bei 22 von 30
 an erster Stelle. Weil mehr Wörter das nicht zuverlässig beheben, nennt `karten` bei genannter
 Website immer alle ihre Funktionen (`auch_moeglich`, `zur_wahl`); die richtige fehlte dadurch bei
-keinem der 270 Aufträge. Ob ChatGPT dann richtig wählt, zeigt erst die Abnahme dort.
+keinem der 270 Aufträge. In der Abnahme wählte ChatGPT jedes Mal
+die richtige Funktion, sobald es KiraBridge benutzte.
+
+ChatGPT speichert die Werkzeugliste: nach der Installation einmal „Tools aktualisieren“. Den
+Dienststatus beantwortet es ohne das Wort KiraBridge aus der eigenen Websuche.
 
 ## Offen
 
-- Abnahme in ChatGPT mit einer installierten Fassung.
 - Nachrichten lesen oder unter eigenem Namen schreiben ginge nur über einen offiziellen Discord-Bot,
   den der Betreiber selbst anlegt und in seine Server einlädt. Nicht gebaut.
 - Zwischenablage unter Windows und Linux ist nicht an einem echten Rechner geprüft.
