@@ -2772,9 +2772,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         description=(
             "Execute any authorized catalog operation; no Events subscription required. "
             "Poll task_get for evidence. Same idempotent task_request implementation. "
-            "Kleinanzeigen, Discord: operation browser.card, arguments {card, params}. Start with "
-            "{card:'karten', params:{suche:'the wish in the person's words'}}: it answers the "
-            "function, its steps in order and what each step takes. New ad: "
+            "Kleinanzeigen, Discord, eBay: operation browser.card, arguments {card, params}. "
+            "Start with {card:'karten', params:{suche:'the wish in the person's words'}}: it "
+            "answers the function, its steps in order and what each step takes. New ad: "
             "entwurf.anlegen, entwurf.vorschau, anzeige.ausfuellen, anzeige.veroeffentlichen; "
             "the person releases it by a click in the browser, then ask freigabe.stand. "
             "browser.sehen lists the controls on the page with codes for browser.klicken and "
@@ -2784,7 +2784,12 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "Discord: same operation, name Discord in suche. It opens Discord, lays a text ready "
             "to paste and reads the service status. Asked to read, answer, react or manage there: "
             "run card discord.grenzen first, then tell the person its reason and what it can do "
-            "instead; never read the screen for it."
+            "instead; never read the screen for it. "
+            "eBay: same way, name eBay in suche. It opens pages and filtered searches, lays texts "
+            "ready, reminds before an auction ends (the person bids) and practises a last-second "
+            "bid on a made-up auction. The maximum bid and the auction's end come from the person, "
+            "ask when missing. Asked to read, bid, buy or list there: card ebay.grenzen first, "
+            "same rule."
         ),
     )
     server.add_tool(

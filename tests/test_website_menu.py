@@ -21,7 +21,7 @@ def test_every_website_stands_once_under_its_heading():
 
 
 def test_the_search_goes_through_all_headings():
-    assert {s["name"] for s in finding.menu("Nachricht")} == {"Discord", "Kleinanzeigen"}
+    assert {s["name"] for s in finding.menu("Nachricht")} == {"Discord", "Kleinanzeigen", "eBay"}
     only = finding.menu("Discord Störung")
     assert [s["name"] for s in only] == ["Discord"]
     assert "gestört" in only[0]["funktionen"][0]["titel"]["de"]

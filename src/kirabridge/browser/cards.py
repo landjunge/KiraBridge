@@ -39,7 +39,7 @@ def card(name: str, title: str, effect: str = "lesen", /, **params: str):
 
 def without_browser(name: str) -> bool:
     """These need neither a page nor Chrome's extension, so they work while both are off."""
-    return name == "karten" or name.startswith("discord.")
+    return name == "karten" or name.startswith(("discord.", "ebay."))
 
 
 def described(name: str) -> dict:
@@ -74,7 +74,7 @@ class Desk:
         self.allowed_path = None
         self.notify = notify or notification
         self.watched_at = None
-        self.open_link = self.copy = None  # tests put their own in
+        self.open_link = self.copy = self.wind_up = None  # tests put their own in
 
     async def run(self, name: str, params: dict | None = None, *, allowed_path=None) -> dict:
         """Always a dict with ``ok``. ok=False means nothing was changed, unless it says
@@ -1468,4 +1468,4 @@ async def watch(desk, other: Path | None = None) -> None:
         await asyncio.sleep(WATCH)
 
 
-from . import discord, surface_cards  # noqa: E402, F401 - register their cards here
+from . import discord, ebay, surface_cards  # noqa: E402, F401 - register their cards here

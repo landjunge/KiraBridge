@@ -1,0 +1,383 @@
+{
+ "format": "kb-sitefunctions/1",
+ "website": "ebay",
+ "name": "eBay",
+ "version": 1,
+ "rubrik": "Marktplätze",
+ "funktionen": [
+  {
+   "id": "ebay.oeffnen",
+   "titel": {
+    "de": "eBay, einen Bereich oder einen Artikel öffnen",
+    "en": "Open eBay, one of its pages or an item"
+   },
+   "worte": {
+    "de": [
+     "öffnen",
+     "öffne",
+     "bring",
+     "mach seite auf",
+     "aufmachen",
+     "starten",
+     "startseite",
+     "mein ebay",
+     "beobachtungsliste",
+     "beobachtete artikel",
+     "merkliste",
+     "käufe",
+     "gekauft",
+     "bestellungen",
+     "verkäufe",
+     "meine angebote",
+     "posteingang",
+     "gespeicherte suchen",
+     "artikelnummer",
+     "artikelseite",
+     "zeig artikel",
+     "geh zu",
+     "kaufübersicht",
+     "meine gebote ansehen"
+    ],
+    "en": [
+     "open",
+     "go to",
+     "launch",
+     "watchlist",
+     "my ebay",
+     "purchases",
+     "orders",
+     "bought",
+     "selling page",
+     "inbox",
+     "saved searches",
+     "item number",
+     "item page",
+     "show item"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "ebay.oeffnen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "ebay.suchen",
+   "titel": {
+    "de": "Auf eBay suchen, mit Preis, Zustand und Sortierung",
+    "en": "Search eBay with price, condition and order"
+   },
+   "worte": {
+    "de": [
+     "suche",
+     "suchen",
+     "such",
+     "finde",
+     "finden",
+     "schnäppchen",
+     "günstig",
+     "billig",
+     "unter euro",
+     "bis euro",
+     "gebraucht",
+     "sofortkauf",
+     "auktionen",
+     "bald endende",
+     "endet bald",
+     "preis bis",
+     "gibt es",
+     "kaufen",
+     "angebote für",
+     "stöbern",
+     "neuware",
+     "günstigste"
+    ],
+    "en": [
+     "search",
+     "find",
+     "look for",
+     "bargain",
+     "cheap",
+     "under",
+     "used",
+     "buy it now",
+     "auctions",
+     "ending soon",
+     "price up to",
+     "shop for",
+     "cheapest",
+     "deals"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "ebay.suchen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "ebay.text",
+   "titel": {
+    "de": "Titel, Beschreibung oder Nachricht für eBay bereitlegen",
+    "en": "Prepare a title, description or message for eBay"
+   },
+   "worte": {
+    "de": [
+     "titel",
+     "beschreibung",
+     "artikelbeschreibung",
+     "text",
+     "schreib",
+     "schreiben",
+     "verfassen",
+     "formulieren",
+     "entwurf",
+     "anzeigentext",
+     "verkaufstext",
+     "nachricht an verkäufer",
+     "nachricht an käufer",
+     "antwort",
+     "antworten",
+     "frage an verkäufer",
+     "bewertungstext",
+     "bewertung schreiben",
+     "zwischenablage",
+     "verkaufen",
+     "verkaufe",
+     "angebot formulieren",
+     "kürzen",
+     "umformulieren",
+     "preisvorschlag schreiben",
+     "reklamation"
+    ],
+    "en": [
+     "title",
+     "description",
+     "text",
+     "write",
+     "draft",
+     "compose",
+     "listing text",
+     "message to seller",
+     "message to buyer",
+     "reply",
+     "answer",
+     "question to seller",
+     "clipboard",
+     "sell",
+     "feedback text",
+     "rephrase",
+     "shorten"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "ebay.text"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Stellt nichts ein und sendet nicht. Den fertigen Text übergeben."
+  },
+  {
+   "id": "ebay.gebot",
+   "titel": {
+    "de": "An das Ende einer eBay-Auktion erinnern, mit festem Limit",
+    "en": "Remind before an eBay auction ends, with a fixed limit"
+   },
+   "worte": {
+    "de": [
+     "bieten",
+     "biete",
+     "gebot",
+     "gebote",
+     "mitbieten",
+     "höchstgebot",
+     "maximalgebot",
+     "limit",
+     "auktion",
+     "auktionsende",
+     "letzte sekunden",
+     "letzten sekunden",
+     "letzte sekunde",
+     "kurz vor schluss",
+     "vor schluss",
+     "höchstens",
+     "sniper",
+     "snipen",
+     "ersteigern",
+     "steigern",
+     "erinnern",
+     "erinnere",
+     "erinnerung",
+     "weck",
+     "bescheid ende",
+     "gebot planen",
+     "gebot ändern",
+     "gebot stoppen",
+     "limit ändern",
+     "limit erhöhen",
+     "abbrechen",
+     "stoppen",
+     "stopp",
+     "geplante gebote",
+     "auktionsauftrag",
+     "während ich schlafe",
+     "nachts"
+    ],
+    "en": [
+     "bid",
+     "bidding",
+     "place bid",
+     "maximum bid",
+     "limit",
+     "auction",
+     "auction ends",
+     "last seconds",
+     "snipe",
+     "sniping",
+     "win auction",
+     "remind",
+     "reminder",
+     "change bid",
+     "cancel bid",
+     "stop bid",
+     "planned bids",
+     "while i sleep",
+     "overnight"
+    ]
+   },
+   "wirkung": "schreiben",
+   "ablauf": [
+    "ebay.gebot_planen",
+    "ebay.gebote",
+    "ebay.gebot_aendern",
+    "ebay.gebot_stoppen"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Bietet nicht, sondern erinnert. Limit und Auktionsende nennt der Mensch."
+  },
+  {
+   "id": "ebay.uebung",
+   "titel": {
+    "de": "Automatisches Gebot in letzter Sekunde üben, ohne echte Auktion",
+    "en": "Practise an automatic last-second bid without a real auction"
+   },
+   "worte": {
+    "de": [
+     "üben",
+     "übung",
+     "übungsauktion",
+     "probieren",
+     "ausprobieren",
+     "probe",
+     "probelauf",
+     "testen",
+     "testauktion",
+     "test",
+     "simulieren",
+     "simulation",
+     "erfundene auktion",
+     "vorführen",
+     "demo",
+     "synthetisch",
+     "trocken"
+    ],
+    "en": [
+     "practise",
+     "practice",
+     "try out",
+     "test",
+     "test auction",
+     "simulate",
+     "simulation",
+     "demo",
+     "fake auction",
+     "dry run",
+     "made up auction"
+    ]
+   },
+   "wirkung": "schreiben",
+   "ablauf": [
+    "ebay.uebung",
+    "ebay.gebote"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "ebay.grenzen",
+   "titel": {
+    "de": "Sagen, was bei eBay nicht geht: auslesen, bieten, kaufen, einstellen",
+    "en": "Say what is not possible: reading, bidding, buying, listing"
+   },
+   "worte": {
+    "de": [
+     "lesen",
+     "lies",
+     "vorlesen",
+     "auslesen",
+     "zusammenfassen",
+     "fass zusammen",
+     "neue nachrichten",
+     "was kostet",
+     "aktueller preis",
+     "wie hoch steht",
+     "wer hat gekauft",
+     "kauf für mich",
+     "bestell",
+     "bestelle",
+     "bestellen",
+     "bezahlen",
+     "bezahle",
+     "einstellen",
+     "stell ein",
+     "stell für mich ein",
+     "automatisch",
+     "selbst bieten",
+     "in meinem namen",
+     "überwachen",
+     "beobachten",
+     "preisverlauf",
+     "löschen",
+     "stornieren",
+     "zurückgeben",
+     "status bestellung",
+     "wo ist mein paket",
+     "sofort kaufen",
+     "hab ich gewonnen",
+     "höchstbietender",
+     "senden",
+     "absenden"
+    ],
+    "en": [
+     "read",
+     "summarize",
+     "new messages",
+     "current price",
+     "how much",
+     "buy for me",
+     "order",
+     "pay",
+     "purchase it",
+     "list item",
+     "post listing",
+     "automatically",
+     "on my behalf",
+     "monitor",
+     "watch price",
+     "delete",
+     "cancel order",
+     "return",
+     "where is my package",
+     "did i win",
+     "highest bidder",
+     "check out",
+     "send"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "ebay.grenzen"
+   ],
+   "geprueft": "uebungsseite"
+  }
+ ]
+}
