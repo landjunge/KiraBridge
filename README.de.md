@@ -38,7 +38,7 @@
 
 **Intel-Mac:** Der DMG-Knopf installiert nur die Desktop-App. Für die App **und** den KiraBridge-Dienst brauchst du `KiraBridge-macos.tar.gz` aus dem Intel-Release. Folge dafür der Anleitung weiter unten.
 
-**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Der Quellstand **0.8.0rc98** ist ein privater Installationskandidat. RC96 wurde am 24.12.2026 auf einem Intel-Mac installiert. Die Downloads oben bleiben unverändert. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
+**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Der Quellstand **0.8.0rc99** ist ein privater Installationskandidat. RC96 wurde am 24.12.2026 auf einem Intel-Mac installiert. Die Downloads oben bleiben unverändert. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
 
 Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Die veröffentlichte Windows-x64-Vorabversion ist ein eigenständiges ZIP. Folge zur Einrichtung der verlinkten Windows-Anleitung. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
 
