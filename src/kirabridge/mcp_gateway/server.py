@@ -643,7 +643,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         pane_id: str, expected_pid: int, ctx: Context, since: str = "", prompt_task_id: str = ""
     ) -> dict[str, Any]:
         """Read one terminal without focusing it. Pass since=next_cursor for newer output only.
-        For an uncertain Claude prompt pass prompt_task_id alone with pane_id and expected_pid.
+        For a verified CLI insertion pass prompt_task_id alone with pane_id and expected_pid.
         A matching transcript entry is read evidence only. Never repeat uncertain input.
         """
         try:

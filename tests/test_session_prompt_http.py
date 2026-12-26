@@ -77,6 +77,12 @@ async def test_exact_agent_prompt_once(
                 == ("draft_preserved" if draft else "return_sent" if submit else "inserted")
                 and receipt["insertion_verified"]
             )
+            follow = dict(receipt["follow"])
+            assert follow.pop("tool") == "session_read"
+            assert follow.get("prompt_task_id") == payload["task_id"], str(readback.get("evidence"))
+            observed = (await pool.call("chatgpt", "session_read", follow)).structuredContent
+            assert observed["prompt_observation"]["stage"] == "still_visible_in_input", observed
+            assert not observed["prompt_observation"]["execution_confirmed"]
             assert receipt["expected_agent_pid"] == 901 and receipt["transport_accepted"]
             assert (
                 not receipt["agent_acceptance_observed"] and not receipt["agent_response_observed"]
@@ -291,3 +297,21 @@ async def test_late_claude_read_no_replay(chat_client, key_visible, http_bridge,
             assert result.get("prompt_observation", {}).get("stage") == expected, result
             assert not result["prompt_observation"]["return_observed"]
         assert calls == ["Example proof", "Return"]
+
+
+def test_codex_receipt_excludes_live_draft_duplicate_and_truncation():
+    from kirabridge.prompt_receipt import codex_transcript
+
+    prompt = "Grüße  123"
+    line = "› " + prompt
+    footer = "› Ask Codex to do anything\n\n  GPT-6 high · ~"
+    assert codex_transcript(line + "\n\n• 42\n" + footer, prompt)
+    for history in (
+        "",
+        line + "\n  continued\n",
+        line + "\n\n" + line + "\n\n",
+        line + "\n\n› Other\n\n",
+        "» " + prompt + "\n\n",
+    ):
+        assert not codex_transcript(history + footer, prompt)
+    assert not codex_transcript(line, prompt)

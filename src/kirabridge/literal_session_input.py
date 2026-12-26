@@ -111,13 +111,14 @@ async def execute(
 
         approved = approved or release()
         follow_evidence = {}
-        if target == "claude" and args.expected_agent_pid:
+        if args.expected_agent_pid:
             from kirabridge.prompt_receipt import selection_digest
 
             selection = bridge.sessions.current_selection()
             if selection and selection[2]:
                 follow_evidence = {
                     "selection_digest": selection_digest(selection[2]),
+                    "adapter": target,
                     "prior_echo_absent": approved.text not in current["text"],
                 }
 
@@ -212,6 +213,7 @@ async def execute(
             return {
                 **result,
                 **proof,
+                "prompt_binding": follow_evidence,
                 "pane_id": args.pane_id,
                 "expected_pid": args.expected_pid,
                 "input_handed_to_transport": True,
@@ -309,6 +311,10 @@ async def execute(
                     and not after.working
                 ):
                     verified = False
+            if verified and edit is not None and after and after.field and follow_evidence:
+                from kirabridge.prompt_receipt import field_digest
+
+                follow_evidence["field_digest"] = field_digest(after.rows)
             verification = {
                 "verifier_version": verifier_version,
                 "reason": "exact_widget_mismatch"
@@ -368,6 +374,7 @@ async def execute(
         "pane_id": args.pane_id,
         "expected_pid": args.expected_pid,
         "input_handed_to_transport": True,
+        **({"prompt_binding": follow_evidence} if follow_evidence else {}),
         "submitted": submit,
         "draft_preserved": draft,
         "requires_explicit_return": draft or (verify_insertion and not submit),
