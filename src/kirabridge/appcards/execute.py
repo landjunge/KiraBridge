@@ -189,6 +189,11 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         if route["adapter"] == "macos.logic":
             check_logic_project(plan["values"]["project"], scope)
             return {**plan, "reader": module, "scope": scope}
+        if route["adapter"] == "macos.logic.live":
+            # The one operation that takes a file path stays inside the caller's roots.
+            if route["operation"] == "open_project":
+                check_logic_project(plan["values"]["path"], scope)
+            return {**plan, "live": module}
         return {**plan, "photokit": module, "helper": helper}
     modules = runtime.adapter_modules()
     if modules is None:
@@ -274,10 +279,31 @@ def run_logic(plan: dict) -> dict:
     return {"success": True, "value": reply.get("value")}
 
 
+def run_logic_live(plan: dict) -> dict:
+    """One operation on the open Logic project. A write is made once, never retried."""
+    live = plan["live"]
+    try:
+        reply = live.run(plan["route"], plan["values"])
+    except live.Uncertain:
+        raise UncertainExecution("appcard_outcome_unknown", "Check Logic; do not repeat") from None
+    except (live.Blocked, KeyError) as exc:
+        return {"success": False, "error": str(exc).split(":")[0], "outcome": "rejected"}
+    if not reply["accepted"]:
+        error = str(reply.get("error")).split(":")[0]
+        # A value that was not reached has changed something: report where it stands.
+        if error == "value_not_reached":
+            value = reply.get("value")
+            return {"success": False, "error": error, "outcome": "failed", "value": value}
+        return {"success": False, "error": error, "outcome": "rejected"}
+    return {"success": True, "value": reply.get("value")}
+
+
 def run_adapter(plan: dict) -> dict:
     """One library adapter operation through the tested Atlas module. Never retried."""
     if plan["route"].get("adapter") == "macos.logic":
         return run_logic(plan)
+    if plan["route"].get("adapter") == "macos.logic.live":
+        return run_logic_live(plan)
     photokit = plan["photokit"]
     try:
         reply = photokit.run(plan["route"], plan["values"], helper=plan["helper"])
