@@ -238,6 +238,8 @@ async def cards_list(desk, suche=""):
     if not plain:
         return {"karten": [described(n) for n in named], "genau": True}
     hits = finding.find(suche)
+    if (exact := str(suche).strip()) in CARDS:  # asked by its name: nothing that only sounds alike
+        hits, named = [f for f in hits if exact in f["ablauf"]], [exact]
     shown = [
         {
             "funktion": f["id"],

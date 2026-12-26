@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import sys
+import time
 import urllib.error
 from pathlib import Path
 
@@ -35,6 +37,44 @@ def test_a_place_is_kept_opened_by_name_and_forgotten(desk):
     assert desk.opened == [LINK, discord.HOME]
     assert ask(desk, "discord.vergessen", ort="Ankündigungen")["ok"]
     assert ask(desk, "discord.orte")["orte"] == []
+
+
+def test_a_name_the_person_gave_wins_over_the_words_for_home(desk):
+    for name in ("Home", "Freunde"):
+        ask(desk, "discord.merken", name=name, link=LINK)
+        assert ask(desk, "discord.oeffnen", ort=name)["link"] == LINK
+        assert ask(desk, "discord.vergessen", ort=name)["ok"]
+        assert ask(desk, "discord.oeffnen", ort=name)["link"] == discord.HOME
+
+
+def test_a_chrome_that_does_not_start_leaves_the_clipboard_alone(desk):
+    def refuse(link):
+        raise discord.Refused("chrome_fehlt", "Google Chrome ließ sich nicht starten.")
+
+    desk.open_link = refuse
+    answer = ask(desk, "discord.nachricht", text="Hallo", ort=LINK)
+    assert answer["fehler"] == "chrome_fehlt" and desk.copied == []
+
+
+def test_a_chrome_that_keeps_running_is_not_ended(monkeypatch, tmp_path):
+    mark = tmp_path / "alive"
+    code = f"import time,pathlib; time.sleep(1.5); pathlib.Path({str(mark)!r}).touch()"
+    monkeypatch.setattr(service, "chrome_command", lambda: [sys.executable, "-c", code])
+    monkeypatch.setattr(discord, "START_SECONDS", 0.2)
+    discord.open_link(LINK)
+    until = time.monotonic() + 15
+    while not mark.exists() and time.monotonic() < until:
+        time.sleep(0.1)
+    assert mark.exists()
+    monkeypatch.setattr(discord, "START_SECONDS", 15)
+    monkeypatch.setattr(service, "chrome_command", lambda: [sys.executable, "-c", "exit(3)"])
+    with pytest.raises(discord.Refused):
+        discord.open_link(LINK)
+
+
+def test_a_card_asked_by_its_name_is_the_answer(desk):
+    for name in cards.CARDS:
+        assert name in [c["karte"] for c in ask(desk, "karten", suche=name)["karten"]], name
 
 
 def test_an_unknown_or_ambiguous_place_opens_nothing(desk):

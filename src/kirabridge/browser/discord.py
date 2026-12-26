@@ -18,6 +18,7 @@ from .cards import card
 from .store import Refused, Shelf, fold, now
 
 LIMIT = 2000  # characters of a message without Nitro
+START_SECONDS = 5  # a Chrome still running after this has taken the link
 STATUS = "https://discordstatus.com/api/v2/summary.json"
 PLACE = re.compile(
     r"https://(?:(?:www|ptb|canary)\.)?(?:discord|discordapp)\.com/channels/"
@@ -61,13 +62,14 @@ def places(desk) -> Shelf:
 
 def find_place(desk, wanted: str) -> dict:
     """The one saved place a name means; a link and the home of Discord work unsaved."""
-    if fold(wanted) in ("", "start", "startseite", "discord", "home", "freunde", "@me"):
-        return {"name": "Startseite", "link": HOME}
-    if str(wanted).strip().startswith("http"):
-        return {"name": "Link", "link": address(wanted)}
     kept = places(desk).all()
     word = fold(wanted).lstrip("#")
     exact = [p for p in kept if word in (p["id"], fold(p["name"]).lstrip("#"))]
+    # What the person named wins over the words that otherwise mean the home of Discord.
+    if not exact and word in ("", "start", "startseite", "discord", "home", "freunde", "@me"):
+        return {"name": "Startseite", "link": HOME}
+    if not exact and str(wanted).strip().startswith("http"):
+        return {"name": "Link", "link": address(wanted)}
     hits = exact or [p for p in kept if word in fold(p["name"])]
     if len(hits) == 1:
         return hits[0]
@@ -109,14 +111,20 @@ def open_link(link: str) -> None:
     from .service import chrome_command
 
     try:
-        done = subprocess.run(
-            [*chrome_command(), link], capture_output=True, timeout=15, check=False
+        started = subprocess.Popen(
+            [*chrome_command(), link],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
-    except subprocess.TimeoutExpired:  # Linux: the call lasts as long as a Chrome it started
-        return
     except OSError as exc:
         raise Refused("chrome_fehlt", "Google Chrome ließ sich nicht starten.") from exc
-    if done.returncode:
+    try:
+        failed = started.wait(START_SECONDS)
+    except subprocess.TimeoutExpired:
+        return  # Linux: this is the Chrome the person now uses. It must go on running.
+    if failed:
         raise Refused("chrome_fehlt", "Google Chrome hat den Link nicht angenommen.")
 
 
@@ -272,9 +280,9 @@ async def discord_message(desk, text, ort="", teil=1):
         raise Refused("teil_falsch", f"Teil 1 bis {len(pieces)} ist möglich.", teile=len(pieces))
     place = find_place(desk, ort) if str(ort).strip() else None  # before anything is changed
     piece = pieces[number - 1]
-    copied = await asyncio.to_thread(desk.copy or copy, piece)
-    if place:
+    if place:  # first, so that a Chrome that does not start leaves the clipboard as it was
         await asyncio.to_thread(desk.open_link or open_link, place["link"])
+    copied = await asyncio.to_thread(desk.copy or copy, piece)
     calls = [w for w in ("@everyone", "@here") if w in piece]
     return {
         "gesendet": False,
