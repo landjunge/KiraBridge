@@ -641,9 +641,13 @@ OpenRouter model choices expose configured paid routes in blocked_models with re
 ### Family-Programm im Showbox-Panel
 
 Das Panel `/showbox-panel` hat die Reiter Programm (Kampagnen-Player mit Kampagnenverwaltung),
-Filme (alle Canvas-Demos in Zufallsfolge, Pause/zurück/weiter, bei reduzierter Bewegung angehalten),
+Filme (Canvas-Demos in Zufallsfolge, jede Minute die nächste, Pause/zurück/weiter, bei reduzierter
+Bewegung angehalten; allgemeine Demos in jeder App, Demos zu KiraBridge oder KirOS nur im eigenen Kanal),
 Hilfe (durchsuchbare Liste), News (datiert, mit Quelle) und Extras (Uhr, eigene MP3). Hilfe und News
 werden erst beim Öffnen des Reiters geladen. Die Module stammen unverändert aus KirasShowbox.
+Quellenlinks öffnen nur Adressen unter `github.com/landjunge` im Standardbrowser. Der native Dateidialog
+nimmt Kampagnen-ZIPs und eigene MP3-Dateien. Wählt jemand in der Mac-App einen Agenten, wechselt die rechte
+Seite von der Showbox zu den Details.
 
 ### Showbox-Aktivhilfe im KiraBridge-Browser · Referenz
 

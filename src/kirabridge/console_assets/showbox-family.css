@@ -9,7 +9,7 @@
 .sf-search{font:inherit;padding:4px 8px}
 .sf-list,.sf-news{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .sf-list .sf-button{width:100%;text-align:left}
-.sf-news a{color:inherit}
+.sf-news a{color:inherit;overflow-wrap:anywhere}
 .sf-clock{font-size:var(--np-title);font-variant-numeric:tabular-nums}
 .sf-music{display:flex;flex-direction:column;gap:4px}
 .showbox-family audio{width:100%}

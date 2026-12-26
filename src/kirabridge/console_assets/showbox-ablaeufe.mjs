@@ -1,6 +1,6 @@
-// 20 kurze Ablauf-Demos im Stil alter 64k-Intros. Kein Ton, keine Bilddateien, keine Logos:
+// 23 kurze Ablauf-Demos im Stil alter 64k-Intros. Kein Ton, keine Bilddateien, keine Logos:
 // Anbieter und Produkte erscheinen nur als Text. Jede Szene besteht aus drei Schichten:
-//   hinten  – langsame Gitterstruktur, für jede der 20 Demos eine andere (Gitterboden, Netz, Waben, Globus, ...)
+//   hinten  – langsame Gitterstruktur, 20 verschiedene (Gitterboden, Netz, Waben, Globus, ...)
 //   mitte   – der konkrete Ablauf: Stationen, ein Datenpaket, Ergebnis
 //   vorn    – schnelle Rasterbalken, Sinus-Scroller und Scanlines
 // Gezeichnet wird mit demselben Vertrag wie die vorhandenen Szenen: draw(ctx, time 0..1) auf 512x512.
@@ -31,6 +31,9 @@ const RAW = [
   ['tg-prove', 'TollGate', 'Ausfall simulieren', 'Prove spielt einen Ausfall durch und zeigt, wie die Erholung verläuft.', ['Simulation', 'Ausfall', 'Erholung'], 'ok', 15, 310],
   ['aa-bericht', 'Agent Authority', 'Beobachtung zum Bericht', 'Ausgewählte lokale Beobachtungen werden gelesen und als Bericht ausgegeben.', ['Beobachtung', 'Lesen', 'Bericht'], 'ok', 16, 210],
   ['aa-beleg', 'Agent Authority', 'Warnung mit Beleg', 'Eine Warnung verweist auf ihre Belege, damit du sie selbst prüfen kannst.', ['Warnung', 'Beleg', 'Prüfung'], 'ok', 17, 340],
+  ['ko-team', 'KirOS', 'Team zusammenstellen', 'Ein Team bekommt einen Namen und Mitglieder mit Rolle. Danach steht es im Teammenü.', ['Name', 'Mitglieder', 'Team'], 'ok', 1, 60],
+  ['ko-sitzung', 'KirOS', 'Sitzung starten', 'Ein Teammitglied startet seine eigene CLI-Sitzung in einem Terminal.', ['Mitglied', 'Sitzung', 'Terminal'], 'ok', 5, 230],
+  ['ko-terminals', 'KirOS', 'Terminals anordnen', 'Mehrere Terminals stehen im Raster. Eines lässt sich groß zeigen oder auskoppeln.', ['Raster', 'Maximieren', 'Auskoppeln'], 'ok', 14, 110],
   ['family', 'Family', 'Die Familie im Kreis', 'ThreadDesk merkt, KiraBridge arbeitet, TollGate begrenzt, 4AllPass schützt.', ['ThreadDesk', 'KiraBridge', 'TollGate', '4AllPass'], 'ok', 18, 80],
   ['showbox', 'Showbox', 'Vom Paket zum Player', 'Ein Paket mit Prüfsumme wird geprüft und im Webplayer abgespielt.', ['Paket', 'Prüfsumme', 'Player'], 'ok', 19, 240],
 ];

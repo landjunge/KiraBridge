@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 
 // Family design (work plan 7bb627e45ec3, overall design ID d08b73529010, #811):
@@ -38,6 +39,13 @@ enum FamilyShowbox {
             && url.path == "/showbox-panel"
     }
 
+    /// The only links a player hands to the default browser: Family sources on GitHub.
+    static func isFamilySource(_ url: URL?) -> Bool {
+        guard let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        return parts.scheme == "https" && parts.host == "github.com" && parts.port == nil &&
+            parts.user == nil && parts.password == nil && parts.path.hasPrefix("/landjunge/")
+    }
+
     static func enabledKey(_ side: ShowboxSide) -> String { "family.showbox.\(side.rawValue).enabled" }
     static func selectedKey(_ side: ShowboxSide) -> String { "family.showbox.\(side.rawValue).selected" }
 }
@@ -62,7 +70,7 @@ private final class ShowboxContainerView: NSView {
 
 /// Wraps one Family sidebar controller. With the Showbox tab row hidden the wrapped
 /// content fills the whole column, so no empty row remains.
-final class ShowboxTabsController: NSViewController, WKNavigationDelegate {
+final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUIDelegate {
     let side: ShowboxSide
     let content: NSViewController
     private let preferences: UserDefaults?
@@ -186,6 +194,7 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate {
         pendingURL = url
         let page = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         page.navigationDelegate = self
+        page.uiDelegate = self
         page.underPageBackgroundColor = Palette.surface
         page.setAccessibilityLabel(L(side.tabKey))
         web = page
@@ -197,6 +206,7 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate {
         guard let page = web else { return }
         page.stopLoading()
         page.navigationDelegate = nil
+        page.uiDelegate = nil
         page.removeFromSuperview()
         web = nil
         pendingURL = nil
@@ -212,9 +222,25 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate {
     /// Fixtures set this to build the player without any network or console access.
     static var suppressLoading = false
 
-    // Only the panel page itself may load; links and other origins are refused.
+    // The page's file fields: a campaign ZIP or the user's own MP3.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard webView === web, frame.isMainFrame, FamilyShowbox.isPanelURL(frame.request.url),
+              let window = view.window else { completionHandler(nil); return }
+        let dialog = NSOpenPanel()
+        dialog.allowedContentTypes = [.zip, .mp3]
+        dialog.beginSheetModal(for: window) { answer in completionHandler(answer == .OK ? dialog.urls : nil) }
+    }
+
+    // Only the panel page itself may load; news sources open in the browser, other links are refused.
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if navigationAction.targetFrame == nil, navigationAction.navigationType == .linkActivated,
+           let url = navigationAction.request.url, FamilyShowbox.isFamilySource(url) {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
         decisionHandler(FamilyShowbox.isPanelURL(navigationAction.request.url) ? .allow : .cancel)
     }
 }

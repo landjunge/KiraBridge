@@ -46,7 +46,7 @@ function createRail([side, id], index) {
   const base = element("div", { "data-family-showbox-regular": "" });
   const content = element("iframe", { id: id + "-showbox", "data-family-showbox-content": "",
     role: "tabpanel", "aria-labelledby": showboxTab.id, title: "", loading: "lazy",
-    referrerpolicy: "no-referrer", sandbox: "allow-scripts allow-same-origin", allow: "autoplay", hidden: "" });
+    referrerpolicy: "no-referrer", sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox", allow: "autoplay", hidden: "" });
   const enabled = element("input", { type: "checkbox" });
   const name = element("span");
   const field = element("label", { class: "settings-row" });

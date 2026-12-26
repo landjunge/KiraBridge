@@ -186,6 +186,48 @@ async function run() {
         nativeChannels.push(`${app}/${side}`);
       }
     }
+    // One film a minute: general films everywhere, product films only in their own app.
+    const products = { kirabridge: "KiraBridge", kiros: "KirOS" };
+    const moving = await browser.newContext({ viewport: { width: 400, height: 900 } });
+    await moving.route(showbox + "**", route => route.abort());
+    const rotation = {};
+    for (const app of Object.keys(products)) {
+      const reel = await moving.newPage();
+      await reel.clock.install();
+      await reel.goto(fixture.url + `/showbox-panel?app=${app}&seite=links&lang=de&theme=dark`);
+      await reel.locator("[data-sf-tab=films]").click();
+      const title = reel.locator(".sf-stage + h3");
+      const first = await title.textContent();
+      await reel.clock.fastForward(50_000);
+      assert.equal(await title.textContent(), first, "a film stays for its minute");
+      await reel.clock.fastForward(15_000);
+      assert.notEqual(await title.textContent(), first, "the next film follows after a minute");
+      const { seen, total } = await reel.evaluate(async name => {
+        const films = (await import("/showbox-family.mjs")).filmsFor(name).length;
+        const heading = document.querySelector(".sf-stage + h3");
+        const next = document.querySelector(".sf-controls button:last-child");
+        const names = new Set();
+        // Two rounds reach every film once, wherever the first round started.
+        for (let index = 0; index < films * 2; index += 1) {
+          names.add(heading.textContent.split(":")[0]);
+          next.click();
+        }
+        return { seen: [...names], total: films };
+      }, app);
+      assert.deepEqual(seen.sort(),
+        ["Drahtgitter", "Family", "Luftkampf", "Roboterkampf", "Showbox", products[app]].sort());
+      rotation[app] = total;
+      await reel.close();
+    }
+    await moving.close();
+    // A news source leaves the sandboxed frame as a normal browser tab.
+    await context.route("https://github.com/**", route => route.fulfill({ contentType: "text/html", body: "source" }));
+    await page.bringToFront();
+    const newsFrame = page.frameLocator("#agent-sidebar iframe");
+    await newsFrame.locator("[data-sf-tab=news]").click();
+    const [source] = await Promise.all([context.waitForEvent("page"), newsFrame.locator(".sf-news a").first().click()]);
+    assert.match(source.url(), /^https:\/\/github\.com\/landjunge\//);
+    await source.close();
     const hostSource = await readFile(join(root, "integrations/desktop/tauri/FamilyTauriProductShell.swift"), "utf8");
     const presentation = hostSource.split('private static let presentationScript = """')[1].split('"""')[0];
     const tauriConsole = await context.newPage();
@@ -231,7 +273,7 @@ async function run() {
     assert.equal(await tauriConsole.evaluate(() => window.__kbFamilySwitch), undefined);
 
     console.log(JSON.stringify({ live, kirabridge: normal,
-      panelWidths, nativeChannels, optionFallback: true, zipSelectionRelaunch: true, nativeDocument: true,
+      panelWidths, nativeChannels, rotation, newsOpensTab: true, optionFallback: true, zipSelectionRelaunch: true, nativeDocument: true,
       tauriKeepsBrowserConsole: true, tauriSuppressesDuplicateRails: true, tauriKirOSHint: true,
       localDockWorkspaceRoutes: true, peerDockOnlySendsCatalogID: true }));
   } finally {

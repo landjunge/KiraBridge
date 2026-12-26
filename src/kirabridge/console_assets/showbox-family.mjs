@@ -7,7 +7,17 @@ import { DRAHT } from "./showbox-drahtgitter.mjs";
 import { LUFTKAEMPFE, ROBOTERKAEMPFE } from "./showbox-gefechte.mjs";
 
 export const FILMS = Object.freeze([...ABLAEUFE, ...DRAHT, ...LUFTKAEMPFE, ...ROBOTERKAEMPFE]);
-export const FILM_MS = 6000;
+export const FILM_MS = 60_000;
+const PRODUCTS = Object.freeze({
+  kirabridge: "KiraBridge", threaddesk: "ThreadDesk", "4allpass": "4AllPass",
+  tollgate: "TollGate", "agent-authority": "Agent Authority", kiros: "KirOS",
+});
+
+// Allgemeine Filme laufen überall, Filme zu einem Produkt nur in dessen eigener App.
+export function filmsFor(app) {
+  const others = Object.entries(PRODUCTS).filter(([id]) => id !== app).map(([, name]) => name);
+  return FILMS.filter(film => !others.includes(film.produkt));
+}
 const WEATHER = "https://api.open-meteo.com/v1/forecast?latitude=52.52&longitude=13.405&current=temperature_2m&timezone=Europe%2FBerlin";
 
 const WORDS = {
@@ -18,7 +28,7 @@ const WORDS = {
     search: "Hilfe durchsuchen", none: "Kein passender Eintrag.", loading: "Wird geladen.", failed: "Gerade nicht verfügbar.",
     stand: "Geprüfter Stand", how: "Bedienung", result: "Ergebnis", note: "Beachte",
     source: "Quelle", newsNote: "Stand des Quellcodes. Veröffentlichte Installer können älter sein.",
-    music: "Eigene MP3 abspielen (bleibt auf diesem Gerät)", weather: "Wetter Berlin abrufen",
+    music: "Eigene MP3 abspielen (bleibt auf diesem Gerät)", badTrack: "Diese Datei lässt sich nicht abspielen. Wähle eine MP3.", weather: "Wetter Berlin abrufen",
     weatherTip: "Sendet eine Anfrage an open-meteo.com.",
   },
   en: {
@@ -28,7 +38,7 @@ const WORDS = {
     search: "Search help", none: "No matching entry.", loading: "Loading.", failed: "Not available right now.",
     stand: "Checked against", how: "How to", result: "Result", note: "Note",
     source: "Source", newsNote: "Source code state. Published installers may be older.",
-    music: "Play your own MP3 (stays on this device)", weather: "Get Berlin weather",
+    music: "Play your own MP3 (stays on this device)", badTrack: "This file cannot be played. Choose an MP3.", weather: "Get Berlin weather",
     weatherTip: "Sends a request to open-meteo.com.",
   },
 };
@@ -91,7 +101,7 @@ export function mountFamilyShowbox(host, {
   const names = [...(mountProgram ? ["program"] : []), "films", "help", "news", "extras"];
   const panels = {};
   const tabs = {};
-  let current;
+  let current = names[0];
 
   for (const name of names) {
     const tab = button(words[name]);
@@ -117,7 +127,9 @@ export function mountFamilyShowbox(host, {
     tabs[next].focus();
   });
 
-  // Filme in Zufallsfolge. Jeder läuft einmal, dann wird neu gemischt.
+  // Filme in Zufallsfolge, jede Minute der nächste. Jeder läuft einmal, dann wird neu gemischt.
+  // Unterbrechungen (Pause, anderer Reiter, ausgeblendet) behalten die Restzeit des Films.
+  const films = filmsFor(app);
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const stage = node("div", "sf-stage");
   const filmTitle = node("h3");
@@ -128,22 +140,27 @@ export function mountFamilyShowbox(host, {
   const next = button("›", words.next);
   controls.append(previous, toggle, next);
   panels.films.append(stage, filmTitle, filmText, controls);
-  let order = mischen(FILMS);
+  let order = mischen(films);
   let index = 0;
   let player;
   let timer;
+  let deadline = null;
+  let remaining = FILM_MS;
   let paused = motion.matches;
   let visible = true;
 
   function playback() {
     window.clearTimeout(timer);
+    if (deadline !== null) remaining = Math.max(0, deadline - window.performance.now());
+    deadline = null;
     toggle.textContent = paused ? "▶" : "❚❚";
     toggle.title = paused ? words.play : words.pause;
     toggle.setAttribute("aria-label", toggle.title);
     if (!player) return;
     if (paused || !visible || current !== "films" || document.hidden) return player.pause();
     player.play();
-    timer = window.setTimeout(() => step(1), FILM_MS);
+    deadline = window.performance.now() + remaining;
+    timer = window.setTimeout(() => step(1), remaining);
   }
 
   function show() {
@@ -153,13 +170,15 @@ export function mountFamilyShowbox(host, {
     stage.replaceChildren(player.element);
     filmTitle.textContent = `${film.produkt}: ${film.titel}`;
     filmText.textContent = film.text;
+    deadline = null;
+    remaining = FILM_MS;
     playback();
   }
 
   function step(direction) {
     const target = index + direction;
     if (target >= order.length) {
-      order = mischen(FILMS, Math.random, order[index]);
+      order = mischen(films, Math.random, order[index]);
       index = 0;
     } else index = target < 0 ? order.length - 1 : target;
     show();
@@ -168,6 +187,7 @@ export function mountFamilyShowbox(host, {
   listen(next, "click", () => step(1));
   listen(toggle, "click", () => { paused = !paused; playback(); });
   listen(document, "visibilitychange", playback);
+  listen(motion, "change", () => { paused = motion.matches; playback(); });
   // Ausgeblendete Showbox: keine Filme im Hintergrund.
   const watcher = window.IntersectionObserver && new window.IntersectionObserver(seen => {
     visible = seen.at(-1).isIntersecting;
@@ -262,7 +282,7 @@ export function mountFamilyShowbox(host, {
       .then(data => {
         newsList.replaceChildren(...[...data.meldungen].sort((a, b) => b.datum.localeCompare(a.datum)).map(item => {
           const row = node("li");
-          const link = node("a", "", words.source);
+          const link = node("a", "", `${words.source}: ${item.quelle.slice("https://".length)}`);
           link.href = item.quelle;
           link.target = "_blank";
           link.rel = "noreferrer noopener";
@@ -290,9 +310,13 @@ export function mountFamilyShowbox(host, {
     const audio = node("audio");
     audio.controls = true;
     audio.hidden = true;
-    panels.extras.append(clock, musicLabel, audio);
+    const trackStatus = node("p");
+    trackStatus.setAttribute("role", "status");
+    panels.extras.append(clock, musicLabel, audio, trackStatus);
+    listen(audio, "error", () => { audio.hidden = true; trackStatus.textContent = words.badTrack; });
     listen(file, "change", () => {
       if (!file.files[0]) return;
+      trackStatus.textContent = "";
       if (trackUrl) window.URL.revokeObjectURL(trackUrl);
       trackUrl = window.URL.createObjectURL(file.files[0]);
       audio.src = trackUrl;
@@ -317,6 +341,7 @@ export function mountFamilyShowbox(host, {
   }
 
   function select(name) {
+    const returning = name === "program" && current !== name;
     current = name;
     for (const key of names) {
       tabs[key].setAttribute("aria-selected", String(key === name));
@@ -330,9 +355,11 @@ export function mountFamilyShowbox(host, {
     if (name === "news") loadNews();
     if (name === "films" && !player) show();
     else playback();
+    if (returning) program?.refresh?.();
   }
 
-  const program = mountProgram?.(panels.program);
+  // Der Kampagnen-Player darf nur abrufen, solange sein Reiter offen ist (zweites Argument).
+  const program = mountProgram?.(panels.program, () => current === "program");
   select(names[0]);
 
   return {
