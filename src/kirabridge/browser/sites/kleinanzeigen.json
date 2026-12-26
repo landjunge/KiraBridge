@@ -51,7 +51,7 @@
     "anzeige.veroeffentlichen",
     "freigabe.stand"
    ],
-   "geprueft": "entwurf",
+   "geprueft": "uebungsseite",
    "hinweis": "Fehlende Angaben zuerst erfragen: Preis, Zustand, Versand oder Abholung, PLZ, Fotos."
   },
   {
@@ -79,7 +79,7 @@
     "entwurf.anlegen",
     "anzeige.ausfuellen"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "live"
   },
   {
    "id": "entwurf.verwalten",
@@ -111,7 +111,7 @@
     "entwurf.aendern",
     "entwurf.loeschen"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "entwurf.vorschau",
@@ -137,7 +137,7 @@
     "entwurf.liste",
     "entwurf.vorschau"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "anzeigen.liste",
@@ -171,7 +171,7 @@
    "ablauf": [
     "anzeigen.liste"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "anzeigen.bearbeiten",
@@ -217,7 +217,7 @@
     "anzeige.veroeffentlichen",
     "freigabe.stand"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "anzeigen.reservieren",
@@ -245,7 +245,7 @@
     "anzeigen.reservieren",
     "freigabe.stand"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "anzeigen.reservierung_aufheben",
@@ -275,7 +275,7 @@
     "anzeigen.reservierung_aufheben",
     "freigabe.stand"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "anzeigen.verlaengern",
@@ -305,7 +305,7 @@
     "anzeigen.verlaengern",
     "freigabe.stand"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "anzeigen.entfernen",
@@ -336,7 +336,7 @@
     "anzeigen.entfernen",
     "freigabe.stand"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "nachrichten.lesen",
@@ -373,7 +373,7 @@
     "anfragen.liste",
     "anfragen.lesen"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "live"
   },
   {
    "id": "nachrichten.antworten",
@@ -414,7 +414,7 @@
     "antwort.senden",
     "freigabe.stand"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "suche.schnaeppchen",
@@ -459,7 +459,7 @@
     "suche.anlegen",
     "suche.oeffnen"
    ],
-   "geprueft": "entwurf",
+   "geprueft": "uebungsseite",
    "hinweis": "Kleinanzeigen verbietet das automatische Auslesen. Neue Treffer kommen über die Mail des Suchauftrags."
   },
   {
@@ -519,7 +519,7 @@
     "vergleich.hinzufuegen",
     "treffer.liste"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "schablone.stand",
@@ -550,7 +550,7 @@
    "ablauf": [
     "schablone.stand"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "live"
   },
   {
    "id": "schablone.schalten",
@@ -581,7 +581,7 @@
    "ablauf": [
     "schablone.schalten"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "uebungsseite"
   },
   {
    "id": "schablone.karte",
@@ -609,7 +609,7 @@
     "schablone.karte",
     "schablone.erfassen"
    ],
-   "geprueft": "entwurf"
+   "geprueft": "live"
   }
  ]
 }
