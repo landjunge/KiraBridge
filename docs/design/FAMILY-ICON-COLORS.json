@@ -17,5 +17,16 @@
     "wordmarkAccent": "#fc63ad",
     "frameColor": "#fc63ad",
     "iconColorSource": "Approved original dark PNG; preserve exact image pixels. Listed brand/frame values are metadata, not permission to recolor the original."
+  },
+  "serverVariant": {
+    "name": "KiraBridge Server",
+    "role": "server_connection_variant_not_new_core_product",
+    "accent": "#278a93",
+    "frameColor": "#278a93",
+    "desktopAccent": "#fc63ad",
+    "motif": "Original KiraBridge KB and wireframe; only pink chromatic values mapped to petrol, grayscale retained",
+    "sourceIcon": "assets/readme/normalized/KiraBridge-large.svg",
+    "iconMaster": "assets/design/icons/server/KiraBridge-Server.svg",
+    "mcpDisplay": "Use as server/remote connector icon where client supports it"
   }
 }
