@@ -119,7 +119,8 @@ async def started(tmp_path, keys):
             str(profile),
             channel="chromium",
             headless="KIRABRIDGE_TEST_HEADED" not in os.environ,
-            viewport=None,
+            # In a visible window the page is as large as the window, as with a person.
+            no_viewport="KIRABRIDGE_TEST_HEADED" in os.environ,
             args=[f"--disable-extensions-except={folder}", f"--load-extension={folder}"],
         )
         context.set_default_timeout(8000)
