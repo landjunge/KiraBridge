@@ -341,6 +341,8 @@ Das Linux-Serverpaket für x86_64 enthält im RC91-Entwicklungsstand die KirOS-K
 
 ### Showbox-Kampagnen — Entwicklungsstand
 
+Im Quellstand bieten die Showboxen neben den Kampagnen die Reiter Filme (jede Minute eine zufällige Demo: allgemeine und eigene der App), Hilfe, News und Extras. Veröffentlichte Installer enthalten das noch nicht. Das gilt auch für das KirOS-Panel.
+
 Der Quellstand der Standalone-Konsole kann optionale Kampagnen in der linken und rechten Seitenleiste anzeigen. Kampagnenfeeds werden ohne Konsolenzugangsdaten gelesen; importierte ZIP-Dateien werden geprüft und lokal für Produkt und Seite gespeichert. Ein kompatibler nativer Family-Host kann denselben Player über die lokale Route `/showbox-panel` laden. Im Quellstand der nativen KiraBridge-App bietet jede Seitenleiste direkt unter der Kopfzeile eine optionale Showbox-Registerkarte; in den Einstellungen lässt sie sich je Seite ausblenden. Dem installierten RC84-Helper fehlt diese Route noch. Die Steuerelemente sind erst mit einem passenden, geprüften und veröffentlichten Helper-Build verfügbar.
 
 

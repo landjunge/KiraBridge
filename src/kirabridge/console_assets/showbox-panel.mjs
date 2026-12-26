@@ -1,4 +1,5 @@
 import { mountShowbox } from "./showbox.mjs";
+import { mountFamilyShowbox } from "./showbox-family.mjs";
 
 export const SHOWBOX_ORIGIN = "https://v2202608211799501333.goodsrv.de/showbox/v1/";
 
@@ -44,7 +45,28 @@ export function mountShowboxPanel(host, app, seite, locale) {
   pickerLabel.append(pickerCaption, picker);
   fileLabel.append(fileCaption, file);
   management.append(summary, pickerLabel, fileLabel, result);
-  host.append(panel, management);
+  const program = document.createElement("div");
+  program.className = "family-showbox-program";
+  program.append(panel, management);
+  let family;
+  let familyLocale;
+  let programOpen = () => false;
+
+  // The family program follows the panel language; the campaign player itself is kept.
+  function showFamily(language) {
+    if (family && familyLocale === language) return;
+    family?.destroy();
+    familyLocale = language;
+    family = mountFamilyShowbox(host, {
+      app, locale: language, baseUrl: SHOWBOX_ORIGIN, pointing: false, weather: false,
+      helpUrl: `/hilfe-${app}.json`,
+      mountProgram: (container, open) => {
+        programOpen = open;
+        container.append(program);
+        return { refresh: () => controller.refresh() };
+      },
+    });
+  }
 
   function updateOptions() {
     const choices = controller?.listCampaigns() ?? [];
@@ -60,6 +82,7 @@ export function mountShowboxPanel(host, app, seite, locale) {
 
   controller = mountShowbox(panel, {
     app, seite, baseUrl: SHOWBOX_ORIGIN, locale,
+    canSync: () => programOpen(),  // campaigns are read only while the Program tab is open
     onStatus({ selection }) {
       explicit = selection;
       updateOptions();
@@ -95,15 +118,16 @@ export function mountShowboxPanel(host, app, seite, locale) {
     pickerCaption.textContent = labels.campaign;
     fileCaption.textContent = labels.archive;
     controller.setLocale(language);
+    showFamily(language === "en" ? "en" : "de");
   }
 
   setLocale(locale);
   return {
     setLocale,
     destroy() {
+      family.destroy();
       controller.destroy();
-      panel.remove();
-      management.remove();
+      program.remove();
     },
   };
 }

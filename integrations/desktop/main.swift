@@ -859,6 +859,8 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 
     private func selectWorkspaceAgent(_ id: String?, fromCard: Bool, activate: Bool = true) {
         guard let split = mainSplit else { return }
+        // A chosen agent shows its details, even while the Showbox covers them.
+        if activate && id != nil { split.rightShowbox.select(showbox: false) }
         let sidebarOrigin = fromCard && id == nil && detailOpenedFromSidebar ? selectedWorkspaceAgent : nil
         if activate || selectedWorkspaceAgent != id {
             detailOpenedFromSidebar = activate && id != nil && !fromCard

@@ -1,0 +1,15 @@
+.showbox-family{display:flex;flex-direction:column;gap:8px;min-height:0;height:100%;font-size:var(--np-body);line-height:1.4;color:inherit}
+.showbox-family [hidden]{display:none!important}
+.sf-tabs,.sf-controls{display:flex;flex-wrap:wrap;gap:4px}
+.sf-button{font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:0;padding:4px 8px;cursor:pointer}
+.sf-button[aria-selected=true],.sf-button[aria-pressed=true]{background:Highlight;color:HighlightText;border-color:Highlight}
+.sf-panel{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto}
+.sf-panel h3,.sf-panel p{margin:0}
+.sf-stage canvas{max-width:100%}
+.sf-search{font:inherit;padding:4px 8px}
+.sf-list,.sf-news{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.sf-list .sf-button{width:100%;text-align:left}
+.sf-news a{color:inherit;overflow-wrap:anywhere}
+.sf-clock{font-size:var(--np-title);font-variant-numeric:tabular-nums}
+.sf-music{display:flex;flex-direction:column;gap:4px}
+.showbox-family audio{width:100%}

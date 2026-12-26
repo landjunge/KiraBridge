@@ -327,6 +327,8 @@ The RC91 Linux x86_64 server package includes the KirOS command line, Chat Event
 
 ### Showbox campaign panels — development source
 
+In development source, the Showboxes add Films (a random demo every minute: general ones and the app's own), Help, News and Extras next to campaigns. Published installers do not include this yet. This includes the KirOS panel.
+
 The standalone console source can display optional campaigns in the left and right side panels. Campaign feeds are read without console credentials; an imported ZIP is validated and stored locally for its product and side. A compatible native Family host can load the same player through the local `/showbox-panel` route. In the source of the native KiraBridge app, each side panel offers an optional Showbox tab directly under the header; the settings let you hide it per side. The installed RC84 helper does not yet contain that route, so these controls must not be assumed available until a matching helper build is validated and released.
 
 

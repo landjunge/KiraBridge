@@ -31,6 +31,10 @@ struct TestShowboxTabs {
             check(!FamilyShowbox.isPanelURL(URL(string: bad)), "must refuse \(bad)")
         }
         check(!FamilyShowbox.isPanelURL(nil), "nil must be refused")
+        check(FamilyShowbox.isFamilySource(URL(string: "https://github.com/landjunge/KirOS/pull/59")), "news source")
+        for bad in ["http://github.com/landjunge/KirOS", "https://github.com/other/x", "https://u@github.com/landjunge/x"] {
+            check(!FamilyShowbox.isFamilySource(URL(string: bad)), "must not open \(bad)")
+        }
 
         let regular = NSViewController()
         regular.view = NSView(frame: NSRect(x: 0, y: 0, width: 292, height: 600))

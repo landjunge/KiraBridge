@@ -30,8 +30,17 @@ final class ShowboxPanelProbe: NSObject, WKNavigationDelegate {
         let script = """
         (() => {
           const panel = document.querySelector(".showbox");
-          if (!panel) return null;
+          if (!panel || panel.dataset.showboxState !== "ready") return null;
+          const family = document.querySelector(".showbox-family");
+          if (!family) return null;
+          for (const tab of ["films", "help", "news"]) family.querySelector(`[data-sf-tab=${tab}]`).click();
+          const helpCount = family.querySelectorAll(".sf-list button").length;
+          const newsCount = family.querySelectorAll(".sf-news a").length;
+          if (!helpCount || !newsCount) return null;
           return JSON.stringify({
+            film: Boolean(family.querySelector(".sf-stage canvas")),
+            helpCount,
+            newsCount,
             state: panel.dataset.showboxState,
             app: panel.dataset.showboxApp,
             side: panel.dataset.showboxSeite,

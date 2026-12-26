@@ -171,9 +171,78 @@ async function run() {
         const panel = native.locator(`.showbox[data-showbox-app=${app}][data-showbox-seite=${side}][data-showbox-state=ready]`);
         await panel.waitFor();
         if (!live) assert.equal(await panel.getAttribute("data-showbox-campaign"), `${app}-${side}`);
+        const family = native.locator(".showbox-family");
+        await family.locator("[data-sf-tab=films]").click();
+        await family.locator(".sf-stage canvas").waitFor();
+        await family.locator("[data-sf-tab=help]").click();
+        const help = JSON.parse(await readFile(join(root, `src/kirabridge/console_assets/hilfe-${app}.json`), "utf8"));
+        await family.locator(".sf-list button").first().waitFor();
+        assert.equal(await family.locator(".sf-list button").count(),
+          help.gruppen.flatMap(group => group.eintraege).length);
+        await family.locator("[data-sf-tab=news]").click();
+        await family.locator(".sf-news a").first().waitFor();
+        await family.locator("[data-sf-tab=extras]").click();
+        await family.locator(".sf-clock").waitFor();
         nativeChannels.push(`${app}/${side}`);
       }
     }
+    // One film a minute: general films everywhere, product films only in their own app.
+    const products = { kirabridge: "KiraBridge", kiros: "KirOS" };
+    const moving = await browser.newContext({ viewport: { width: 400, height: 900 } });
+    await moving.route(showbox + "**", route => route.abort());
+    const rotation = {};
+    for (const app of Object.keys(products)) {
+      const reel = await moving.newPage();
+      await reel.clock.install();
+      await reel.goto(fixture.url + `/showbox-panel?app=${app}&seite=links&lang=de&theme=dark`);
+      await reel.locator("[data-sf-tab=films]").click();
+      const title = reel.locator(".sf-stage + h3");
+      const first = await title.textContent();
+      await reel.clock.fastForward(50_000);
+      assert.equal(await title.textContent(), first, "a film stays for its minute");
+      await reel.clock.fastForward(15_000);
+      assert.notEqual(await title.textContent(), first, "the next film follows after a minute");
+      const { seen, total } = await reel.evaluate(async name => {
+        const films = (await import("/showbox-family.mjs")).filmsFor(name).length;
+        const heading = document.querySelector(".sf-stage + h3");
+        const next = document.querySelector(".sf-controls button:last-child");
+        const names = new Set();
+        // Two rounds reach every film once, wherever the first round started.
+        for (let index = 0; index < films * 2; index += 1) {
+          names.add(heading.textContent.split(":")[0]);
+          next.click();
+        }
+        return { seen: [...names], total: films };
+      }, app);
+      assert.deepEqual(seen.sort(),
+        ["Drahtgitter", "Family", "Luftkampf", "Roboterkampf", "Showbox", products[app]].sort());
+      rotation[app] = total;
+      await reel.close();
+    }
+    await moving.close();
+    // A news source leaves the sandboxed frame as a normal browser tab.
+    if (!live) {
+      // Outside the Program tab no campaign is requested; returning asks again.
+      const watched = await context.newPage();
+      await watched.clock.install();
+      await watched.goto(fixture.url + "/showbox-panel?app=kiros&seite=links&lang=de&theme=dark");
+      await watched.locator(".showbox[data-showbox-state=ready]").waitFor({ state: "visible" });
+      await watched.locator("[data-sf-tab=films]").click();
+      await watched.waitForLoadState("networkidle");
+      const before = feedRequests;
+      await watched.clock.fastForward(65_000);
+      await watched.waitForTimeout(200);
+      assert.equal(feedRequests, before, "no campaign requests outside the Program tab");
+      await Promise.all([watched.waitForRequest(showbox + "**"), watched.locator("[data-sf-tab=program]").click()]);
+      await watched.close();
+    }
+    await context.route("https://github.com/**", route => route.fulfill({ contentType: "text/html", body: "source" }));
+    await page.bringToFront();
+    const newsFrame = page.frameLocator("#agent-sidebar iframe");
+    await newsFrame.locator("[data-sf-tab=news]").click();
+    const [source] = await Promise.all([context.waitForEvent("page"), newsFrame.locator(".sf-news a").first().click()]);
+    assert.match(source.url(), /^https:\/\/github\.com\/landjunge\//);
+    await source.close();
     const hostSource = await readFile(join(root, "integrations/desktop/tauri/FamilyTauriProductShell.swift"), "utf8");
     const presentation = hostSource.split('private static let presentationScript = """')[1].split('"""')[0];
     const tauriConsole = await context.newPage();
@@ -219,7 +288,7 @@ async function run() {
     assert.equal(await tauriConsole.evaluate(() => window.__kbFamilySwitch), undefined);
 
     console.log(JSON.stringify({ live, kirabridge: normal,
-      panelWidths, nativeChannels, optionFallback: true, zipSelectionRelaunch: true, nativeDocument: true,
+      panelWidths, nativeChannels, rotation, newsOpensTab: true, optionFallback: true, zipSelectionRelaunch: true, nativeDocument: true,
       tauriKeepsBrowserConsole: true, tauriSuppressesDuplicateRails: true, tauriKirOSHint: true,
       localDockWorkspaceRoutes: true, peerDockOnlySendsCatalogID: true }));
   } finally {

@@ -79,6 +79,13 @@ for alternate in [
 ] {
     precondition(!FamilyShowboxChannel.ownsProductionConsole(URL(string: alternate)))
 }
+precondition(FamilyShowboxChannel.isFamilySource(URL(string: "https://github.com/landjunge/KirOS/pull/59")))
+for refused in [
+    "http://github.com/landjunge/KirOS", "https://github.com/other/x", "https://u@github.com/landjunge/x",
+    "https://github.com.example.org/landjunge/x", "file:///landjunge/x",
+] {
+    precondition(!FamilyShowboxChannel.isFamilySource(URL(string: refused)))
+}
 print("four exact URLs, main-frame navigation and isolated native keys passed")
 """,
         encoding="utf-8",

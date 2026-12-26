@@ -64,6 +64,12 @@ final class FamilyShowboxSurface: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if webView === view, action.targetFrame == nil, action.navigationType == .linkActivated,
+           let url = action.request.url, FamilyShowboxChannel.isFamilySource(url) {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
         let allowed = webView === view && FamilyShowboxChannel.permitsNavigation(
             to: action.request.url, ownedAddress: address, mainFrame: action.targetFrame?.isMainFrame == true)
         decisionHandler(allowed ? .allow : .cancel)
@@ -85,7 +91,7 @@ final class FamilyShowboxSurface: NSObject, WKNavigationDelegate, WKUIDelegate {
         dialog.canChooseFiles = true
         dialog.canChooseDirectories = false
         dialog.allowsMultipleSelection = false
-        dialog.allowedContentTypes = [.zip]
+        dialog.allowedContentTypes = [.zip, .mp3]
         dialog.beginSheetModal(for: window) { [weak self, weak window] answer in
             defer { self?.chooser = nil }
             guard let self, let window, self.view.window === window, window.isVisible, !window.isMiniaturized,
