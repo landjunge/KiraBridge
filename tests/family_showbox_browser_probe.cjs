@@ -221,6 +221,21 @@ async function run() {
     }
     await moving.close();
     // A news source leaves the sandboxed frame as a normal browser tab.
+    if (!live) {
+      // Outside the Program tab no campaign is requested; returning asks again.
+      const watched = await context.newPage();
+      await watched.clock.install();
+      await watched.goto(fixture.url + "/showbox-panel?app=kiros&seite=links&lang=de&theme=dark");
+      await watched.locator(".showbox[data-showbox-state=ready]").waitFor({ state: "visible" });
+      await watched.locator("[data-sf-tab=films]").click();
+      await watched.waitForLoadState("networkidle");
+      const before = feedRequests;
+      await watched.clock.fastForward(65_000);
+      await watched.waitForTimeout(200);
+      assert.equal(feedRequests, before, "no campaign requests outside the Program tab");
+      await Promise.all([watched.waitForRequest(showbox + "**"), watched.locator("[data-sf-tab=program]").click()]);
+      await watched.close();
+    }
     await context.route("https://github.com/**", route => route.fulfill({ contentType: "text/html", body: "source" }));
     await page.bringToFront();
     const newsFrame = page.frameLocator("#agent-sidebar iframe");

@@ -47,12 +47,14 @@ export function normalizeName(value) {
   return String(value ?? "").toLocaleLowerCase("de").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
-// Ein Hilfeeintrag kann mehrere Knöpfe nennen ("Threads · Suche", "DE / EN").
+// Ein Hilfeeintrag kann mehrere Knöpfe nennen ("Threads · Suche", "DE / EN", "Neu → Anlegen");
+// "knoepfe" nennt weitere genaue Beschriftungen und hat Vorrang.
 export function findHelp(entries, candidates) {
   const wanted = candidates.map(normalizeName).filter(Boolean);
   if (!wanted.length) return null;
-  return entries.find(entry => [entry.name, ...String(entry.name).split(/[·/|,]/)]
-    .map(normalizeName).some(name => name && wanted.includes(name))) ?? null;
+  const hits = names => names.map(normalizeName).some(name => name && wanted.includes(name));
+  return entries.find(entry => hits(entry.knoepfe ?? []))
+    ?? entries.find(entry => hits([entry.name, ...String(entry.name).split(/[·/|,→]/)])) ?? null;
 }
 
 export function validNews(value) {
@@ -246,6 +248,8 @@ export function mountFamilyShowbox(host, {
     if (!target || root.contains(target)) return;
     const entry = findHelp(entries, [
       target.getAttribute("aria-label"), target.getAttribute("title"), target.textContent, target.getAttribute("placeholder"),
+      // Ohne angehängte Tastenkürzel und Zähler in eigenen Elementen.
+      [...target.childNodes].filter(child => child.nodeType === 3).map(child => child.data).join(" "),
     ]);
     if (!entry) return;
     explain(entry);
@@ -297,6 +301,7 @@ export function mountFamilyShowbox(host, {
   let clock;
   let clockTimer;
   let trackUrl;
+  let audio;
   const tick = () => { clock.textContent = new Date().toLocaleTimeString(locale); };
   function buildExtras() {
     if (clock) return;
@@ -307,7 +312,7 @@ export function mountFamilyShowbox(host, {
     file.accept = ".mp3,audio/mpeg";
     file.title = words.music;
     musicLabel.append(file);
-    const audio = node("audio");
+    audio = node("audio");
     audio.controls = true;
     audio.hidden = true;
     const trackStatus = node("p");
@@ -370,6 +375,8 @@ export function mountFamilyShowbox(host, {
       watcher?.disconnect();
       window.clearTimeout(timer);
       window.clearInterval(clockTimer);
+      // Ein entferntes Audioelement spielt sonst ohne Bedienung weiter.
+      if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
       if (trackUrl) window.URL.revokeObjectURL(trackUrl);
       player?.destroy();
       program?.destroy?.();

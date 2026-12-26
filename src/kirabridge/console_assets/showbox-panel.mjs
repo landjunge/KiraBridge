@@ -50,6 +50,7 @@ export function mountShowboxPanel(host, app, seite, locale) {
   program.append(panel, management);
   let family;
   let familyLocale;
+  let programOpen = () => false;
 
   // The family program follows the panel language; the campaign player itself is kept.
   function showFamily(language) {
@@ -59,7 +60,11 @@ export function mountShowboxPanel(host, app, seite, locale) {
     family = mountFamilyShowbox(host, {
       app, locale: language, baseUrl: SHOWBOX_ORIGIN, pointing: false, weather: false,
       helpUrl: `/hilfe-${app}.json`,
-      mountProgram: container => { container.append(program); },
+      mountProgram: (container, open) => {
+        programOpen = open;
+        container.append(program);
+        return { refresh: () => controller.refresh() };
+      },
     });
   }
 
@@ -77,6 +82,7 @@ export function mountShowboxPanel(host, app, seite, locale) {
 
   controller = mountShowbox(panel, {
     app, seite, baseUrl: SHOWBOX_ORIGIN, locale,
+    canSync: () => programOpen(),  // campaigns are read only while the Program tab is open
     onStatus({ selection }) {
       explicit = selection;
       updateOptions();
