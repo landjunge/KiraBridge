@@ -220,6 +220,14 @@ def on_screen(view: dict, frame: dict | None = None) -> dict:
     return result
 
 
+def settled(view: dict) -> bool:
+    """Windows and the page name the same size. Not so while a bar above the page comes or goes."""
+    page, slack = (view.get("nativ") or {}).get("seite"), 2 * view["dpr"] + 1
+    return not page or all(
+        abs(page[k] - view[k] * view["dpr"]) <= slack for k in ("breite", "hoehe")
+    )
+
+
 def on_windows(view: dict, frame: dict | None) -> dict:
     """The same where Windows names the place of the page itself, in real pixels. Chrome's own
     numbers are in points there, scaled anew on every monitor."""
@@ -236,7 +244,7 @@ def on_windows(view: dict, frame: dict | None) -> dict:
             "windows": window,
             "window_service": frame,
         }
-    if abs(page["breite"] - view["breite"] * view["dpr"]) > 2 * view["dpr"] + 1:
+    if not settled(view):
         return {
             **unknown,
             "grund": "Die Seite ist auf dem Bildschirm anders groß als gemeldet",

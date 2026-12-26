@@ -23,6 +23,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:2px 16px}dt{color:#666}dd{mar
 .w{background:#fff4d6;border-radius:8px;padding:10px 14px;margin:14px 0}
 button{font:600 17px sans-serif;border:0;border-radius:9px;padding:13px 22px;
 margin:20px 12px 0 0;cursor:pointer}
+#knoepfe{position:sticky;bottom:0;background:#fff;padding-bottom:14px}
 #ja{background:#166534;color:#fff}#nein{background:#e4e4e0}"""
 
 

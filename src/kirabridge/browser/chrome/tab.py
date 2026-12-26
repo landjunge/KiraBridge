@@ -13,6 +13,7 @@ from pathlib import Path
 from ..release import STYLE
 from ..session import Browser
 from ..store import Refused
+from ..surface import settled
 
 PIECE = 700_000  # Chrome takes at most 1 MB per message
 ANSWER = 40.0
@@ -297,12 +298,17 @@ class ChromeTab(Browser):
         return await self.call("surface")
 
     async def geometry(self) -> dict:
-        view = {**await self.call("geometry"), **await self.frame()}
-        if self.native:
+        end = time.monotonic() + 2
+        while True:
+            view = {**await self.call("geometry"), **await self.frame()}
+            if not self.native:
+                return view
             scale = view["dpr"] / (view.get("zoom") or 1)
             title = view.get("titel") or self.page().name
             view["nativ"] = await self.of_system("place", title, view.get("fenster"), scale)
-        return view
+            if settled(view) or time.monotonic() > end:
+                return view
+            await asyncio.sleep(0.2)  # a bar above the page is just coming or going
 
     # ---- windows ----
     async def frame(self) -> dict:

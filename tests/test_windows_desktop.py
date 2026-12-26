@@ -227,8 +227,10 @@ async def test_a_release_is_seen_and_clicked_by_hand(chrome, letter):  # noqa: F
     # The real mouse on the real button, at the place Windows gives.
     box = await page.evaluate(
         "() => { const r = document.querySelector('#ja').getBoundingClientRect();"
-        " return [r.x + r.width / 2, r.y + r.height / 2, devicePixelRatio] }"
+        " return [r.x + r.width / 2, r.y + r.height / 2, devicePixelRatio,"
+        " innerHeight - r.bottom] }"
     )
+    assert box[3] >= 0, box  # the buttons are in view without scrolling, on every screen
     user = ctypes.windll.user32
     user.FindWindowExW.restype = ctypes.c_void_p
     child = user.FindWindowExW(
@@ -252,7 +254,8 @@ async def test_a_release_is_seen_and_clicked_by_hand(chrome, letter):  # noqa: F
 async def test_a_place_in_the_answer_is_where_the_control_is(chrome):  # noqa: F811
     await ready(chrome)
     await chrome.page.evaluate(
-        "() => addEventListener('click', e => { window.hit = [e.isTrusted, e.target.id] }, true)"
+        "() => addEventListener('click', e => { window.hit = [e.isTrusted, e.target.id,"
+        " e.clientX, e.clientY, innerWidth, innerHeight, scrollY] }, true)"
     )
     worker = chrome.context.service_workers[0]
     zoom = (
@@ -277,7 +280,12 @@ async def test_a_place_in_the_answer_is_where_the_control_is(chrome):  # noqa: F
         await chrome.page.evaluate("() => { window.hit = null }")
         click(*title["bildschirm"])
         await asyncio.sleep(0.3)
-        assert await chrome.page.evaluate("() => window.hit") == [True, "t"], (state, title)
+        hit = await chrome.page.evaluate("() => window.hit")
+        if not hit or hit[:2] != [True, "t"]:
+            picture("klick-daneben")
+            note("Klick daneben", fenster=state, zoom=factor, getroffen=hit, **title)
+            note("Lage dabei", vorher=answer["abgleich"], nachher=of_browser())
+            pytest.fail(f"{state} {factor}: {hit} {title['bildschirm']} {title['seite']}")
         note("Echter Klick auf „Titel“", fenster=state, zoom=factor, punkt=title["bildschirm"])
         await asyncio.sleep(1.3)
     picture("klick-zoom-125")

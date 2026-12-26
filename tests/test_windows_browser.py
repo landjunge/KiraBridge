@@ -67,6 +67,8 @@ def test_no_place_where_windows_is_not_sure():
 
     assert sure(nativ=None) == sure(nativ={**NATIVE, "seite": None}) == "unbekannt"
     assert sure(aktiv=False) == sure(zustand="minimized") == sure(breite=700) == "unbekannt"
+    # A bar above the page is just coming: Windows and the page name different heights.
+    assert sure(hoehe=VIEW["hoehe"] - 40) == "unbekannt"
     assert on_screen(VIEW, {"x": 90, "y": 0, "breite": 1516, "hoehe": 1008})["sicher"] == (
         "unbekannt"
     )

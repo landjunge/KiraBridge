@@ -175,7 +175,11 @@ const OPS = {
   },
   async eigene_seite({id, inhalt}) {
     shownPages.set(id, {inhalt})
-    const w = await chrome.windows.create({url: `freigabe.html#${id}`, type: 'popup', width: 820, height: 860, focused: true})
+    // Whole on the screen, also on a small or strongly scaled one.
+    const {workArea: a} = (await chrome.system.display.getInfo()).find(d => d.isPrimary)
+    const width = Math.min(820, a.width), height = Math.min(860, a.height)
+    const w = await chrome.windows.create({url: `freigabe.html#${id}`, type: 'popup', width, height, focused: true,
+      left: Math.round(a.left + (a.width - width) / 2), top: Math.round(a.top + (a.height - height) / 2)})
     shownPages.get(id).fenster = w.id
     return true
   },
