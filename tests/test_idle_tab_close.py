@@ -85,7 +85,10 @@ async def test_exact_id_and_native_races():
         function run(mode) {
           let ids=[101,102,103], calls=[], reads=0;
           const rect={x:1,y:2,width:800,height:500};
-          const tab=id=>({tty:()=>'/dev/ttys00'+(id-100),history:()=>mode==='typed'?'draft':'% ',
+          if(mode==='ended'||mode==='foreign')ids.push(104);
+          const tab=id=>({tty:()=>'/dev/ttys00'+(id===104?3:mode==='alias'&&id===103?2:id-100),
+            contents:()=>id===104&&mode==='ended'?'[Prozess beendet]':'live',
+            history:()=>mode==='typed'?'draft':'% ',
             busy:()=>mode==='busy' && ++reads>1});
           const window=id=>({id:()=>id,miniaturized:()=>false,frontmost:()=>id===101,
             bounds:()=>rect,tabs:()=>mode==='shared'&&id===102?[tab(id),tab(103)]:[tab(id)],
@@ -102,7 +105,7 @@ async def test_exact_id_and_native_races():
           function delay(){}
           try{return [calls,JSON.parse(eval(SOURCE))]}catch(e){return [calls,e.message]}
         }
-        console.log(JSON.stringify(['ok','busy','typed','shared','split','dialog','lost'].map(run)));
+        console.log(JSON.stringify(['ok','busy','typed','shared','split','alias','foreign','ended','dialog','lost'].map(run)));
         """
         results = json.loads(
             await asyncio.to_thread(
@@ -114,13 +117,14 @@ async def test_exact_id_and_native_races():
         )
         success, *rest = results
         assert success == [[102], {"closed": True, "remaining": 2, "closed_window_id": 102}]
-        for calls, reason in rest[:4]:
+        for calls, reason in rest[:6]:
             assert not calls and reason in {
                 "Selected terminal is busy",
                 "Selected terminal input changed",
                 "Selected target identity changed",
             }
-        assert rest[4:] == [[[102], {"closed": False}]] * 2
+        assert rest[6] == [[102], {"closed": True, "remaining": 3, "closed_window_id": 102}]
+        assert rest[7:] == [[[102], {"closed": False}]] * 2
         return rest[-1][1]
 
     transport.native = native

@@ -128,6 +128,8 @@ In development, use `tool_search` for permitted operations and app actions. Try 
 
 If the connection is missing after Mac login, use `kirabridge doctor --live` in the development version to check [background service approval](docs/INSTALL-EN.md#status-errors-and-rollback). macOS may require approval for the next login even while a service is running.
 
+In RC97 development, Diagnostics checks that the dispatcher is active after a start request. Terminal.app handles [Claude dialogs](docs/CLAUDE-APP-DIALOG.md) separately. Moving the selection does not grant folder access.
+
 In development, use `session_catalog` and `session_read` to identify a running Terminal.app agent. Send the exact text with `session_prompt`, using the pane ID, shell PID and agent PID. Read `prompt_delivery` on the same task to distinguish insertion, Return and an observed agent response. An existing draft stays editable until you confirm the combined text with `session_enter`. Use `terminal_control` for direct shell commands.
 
 In the development version, worker cards retain the last confirmed state when a terminal scan is interrupted. Check that the session is currently confirmed before handing off work. See [Mac app controls](docs/MAC-APP-CONTROLS.md) for each app’s prerequisites. When [routing models](docs/MODEL-ROUTER.md), a fixed choice stays fixed. If it is unavailable, the router does not switch models. Automatic free routing requires confirmed zero prices for both input and output.

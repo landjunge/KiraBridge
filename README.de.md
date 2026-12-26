@@ -128,6 +128,8 @@ In der Entwicklungsversion sucht `tool_search` nach erlaubten Aktionen und App-F
 
 Wenn die Verbindung nach der Mac-Anmeldung fehlt, prüfe im Entwicklungsstand mit `kirabridge doctor --live` die [Autostartfreigaben](docs/INSTALL-DE.md#status-und-rückweg). macOS kann für den nächsten Start eine Freigabe verlangen, auch wenn der Dienst gerade läuft.
 
+Im RC97-Entwicklungsstand prüft die Diagnose nach einem Start, ob der Dispatcher tatsächlich aktiv ist. In Terminal.app bleiben [Claude-Dialoge](docs/CLAUDE-APP-DIALOG.md) separat bedienbar. Eine Pfeiltaste bestätigt keine Ordnerfreigabe.
+
 In der Entwicklungsversion findest du laufende Agenten in Terminal.app mit `session_catalog` und `session_read`. Übergib den Text mit `session_prompt` an die genaue Ansicht, Shell-PID und Agenten-PID. `prompt_delivery` zeigt am selben Auftrag getrennt an, ob der Text eingefügt, Enter gesendet und eine Antwort beobachtet wurde. Einen vorhandenen Entwurf kannst du weiter bearbeiten und den gemeinsamen Text mit `session_enter` bestätigen. Für Shell-Befehle gibt es `terminal_control`.
 
 Im Entwicklungsstand zeigen die Worker-Karten bei einer unterbrochenen Terminalabfrage den zuletzt bestätigten Zustand. Prüfe vor einer Übergabe, ob die Sitzung aktuell bestätigt ist. Für [Mac-App-Steuerungen](docs/MAC-APP-CONTROLS.md) sind die Voraussetzungen je App beschrieben. Bei der [Modellwahl](docs/MODEL-ROUTER.md) bleibt ein festes Modell ausgewählt. Ist es nicht verfügbar, erfolgt kein automatischer Wechsel. Die kostenlose Automatik berücksichtigt nur Modelle mit bestätigtem Nullpreis für Ein- und Ausgabe.

@@ -419,3 +419,46 @@ async def test_login_denied_even_when_launchd_enabled(doctor, monkeypatch, runni
     assert not result["all_ok"] and not result["repair_available"]
     assert not doctor.starts
     doctor.control.operations.recover.assert_not_awaited()
+
+
+@pytest.mark.parametrize("eventually_ready", [True, False])
+async def test_doctor_confirms_dispatcher_before_followup(doctor, monkeypatch, eventually_ready):
+    doctor.loaded.difference_update({"bridge", "chatgpt"})
+    doctor.maintenance = {"id": "known", "state": "failed_blocked", "error": None}
+    rpc = doctor.control.rpc
+    probes = []
+    replies = [
+        {"dispatcher_active": False},
+        {},
+        {"dispatcher_active": "true"},
+        {"dispatcher_active": True, "error": "failed"},
+    ]
+
+    async def cold_rpc(tool, *args, **kwargs):
+        if tool == "bridge_health" and "bridge" in doctor.loaded and kwargs.get("timeout") == 2:
+            assert doctor.starts == ["bridge"]
+            doctor.control.operations.recover.assert_not_awaited()
+            probes.append(tool)
+            if len(probes) == 1:
+                raise TimeoutError
+            if replies:
+                return replies.pop(0)
+            if not eventually_ready:
+                return {"dispatcher_active": False}
+        return await rpc(tool, *args, **kwargs)
+
+    monkeypatch.setattr(doctor.control, "rpc", cold_rpc)
+    monkeypatch.setattr(operator_control.asyncio, "sleep", AsyncMock())
+    if eventually_ready:
+        result = await doctor.control.doctor(repair=True)
+        assert len(probes) == 6
+        assert "KiraBridge – dispatcher active" in result["repaired_en"]
+        assert doctor.starts == ["bridge", "chatgpt"]
+        doctor.control.operations.recover.assert_awaited_once()
+    else:
+        with pytest.raises(BridgeError, match="noch nicht bestätigt") as error:
+            await doctor.control.doctor(repair=True)
+        assert error.value.code == "service_start_pending"
+        assert len(probes) == 20
+        assert doctor.starts == ["bridge"]
+        doctor.control.operations.recover.assert_not_awaited()

@@ -1,9 +1,11 @@
 # Explizite Steuerung beobachteter Claude-App-Dialoge
 
-Entwicklungsstand RC95: `session.read` erkennt den vollständig sichtbaren
-Claude-Code-App-Zugriffsdialog mit seinem Titel, den beiden Optionen und der
-aktuellen Auswahl. Er bleibt **kein** normales Text-Eingabefeld. Andere oder
-unvollständige Dialogformen bleiben nicht ausführbar.
+Der RC97-Entwicklungsstand erkennt über `session.read` den Claude-Code-Dialog
+für App-Zugriff und den vollständigen Ordnerdialog „Trust this folder?“.
+Bei der Ordnerauswahl müssen der absolute Pfad, der Sicherheitshinweis,
+der Hilfelink, die beiden Optionen und die aktuelle Markierung sichtbar sein.
+Bei einem Wechsel des Pfads bleibt das Ergebnis einer Navigation unbestätigt.
+Die Auswahl eines Ordners erlaubt noch keine Ausführung.
 
 `session.input` mit `intent=claude_dialog` erfordert die genaue sichtbare
 Terminal-ID, Shell-/Agent-PID, den frischen `expected_cursor`,

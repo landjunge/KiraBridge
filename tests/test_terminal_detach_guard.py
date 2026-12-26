@@ -56,7 +56,9 @@ function affectedFocus(){return cfg.phase===(focusCalls===1?'before_menu':'befor
 const owner={
  frontmost:()=>{
   focusCalls++;
-  if(affectedFocus()&&cfg.change==='foreground-lost')return false;
+  if(cfg.change==='foreground-lost'&&
+     focusCalls>=(cfg.phase==='before_menu'?1:2))return false;
+  if(cfg.change==='temporary'&&focusCalls===(cfg.phase==='before_menu'?1:2))return false;
   if(affectedFocus()&&cfg.change==='foreground-missing')return null;
   return true;
  },
@@ -69,7 +71,7 @@ const systemEvents={processes:()=>[{unixId:()=>app_pid,
 function Application(name){return name==='System Events'?systemEvents:app;}
 Application.currentApplication=()=>({doShellScript:()=>app_identity});
 let error,result;
-try{result=JSON.parse(vm.runInNewContext(cfg.source,{Application}));}catch(e){error=e.message;}
+try{result=JSON.parse(vm.runInNewContext(cfg.source,{Application,delay:()=>{}}));}catch(e){error=e.message;}
 process.stdout.write(JSON.stringify({clicks,menuReads,result,error}));
 """
     )
@@ -141,3 +143,9 @@ async def test_detach_focus_refusal_reports_the_failed_check_without_click(chang
         "menuReads": int(phase == "before_click"),
         "result": {"detached": False, "window_observation": {"phase": phase, "reason": reason}},
     }
+
+
+@pytest.mark.parametrize("phase", ["before_menu", "before_click"])
+async def test_transient_foreground_loss_rechecks_same_target_once(phase):
+    observed = await _observe_detach("temporary", phase)
+    assert observed == {"clicks": 1, "menuReads": 1, "result": {"detached": True}}

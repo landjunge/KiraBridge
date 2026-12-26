@@ -74,7 +74,7 @@ const commands=items[0].menus()[0].menuItems().filter(m=>
  m.attributes.byName("AXMenuItemCmdChar").value()==="T" &&
  m.attributes.byName("AXMenuItemCmdModifiers").value()===0);
 if(commands.length!==1 || !commands[0].enabled())throw Error("New Tab action ambiguous");
-checkTargetIdentity();checkFocus();
+checkTargetIdentity();checkFocus(true);checkTargetIdentity();checkFocus();
 commands[0].click();
 // Terminal rebuilds AX objects asynchronously. Repeat only observations,
  // never the menu action. Keep the first discovered new identity pinned.

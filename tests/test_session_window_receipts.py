@@ -36,7 +36,9 @@ async def test_window_creation_receipt_is_durable_before_unknown_without_replay(
     }
     calls = []
 
-    async def opened_then_unknown(principal, args, *, task_id, on_created):
+    async def opened_then_unknown(principal, args, *, task_id, on_created, before_open=None):
+        if before_open is not None:
+            await before_open()
         calls.append(task_id)
         await on_created(receipt)
         raise UncertainExecution("visible_window_unknown", "Created; physical proof unavailable")
@@ -79,7 +81,9 @@ async def test_pending_session_handle_is_unknown_not_completed(bridge, config, m
     pending = {"tty": "/dev/ttys099", "session_handle_pending": True, "agent_processed": False}
     calls = []
 
-    async def pending_open(principal, args, *, task_id, on_created):
+    async def pending_open(principal, args, *, task_id, on_created, before_open=None):
+        if before_open is not None:
+            await before_open()
         calls.append(task_id)
         return pending
 
@@ -100,5 +104,32 @@ async def test_pending_session_handle_is_unknown_not_completed(bridge, config, m
         states = [event["state"] for event in bridge.events("local", value.task_id)["events"]]
         assert states[-1] == "unknown" and "completed" not in states
         assert calls == [value.task_id]
+    finally:
+        await bridge.tasks.stop()
+
+
+async def test_profile_rejection_precedes_window_dispatch(bridge, config, monkeypatch):
+    from kirabridge.bridge_core.models import BridgeError
+
+    monkeypatch.setattr(bridge, "platform_operation", lambda *args: None)
+    bridge.tasks.preflight = None
+    config.principals["local"].capabilities.append("session.inspect")
+
+    def ambiguous(*args, **kwargs):
+        raise BridgeError("visible_target_ambiguous", "multiple profiles")
+
+    monkeypatch.setattr(bridge.sessions, "_started_agent", ambiguous)
+    value = request("session.open", {"cwd": config.principals["local"].roots[0]})
+    submit(bridge, value)
+    await bridge.tasks.start()
+    try:
+        final = await bridge.tasks.wait("local", value.task_id)
+        assert final["state"] == "failed"
+        assert final["error"]["code"] == "visible_target_ambiguous"
+        assert final["evidence"]["terminal_input_attempted"] is False
+        assert final["evidence"]["automatic_retry"] is False
+        assert not bridge.store.db.execute(
+            "SELECT 1 FROM window_dispatches WHERE task_id=?", (value.task_id,)
+        ).fetchone()
     finally:
         await bridge.tasks.stop()

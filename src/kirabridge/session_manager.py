@@ -1853,13 +1853,26 @@ class SessionManager:
             raise error from cause
         return {**opened, "command_submitted": True}
 
-    def _started_agent(self, argv):
+    def _started_agent(self, argv, *, tab_agents=()):
         """Resolve a configured CLI only from the actual launch executable (argv[0])."""
         if not argv:
             return None
         agents, _ = self.agent_registry()
         matches = profiles_for_executable(argv[0], agents)
         if len(matches) > 1:
+            # A native tab launches the CLI, not an existing "local" binding.
+            # Only the identical, jointly authorized Claude aliases describe
+            # the same command. Distinct profiles still need an explicit grant.
+            if (
+                sys.platform == "darwin"
+                and set(matches) == {"claude", "local"}
+                and set(matches).issubset(tab_agents)
+                and agents["claude"].kind == "claude_code"
+                and agents["claude"] == agents["local"]
+                and agents["claude"].executable == argv[0]
+                and Path(argv[0]).name == "claude"
+            ):
+                return "claude"
             raise BridgeError(
                 "visible_target_ambiguous", "Executable maps to multiple CLI profiles"
             )
@@ -2006,7 +2019,16 @@ class SessionManager:
             return None
         return None
 
-    async def open(self, principal, args, *, task_id=None, on_created=None, on_agent_observed=None):
+    async def open(
+        self,
+        principal,
+        args,
+        *,
+        task_id=None,
+        on_created=None,
+        on_agent_observed=None,
+        before_open=None,
+    ):
         policy = self.authorization.principal(principal, "session.open")
         self.authorization.principal(principal, "terminal.execute")
         self.authorization.validate_window(principal, task_id, args)
@@ -2027,7 +2049,7 @@ class SessionManager:
         launched_agent = (
             self._selected_launch_profile(principal, args, argv)
             if selected_profile
-            else self._started_agent(argv)
+            else self._started_agent(argv, tab_agents=policy.agents if args.tab_of and argv else ())
         )
         command_submitted = False
         command = "cd -- " + shlex.quote(cwd)
@@ -2053,6 +2075,10 @@ class SessionManager:
                     principal, args.tab_of.pane_id, args.tab_of.expected_pid
                 )
                 self.require_current_catalog(parent["pane_id"])
+            # All profile and parent checks are read-only. Mark dispatch only
+            # once we have a concrete launch and are about to consume its grant.
+            if before_open is not None:
+                await before_open()
             self.authorization.check_window(principal, task_id, args)
             if sys.platform.startswith("linux"):
                 return await self._open_owned_linux(principal, task_id, cwd, argv)

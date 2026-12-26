@@ -1284,7 +1284,9 @@ class Bridge:
 
             from kirabridge.session_identity import launch_agent, record_launch
 
-            await running({"evidence_type": "session_open_dispatch"})
+            async def begin_open():
+                await running({"evidence_type": "session_open_dispatch"})
+
             issued_agent = launch_agent(self.store, task, self.config.data_dir)
 
             def remember_launch(agent, generation):
@@ -1309,6 +1311,7 @@ class Bridge:
                 args,
                 task_id=task["id"],
                 on_created=session_window_created,
+                before_open=begin_open,
                 **({"on_agent_observed": remember_launch} if issued_agent else {}),
             )
         if operation == "agent.execute":

@@ -170,3 +170,50 @@ async def test_real_dispatch_bound_to_claude_dialog(key_visible, monkeypatch):  
     assert calls == ["down"]
     assert result["navigation_observed"] and result["selected_option"] == ALLOW
     assert not result["return_sent"]
+
+
+FOLDER = (
+    "─" * 80 + "\n Trust this folder?\n\n /Users/test/Project 1\n\n"
+    " Files here can run code without asking.\n"
+    " Learn more: https://code.claude.com/docs/en/permissions\n\n"
+    " ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel\n"
+)
+TRUST_SELECTED = FOLDER.replace("❯ No", "  No").replace("   Yes", " ❯ Yes")
+
+
+def test_complete_folder_menu_only():
+    assert parse(FOLDER).selected == 0
+    assert parse(TRUST_SELECTED).selected == 1
+    for changed in (
+        FOLDER.replace("/Users/test", "relative"),
+        FOLDER.replace("without asking", "later"),
+        FOLDER.replace("No, exit", "No"),
+        FOLDER.replace("   Yes", " ❯ Yes"),
+        FOLDER + "❯ new draft",
+    ):
+        assert parse(changed) is None
+
+
+@pytest.mark.asyncio
+async def test_folder_navigation_binds_path_and_never_grants_trust():
+    request = args(expected_dialog_title="Trust this folder?", expected_dialog_option="No, exit")
+    for changed in (False, True):
+        bridge = fake(TRUST_SELECTED.replace("Project 1", "Other") if changed else TRUST_SELECTED)
+        call = execute_dialog(
+            bridge,
+            {"principal": "chatgpt", "id": "folder"},
+            request,
+            None,
+            FOLDER,
+            AsyncMock(),
+            AsyncMock(),
+        )
+        if changed:
+            with pytest.raises(UncertainExecution):
+                await call
+        else:
+            result = await call
+            assert result["navigation_observed"] and not result["submitted"]
+            assert not result["return_sent"]
+        bridge.sessions.return_key.assert_awaited_once()
+        assert bridge.sessions.return_key.await_args.kwargs["expected_screen"] == FOLDER

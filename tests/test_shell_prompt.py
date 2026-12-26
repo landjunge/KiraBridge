@@ -44,6 +44,24 @@ def test_known_empty_prompts(screen):
 
 
 @pytest.mark.parametrize(
+    ("previous", "output", "padding", "draft", "ready"),
+    [
+        ("user@mac ~ % /usr/bin/printf CHECK=%s 42", "CHECK=42", 56, "", True),
+        ("", "CHECK=42", 56, "", False),
+        ("user@mac repo % printf hello", "hello", 56, "", False),
+        ("user@mac ~ % ", "hello", 56, "", False),
+        ("user@mac ~ % printf hello", "hello", 1, "", False),
+        ("user@mac ~ % printf hello", "hello", 56, " ", False),
+        ("user@mac ~ % printf hello", "hello", 56, "pending", False),
+        ("user@mac ~ % printf hello", "user@mac ~ % echo", 56, "", False),
+    ],
+)
+def test_mac_prompt_after_unterminated_output(previous, output, padding, draft, ready):
+    screen = f"{previous}\n{output}%{' ' * padding}user@mac ~ % {draft}\n\n"
+    assert empty_shell_prompt(screen) is ready
+
+
+@pytest.mark.parametrize(
     "screen",
     [
         "➜  ~ echo harmless ",

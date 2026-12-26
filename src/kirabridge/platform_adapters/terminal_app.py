@@ -1459,11 +1459,27 @@ class TerminalAppTransport:
             }
             function members(rows, rect) {
                 const group = rows.filter(r => r.rect === rect);
-                guard(expected.count > 1 && group.length === expected.count &&
-                    Math.min(...group.map(r => r.id)) === expected.group);
+                // Completed neighbors can retain the same device as a live
+                // sibling. Only the addressed TTY must be globally unique.
+                guard(expected.count > 1 && group.length >= expected.count &&
+                    group.some(r => r.id === expected.group) &&
+                    rows.filter(r => r.ttys.includes(expected.tty)).length === 1);
                 guard(group.every(r => r.ttys.length === 1 &&
-                    /^\/dev\/ttys[0-9]+$/.test(r.ttys[0]) &&
-                    rows.filter(s => s.ttys.includes(r.ttys[0])).length === 1));
+                    /^\/dev\/ttys[0-9]+$/.test(r.ttys[0])));
+                let live = group;
+                if (group.length > expected.count) {
+                    live = group.filter(r => {
+                        if (r.id === expected.id ||
+                            !rows.some(s => s.id !== r.id && s.ttys.includes(r.ttys[0])))
+                            return true;
+                        const peer = app.windows.byId(r.id).tabs()[0];
+                        return peer.busy() !== false || peer.tty() !== r.ttys[0] ||
+                            !/^\[(Prozess beendet|Process completed)\]$/.test(
+                                peer.contents().trimEnd().split('\n').pop());
+                    });
+                }
+                guard(live.length === expected.count &&
+                    Math.min(...live.map(r => r.id)) === expected.group);
                 return group.map(r => [r.id, r.ttys[0]]).sort((a,b) => a[0]-b[0]);
             }
             function verifyPhysicalGroup(rect) {
@@ -1475,7 +1491,7 @@ class TerminalAppTransport:
                 const groups = w.uiElements().filter(e => e.role() === "AXTabGroup");
                 guard(groups.length === 1);
                 const radios = groups[0].uiElements().filter(e => e.role() === "AXRadioButton");
-                guard(radios.length === expected.count &&
+                guard(radios.length === initial.length &&
                     radios.filter(r => r.value() === true).length === 1);
                 guard(bounds(app.windows()[0]) === rect && app.windows()[0].frontmost());
             }
@@ -1853,9 +1869,18 @@ if(owners.length!==1||owners[0].bundleIdentifier()!=='com.apple.Terminal')
  throw Error('Created Terminal owner changed');
 const owner=owners[0];
 function named(item){try{return item.name();}catch(error){return '';}}
-function focusFailure(phase){
+function focusFailure(phase,settle=true){
  const ws=app.windows(), foreground=owner.frontmost();
  let reason;
+ // A transient AX foreground loss may settle. Never activate Terminal,
+ // reselect a tab, or repeat the menu click.
+ if(settle && foreground===false && ws.length && ws[0].id()===__WINDOW__ &&
+    ws[0].selectedTab().tty()===__TTY__){
+  delay(0.25);
+  checkCreatedTab();
+  if(!receiptTagMatches())throw Error('Created terminal tag changed');
+  return focusFailure(phase,false);
+ }
  if(foreground!==true){
   reason=foreground===false?'terminal_not_frontmost':'terminal_frontmost_unavailable';
  }else if(!ws.length){

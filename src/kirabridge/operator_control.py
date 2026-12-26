@@ -1178,15 +1178,25 @@ class OperatorControl:
             await self.service_action(
                 "bridge", "start", "doctor-core-" + secrets.token_hex(6), installed_only=True
             )
-            repaired.append(("KiraBridge – Start angefordert", "KiraBridge – start requested"))
-            for _ in range(20):
+            # A cold daemon may answer before its dispatcher starts. Only
+            # repeat the read-only health check, never the start request.
+            for attempt in range(20):
+                if attempt:
+                    await asyncio.sleep(0.5)
                 try:
-                    await self.rpc("bridge_health", timeout=2)
+                    health = await self.rpc("bridge_health", timeout=2)
+                except (BridgeError, TimeoutError):
+                    continue
+                if health.get("dispatcher_active") is True and not health.get("error"):
+                    repaired.append(
+                        ("KiraBridge – Dispatcher aktiv", "KiraBridge – dispatcher active")
+                    )
                     break
-                except BridgeError:
-                    await asyncio.sleep(0.2)
             else:
-                raise BridgeError("service_start_pending", "KiraBridge antwortet noch nicht")
+                raise BridgeError(
+                    "service_start_pending",
+                    "KiraBridge-Start angefordert. Aktiver Dispatcher noch nicht bestätigt.",
+                )
         if self._doctor_can_recover(maintenance, snapshot, checks, candidates, login):
             if await self.operations.recover():
                 repaired.append(

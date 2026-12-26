@@ -1,4 +1,4 @@
-"""One explicitly selected key on the captured Claude app-access menu.
+"""One explicitly selected key on the captured Claude access or folder menu.
 
 This never chooses an approval. Navigation and confirmation are separate requests,
 scoped to the current native tab, agent, title, selected option and full observation.
@@ -14,6 +14,12 @@ from kirabridge.cli_adapters._legacy_readiness import display_text
 _FOOTER = "enter to confirm · esc to cancel"
 _DENY = "Deny, and tell Claude what to do differently"
 _ALLOW = re.compile(r"Allow for this session \([1-9][0-9]* apps?\)")
+_FOLDER = "Trust this folder?"
+_FOLDER_OPTIONS = ("No, exit", "Yes, I trust this folder")
+_FOLDER_DETAILS = (
+    "Files here can run code without asking.",
+    "Learn more: https://code.claude.com/docs/en/permissions",
+)
 _TITLE = re.compile(r"Claude wants to use [^\n]{1,120}")
 
 
@@ -30,7 +36,7 @@ def parse(raw: str) -> Dialog | None:
     rows = [line.strip() for line in text.splitlines() if line.strip()]
     if unknown or len(rows) < 7 or rows[-1] != _FOOTER:
         return None
-    headings = [i for i, row in enumerate(rows[:-3]) if _TITLE.fullmatch(row)]
+    headings = [i for i, row in enumerate(rows[:-3]) if row == _FOLDER or _TITLE.fullmatch(row)]
     if not headings:
         return None
     h = headings[-1]
@@ -38,14 +44,25 @@ def parse(raw: str) -> Dialog | None:
     if h == 0 or not re.fullmatch(r"─{3,}", rows[h - 1]):
         return None
     body = tuple(rows[h + 1 : -3])
-    if not any(row.startswith("◉ ") for row in body) or not any(
-        row.startswith("Claude works in these apps in the background") for row in body
-    ):
-        return None
     choices = rows[-3:-1]
     selected = [i for i, row in enumerate(choices) if row.startswith("❯ ")]
     options = tuple(row.removeprefix("❯ ") for row in choices)
-    if len(selected) != 1 or options[0] != _DENY or not _ALLOW.fullmatch(options[1]):
+    if len(selected) != 1:
+        return None
+    if rows[h] == _FOLDER:
+        # Keep the entire folder in the identity checked after navigation.
+        if (
+            len(body) != 3
+            or not body[0].startswith("/")
+            or body[1:] != _FOLDER_DETAILS
+            or options != _FOLDER_OPTIONS
+        ):
+            return None
+    elif not any(row.startswith("◉ ") for row in body) or not any(
+        row.startswith("Claude works in these apps in the background") for row in body
+    ):
+        return None
+    elif options[0] != _DENY or not _ALLOW.fullmatch(options[1]):
         return None
     return Dialog(rows[h], body, options, selected[0])
 

@@ -22,6 +22,7 @@ def manager_for_open(tmp_path, rows):
         roots=[str(tmp_path)],
         terminal_roots=[str(tmp_path)],
         executables=[sys.executable],
+        agents=[],
         allow_any_executable=False,
     )
     authorization = SimpleNamespace(
@@ -536,3 +537,60 @@ async def test_tab_argv_only_runs_in_confirmed_child(
     assert call.args[0] == child and call.args[1].endswith("'a b'")
     assert call.kwargs["tab_receipt"] == receipt and call.kwargs["require_physical_visibility"]
     native.open.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "change", ["identical", "model", "kind", "third", "only_local", "only_claude", "window"]
+)
+async def test_claude_tab_alias_resolves_only_for_identical_authorized_profiles(
+    tmp_path, native_session_platform, monkeypatch, change
+):
+    executable = tmp_path / "claude"
+    executable.symlink_to(sys.executable)
+    profile = AgentConfig(kind="claude_code", executable=str(executable))
+    profiles = {"local": profile.model_copy(), "claude": profile}
+    if change == "model":
+        profiles["local"].model = "other"
+    elif change == "kind":
+        profiles["local"].kind = "codex"
+    elif change == "third":
+        profiles["third"] = profile.model_copy()
+    parent = dict(
+        row(window=111, pid=777), pane_id="terminal:111:ttys003", tty="/dev/ttys003", window_id=111
+    )
+    child = row(window_id=123)
+    process = {"pid": 901, "ppid": 345, "name": "claude", "image": str(executable)}
+    started = {**child, "processes": [process]}
+    manager, native, auth = manager_for_open(tmp_path, [parent])
+    auth.principal.return_value.agents = (
+        [change.removeprefix("only_")] if change.startswith("only_") else list(profiles)
+    )
+    original = {"local": object()}
+    manager.agent_registry = lambda: (profiles, original)
+    binding = AsyncMock(return_value={"state": "unbound"})
+    manager.ports = replace(manager.ports, agent_started=binding)
+    native.available = True
+    native.catalog.side_effect = [[parent], [parent, child], [parent, started]]
+    opened = AsyncMock(return_value={**child, "tab_of": parent["pane_id"]})
+    monkeypatch.setattr("kirabridge.platform_adapters.macos.terminal_tab.open_tab", opened)
+    args = SessionOpen(
+        cwd=str(tmp_path),
+        tab_of=None if change == "window" else {"pane_id": parent["pane_id"], "expected_pid": 777},
+        argv=[str(executable), "one message"],
+    )
+    if change != "identical":
+        with pytest.raises(BridgeError) as error:
+            await manager.open("chatgpt", args, task_id="alias-refused")
+        assert error.value.code == "visible_target_ambiguous"
+        opened.assert_not_awaited()
+        native.open.assert_not_awaited()
+        native.send_confirmed.assert_not_awaited()
+        binding.assert_not_awaited()
+        return
+    result = await manager.open("chatgpt", args, task_id="alias-child")
+    assert result["pane_id"] == child["pane_id"] and result["agent_pid"] == 901
+    opened.assert_awaited_once()
+    native.send_confirmed.assert_awaited_once()
+    assert native.send_confirmed.await_args.args[0] == child
+    assert native.send_confirmed.await_args.args[1] == f"{executable} 'one message'"
+    binding.assert_awaited_once_with("chatgpt", "claude", {**started, "agent_pid": 901})

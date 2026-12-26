@@ -3,6 +3,7 @@
 import re
 
 _CONTROLLED = "KiraBridge visible % "
+_MAC_PROMPT = r"[\w.-]+@[\w.-]+ [^\s%$#]{1,240} % "
 _ARROW = (
     r"➜  [^\s\x7f-\x9f]{1,240} "
     r"(?:git:\([A-Za-z0-9_./-]{1,240}\) (?:✗ )?)?"
@@ -27,7 +28,8 @@ def empty_shell_prompt(text):
     # is not an invitation to press Return or clear somebody else's input.
     if re.search(r"[\x00-\x08\x0b-\x1f\x7f]", text):
         return False
-    line = text.rstrip("\n").split("\n")[-1].rstrip("\r")
+    history, _, line = text.rstrip("\n").rpartition("\n")
+    line = line.rstrip("\r")
     controlled = line.find(_CONTROLLED)
     if controlled >= 0:
         # The first marker is the current prompt. A copied marker later in a
@@ -48,6 +50,14 @@ def empty_shell_prompt(text):
     # After an alternate-screen CLI exits, Terminal may retain blank cells,
     # zsh's PROMPT_SP marker and the default macOS prompt on a single row.
     # No text before the marker or padding after the prompt is admissible.
-    if re.fullmatch(r" {1,4096}% {2,4096}[\w.-]+@[\w.-]+ [^\s%$#]{1,240} % ", line):
+    if re.fullmatch(r" {1,4096}% {2,4096}" + _MAC_PROMPT, line):
         return True
+    # A newline-free result (e.g. printf) can share the next prompt's
+    # row. Require one output token, PROMPT_SP padding and the same prompt
+    # on the preceding command line. Never skip a prompt or a typed draft.
+    match = re.fullmatch(r"[^\s%$#]{1,4096}% {2,4096}(" + _MAC_PROMPT + ")", line)
+    if match:
+        previous = history.rpartition("\n")[2]
+        prompt = match.group(1)
+        return previous.startswith(prompt) and bool(previous[len(prompt) :].strip())
     return bool(re.fullmatch(r"[^\n%$#]{1,240}[%$#] ", line))
