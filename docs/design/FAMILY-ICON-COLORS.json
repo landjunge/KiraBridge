@@ -1,0 +1,21 @@
+{
+  "schema": "kirabridge-family-icon-colors-v1",
+  "approved": "2026-12-26",
+  "canonical": "https://github.com/landjunge/KiraBridge-Family/blob/main/docs/design/ICON-COLORS.json",
+  "design": "https://github.com/landjunge/KiraBridge-Family/blob/main/docs/ICON-DESIGN.md",
+  "rule": "Use these exact values for new assets; existing approved core raster icons and wordmarks remain authoritative and unchanged. Do not silently substitute or infer colors from names.",
+  "commonWordmark": {
+    "darkNeutral": "#ffffff",
+    "lightNeutral": "#17191f",
+    "lightAccentOutline": "#17191f"
+  },
+  "product": {
+    "name": "KiraBridge",
+    "repository": "KiraBridge",
+    "line": "core",
+    "brandAccent": "#fc63ad",
+    "wordmarkAccent": "#fc63ad",
+    "frameColor": "#fc63ad",
+    "iconColorSource": "Approved original dark PNG; preserve exact image pixels. Listed brand/frame values are metadata, not permission to recolor the original."
+  }
+}
