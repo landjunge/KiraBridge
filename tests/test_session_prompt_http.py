@@ -150,8 +150,10 @@ def test_pending_approval_and_unknown_input_are_not_confirmation():
 async def test_chatgpt_tool_search(chat_client, key_visible, http_bridge, tmp_path, monkeypatch):
     from test_appcard_run import finder_card
     from test_appcard_search import install
+    from test_macos_provider import provider
 
     from kirabridge.appcards import runtime
+    from kirabridge.platform_adapters.linux.provider import LinuxProvider
 
     card = finder_card()
     card["actions"].append(
@@ -174,7 +176,7 @@ async def test_chatgpt_tool_search(chat_client, key_visible, http_bridge, tmp_pa
     install(tmp_path, monkeypatch, card)
     monkeypatch.setattr(runtime, "ranked", lambda item: pytest.fail("No host probes"))
     bridge, *_ = key_visible
-    monkeypatch.setitem(bridge.macos.capability_probe.facts, "platform", "darwin")
+    monkeypatch.setattr(bridge, "macos", provider())
     policy = bridge.config.principals["chatgpt"]
     policy.capabilities.extend(["accessibility.action", "process.inspect"])
     policy.permission_level = "medium"
@@ -215,7 +217,9 @@ async def test_chatgpt_tool_search(chat_client, key_visible, http_bridge, tmp_pa
             assert route["permission_decision"]["approval_required"]
             assert route["route"]["tool"] == "action_request"
         policy.permission_level = "medium"
-        monkeypatch.setitem(bridge.macos.capability_probe.facts, "platform", "linux")
+        linux = LinuxProvider(owned_terminal=bridge.sessions.linux)
+        linux.capability_probe.facts["platform"] = "linux"
+        monkeypatch.setattr(bridge, "macos", linux)
         assert all(
             hit.get("route", {}).get("tool") != "session_prompt"
             for hit in await search("Terminal Agent Prompt senden")
