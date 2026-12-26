@@ -29,6 +29,12 @@ jobs:
         include:
           - part: windows and focus
             tests: tests/test_windows_desktop.py tests/test_windows_browser.py
+          - part: screen at 150 %
+            tests: tests/test_windows_desktop.py
+            scale: '1.5'
+          - part: installed Google Chrome
+            tests: tests/test_windows_desktop.py tests/test_chrome_tabs.py
+            chrome: installed
           - part: overlay in Chrome
             tests: tests/test_chrome_overlay.py
           - part: several tabs
@@ -41,6 +47,8 @@ jobs:
       PYTHONNOUSERSITE: '1'
       PYTHONDONTWRITEBYTECODE: '1'
       KIRABRIDGE_TEST_HEADED: '1'
+      KIRABRIDGE_TEST_SCALE: ${{ matrix.scale }}
+      KIRABRIDGE_TEST_CHROME: ${{ matrix.chrome }}
       KIRABRIDGE_TEST_EVIDENCE: ${{ github.workspace }}\belege
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

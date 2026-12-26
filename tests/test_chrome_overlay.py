@@ -18,7 +18,6 @@ from test_browser_cards import AD, needs_browser, png
 from kirabridge.browser import line, service, surface
 from kirabridge.browser.kleinanzeigen import Kleinanzeigen
 
-
 # For computers made for the test: the installed Google Chrome, and another scale of the screen.
 INSTALLED = os.environ.get("KIRABRIDGE_TEST_CHROME") == "installed"
 SCALE = os.environ.get("KIRABRIDGE_TEST_SCALE", "")

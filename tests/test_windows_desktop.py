@@ -18,7 +18,7 @@ if sys.platform != "win32":
 
 sys.path.insert(0, str(Path(__file__).parent))
 from test_browser_cards import AD, needs_browser
-from test_chrome_overlay import chrome, new_draft  # noqa: F401 - the fixture
+from test_chrome_overlay import SCALE, chrome, new_draft  # noqa: F401 - the fixture
 
 from kirabridge.browser import line
 from kirabridge.browser.native import FRAME
@@ -188,11 +188,12 @@ async def test_window_states_and_places_as_windows_sees_them(chrome):  # noqa: F
         told = (real["minimized"], real["maximized"] and not real["minimized"])
         assert reply["erreicht"] and reply["zustand"] == state, reply
         assert told == (state == "minimiert", state == "maximiert")
-    reply = await chrome.ok("browser.fenster", lage={"x": 40, "y": 30, "breite": 900, "hoehe": 640})
+    reply = await chrome.ok("browser.fenster", lage={"x": 20, "y": 10, "breite": 640, "hoehe": 440})
     assert reply["erreicht"], reply
-    scale = ctypes.windll.user32.GetDpiForWindow(int(of_browser()["target"]["hwnd"])) / 96
+    system = ctypes.windll.user32.GetDpiForWindow(int(of_browser()["target"]["hwnd"])) / 96
+    scale = float(SCALE or system)
     real = of_browser()["rect"]
-    wanted = {"x": 40, "y": 30, "width": 900, "height": 640}
+    wanted = {"x": 20, "y": 10, "width": 640, "height": 440}
     assert all(abs(real[k] - v * scale) <= 3 for k, v in wanted.items()), (real, scale)
     note("Fenster verschoben", windows=real, skalierung=scale)
     await chrome.refused("angaben_falsch", "browser.fenster", lage={"breite": 10})
