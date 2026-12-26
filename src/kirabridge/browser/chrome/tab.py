@@ -297,8 +297,45 @@ class ChromeTab(Browser):
         return await self.call("surface")
 
     async def geometry(self) -> dict:
-        page = await self.call("geometry")
-        return {**page, **await self.link.ask("fenster", tab=self.page().id)}
+        view = {**await self.call("geometry"), **await self.frame()}
+        if self.native:
+            scale = view["dpr"] / (view.get("zoom") or 1)
+            title = view.get("titel") or self.page().name
+            view["nativ"] = await self.of_system("place", title, view.get("fenster"), scale)
+        return view
+
+    # ---- windows ----
+    async def frame(self) -> dict:
+        return await self.link.ask("fenster", tab=self.page().id)
+
+    async def bring(self, page) -> dict | None:
+        """Chrome shows the tab; on Windows the system then says whether it is really in front."""
+        shown = await self.link.ask("zeigen", tab=page.id)
+        title = shown["titel"] if isinstance(shown, dict) else page.name
+        return await self.of_system("lift", title)
+
+    async def window(self, action: str, place: dict) -> dict:
+        tab, states = self.page(), {"minimized": "minimiert", "maximized": "maximiert"}
+        await self.frame()  # a tab that is off is not moved either
+        shown = await self.bring(tab) if action == "vorn" else None
+        if place or action not in ("vorn", "stand"):
+            wanted = {v: k for k, v in states.items()}.get(action, "normal")
+            await self.link.ask("fenster_setzen", tab=tab.id, zustand=wanted, lage=place)
+        last, end = None, time.monotonic() + 4
+        while True:
+            now = await self.frame()
+            if now == last or time.monotonic() > end:
+                break
+            last = now
+            await asyncio.sleep(0.25)
+        front = shown["fokus"] if shown else now["im_vordergrund"]
+        return {
+            "zustand": states.get(now["zustand"], now["zustand"]),
+            "fenster": now["fenster"],
+            "vorn": front,
+            **({"sichtbar": shown["sichtbar"]} if shown else {}),
+            "einheit": "Punkte von Chrome",
+        }
 
     async def element(self, code: str):
         code = code.strip()
@@ -406,6 +443,7 @@ class ChromeTab(Browser):
                 "stil": STYLE,
             },
         )
+        self.shown = await self.of_system("lift", f"KiraBridge: {page['title']}")
         return key
 
     async def show_page(self, page: dict, picture: Path) -> str:

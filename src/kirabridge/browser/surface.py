@@ -184,6 +184,12 @@ def on_screen(view: dict, frame: dict | None = None) -> dict:
 
     Screen places are in the points the system uses for windows; ``pixel`` is what one of them
     is in physical pixels. A frame of the window service, if given, has to agree."""
+    if view.get("aktiv") is False:
+        return {"sicher": "unbekannt", "grund": "Der Tab liegt hinter einem anderen"}
+    if view.get("zustand") == "minimized":
+        return {"sicher": "unbekannt", "grund": "Das Fenster ist minimiert"}
+    if "nativ" in view:
+        return on_windows(view, frame)
     zoom, window = view.get("zoom"), view.get("fenster")
     if not zoom or not window:
         return {"sicher": "unbekannt", "grund": "Fenster nicht bekannt"}
@@ -212,6 +218,36 @@ def on_screen(view: dict, frame: dict | None = None) -> dict:
     if sure == "unbekannt":
         result["grund"] = "Neben der Seite liegt eine Leiste. Maus einmal über die Seite bewegen."
     return result
+
+
+def on_windows(view: dict, frame: dict | None) -> dict:
+    """The same where Windows names the place of the page itself, in real pixels. Chrome's own
+    numbers are in points there, scaled anew on every monitor."""
+    unknown = {"sicher": "unbekannt"}
+    if not (known := view["nativ"]):
+        return {**unknown, "grund": "Windows nennt kein eindeutiges Fenster zu dieser Seite"}
+    window, page = known["fenster"], known["seite"]
+    if not page:
+        return {**unknown, "grund": "Das Fenster ist minimiert"}
+    if frame and max(abs(frame[k] - window[k]) for k in ("x", "y", "breite", "hoehe")) > 2:
+        return {
+            **unknown,
+            "grund": "Window-Service und Windows nennen verschiedene Fenster",
+            "windows": window,
+            "window_service": frame,
+        }
+    if abs(page["breite"] - view["breite"] * view["dpr"]) > 2 * view["dpr"] + 1:
+        return {**unknown, "grund": "Die Seite ist auf dem Bildschirm anders groß als gemeldet"}
+    return {
+        "sicher": "gemessen",
+        "x": page["x"],
+        "y": page["y"],
+        "faktor": round(view["dpr"], 4),
+        "pixel": 1,
+        "einheit": "Bildschirmpixel",
+        "bildschirm": view.get("bildschirm"),
+        "window_service": "stimmt überein" if frame else "nicht angegeben",
+    }
 
 
 def place(entry: dict, view: dict, screen: dict) -> dict:

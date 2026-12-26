@@ -35,6 +35,8 @@ async def execute_browser_card(args: BrowserCardInput, scope, running) -> dict:
 
 
 async def from_command_line(args) -> dict:
+    if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # else a smiley in an ad ends the answer
     if args.card == "chrome.einrichten":
         from .chrome.setup import set_up
         from .store import Refused
@@ -45,7 +47,7 @@ async def from_command_line(args) -> dict:
             return exc.reply()
     source = args.params
     if source == "-":
-        source = sys.stdin.read()
+        source = sys.stdin.buffer.read().decode("utf-8")
     elif source.startswith("@"):
         source = Path(source[1:]).read_text("utf-8")
     try:

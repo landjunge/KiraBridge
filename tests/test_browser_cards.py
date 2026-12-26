@@ -531,7 +531,7 @@ async def test_chatgpt_uses_the_cards_through_mcp(tmp_path, site, monkeypatch):
 
     from kirabridge.bridge_core.bridge import INPUTS, Bridge
     from kirabridge.bridge_core.config import Config, PrincipalConfig
-    from kirabridge.browser import service
+    from kirabridge.browser import line, service
     from kirabridge.mcp_gateway.server import create_server
 
     home = tmp_path / "home"
@@ -579,7 +579,7 @@ async def test_chatgpt_uses_the_cards_through_mcp(tmp_path, site, monkeypatch):
             assert opened["result"]["seite"] == "Meine Anzeigen", opened
             assert (await call("dienst.beenden"))["result"]["ok"]
         await asyncio.wait_for(serving, 10)
-        assert not service.socket_path(home).exists()
+        assert not line.offered(line.address(home))
     finally:
         await bridge.tasks.stop()
         bridge.store.close()

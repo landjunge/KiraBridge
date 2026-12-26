@@ -75,6 +75,7 @@ class Releases:
             "until": time.monotonic() + VALID,
             "result": None,
             "site": self.browser.active,
+            "seen": None,
         }
         self.items[item["id"]] = item
 
@@ -89,6 +90,7 @@ class Releases:
             decided,
             lambda: self._shut(item),
         )
+        item["seen"], self.browser.shown = self.browser.shown, None
         return self.state(item["id"])
 
     @staticmethod
@@ -112,7 +114,7 @@ class Releases:
                     await self.browser.hold(item["site"])
                     if site := self.browser.active:
                         with contextlib.suppress(Exception):
-                            await site.bring_to_front()
+                            await self.browser.bring(site)
                     item["result"] = await action()
                 except Refused as exc:
                     item["result"] = exc.reply()
@@ -147,6 +149,10 @@ class Releases:
                 "Noch nichts geschehen. Der Mensch entscheidet per Klick im KiraBridge-Browser. "
                 "Danach freigabe.stand abfragen."
             )
+            if item["seen"] and not item["seen"]["sichtbar"]:
+                reply["hinweis"] += (
+                    " Das Fenster liegt hinter anderen: Der Mensch öffnet es über die Taskleiste."
+                )
         if item["result"]:
             reply["ergebnis"] = item["result"]
         return reply

@@ -2,7 +2,9 @@
 site. A test opens the extension's own small window and clicks its switch, as the person does."""
 
 import asyncio
+import contextlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -13,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent / "fixtures"))
 from classifieds_site import Site
 from test_browser_cards import AD, needs_browser, png
 
-from kirabridge.browser import service, surface
+from kirabridge.browser import line, service, surface
 from kirabridge.browser.kleinanzeigen import Kleinanzeigen
 
 
@@ -77,21 +79,46 @@ class Chrome:
         await self.page.click("text=Alle ablehnen")
 
 
+@contextlib.contextmanager
+def registry():
+    """Where the test browsers look on Windows; the person's own Chrome is not touched."""
+    keys = tuple(
+        rf"Software\{name}\NativeMessagingHosts"
+        for name in ("Chromium", r"Google\Chrome for Testing")
+    )
+    yield keys
+    if sys.platform == "win32":
+        import winreg
+
+        from kirabridge.browser.chrome.setup import NAME
+
+        for key in keys:
+            with contextlib.suppress(OSError):
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, rf"{key}\{NAME}")
+
+
 @pytest.fixture
 async def chrome(tmp_path):
+    with registry() as keys:
+        async for chrome in started(tmp_path, keys):
+            yield chrome
+
+
+async def started(tmp_path, keys):
     from playwright.async_api import async_playwright
 
     from kirabridge.browser.chrome.setup import extension_id, set_up
 
-    site, home, profile = Site(), tmp_path / "home", tmp_path / "profil"
-    made = set_up(home, hosts=profile / "NativeMessagingHosts", base=site.base)
+    # A name as people have it, with everything a start file can stumble over.
+    site, home, profile = Site(), tmp_path / "Zoë & Söhne 100%", tmp_path / "profil"
+    made = set_up(home, hosts=profile / "NativeMessagingHosts", keys=keys, base=site.base)
     folder = made["erweiterung"]
-    manifest = json.loads(Path(folder, "manifest.json").read_text())
+    manifest = json.loads(Path(folder, "manifest.json").read_text("utf-8"))
     async with async_playwright() as p:
         context = await p.chromium.launch_persistent_context(
             str(profile),
             channel="chromium",
-            headless=True,
+            headless="KIRABRIDGE_TEST_HEADED" not in os.environ,
             viewport=None,
             args=[f"--disable-extensions-except={folder}", f"--load-extension={folder}"],
         )
@@ -100,7 +127,7 @@ async def chrome(tmp_path):
         chrome.page = context.pages[0]
         await chrome.page.goto(site.base + "/p-anzeige-aufgeben.html")
         for _ in range(300):
-            if service.socket_path(home, "chrome").exists() and context.service_workers:
+            if line.offered(line.address(home, "chrome")) and context.service_workers:
                 break
             await asyncio.sleep(0.1)
         else:
