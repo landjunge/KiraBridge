@@ -241,3 +241,53 @@ async def test_chatgpt_tool_search(chat_client, key_visible, http_bridge, tmp_pa
         ]
         assert not await search("Auftrag Rückmeldung Status")
         assert not await search("Finder Datei löschen")
+
+
+async def test_late_claude_read_no_replay(chat_client, key_visible, http_bridge, monkeypatch):
+    from test_explicit_cli_edit import claude_frame
+
+    from kirabridge.bridge_core.models import BridgeError
+
+    bridge, endpoint = http_bridge
+    _, transport, row, _ = key_visible
+    configure(bridge, row, "claude")
+    transport["text"] = claude_frame("")
+    calls = []
+
+    async def insert(pane, text, **guards):
+        calls.append(text)
+        transport["text"] = claude_frame(text)
+
+    async def enter(pane, **guards):
+        calls.append("Return")
+        raise BridgeError("session_transport_unavailable", "lost acknowledgement")
+
+    monkeypatch.setattr(bridge.sessions.terminal_app, "insert", insert)
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_return", enter)
+    async with MCPClientPool() as pool:
+        await pool.connect(Peer("chatgpt", url=endpoint, token=chat_client))
+        args = dict(pane_id=row["pane_id"], expected_pid=900)
+        tid = "late-claude"
+        await pool.call(
+            "chatgpt",
+            "session_prompt",
+            dict(
+                args, expected_agent_pid=901, text="Example proof", task_id=tid, idempotency_key=tid
+            ),
+        )
+        task = await bridge.tasks.wait("chatgpt", tid, timeout=8)
+        assert task["state"] == "unknown", task
+        receipt = bridge.task("chatgpt", tid)["prompt_delivery"]
+        assert receipt["follow"]["prompt_task_id"] == tid
+        for screen, expected in [
+            (claude_frame("Example proof"), "still_visible_in_input"),
+            ("❯ Another\n" + claude_frame(""), "unconfirmed"),
+            ("❯ Example proof  \n" + claude_frame(""), "matching_transcript_entry"),
+        ]:
+            transport["text"] = screen
+            result = (
+                await pool.call("chatgpt", "session_read", dict(args, prompt_task_id=tid))
+            ).structuredContent
+            assert result.get("prompt_observation", {}).get("stage") == expected, result
+            assert not result["prompt_observation"]["return_observed"]
+        assert calls == ["Example proof", "Return"]

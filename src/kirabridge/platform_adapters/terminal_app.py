@@ -2024,6 +2024,7 @@ JSON.stringify(detach());
         expected_cwd=None,
         require_physical_visibility=False,
         principal="local",
+        tab_receipt=None,
     ):
         """Check process start time/UID/TTY and empty input in the same native dispatch."""
         if identity.split()[1] != Path(row["tty"]).name:
@@ -2059,6 +2060,14 @@ JSON.stringify(detach());
             if expected_cwd is not None
             else ""
         )
+        if tab_receipt is not None:
+            from .macos.terminal_tab import launch_guard
+
+            if not require_physical_visibility or not expected_cwd:
+                raise BridgeError(
+                    "visible_target_changed", "Tab needs physical and directory proof"
+                )
+            own_boundary = launch_guard(row, tab_receipt)
         if before_transport is not None and not require_physical_visibility:
             await before_transport()
         target = self.native_target(row["pane_id"])
@@ -2102,6 +2111,11 @@ JSON.stringify(detach());
             )
         else:
             screen = focused_result
+        if tab_receipt is not None and any(
+            surface_binding[k] != tab_receipt["physical_window"][k]
+            for k in ("cg_window_id", "owner_pid", "application_start", "tty", "terminal_window_id")
+        ):
+            raise BridgeError("visible_target_changed", "Created tab moved")
         # Tab selection may reflow history or change blank row padding. Accept
         # only the fresh history tail read AFTER that transition in the same
         # focus call. Compare it byte-for-byte later, without another selection
@@ -2247,7 +2261,9 @@ JSON.stringify(detach());
         if key not in {"enter", "escape"} and not queue_key and not dialog_key:
             raise BridgeError("invalid_arguments", "Unsupported bound terminal key")
         code = {"enter": 36, "escape": 53, "tab": 48, "right": 124, "up": 126, "down": 125}[key]
-        await self.native(
+        # Rebuild stale JXA references only while acquiring the keyboard target.
+        # The single key dispatch is outside the observation loop.
+        guards = (
             self.native_focus(pane_id)
             + self.native_write_inventory(pane_id)
             + self.native_identity_guard(identity_guard)
@@ -2256,9 +2272,26 @@ JSON.stringify(detach());
             + self.native_screen_guard(expected_screen, composer_only=composer_only)
             + "\ncheckFocus();"
             + self.native_keyboard_guard()
-            + "\ncheckFocus();\nse.keyCode("
-            + str(code)
-            + "); JSON.stringify({key_sent:true});",
+            + "\ncheckFocus();"
+        )
+        if composer_only == "claude" and key == "enter":
+            guards = (
+                "function acquireKeyboard() {\n"
+                + guards
+                + """
+                return se;
+                }
+                let se;
+                try { se=acquireKeyboard(); }
+                catch(e) {
+                    if(e.errorNumber!==-1728) throw e;
+                    delay(0.04);
+                    se=acquireKeyboard();
+                }
+                """
+            )
+        await self.native(
+            guards + "\nse.keyCode(" + str(code) + "); JSON.stringify({key_sent:true});",
             mutation=True,
         )
 

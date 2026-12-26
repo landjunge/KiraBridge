@@ -1,5 +1,6 @@
 """Explicit native edits are independent of readiness for a new worker assignment."""
 
+import re
 from typing import NamedTuple
 
 from ._legacy_readiness import composer_field, composer_working, display_text, input_view
@@ -72,6 +73,15 @@ def describe_edit(target, raw, binding, observation, allow_interim):
         return
     field, working = edit.field, edit.working
     observation.update(editable=True, draft_present=bool(field), input_active_turn=working)
+    if target == "codex" and re.fullmatch(r"\[Pasted Content [0-9]+ chars?\]", field.strip()):
+        observation["hidden_draft"] = True
+        observation["preserve_draft_route"] = {
+            "tool": "session_open",
+            "tab_of": {"pane_id": binding.pane_id, "expected_pid": binding.expected_pid},
+            "required": ["cwd", "argv", "task_id", "idempotency_key"],
+            "instruction": "Keep this draft untouched. For separate work open a new tab "
+            "with the inherited cwd and permitted CLI argv. Verify the new agent before sending.",
+        }
     if working:
         observation["work_state"] = "working"
     if working and not allow_interim:

@@ -358,3 +358,86 @@ async def test_literal_clipped_never_returns_without_full_native_proof(
         with pytest.raises(UncertainExecution):
             await send(bridge, args)
         assert calls == ["paste", "verify"]
+
+
+@pytest.mark.parametrize("change", ["clock", "draft", "mode", "busy"])
+async def test_guarded_claude_escape(key_visible, monkeypatch, change):  # noqa: F811
+    bridge, transport, row, observed = key_visible
+    configure(bridge, row, "claude")
+    args = await observed("old history" + "\n" * 36 + claude_frame("Example"))
+    args["key"] = "escape"
+    screen = "history" + "\n" * 36 + claude_frame("Other" if change == "draft" else "Example", 7)
+    if change == "mode":
+        screen = screen.replace("auto mode on", "plan mode on")
+    if change == "busy":
+        screen = screen.replace("⏺ Fertig.", "✳ Thinking… (9s · ↓ 2 tokens)")
+    transport["text"] = screen
+    calls = []
+
+    async def press(pane, key, **guards):
+        calls.append(key)
+        assert guards["expected_screen"] == screen
+        transport["text"] = claude_frame("", 8)
+
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_key", press)
+    if change == "clock":
+        result = await send(bridge, args)
+        assert result["navigation_observed"] and not result["submitted"] and calls == ["escape"]
+    else:
+        with pytest.raises(BridgeError):
+            await send(bridge, args)
+        assert not calls
+
+
+async def test_claude_stale_reference_recovers_only_before_return(monkeypatch):
+    import asyncio
+    import json
+    import shutil
+    import subprocess
+
+    from kirabridge.platform_adapters.terminal_app import TerminalAppTransport
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("JS runtime unavailable")
+    t = TerminalAppTransport(asyncio.Lock())
+    for name in (
+        "native_write_inventory",
+        "native_identity_guard",
+        "native_keyboard_guard",
+        "native_screen_guard",
+    ):
+        monkeypatch.setattr(t, name, lambda *a, **k: "")
+    monkeypatch.setattr(
+        t,
+        "native_focus",
+        lambda _: (
+            """
+    function checkFocus(){}
+    if(++reads===1 && failRead)throw {errorNumber:-1728};
+    const se={keyCode(c){keys.push(c);throw {errorNumber:-1728}}};
+    """
+        ),
+    )
+
+    async def native(source, *, mutation):
+        assert mutation
+        for flag, reads in (("true", 2), ("false", 1)):
+            js = (
+                "function delay(){} let failRead="
+                + flag
+                + ",reads=0,keys=[];try{"
+                + source
+                + "}catch(e){} console.log(JSON.stringify([reads,keys]))"
+            )
+            data = await asyncio.to_thread(subprocess.check_output, [node, "-e", js], text=True)
+            assert json.loads(data) == [reads, [36]]
+
+    monkeypatch.setattr(t, "native", native)
+    await t.press_key(
+        "terminal:123:ttys004",
+        "enter",
+        composer_only="claude",
+        expected_screen="draft",
+        identity_guard={1: "a"},
+    )

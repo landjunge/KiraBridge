@@ -640,13 +640,22 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=read)
     async def session_read(
-        pane_id: str, expected_pid: int, ctx: Context, since: str = ""
+        pane_id: str, expected_pid: int, ctx: Context, since: str = "", prompt_task_id: str = ""
     ) -> dict[str, Any]:
-        """Read one terminal without focusing it. Pass since=next_cursor for newer output only."""
+        """Read one terminal without focusing it. Pass since=next_cursor for newer output only.
+        For an uncertain Claude prompt pass prompt_task_id alone with pane_id and expected_pid.
+        A matching transcript entry is read evidence only. Never repeat uncertain input.
+        """
         try:
             arguments = {"pane_id": pane_id, "expected_pid": expected_pid}
             if since:
                 arguments["since"] = since
+            if prompt_task_id:
+                from kirabridge.prompt_receipt import follow_prompt
+
+                if since:
+                    raise BridgeError("invalid_arguments", "Prompt evidence needs a full read")
+                return await follow_prompt(bridge, identity(ctx), prompt_task_id, arguments)
             return await bridge.terminal_queries.execute(identity(ctx), "session.read", arguments)
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}
@@ -2441,9 +2450,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     ) -> dict[str, Any]:
         """Open an owned Linux PTY or native Terminal.app window, preserving existing sessions.
 
-        On macOS use tab_of={pane_id, expected_pid} for a new empty tab in the exact
-        existing window. Supply its inherited cwd, omit argv. Never retry an uncertain tab.
-        Optional argv runs a program in the new window. Read task_get for the resulting
+        On macOS use tab_of={pane_id, expected_pid} for a new tab in the exact
+        existing window. Supply its inherited cwd. Optional argv runs a permitted program
+        only in the confirmed new empty tab or window. Never repeat an uncertain launch.
+        Read task_get for the resulting
         pane_id and expected_pid; session_read reads output, session.input sends input.
         Reuse task_id and idempotency_key for retries of this same request.
         """

@@ -105,3 +105,31 @@ JSON.stringify(result);
         raise UncertainExecution(
             "session_open_unknown", "Tab creation unconfirmed; never repeat"
         ) from exc
+
+
+def launch_guard(row, receipt):
+    """Recheck the created tab and its anchor, including physical membership."""
+    import json
+
+    proof = receipt["physical_window"]
+    anchor = receipt["tab_of"].split(":")[-1]
+    if (
+        not re.fullmatch("ttys[0-9]+", anchor)
+        or row["pane_id"] != receipt["pane_id"]
+        or row["tty"] != proof["tty"]
+        or row["tty"] == "/dev/" + anchor
+        or proof["terminal_window_id"] != receipt["window_id"]
+    ):
+        raise BridgeError("visible_target_changed", "Tab creation identity changed")
+    return (
+        "\n{const anchor="
+        + json.dumps("/dev/" + anchor)
+        + ",tty="
+        + json.dumps(row["tty"])
+        + ";"
+        + "if(tab.tty()!==tty || app.windows()[0].id()!==targetWindow.id()"
+        + "|| targetWindow.selectedTab().tty()!==tty)"
+        + "throw Error('Selected target identity changed');"
+        + _VERIFY_GROUP
+        + "}\n"
+    )

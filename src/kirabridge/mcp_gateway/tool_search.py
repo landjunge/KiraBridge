@@ -10,7 +10,8 @@ ALIASES = {
     "codex claude gemini qwen grok copilot opencode kiros übergeben eingeben exact",
     "session.catalog": "terminal agent sitzung finden liste list target ziel fenster tab pane "
     "active aktiv aktive auswählen select find",
-    "session.open": "terminal öffnen neu neues neue sitzung fenster tab new window",
+    "session.open": "terminal öffnen neu neues neue sitzung fenster tab tabs "
+    "tab_of cmd+t argv starten open new window",
     "session.read": "terminal sitzung entwurf draft lesen read antwort agent agenten screen "
     "bildschirm erhalten last response reply letzte",
     "terminal.visible": "terminal shell befehl kommando command run execute ausführen starten",

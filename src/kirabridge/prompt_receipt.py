@@ -35,6 +35,8 @@ def prompt_receipt(task):
             "pane_id": args["pane_id"],
             "expected_pid": args["expected_pid"],
         }
+    if state == "unknown" and verified and observed.get("selection_digest"):
+        follow["prompt_task_id"] = task["id"]
     return {
         "stage": stage,
         "cause": cause,
@@ -53,4 +55,60 @@ def prompt_receipt(task):
         "agent_response_observed": result.get("response_observed") is True,
         "follow": follow,
         "automatic_retry": False,
+    }
+
+
+def selection_digest(identities):
+    import json
+
+    return hashlib.sha256(json.dumps(sorted(identities.items())).encode()).hexdigest()
+
+
+async def follow_prompt(bridge, principal, task_id, arguments):
+    """Compare a fresh full read to a verified Claude paste without replay or task mutation."""
+    from kirabridge.bridge_core.models import BridgeError
+    from kirabridge.cli_adapters.claude import composer, typed
+
+    task = bridge.task(principal, task_id)
+    args = task["args"]
+    receipt = task.get("prompt_delivery")
+    evidence = task.get("evidence") or {}
+    observed = evidence.get("last_observation") or evidence
+    if not receipt or any(args.get(k) != arguments.get(k) for k in ("pane_id", "expected_pid")):
+        raise BridgeError("visible_target_changed", "Use the original prompt target")
+    bridge.security.principal(principal, "session.inspect")
+    selected = await bridge.sessions.handoff_selected(
+        principal, args["pane_id"], args["expected_pid"]
+    )
+    target, binding = bridge.sessions.explicit_agent_binding(selected)
+    if target != "claude" or not binding or binding.agent_pid != args["expected_agent_pid"]:
+        raise BridgeError("visible_target_changed", "Claude process changed")
+    async with bridge.sessions.agent_selection(principal, target, binding):
+        ids = bridge.sessions.current_selection()[2]
+        if not ids or observed.get("selection_digest") != selection_digest(ids):
+            raise BridgeError("visible_target_changed", "Prompt process generation not verified")
+        view = await bridge.terminal_queries.execute(principal, "session.read", arguments)
+        for pid, identity in ids.items():
+            if await bridge.sessions.terminal_app.process_identity(pid, detailed=True) != identity:
+                raise BridgeError("visible_target_changed", "Process changed during read")
+    frame = composer(view["text"])
+    text = args["text"]
+    stage = "unconfirmed"
+    if frame and receipt["insertion_verified"] and text.strip() == text and "\n" not in text:
+        above, rows, _ = frame
+        if typed(rows) == text:
+            stage = "still_visible_in_input"
+        elif not typed(rows) and observed.get("prior_echo_absent") is True:
+            prompts = [s.rstrip() for s in above if s.startswith(("❯ ", "❯ "))]
+            if prompts and prompts[-1][2:] == text and sum(s[2:] == text for s in prompts) == 1:
+                stage = "matching_transcript_entry"
+    return {
+        **view,
+        "prompt_observation": {
+            "task_id": task_id,
+            "stage": stage,
+            "automatic_retry": False,
+            "return_observed": receipt["return_observed"],
+            "execution_confirmed": False,
+        },
     }

@@ -428,11 +428,13 @@ class SessionOpen(Input):
     def tab_request(self):
         if self.tab_of and (
             not self.tab_of.pane_id.startswith("terminal:")
-            or self.argv
+            or any(any(ord(c) < 32 or ord(c) == 127 for c in arg) for arg in self.argv)
             or self.controlled_shell
             or self.launch_profile
         ):
-            raise ValueError("A new tab takes a native source and no startup program")
+            raise ValueError(
+                "A tab requires a native source and single-line argv without a launch profile"
+            )
         return self
 
     controlled_shell: bool = False
@@ -2138,7 +2140,7 @@ class SessionManager:
                                 "visible_target_changed",
                                 "The observed Terminal window no longer matches the created shell",
                             )
-                        if args.tab_of:
+                        if args.tab_of and not argv:
                             pid = selected["expected_pid"]
                             identity = await self.terminal_app.process_identity(pid, detailed=True)
                             actual = await self.terminal_app.process_working_directory(
@@ -2175,7 +2177,10 @@ class SessionManager:
                             pane_id = selected["pane_id"]
 
                             async def verify_created(pane_id=pane_id):
-                                await self.terminal_app.verify_opened(result, principal=principal)
+                                if not args.tab_of:
+                                    await self.terminal_app.verify_opened(
+                                        result, principal=principal
+                                    )
                                 self.require_current_catalog(pane_id)
                                 if selected_profile:
                                     self._selected_launch_profile(principal, args, argv)
@@ -2189,6 +2194,15 @@ class SessionManager:
                                 identity,
                                 expected_cwd=cwd,
                                 before_transport=verify_created,
+                                **(
+                                    {
+                                        "tab_receipt": result,
+                                        "require_physical_visibility": True,
+                                        "principal": principal,
+                                    }
+                                    if args.tab_of
+                                    else {}
+                                ),
                             )
                             command_submitted = bool(argv)
                             launch_deadline = time.monotonic() + 15

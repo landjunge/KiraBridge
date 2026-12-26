@@ -109,6 +109,18 @@ async def execute(
             explicit_edit=edit is not None,
         )
 
+        approved = approved or release()
+        follow_evidence = {}
+        if target == "claude" and args.expected_agent_pid:
+            from kirabridge.prompt_receipt import selection_digest
+
+            selection = bridge.sessions.current_selection()
+            if selection and selection[2]:
+                follow_evidence = {
+                    "selection_digest": selection_digest(selection[2]),
+                    "prior_echo_absent": approved.text not in current["text"],
+                }
+
         def evidence(**details):
             return {
                 "evidence_type": "visible_literal_input",
@@ -121,13 +133,13 @@ async def execute(
                 "interrupt_sent": False,
                 "agent_confirmed": False,
                 "automatic_retry": False,
+                **follow_evidence,
                 **details,
             }
 
         async def paste_attempted():
             await (progress if navigation_dispatched else running)(evidence(phase="inserting"))
 
-        approved = approved or release()
         draft = bool(edit and edit.field)
         submit = args.submit and not draft
         before = (

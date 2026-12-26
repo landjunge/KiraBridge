@@ -62,6 +62,12 @@ async def execute(bridge, task, args, running, progress):
                     )
                 edit = current
                 expected = view["text"]
+        if target == "claude" and args.key == "escape":
+            from kirabridge.claude_escape import dismiss
+
+            return await dismiss(
+                bridge, task, args, binding, captured, view, current, running, progress
+            )
         if view["text"] != expected:
             raise BridgeError(
                 "visible_input_changed", "The observed terminal view changed; read again"
