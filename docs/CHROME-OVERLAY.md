@@ -80,3 +80,15 @@ Verlässt KiraBridge ein selbst ausgefülltes Formular, leert es dieses vorher. 
   abgefragt.
 - Rückfragen, die Chrome selbst anzeigt, beantwortet der Mensch.
 - Noch offen: andere Browser und Programmfenster, Autofill über 4AllPass.
+
+## Funktionen aus normalen Sätzen
+
+`karten` nimmt den Wunsch in eigenen Worten (`suche: "Hat mir jemand geschrieben?"`) und nennt bis
+zu drei passende Funktionen. Zur besten kommen alle Schritte in ihrer Reihenfolge mit ihren Angaben,
+dazu `geprueft`: `entwurf`, `uebungsseite`, `live` (auf der echten Seite) oder `chatgpt`.
+
+Funktionen, Wörter und Prüfstand stehen in `src/kirabridge/browser/sites/`. Die Datei kommt aus dem
+App Atlas und wird nicht von Hand geändert: `appatlas web export kleinanzeigen --out …`.
+
+`schablone.karte` gibt zu jedem Element sein `rechteck` in Anteilen der sichtbaren Fläche aus, so wie
+es jetzt liegt. `schablone.karten karte=…` gibt eine Bedienkarte vollständig aus.

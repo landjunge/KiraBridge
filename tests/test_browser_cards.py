@@ -439,7 +439,8 @@ async def test_drafts_without_a_browser(desk, tmp_path):
     # A number is never given out twice.
     assert (await ok(desk, "entwurf.anlegen", titel="Tisch"))["entwurf"] == "e3"
     help_ = await ok(desk, "karten", suche="reservieren")
-    assert [c["karte"] for c in help_["karten"]] == ["anzeigen.reservieren"]
+    assert help_["funktionen"][0]["funktion"] == "anzeigen.reservieren"
+    assert "anzeigen.reservieren" in [c["karte"] for c in help_["karten"]]
     assert (await desk.run("anzeigen.reservier", {}))["fehler"] == "karte_unbekannt"
 
 

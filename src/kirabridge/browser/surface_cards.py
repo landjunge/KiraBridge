@@ -123,8 +123,14 @@ async def map_name(desk, karte, element, funktion):
     return {"element": entry["id"], "funktion": entry["funktion"]}
 
 
-@card("schablone.karten", "Alle gespeicherten Bedienkarten")
-async def map_list(desk):
+@card(
+    "schablone.karten",
+    "Alle gespeicherten Bedienkarten",
+    karte="eine davon vollständig, z. B. p-anzeige-aufgeben",
+)
+async def map_list(desk, karte=""):
+    if karte:
+        return {"bedienkarten": [desk.maps.get(str(karte))]}
     return {
         "bedienkarten": [
             {

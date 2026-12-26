@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import deals, drafts
+from . import deals, drafts, finding
 from . import kleinanzeigen as site
 from .release import Releases, facts
 from .session import Browser
@@ -194,15 +194,39 @@ def notification(title: str, text: str) -> bool:
 
 
 # ---------------------------------------------------------------- general
-@card("karten", "Alle Karten mit ihren Angaben", suche="Wort, z. B. 'reservieren'; leer = alle")
+@card(
+    "karten",
+    "Passende Funktion mit ihrem Ablauf finden; ohne Angabe alle Karten",
+    suche="der Wunsch in eigenen Worten, z. B. 'Hat mir jemand geschrieben?'; leer = alle",
+)
 async def cards_list(desk, suche=""):
-    words = fold(suche).split()
-    found = [
-        described(n)
-        for n, c in CARDS.items()
-        if all(w in fold(n + " " + c["titel"]) for w in words)
+    plain = fold(suche).split()
+    named = [n for n, c in CARDS.items() if all(w in fold(n + " " + c["titel"]) for w in plain)]
+    if not plain:
+        return {"karten": [described(n) for n in named], "genau": True}
+    hits = finding.find(suche)
+    shown = [
+        {
+            "funktion": f["id"],
+            "titel": f["titel"]["de"],
+            "wirkung": f["wirkung"],
+            "ablauf": f["ablauf"],
+            "geprueft": f["geprueft"],
+            **({"hinweis": f["hinweis"]} if "hinweis" in f else {}),
+        }
+        for f in hits
     ]
-    return {"karten": found or [described(n) for n in CARDS], "genau": bool(found)}
+    steps = [n for n in hits[0]["ablauf"] if n in CARDS] if hits else []
+    if not steps and not named:
+        return {
+            "karten": [],
+            "genau": False,
+            "vorhanden": {n: c["titel"] for n, c in CARDS.items()},
+            "hinweis": "Nichts gefunden. Mit einem Namen aus 'vorhanden' erneut suchen.",
+        }
+    # The steps of the best function with all they take, so no second question is needed.
+    chosen = steps or named[:8]
+    return {"funktionen": shown, "karten": [described(n) for n in chosen], "genau": True}
 
 
 @card(

@@ -1,0 +1,88 @@
+"""Finds a function of a website from an everyday sentence, German or English.
+
+The functions and their words come from the App Atlas (`sites/*.json`, made there with
+`appatlas web export`). A rare word counts more than one that many functions share."""
+
+import json
+import math
+import re
+from functools import cache
+from pathlib import Path
+
+from .store import fold
+
+FOLDER = Path(__file__).parent / "sites"
+EMPTY = frozenset(
+    "der die das den dem des ein eine einen einem einer eines ich du er sie es wir ihr mir mich "
+    "dir dich uns ist sind war bin bist sein seine hat habe haben hast und oder aber auf aus bei "
+    "bitte fur im in ins am an mit nach von vom vor zu zum zur zuerst nur noch schon so dass wenn "
+    "als wie was mal jetzt gerade heute morgen kleinanzeigen kannst konnte mochte will soll sollen "
+    "neu neue neuen neuer neues "
+    "mach mache machen gib zeig zeige mein meine meinen meiner meinem dein deine ihm sag nicht "
+    "the a an my me i you it is are was be to of for on in at and or with this that these those "
+    "please can could would do does did any some new now have has not no".split()
+)
+
+
+@cache
+def functions(folder: Path = FOLDER) -> list[dict]:
+    found = []
+    for path in sorted(folder.glob("*.json")):
+        site = json.loads(path.read_text("utf-8"))
+        found += [{**f, "website": site["website"]} for f in site["funktionen"]]
+    return found
+
+
+def words(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", fold(text)) if w not in EMPTY]
+
+
+def alike(a: str, b: str) -> float:
+    """1 for the same word, less for the same stem or a part of a compound, else 0."""
+    if a == b:
+        return 1
+    short, long = sorted((a, b), key=len)
+    if len(short) < 4:
+        return 0
+    common = next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), len(short))
+    if common >= 4 and common >= len(short) - 2:
+        return 0.8
+    return 0.5 if len(short) >= 6 and short in long else 0
+
+
+def weighed(entry: dict) -> dict[str, float]:
+    """The words of a function. One that stands alone says more than one out of a phrase."""
+    result = {}
+    for language in ("de", "en"):
+        for w in words(entry["titel"][language]):
+            result[w] = max(result.get(w, 0), 0.6)
+        for phrase in entry["worte"][language]:
+            parts = [w for w in words(phrase) if len(w) > 2]
+            for w in parts:
+                result[w] = max(result.get(w, 0), 1 if " " not in phrase else 0.6)
+    return result
+
+
+def find(request: str, offered: list[dict] | None = None, most: int = 3) -> list[dict]:
+    """The functions that fit, best first. Empty when no word of the request is known."""
+    offered = functions() if offered is None else offered
+    asked = list(dict.fromkeys(words(request)))
+    scores = [0.0] * len(offered)
+    known = [weighed(entry) for entry in offered]
+    for word in asked:
+        hits = [max((alike(word, w) * n for w, n in own.items()), default=0) for own in known]
+        if number := sum(h > 0 for h in hits):
+            rare = math.log(1 + len(offered) / number)
+            scores = [s + h * rare for s, h in zip(scores, hits, strict=True)]
+    # A phrase whose words are all in the request says more than its words alone.
+    said = re.findall(r"[a-z0-9]+", fold(request))
+    for i, entry in enumerate(offered):
+        for phrase in entry["worte"]["de"] + entry["worte"]["en"]:
+            parts = re.findall(r"[a-z0-9]+", fold(phrase))
+            if len(parts) > 1 and all(any(alike(p, w) >= 0.8 for w in said) for p in parts):
+                scores[i] += 2
+    best = max(scores, default=0)
+    if best < 0.8:
+        return []
+    ranked = sorted(range(len(offered)), key=lambda i: -scores[i])
+    return [offered[i] for i in ranked[:most] if scores[i] >= best * 0.5]
