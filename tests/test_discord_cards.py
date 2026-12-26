@@ -1,0 +1,163 @@
+"""The Discord cards as a caller uses them. Nothing reaches Discord, Chrome or the clipboard."""
+
+import asyncio
+import json
+import urllib.error
+from pathlib import Path
+
+import pytest
+
+from kirabridge.browser import cards, discord, finding, service
+
+LINK = "https://discord.com/channels/123456789012345678/234567890123456789"
+
+
+@pytest.fixture
+def desk(tmp_path):
+    made = cards.Desk(tmp_path)
+    made.opened, made.copied = [], []
+    made.open_link = made.opened.append
+    made.copy = lambda text: made.copied.append(text) or True
+    return made
+
+
+def ask(desk, card, **params):
+    return asyncio.run(desk.run(card, params))
+
+
+def test_a_place_is_kept_opened_by_name_and_forgotten(desk):
+    assert ask(desk, "discord.orte")["orte"] == []
+    kept = ask(desk, "discord.merken", name="Ankündigungen", link=LINK + "/345678901234567890")
+    assert kept["ok"] and kept["neu"] and kept["link"] == LINK  # the message in the link is dropped
+    assert ask(desk, "discord.merken", name="ankündigungen", link=LINK)["neu"] is False
+    assert ask(desk, "discord.oeffnen", ort="#ankündigungen")["ok"]
+    assert ask(desk, "discord.oeffnen")["geoeffnet"] == "Startseite"
+    assert desk.opened == [LINK, discord.HOME]
+    assert ask(desk, "discord.vergessen", ort="Ankündigungen")["ok"]
+    assert ask(desk, "discord.orte")["orte"] == []
+
+
+def test_an_unknown_or_ambiguous_place_opens_nothing(desk):
+    ask(desk, "discord.merken", name="Hilfe deutsch", link=LINK)
+    ask(desk, "discord.merken", name="Hilfe englisch", link=LINK[:-1] + "0")
+    assert ask(desk, "discord.oeffnen", ort="Hilfe")["fehler"] == "mehrdeutig"
+    assert ask(desk, "discord.nachricht", text="Hallo", ort="Technik")["fehler"] == "ort_unbekannt"
+    changed = ask(desk, "discord.merken", name="Hilfe deutsch", link=discord.HOME)
+    assert changed["fehler"] == "name_vergeben"
+    assert desk.opened == desk.copied == []
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://discord.com.example.org/channels/@me",
+        "https://discord.com@example.org/channels/@me",
+        "http://discord.com/channels/@me",
+        "https://discord.com/oauth2/authorize?client_id=1",
+        "https://discord.com/channels/123456789012345678/../../login",
+        "https://discord.com/channels/@me -a Terminal",
+        "javascript:alert(1)",
+        "--incognito",
+    ],
+)
+def test_only_links_of_places_are_taken(desk, link):
+    assert ask(desk, "discord.merken", name="x", link=link)["fehler"] == "link_falsch"
+    assert not ask(desk, "discord.oeffnen", ort=link)["ok"]
+    assert desk.opened == []
+
+
+def test_a_message_is_laid_ready_and_never_called_sent(desk):
+    ask(desk, "discord.merken", name="Allgemein", link=LINK)
+    text = "Hallo @everyone, Grüße aus Łódź 😀\n\nVersion 2 ist da."
+    answer = ask(desk, "discord.nachricht", text=text, ort="allgemein")
+    assert answer["ok"] and answer["gesendet"] is False and answer["in_zwischenablage"]
+    assert desk.copied == [text] and desk.opened == [LINK]
+    assert "@everyone" in answer["achtung"]
+    desk.copy = lambda _: False
+    assert "'text'" in ask(desk, "discord.nachricht", text="Hallo")["hinweis"]
+    assert not ask(desk, "discord.nachricht", text="  \n ")["ok"]
+
+
+def test_a_long_text_comes_in_parts_that_fit_and_lose_nothing(desk):
+    text = "\n\n".join(f"Absatz {n}: " + "Wort 😀 " * 60 for n in range(12))
+    pieces = discord.parts(text)
+    assert len(pieces) > 1 and max(map(discord.length, pieces)) <= discord.LIMIT
+    assert " ".join(pieces).split() == text.split()
+    assert "".join(discord.parts("x" * 4001)) == "x" * 4001
+    assert [discord.length(p) for p in discord.parts("😀" * 1500)] == [2000, 1000]
+    second = ask(desk, "discord.nachricht", text=text, teil=2)
+    assert second["teil"] == 2 and desk.copied == [pieces[1]]
+    assert ask(desk, "discord.nachricht", text=text, teil=99)["fehler"] == "teil_falsch"
+
+
+def status(indicator, component):
+    return {
+        "page": {"updated_at": "2026-12-26T12:00:00Z"},
+        "status": {"indicator": indicator},
+        "components": [
+            {"name": "API", "status": component},
+            {"name": "CDN", "status": "operational"},
+        ],
+        "incidents": [],
+        "scheduled_maintenances": [],
+    }
+
+
+def test_the_state_names_what_is_broken_and_admits_not_knowing(desk, monkeypatch):
+    monkeypatch.setattr(discord, "fetch_status", lambda: status("none", "operational"))
+    assert (a := ask(desk, "discord.stand"))["zustand"] == "läuft" and a["gestoert"] == []
+    monkeypatch.setattr(discord, "fetch_status", lambda: status("major", "major_outage"))
+    assert ask(desk, "discord.stand")["gestoert"] == [{"dienst": "API", "zustand": "gestört"}]
+
+    def away():
+        raise urllib.error.URLError("weg")
+
+    for broken in (away, lambda: {"status": {}}):
+        monkeypatch.setattr(discord, "fetch_status", broken)
+        assert ask(desk, "discord.stand")["fehler"] == "status_unbekannt"
+
+
+def test_works_without_chrome_and_without_a_service(tmp_path):
+    (tmp_path / service.starter(tmp_path).name).write_text("")  # Chrome set up, but closed
+
+    def call(card, **params):
+        return asyncio.run(service.call(card, params, home=tmp_path))
+
+    assert call("discord.merken", name="Test", link=LINK)["ok"]
+    assert call("discord.orte")["orte"][0]["name"] == "Test"
+    assert call("karten", suche="Ist Discord down?")["funktionen"][0]["funktion"] == "discord.stand"
+    assert call("browser.stand")["fehler"] == "chrome_nicht_verbunden"
+    assert json.loads((tmp_path / "discord-orte.json").read_text("utf-8"))["next"] == 2
+
+
+# Six rounds of thirty everyday requests. Each was written before its first try; the misses of a
+# round went into the words. The sixth went through at once.
+REQUESTS = [
+    line.split("|")
+    for line in (Path(__file__).parent / "fixtures" / "discord_requests.txt")
+    .read_text("utf-8")
+    .splitlines()
+]
+
+
+def test_everyday_sentences():
+    wrong = [
+        (request, found[:1])
+        for wanted, request in REQUESTS
+        if (found := [f["id"] for f in finding.find(request)])[:1] != [f"discord.{wanted}"]
+    ]
+    assert len(REQUESTS) == 180 and not wrong
+
+
+def test_an_unclear_request_gets_the_functions_to_choose_from(desk):
+    answer = ask(desk, "karten", suche="Discord Quastenflosser")
+    assert answer["ok"] and not answer["genau"] and answer["karten"] == []
+    assert len(answer["zur_wahl"]) == 5
+    assert all(set(f["ablauf"]) <= set(cards.CARDS) for f in answer["zur_wahl"])
+    assert "zur_wahl" not in ask(desk, "karten", suche="Quastenflosser")
+
+
+def test_a_named_website_wins_and_an_unnamed_request_stays_where_it_was():
+    assert finding.find("Antworte auf Kleinanzeigen")[0]["website"] == "kleinanzeigen"
+    assert {f["website"] for f in finding.find("Antworte auf Discord")} == {"discord"}
+    assert finding.find("Wer hat mir geschrieben?")[0]["id"] == "nachrichten.lesen"

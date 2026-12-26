@@ -37,6 +37,11 @@ def card(name: str, title: str, effect: str = "lesen", /, **params: str):
     return keep
 
 
+def without_browser(name: str) -> bool:
+    """These need neither a page nor Chrome's extension, so they work while both are off."""
+    return name == "karten" or name.startswith("discord.")
+
+
 def described(name: str) -> dict:
     entry = CARDS[name]
     return {
@@ -69,6 +74,7 @@ class Desk:
         self.allowed_path = None
         self.notify = notify or notification
         self.watched_at = None
+        self.open_link = self.copy = None  # tests put their own in
 
     async def run(self, name: str, params: dict | None = None, *, allowed_path=None) -> dict:
         """Always a dict with ``ok``. ok=False means nothing was changed, unless it says
@@ -103,6 +109,12 @@ class Desk:
                 )
             async with self.lock:
                 self.allowed_path, self.browser.touched = allowed_path, False
+                if without_browser(name):
+                    return {
+                        "ok": True,
+                        "karte": name,
+                        **await CARDS[name]["run"](self, **params),
+                    }
                 await self.browser.prepare()
                 reply = await CARDS[name]["run"](self, **params)
                 return {"ok": True, "karte": name, **self.browser.tell(), **reply}
@@ -238,6 +250,17 @@ async def cards_list(desk, suche=""):
         for f in hits
     ]
     steps = [n for n in hits[0]["ablauf"] if n in CARDS] if hits else []
+    if not steps and not named and (choice := finding.named(suche)):
+        return {
+            "karten": [],
+            "genau": False,
+            "zur_wahl": [
+                {"titel": f["titel"]["de"], "wirkung": f["wirkung"], "ablauf": f["ablauf"]}
+                for f in choice
+            ],
+            "hinweis": "Nicht eindeutig. Passende Funktion wählen und mit dem Namen ihrer ersten "
+            "Karte erneut suchen; passt keine, den Menschen fragen.",
+        }
     if not steps and not named:
         return {
             "karten": [],
@@ -1434,4 +1457,4 @@ async def watch(desk, other: Path | None = None) -> None:
         await asyncio.sleep(WATCH)
 
 
-from . import surface_cards  # noqa: E402, F401 - registers its cards here
+from . import discord, surface_cards  # noqa: E402, F401 - register their cards here

@@ -125,6 +125,21 @@ async def _alive(at) -> bool:
         return False
 
 
+async def alone(card: str, params: dict | None, home: Path, seconds: float) -> dict:
+    """A card that needs no browser runs right here, also while Chrome is closed."""
+    from . import cards
+
+    try:
+        return await asyncio.wait_for(cards.Desk(home).run(card, params), seconds)
+    except TimeoutError:
+        return {
+            "ok": False,
+            "fehler": "unbestaetigt",
+            "karte": card,
+            "hinweis": "Keine Antwort in der Zeit. Erst nachsehen, nicht blind wiederholen.",
+        }
+
+
 async def call(
     card: str,
     params: dict | None = None,
@@ -137,6 +152,10 @@ async def call(
 ) -> dict:
     """One card through the running service; starts it when there is none."""
     home = home or folder()
+    from .cards import without_browser
+
+    if without_browser(card):
+        return await alone(card, params, home, seconds)
     where = where or ("chrome" if starter(home).exists() else "eigen")
     at = line.address(home, where)
     request = {"karte": card, "angaben": params or {}, "ordner": roots}

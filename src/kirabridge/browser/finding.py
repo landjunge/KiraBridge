@@ -12,11 +12,12 @@ from pathlib import Path
 from .store import fold
 
 FOLDER = Path(__file__).parent / "sites"
+UNNAMED = "kleinanzeigen"  # meant when a request names no website and this one fits
 EMPTY = frozenset(
     "der die das den dem des ein eine einen einem einer eines ich du er sie es wir ihr mir mich "
     "dir dich uns ist sind war bin bist sein seine hat habe haben hast und oder aber auf aus bei "
     "bitte fur im in ins am an mit nach von vom vor zu zum zur zuerst nur noch schon so dass wenn "
-    "als wie was mal jetzt gerade heute morgen kleinanzeigen kannst konnte mochte will soll sollen "
+    "uber gibt als wie was mal jetzt gerade heute morgen kannst konnte mochte will soll sollen "
     "neu neue neuen neuer neues "
     "mach mache machen gib zeig zeige mein meine meinen meiner meinem dein deine ihm sag nicht "
     "the a an my me i you it is are was be to of for on in at and or with this that these those "
@@ -29,7 +30,9 @@ def functions(folder: Path = FOLDER) -> list[dict]:
     found = []
     for path in sorted(folder.glob("*.json")):
         site = json.loads(path.read_text("utf-8"))
-        found += [{**f, "website": site["website"]} for f in site["funktionen"]]
+        found += [
+            {**f, "website": site["website"], "seite": site["name"]} for f in site["funktionen"]
+        ]
     return found
 
 
@@ -63,10 +66,38 @@ def weighed(entry: dict) -> dict[str, float]:
     return result
 
 
+def called(entry: dict) -> list[str]:
+    """How a website is named in a request, with the usual misspelling."""
+    names = words(f"{entry.get('website', '')} {entry.get('seite', '')}")
+    return names + [w.replace("c", "k") for w in names if "c" in w]
+
+
+def named(request: str) -> list[dict]:
+    """All functions of the website a request names."""
+    asked = set(words(request))
+    return [f for f in functions() if asked & set(called(f))]
+
+
 def find(request: str, offered: list[dict] | None = None, most: int = 3) -> list[dict]:
     """The functions that fit, best first. Empty when no word of the request is known."""
     offered = functions() if offered is None else offered
     asked = list(dict.fromkeys(words(request)))
+    # Who names a website means that one. Its name says nothing about the function.
+    names = {w: f["website"] for f in offered for w in called(f)}
+    meant = {names[w] for w in asked if w in names}
+    asked = [w for w in asked if w not in names]
+    if meant:
+        offered = [f for f in offered if f["website"] in meant]
+        if not asked:  # "Discord, please": nothing but the name asks to open it
+            return ranked(request, asked, offered, most) or [
+                f for f in offered if f["id"].endswith(".oeffnen")
+            ]
+        return ranked(request, asked, offered, most)
+    first = [f for f in offered if f["website"] == UNNAMED]
+    return ranked(request, asked, first, most) or ranked(request, asked, offered, most)
+
+
+def ranked(request: str, asked: list[str], offered: list[dict], most: int) -> list[dict]:
     scores = [0.0] * len(offered)
     known = [weighed(entry) for entry in offered]
     for word in asked:
@@ -84,5 +115,5 @@ def find(request: str, offered: list[dict] | None = None, most: int = 3) -> list
     best = max(scores, default=0)
     if best < 0.8:
         return []
-    ranked = sorted(range(len(offered)), key=lambda i: -scores[i])
-    return [offered[i] for i in ranked[:most] if scores[i] >= best * 0.5]
+    order = sorted(range(len(offered)), key=lambda i: -scores[i])
+    return [offered[i] for i in order[:most] if scores[i] >= best * 0.5]
