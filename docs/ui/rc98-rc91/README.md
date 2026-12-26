@@ -1,6 +1,6 @@
 # UI-Karte · KiraBridge RC98 und KirOS RC91
 
-**26.12.2026 · Teilabnahme, keine Freigabe.** Beide installierten Mac-Fenster wurden im laufenden Betrieb aufgenommen. [Mausprotokoll](maus.md) und [Gestaltungsvorschläge](vergleich.html) ergänzen die nach Quellstand und Ansicht getrennten Tabellen. Die HTML-Datei lokal öffnen. Sie ist eine Gegenüberstellung ohne App-Zugriff.
+**26.12.2026 · Teilabnahme, keine Freigabe.** Beide installierten Mac-Fenster wurden im laufenden Betrieb geprüft. Der Wechsel KirOS → KiraBridge scheitert. Das Testteam wurde gespeichert und erneut geöffnet. [Mausprotokoll](maus.md) und [Gestaltungsvorschläge](vergleich.html) ergänzen die nach Quellstand und Ansicht getrennten Tabellen. Die HTML-Datei lokal öffnen. Sie ist eine Gegenüberstellung ohne App-Zugriff.
 
 | Oberfläche | Quelle im KiraBridge-Repository | Nachschlagen |
 |---|---|---|
@@ -22,7 +22,7 @@ Die Zahlen zählen Vorlagen, Varianten und Optionen. Einige Webelemente stehen n
 | Programm und Rolle | Mitglied → CLI → Modell → Rolle → Speichern | `kiros.editor.cli.*`, `kiros.editor.role.*`, `kiros.editor.save`. Bei aktivem Modellabruf braucht jedes neue Profil eine bestätigte Modellauswahl. |
 | Worker untersuchen | KiraBridge → Arbeitsfläche → Agenten-CLIs → W | Eigenschaften. Fügt kein Mitglied hinzu. K kann die Koordination übergeben. H steht für die globale Hausmeisterrolle und ist deaktiviert. |
 | Rollen bearbeiten | KirOS → Agenten → W oder K | Beide führen zum Editor. Erst dort die Rolle prüfen. H ist deaktiviert. |
-| Diagnose | KiraBridge → Status oder Werkzeugmenü | `status.team` und `status.sessions` führen laut Quelle beide zur Teamansicht. Getrennte Ziele oder eine gemeinsame Bezeichnung wären verständlicher. |
+| Diagnose | KiraBridge → Status oder Werkzeugmenü | `status.team` und `status.sessions` führen auch beim Klick beide zur Teamansicht. Getrennte Ziele oder eine gemeinsame Bezeichnung wären verständlicher. |
 
 ## Gestaltung und Bedienbarkeit
 
