@@ -133,6 +133,7 @@ export function mountFamilyShowbox(host, {
   let player;
   let timer;
   let paused = motion.matches;
+  let visible = true;
 
   function playback() {
     window.clearTimeout(timer);
@@ -140,7 +141,7 @@ export function mountFamilyShowbox(host, {
     toggle.title = paused ? words.play : words.pause;
     toggle.setAttribute("aria-label", toggle.title);
     if (!player) return;
-    if (paused || current !== "films" || document.hidden) return player.pause();
+    if (paused || !visible || current !== "films" || document.hidden) return player.pause();
     player.play();
     timer = window.setTimeout(() => step(1), FILM_MS);
   }
@@ -167,6 +168,12 @@ export function mountFamilyShowbox(host, {
   listen(next, "click", () => step(1));
   listen(toggle, "click", () => { paused = !paused; playback(); });
   listen(document, "visibilitychange", playback);
+  // Ausgeblendete Showbox: keine Filme im Hintergrund.
+  const watcher = window.IntersectionObserver && new window.IntersectionObserver(seen => {
+    visible = seen.at(-1).isIntersecting;
+    playback();
+  });
+  watcher?.observe(root);
 
   // Separate Aktivhilfe: Suche, Liste und Zeigen auf Bedienelemente der App.
   const activeButton = button(words.active, words.activeTip);
@@ -333,6 +340,7 @@ export function mountFamilyShowbox(host, {
     destroy() {
       setActive(false);
       scope.abort();
+      watcher?.disconnect();
       window.clearTimeout(timer);
       window.clearInterval(clockTimer);
       if (trackUrl) window.URL.revokeObjectURL(trackUrl);
