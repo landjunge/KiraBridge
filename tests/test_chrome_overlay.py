@@ -19,6 +19,11 @@ from kirabridge.browser import line, service, surface
 from kirabridge.browser.kleinanzeigen import Kleinanzeigen
 
 
+# For computers made for the test: the installed Google Chrome, and another scale of the screen.
+INSTALLED = os.environ.get("KIRABRIDGE_TEST_CHROME") == "installed"
+SCALE = os.environ.get("KIRABRIDGE_TEST_SCALE", "")
+
+
 class Chrome:
     """One Chromium as the person has it: extension loaded, the site open, the switch off."""
 
@@ -81,11 +86,10 @@ class Chrome:
 
 @contextlib.contextmanager
 def registry():
-    """Where the test browsers look on Windows; the person's own Chrome is not touched."""
-    keys = tuple(
-        rf"Software\{name}\NativeMessagingHosts"
-        for name in ("Chromium", r"Google\Chrome for Testing")
-    )
+    """Where the test browsers look on Windows; the person's own Chrome is not touched. Only a
+    computer made for the test names the installed Chrome."""
+    names = (r"Google\Chrome",) if INSTALLED else ("Chromium", r"Google\Chrome for Testing")
+    keys = tuple(rf"Software\{name}\NativeMessagingHosts" for name in names)
     yield keys
     if sys.platform == "win32":
         import winreg
@@ -117,12 +121,21 @@ async def started(tmp_path, keys):
     async with async_playwright() as p:
         context = await p.chromium.launch_persistent_context(
             str(profile),
-            channel="chromium",
+            channel="chrome" if INSTALLED else "chromium",
             headless="KIRABRIDGE_TEST_HEADED" not in os.environ,
             # In a visible window the page is as large as the window, as with a person.
             no_viewport="KIRABRIDGE_TEST_HEADED" in os.environ,
-            args=[f"--disable-extensions-except={folder}", f"--load-extension={folder}"],
+            args=[f"--force-device-scale-factor={SCALE}"] * bool(SCALE)
+            + (
+                ["--enable-unsafe-extension-debugging"]
+                if INSTALLED
+                else [f"--disable-extensions-except={folder}", f"--load-extension={folder}"]
+            ),
+            ignore_default_args=["--disable-extensions"] if INSTALLED else None,
         )
+        if INSTALLED:  # Google's Chrome takes no extension from its command line
+            session = await context.browser.new_browser_cdp_session()
+            await session.send("Extensions.loadUnpacked", {"path": str(folder)})
         context.set_default_timeout(8000)
         chrome = Chrome(context, site, home, extension_id(manifest))
         chrome.page = context.pages[0]
