@@ -506,6 +506,17 @@ async def run():
                         return text.getClientRects().length === 1;
                     }"""
                 )
+                await expect(page.locator("#header-version")).to_have_text("v0.8.0rc81")
+                for width in (1440, 820):
+                    await page.set_viewport_size({"width": width, "height": 818})
+                    mark = await page.locator(".kb-wordmark").bounding_box()
+                    version = await page.locator("#header-version").bounding_box()
+                    assert mark and version and abs(mark["x"] - version["x"]) <= 1
+                    assert 0 <= version["y"] - mark["y"] - mark["height"] <= 2
+                    await page.locator(".kb-product-header").screenshot(
+                        path=str(OUTPUT / f"header-{width}.png")
+                    )
+                await page.set_viewport_size({"width": 1728, "height": 1240})
                 screenshot = OUTPUT / "kirabridge-console-p1-1728x1240.png"
                 await page.screenshot(path=str(screenshot), full_page=False)
                 team_request = asyncio.Event()
@@ -705,7 +716,7 @@ async def run():
                 assert await compact.locator(".main-panel").evaluate(
                     "e=>getComputedStyle(e).borderWidth==='0px' && e.scrollHeight===e.clientHeight"
                 )
-                await expect(compact.locator("#footer-version")).to_be_visible()
+                await expect(compact.locator("#header-version")).to_be_hidden()
                 await expect(compact.locator(".cli-card")).to_have_count(5)
                 await expect(compact.locator(".cli-card .coordinator:visible")).to_have_count(0)
                 await expect(compact.locator(".cli-card .worker-role:visible")).to_have_count(5)

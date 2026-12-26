@@ -43,7 +43,6 @@ enum FamilyLocalization {
         "app.loginNotAssigned": ("Die lokale Anmeldung konnte nicht zugeordnet werden.", "The local login could not be verified."),
         "app.retry": ("Erneut versuchen", "Try again"), "app.close": ("Schließen", "Close"),
         "toolbar.sidebar": ("Agenten", "Agents"),
-        "toolbar.version": ("Version", "Version"),
         "toolbar.magnet": ("Magnetmodus", "Magnet mode"),
         "toolbar.magnetOn": ("Magnet an · ausschalten", "Magnet on · turn off"),
         "toolbar.magnetOff": ("Magnet aus · einschalten", "Magnet off · turn on"),

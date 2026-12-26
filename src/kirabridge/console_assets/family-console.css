@@ -60,8 +60,20 @@
   align-items: center;
   min-width: 0;
 }
-.kb-brand-status .kb-wordmark {
+.kb-identity {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
   margin-inline-end: 16px;
+}
+#header-version {
+  color: var(--np-muted);
+  font: 11px/14px system-ui, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kb-brand-status .kb-wordmark {
   font-size: 28px;
   font-weight: 700;
   letter-spacing: -.025em;
@@ -326,7 +338,7 @@
 }
 .native-shell .workspace.family-workspace .main-panel { min-height: 0; padding: 0; border: 0; }
 .native-shell .app-footer { min-block-size: 0; padding: 4px var(--np-space-4); justify-content: flex-end; }
-.native-shell .app-footer:not(:has(#notice:not(:empty), #footer-version:not([hidden]))) { display: none; }
+.native-shell .app-footer:not(:has(#notice:not(:empty))) { display: none; }
 .native-shell .workspace.family-workspace .view { overflow: auto; }
 .native-shell .view :where(button:not(.agent-details-trigger,.role-indicator,[role="tab"]),.np-button:not(.role-indicator)) {
   min-height: 28px;

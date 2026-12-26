@@ -25,7 +25,7 @@ def test_native_showbox_tabs_have_translations():
         assert f'"{key}": (' in localization
 
 
-def test_family_window_keeps_build4_layout_with_magnet_and_centered_title():
+def test_family_window_keeps_build4_layout_with_magnet_and_version_under_wordmark():
     desktop = Path(__file__).resolve().parents[1] / "integrations/desktop"
     app = (desktop / "main.swift").read_text()
     shell = (desktop / "FamilyShell.swift").read_text()
@@ -47,12 +47,13 @@ def test_family_window_keeps_build4_layout_with_magnet_and_centered_title():
     assert "window.titleVisibility = .hidden" in window
     magnet_item = app.split('case "toolbar.magnet":', 1)[1].split("case ", 1)[0]
     assert "item.view = button" in magnet_item
-    assert 'case "toolbar.version":' in app and "Self.releaseTitle(" not in magnet_item
+    assert "toolbar.version" not in app and "releaseTitle(" not in app
     assert '.init("toolbar.sidebar"), .init("toolbar.inspector")' in app
     center = (desktop / "FamilyCenter.swift").read_text()
     assert "[.team, .terminals, .permissions]" in center
     assert "showsTeamMenuInCenter = visible\n" in shell
-    assert 'return "v\\(release) · \\(commit.prefix(7))"' in app
+    assert "self.wordmark.frame.maxY + 1" in shell
+    assert "FamilyHostProduct.version" in shell
     # Icon and name buttons share one action: ThreadDesk opens in the Family window.
     assert "onFocusProduct" not in app + shell
     assert 'if appId == "threaddesk", showThreadDeskFamily() { return }' in app

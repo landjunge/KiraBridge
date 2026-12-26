@@ -13,12 +13,12 @@ function reportWorkspace(event){
 const $=id=>document.getElementById(id);
 function localized(de,en){return document.documentElement?.lang==="en"?en:de;}
 function renderVersion(data){
- const tag=$("footer-version"),release=data.release||{};
+ const tag=$("header-version"),release=data.release||{};
  const version=data.bridge?.runtime?.version||data.bridge?.version||release.version;
- if(!version){tag.hidden=true;return;}
+ if(nativeConsole||!version){tag.hidden=true;return;}
  const commit=release.source_commit?String(release.source_commit).slice(0,7):"";
- tag.textContent="v"+version+(commit?" · "+commit:"");
- tag.title=localized("Installierte Version ","Installed version ")+tag.textContent;
+ tag.textContent=String(version).replace(/^v?/,"v");
+ tag.title=localized("Installierte Version ","Installed version ")+tag.textContent+(commit?" · "+commit:"");
  tag.hidden=false;
 }
 let statusData=null,connections=null,sessions=[],activeView="overview",busy=false,agentCatalog=null,coordinatorSnapshot=null,coordinatorPrincipal=null,coordinatorTeamId=null,coordinatorBusy=false;

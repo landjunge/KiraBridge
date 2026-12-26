@@ -88,16 +88,6 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         return options
     }
 
-    /// Centered window title, in the console footer's format: "v<release> · <commit7>".
-    static func releaseTitle(release: String?, sourceCommit: String?) -> String? {
-        guard let release, !release.isEmpty else { return nil }
-        guard let commit = sourceCommit, commit.utf8.count == 40,
-              commit.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
-            return "v" + release
-        }
-        return "v\(release) · \(commit.prefix(7))"
-    }
-
     @objc func showAbout(_ sender: Any?) {
         let release = Bundle.main.object(forInfoDictionaryKey: "KiraBridgeVersion") as? String
         let commit = Bundle.main.object(forInfoDictionaryKey: "KiraBridgeSourceCommit") as? String
@@ -661,7 +651,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 #endif
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        let common: [NSToolbarItem.Identifier] = [.init("toolbar.version"), .flexibleSpace, .init("toolbar.magnet"), .flexibleSpace]
+        let common: [NSToolbarItem.Identifier] = [.flexibleSpace, .init("toolbar.magnet"), .flexibleSpace]
         let permissions: [NSToolbarItem.Identifier] = FamilyHostProduct.isKirOS ? [] : [.init("toolbar.permissions")]
         return common + permissions + [.init("toolbar.settings"), .init("toolbar.sidebar"), .init("toolbar.inspector")]
     }
@@ -686,15 +676,6 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             magnetButton = button
             item.view = button
             syncMagnetButton()
-        case "toolbar.version":
-            let title = NSTextField(labelWithString: Self.releaseTitle(
-                release: Bundle.main.object(forInfoDictionaryKey: "KiraBridgeVersion") as? String,
-                sourceCommit: Bundle.main.object(forInfoDictionaryKey: "KiraBridgeSourceCommit") as? String
-            ) ?? FamilyHostProduct.title)
-            title.font = .systemFont(ofSize: 13, weight: .semibold)
-            title.textColor = .secondaryLabelColor
-            title.lineBreakMode = .byTruncatingTail
-            item.view = title
         case "toolbar.permissions":
             item.image = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: item.label)
             item.action = #selector(openConsolePermissions)

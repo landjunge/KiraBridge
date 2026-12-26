@@ -812,19 +812,16 @@ def test_status_snapshot_names_the_installed_release_for_the_footer(tmp_path):
     assert system_identity.installed_source_commit(package) == "a" * 40
 
 
-def test_control_center_footer_shows_a_small_version_tag():
+def test_control_center_version_under_wordmark():
     from pathlib import Path as _Path
 
     assets = _Path(__file__).parents[1] / "src/kirabridge/console_assets"
     html = (assets / "center.html").read_text()
     script = (assets / "center.js").read_text()
-    css = (assets / "center.css").read_text()
-    assert '<span id="footer-version" class="version-tag" hidden></span>' in html
-    assert script.startswith('"use strict";') and "renderVersion(data);" in script
-    assert ".version-tag{" in css
-    # On small screens only the hint is hidden; the version stays visible.
-    assert ".app-footer .footer-hint{display:none}" in css
-    assert ".app-footer>span:last-child{display:none}" not in css
+    css = (assets / "family-console.css").read_text()
+    assert html.index("kb-wordmark") < html.index("header-version") < html.index("bridge-indicator")
+    assert "footer-version" not in html + script
+    assert "renderVersion(data);" in script and "#header-version" in css
 
 
 def test_kiros_card_observes_process_without_claiming_a_terminals_target():
