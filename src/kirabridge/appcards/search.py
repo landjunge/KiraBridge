@@ -275,8 +275,15 @@ def available(app, action: dict) -> tuple[bool, str | None]:
     if app is None:
         return False, "app_not_installed"
     if any(r["kind"] == "cli" for r in action["routes"]):
-        if runtime.atlas_modules() is None:
+        modules = runtime.atlas_modules()
+        if modules is None:
             return False, "tool_runner_missing"
+        if not any(
+            runtime.companion_available(modules[0], route["tool"])
+            for route in action["routes"]
+            if route["kind"] == "cli"
+        ):
+            return False, "app_helper_missing"
     elif adapter := next((r for r in action["routes"] if r["kind"] == "adapter"), None):
         why = runtime.adapter_runner(adapter["adapter"])[0]
         if why is not None:

@@ -227,6 +227,8 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         modules = runtime.atlas_modules()
         if modules is None:
             raise BridgeError("runner_unavailable", "KiraBridge App Atlas runner is not installed")
+        if not runtime.companion_available(modules[0], route["tool"]):
+            raise BridgeError("runner_unavailable", f"Missing App Atlas helper: {route['tool']}")
         values = {k: str(v).lower() if type(v) is bool else str(v) for k, v in args.params.items()}
         return {
             **plan,
