@@ -15,6 +15,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 import kirabridge
+from kirabridge import macos_login
 from kirabridge.agent_manager.cli_versions import cli_for_command, profiles_for_executable
 from kirabridge.bridge_core.models import BridgeError, digest
 from kirabridge.operator_actions import action_identity
@@ -948,7 +949,7 @@ class OperatorControl:
             return None
         return set(re.findall(r'"([^"]+)"\s*=>\s*(?:disabled|true)\b', output))
 
-    def doctor_services(self, snapshot, disabled):
+    def doctor_services(self, snapshot, disabled, login):
         config = self.config()
         observed = disabled is not None
         disabled = disabled or set()
@@ -976,6 +977,15 @@ class OperatorControl:
                 )
             elif label in disabled:
                 status, message = "inactive", ("In macOS deaktiviert", "Disabled in macOS")
+            elif login.get(label) == "requires_approval":
+                current = ("Aktiv", "Running") if row["active"] else ("Inaktiv", "Stopped")
+                status, message = (
+                    "attention",
+                    (
+                        f"{current[0]} · Autostart braucht Freigabe. {macos_login.HINT} · {label}",
+                        f"{current[1]} · Login requires approval. {macos_login.HINT_EN} · {label}",
+                    ),
+                )
             elif row["active"]:
                 status, message = "ok", ("Aktiv", "Active")
                 if identifier == "grok_app":
@@ -999,6 +1009,29 @@ class OperatorControl:
                 status, message = "attention", ("Inaktiv", "Inactive")
                 candidates.append(identifier)
             checks.append(doctor_check(identifier, status, name, message))
+        for label, state in login.items():
+            if state == "requires_approval" and label not in SERVICE_LABELS.values():
+                checks.append(
+                    doctor_check(
+                        "login_" + label.rsplit(".", 1)[-1],
+                        "attention",
+                        (label, label),
+                        (
+                            f"Autostart braucht Freigabe. {macos_login.HINT}",
+                            f"Login requires approval. {macos_login.HINT_EN}",
+                        ),
+                    )
+                )
+        unknown = [label for label, state in login.items() if state == "unknown"]
+        if unknown:
+            checks.append(
+                doctor_check(
+                    "login_unknown",
+                    "attention",
+                    ("Autostart nicht prüfbar", "Login status unavailable"),
+                    (", ".join(unknown),) * 2,
+                )
+            )
         return checks, candidates
 
     @staticmethod
@@ -1134,9 +1167,11 @@ class OperatorControl:
             )
         return doctor_check("direct", "info", name, detail)
 
-    async def _doctor_repair(self):
+    async def _doctor_repair(self, login):
         snapshot = await self.snapshot(fresh=True)
-        checks, candidates = self.doctor_services(snapshot, await self._doctor_disabled_services())
+        checks, candidates = self.doctor_services(
+            snapshot, await self._doctor_disabled_services(), login
+        )
         maintenance = self.maintenance()
         repaired = []
         if "bridge" in candidates:
@@ -1152,7 +1187,7 @@ class OperatorControl:
                     await asyncio.sleep(0.2)
             else:
                 raise BridgeError("service_start_pending", "KiraBridge antwortet noch nicht")
-        if self._doctor_can_recover(maintenance, snapshot, checks, candidates):
+        if self._doctor_can_recover(maintenance, snapshot, checks, candidates, login):
             if await self.operations.recover():
                 repaired.append(
                     ("Vorherige Einstellungen wiederhergestellt", "Previous settings restored")
@@ -1160,7 +1195,7 @@ class OperatorControl:
         if repaired:
             snapshot = await self.snapshot(fresh=True)
             checks, candidates = self.doctor_services(
-                snapshot, await self._doctor_disabled_services()
+                snapshot, await self._doctor_disabled_services(), login
             )
         for item in checks:
             identifier = item["id"]
@@ -1178,7 +1213,9 @@ class OperatorControl:
         return repaired
 
     @staticmethod
-    def _doctor_can_recover(maintenance, snapshot, checks, candidates):
+    def _doctor_can_recover(maintenance, snapshot, checks, candidates, login):
+        if login.get(SERVICE_LABELS["bridge"]) == "requires_approval":
+            return False
         return bool(maintenance) and (
             "bridge" in candidates
             or not snapshot["bridge"].get("error")
@@ -1252,21 +1289,22 @@ class OperatorControl:
         return doctor_check("settings", "ok" if fresh else "attention", name, message)
 
     async def doctor(self, *, repair=False):
+        login = await asyncio.to_thread(macos_login.login_status)
         repaired = []
         if repair:
             async with self.lock:
-                repaired = await self._doctor_repair()
+                repaired = await self._doctor_repair(login)
         (snapshot, team), disabled, terminal, settings = await asyncio.gather(
             self._doctor_snapshot_and_team(),
             self._doctor_disabled_services(),
             self.doctor_terminal(),
             self._doctor_settings(),
         )
-        checks, candidates = self.doctor_services(snapshot, disabled)
+        checks, candidates = self.doctor_services(snapshot, disabled, login)
         checks.append(self.doctor_grok_build(snapshot))
         maintenance = self.maintenance()
         repair_available = bool(candidates) or self._doctor_can_recover(
-            maintenance, snapshot, checks, candidates
+            maintenance, snapshot, checks, candidates, login
         )
         if maintenance:
             detail = " · ".join(

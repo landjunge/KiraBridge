@@ -93,11 +93,18 @@ def streaming_footer(lines):
     )
 
 
+CODEX_EDIT_HINT = "esc again to edit previous message"
+
+
 def codex_input_footer_group(lines):
     """Validate the complete composer footer; warning rows never stand alone."""
     if stalled_goal_footer(lines) or streaming_footer(lines):
         return True
     footer = [line.strip() for line in lines if line.strip()]
+    # Escape at the bottom arms history editing. Only a second Escape
+    # recalls text. Require the complete model + hint pair below the field.
+    if len(footer) == 2 and footer[1] == CODEX_EDIT_HINT:
+        return bool(re.fullmatch(r"GPT-\S+ [^·\n]+ · [^\n]+", footer[0]))
     return all(codex_input_footer(line) for line in footer) or _codex_standalone_warning_footer(
         footer
     )

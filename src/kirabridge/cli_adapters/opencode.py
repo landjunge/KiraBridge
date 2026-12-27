@@ -12,8 +12,8 @@ import re
 from . import _legacy_readiness as legacy
 from .contract import Capabilities
 
-_PLACEHOLDER = re.compile(r"Ask anything\.\.\.(?: \"[^\"\n]{1,120}\")?")
-_SHELL_PLACEHOLDER = re.compile(r"Run a command\.\.\.(?: \"[^\"\n]{1,120}\")?")
+_PLACEHOLDER = re.compile(r"Ask anything(?:\.\.\.|…)(?: \"([^\"\n]{1,120})\")?")
+_SHELL_PLACEHOLDER = re.compile(r"Run a command(?:\.\.\.|…)(?: \"[^\"\n]{1,120}\")?")
 _EXAMPLES = (
     "Fix a TODO in the codebase",
     "What is the tech stack of this project?",
@@ -50,10 +50,7 @@ def _empty_text(text):
     match = _PLACEHOLDER.fullmatch(text)
     if match is None:
         return False
-    if text == "Ask anything...":
-        return True
-    quoted = text[len('Ask anything... "') : -1]
-    return quoted in _EXAMPLES
+    return match[1] is None or match[1] in _EXAMPLES
 
 
 def composer(text):

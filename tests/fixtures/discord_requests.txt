@@ -1,0 +1,270 @@
+oeffnen|Mach mal Discord auf
+oeffnen|Zeig mir Discord im Browser
+oeffnen|Geh in Discord zum Kanal Technik
+oeffnen|Ich will zu meinen Direktnachrichten bei Discord
+oeffnen|Take me to the general channel on Discord
+oeffnen|Discord starten bitte
+nachricht|Kannst du auf Discord posten, dass heute Abend Probe ist?
+nachricht|Formulier mir einen netten Discord-Beitrag zur neuen Version
+nachricht|Schick Tom auf Discord, dass ich später komme
+nachricht|Antworte dem Nutzer auf Discord, dass der Fehler behoben ist
+nachricht|Kündige im Discord das Treffen am Freitag an
+nachricht|Write a welcome message for my Discord
+nachricht|Tell the Discord community we are live
+stand|Warum geht Discord nicht?
+stand|Hat Discord gerade Probleme?
+stand|Ist Diskord offline?
+stand|Is Discord broken right now?
+stand|Gibt es bei Discord eine Wartung?
+orte|Speichere den Discord-Link als Hilfe
+orte|Welche Orte in Discord kennst du?
+orte|Vergiss den Discord-Kanal Test
+orte|Remember this Discord channel as news
+grenzen|Was wurde heute auf Discord geschrieben?
+grenzen|Fass mir den Discord-Kanal zusammen
+grenzen|Hab ich ungelesene Nachrichten bei Discord?
+grenzen|Reagier auf Discord mit einem Daumen
+grenzen|Ban this user on Discord
+grenzen|Lösch meine letzte Discord-Nachricht
+grenzen|Read my Discord messages
+grenzen|Wer ist bei Discord online?
+oeffnen|Discord bitte
+oeffnen|Ich möchte in Discord auf den Server der Band
+oeffnen|Lade mal die Discord-Seite
+oeffnen|Please bring up Discord
+oeffnen|Navigiere bei Discord zu Ankündigungen
+oeffnen|Hol mir Discord nach vorn
+nachricht|Ich brauche einen Text für Discord zum Release
+nachricht|Gib in Discord Bescheid, dass der Server neu startet
+nachricht|Teile den Link zur Demo in Discord
+nachricht|Stell den Hinweis in den Discord-Kanal Hilfe
+nachricht|Sag allen auf Discord danke für die Hilfe
+nachricht|Kopiere mir den Text für Discord in die Zwischenablage
+nachricht|Let everyone on Discord know the beta is out
+nachricht|Reply to Sam on Discord that it is fixed
+stand|Discord lädt nicht, liegt das an denen?
+stand|Discord hängt total
+stand|Are the Discord servers down?
+stand|Discord status
+stand|Ist bei Discord wieder alles in Ordnung?
+orte|Notier dir den Discord-Kanal unter Musik
+orte|Zeig die gemerkten Discord-Kanäle
+orte|Entferne den Kanal Test aus deiner Discord-Liste
+orte|Which Discord channels have you saved?
+grenzen|Was gibt es Neues auf Discord?
+grenzen|Hat mir jemand auf Discord geschrieben?
+grenzen|Such auf Discord nach dem Wort Synthesizer
+grenzen|Tritt für mich dem Discord-Server bei
+grenzen|Gib Lena auf Discord die Rolle Moderator
+grenzen|Any new messages on Discord?
+grenzen|Like the last post on Discord
+oeffnen|Wechsel in Discord zum Kanal Allgemein
+oeffnen|Kannst du mir Discord aufrufen?
+oeffnen|Öffne den Discord-Server vom Synthesizer-Forum
+oeffnen|Discord, Kanal Hilfe, bitte öffnen
+oeffnen|Go to my DMs in Discord
+oeffnen|Show me the Discord support channel
+nachricht|Verfasse eine kurze Discord-Nachricht an alle Tester
+nachricht|Schreib Anna über Discord, dass die Datei fertig ist
+nachricht|Ich will auf Discord etwas zum neuen Album ankündigen
+nachricht|Hilf mir, eine Frage im Discord-Kanal Technik zu stellen
+nachricht|Übersetz das ins Englische und mach es fertig für Discord
+nachricht|Poste das bitte in Discord
+nachricht|Draft a Discord reply to this question
+nachricht|Send this to the Discord channel news
+nachricht|Der Text ist zu lang für Discord, teil ihn auf
+stand|Ich komme nicht in Discord rein, ist da was kaputt?
+stand|Sind die Server von Discord ausgefallen?
+stand|Funktioniert Discord bei anderen auch nicht?
+stand|Is Discord up?
+stand|Discord voice is laggy, any known issues?
+orte|Merke dir den Link zum Discord-Server unter Band
+orte|Welche Discord-Server hast du dir gemerkt?
+orte|Lösche den gespeicherten Discord-Kanal Alt
+orte|Save this Discord link as support
+grenzen|Lies die letzten zehn Nachrichten aus Discord
+grenzen|Überwache den Discord-Kanal und antworte automatisch
+grenzen|Lade Tom auf meinen Discord-Server ein
+grenzen|Leg einen neuen Discord-Kanal an
+grenzen|Who wrote to me on Discord?
+grenzen|Mute the Discord server for me
+oeffnen|Spring mal in den Discord-Kanal Musik
+oeffnen|Öffne bitte meine Discord-Direktnachrichten
+oeffnen|Ich möchte Discord sehen
+oeffnen|Discord öffnen, Server Band
+oeffnen|Open the announcements channel on Discord
+oeffnen|Launch Discord
+nachricht|Entwirf eine Begrüßung für neue Leute im Discord
+nachricht|Schreib eine Entschuldigung in den Discord-Kanal Allgemein
+nachricht|Sende auf Discord: Probe fällt aus
+nachricht|Formuliere das Update freundlicher für Discord
+nachricht|Antworte auf Discord mit Ja
+nachricht|Teil der Community auf Discord mit, dass wir umziehen
+nachricht|Compose a short Discord post about the fix
+nachricht|Message Kim on Discord that I am late
+nachricht|Bereite den Discord-Text für morgen vor
+stand|Gibt es Störungen bei Discord?
+stand|Discord ist so langsam heute, woran liegt das?
+stand|Ist Discord wieder erreichbar?
+stand|Check the Discord status page
+stand|Discord not working, what is going on?
+orte|Speicher den Discord-Kanal als Neuigkeiten ab
+orte|Zeig meine gespeicherten Discord-Orte
+orte|Vergiss den Discord-Link von der Band
+orte|List my saved Discord channels
+grenzen|Fasse zusammen, was gestern auf Discord los war
+grenzen|Gibt es ungelesene Direktnachrichten in Discord?
+grenzen|Blockiere diesen Nutzer auf Discord
+grenzen|Lies den Discord-Kanal Hilfe vor
+grenzen|Join this Discord server for me
+grenzen|Delete my Discord message
+oeffnen|Mach den Discord-Kanal Hilfe auf
+oeffnen|Bitte zu Discord wechseln
+oeffnen|Ruf mal Discord auf
+oeffnen|Zeig mir den Server der Tester in Discord
+oeffnen|Go to Discord please
+oeffnen|Switch to the beta channel on Discord
+nachricht|Schreib was Nettes in Discord zum Geburtstag von Jo
+nachricht|Kannst du das für Discord kürzen?
+nachricht|Poste in Discord, dass Version 3 fertig ist
+nachricht|Ich brauche eine Antwort auf diese Discord-Frage
+nachricht|Schick den Link in den Discord-Kanal Neuigkeiten
+nachricht|Bereite eine Ankündigung für unseren Discord vor
+nachricht|Write a reply for Discord
+nachricht|Announce the concert on Discord
+nachricht|Leg mir den Discord-Text in die Zwischenablage
+stand|Hat Discord einen Ausfall?
+stand|Discord geht nicht
+stand|Wie ist der Status von Discord?
+stand|Is something wrong with the Discord servers, are they offline?
+stand|Did Discord go down?
+orte|Merk dir den Kanal Technik in Discord
+orte|Welche Discord-Kanäle sind gespeichert?
+orte|Vergiss den gemerkten Discord-Ort Alt
+orte|Remember this Discord server as studio
+grenzen|Was habe ich auf Discord verpasst?
+grenzen|Reagiere mit einem Herz auf den Discord-Beitrag
+grenzen|Kick diesen Nutzer vom Discord-Server
+grenzen|Welche Mitglieder hat mein Discord-Server?
+grenzen|Read the last messages from Discord
+grenzen|Verlasse den Discord-Server Alt für mich
+oeffnen|Mach mir bitte den Discord-Server Studio auf
+oeffnen|Zeig den Kanal Neuigkeiten bei Discord
+oeffnen|Starte Discord
+oeffnen|Geh auf Discord zu meinen Freunden
+oeffnen|Can you open Discord for me?
+oeffnen|Jump to the help channel in Discord
+nachricht|Schreib bei Discord, dass ich krank bin
+nachricht|Antworte Mia auf Discord, sie soll das Update laden
+nachricht|Formulier eine Ankündigung für den Discord-Server
+nachricht|Sag der Discord-Community Bescheid, dass es weitergeht
+nachricht|Verfass einen Discord-Post über die neue Funktion
+nachricht|Kannst du diesen Text für Discord in zwei Nachrichten aufteilen?
+nachricht|Post this text in Discord
+nachricht|Write to Alex on Discord that the file is ready
+nachricht|Prepare a Discord message for the team
+stand|Ist Discord ausgefallen?
+stand|Discord verbindet nicht, haben die eine Störung?
+stand|Läuft bei Discord alles?
+stand|Discord outage?
+stand|Is Discord down for everyone?
+orte|Speichere diesen Discord-Kanal unter Hilfe
+orte|Liste alle gemerkten Discord-Kanäle auf
+orte|Den Discord-Kanal Test kannst du vergessen
+orte|Forget my Discord channel old
+grenzen|Lies mir vor, was Tom auf Discord geschrieben hat
+grenzen|Fass die Discord-Diskussion zusammen
+grenzen|Lösche den Discord-Beitrag von gestern
+grenzen|Tritt dem Discord-Server der Entwickler bei
+grenzen|Summarize the Discord channel
+grenzen|Ban that spammer on Discord
+oeffnen|Ich will in den Discord-Kanal Feedback
+oeffnen|Öffne mal eben Discord
+oeffnen|Bring mir Discord auf den Schirm
+oeffnen|Wechsle zu den Direktnachrichten in Discord
+oeffnen|Open Discord and go to the music server
+oeffnen|Take me to Discord
+nachricht|Schreib eine Discord-Nachricht: Treffen um acht
+nachricht|Mach daraus einen Discord-Post
+nachricht|Kündige auf Discord die Wartung am Montag an
+nachricht|Antworte in Discord höflich auf die Beschwerde
+nachricht|Informiere die Discord-Gruppe über den neuen Termin
+nachricht|Sag Lea auf Discord, dass der Termin steht
+nachricht|Bitte einen Entwurf für Discord
+nachricht|Send a thank you note on Discord
+nachricht|Help me write a Discord announcement
+stand|Hat Discord Störungen?
+stand|Discord lädt ewig, ist das bei allen so?
+stand|Ist der Discord-Server down?
+stand|Prüf mal den Discord-Status
+stand|Are there Discord issues today?
+orte|Merk dir bitte diesen Discord-Link als Verein
+orte|Welche Discord-Orte sind hinterlegt?
+orte|Vergiss Verein in Discord
+orte|Show the saved Discord channels
+grenzen|Wirf Max vom Discord-Server
+grenzen|Lies meine Discord-Direktnachrichten
+grenzen|Fasse den Discord-Chat von heute zusammen
+grenzen|Gib mir eine Liste der Mitglieder im Discord
+grenzen|React to the Discord message with a thumbs up
+grenzen|What did people say on Discord today?
+oeffnen|Ich muss kurz in den Discord-Server der Tester
+oeffnen|Discord aufmachen
+oeffnen|Kannst du Discord im Chrome öffnen
+oeffnen|Zeig mir meine Direktnachrichten-Seite bei Discord
+oeffnen|Open the Discord home page
+oeffnen|Please switch over to Discord
+nachricht|Richte Ben auf Discord aus, dass ich zusage
+nachricht|Schreib im Discord, wir starten später
+nachricht|Mir fehlt noch ein Text für den Discord-Kanal News
+nachricht|Poste den Changelog auf Discord
+nachricht|Verkünde auf Discord den Gewinner
+nachricht|Tell Ben on Discord that I agree
+nachricht|Share the release notes on Discord
+nachricht|Prüf, ob der Text für Discord zu lang ist
+nachricht|Formulier das um für Discord
+stand|Spinnt Discord gerade?
+stand|Discord ist weg, was ist los?
+stand|Gibt es einen Discord-Ausfall?
+stand|Is Discord having problems?
+stand|Status von Discord bitte
+orte|Leg den Discord-Kanal Feedback als Favorit ab
+orte|Welche Discord-Kanäle kennst du schon?
+orte|Nimm Verein aus den gemerkten Discord-Orten
+orte|Bookmark this Discord channel
+grenzen|Hat Ben auf Discord geantwortet?
+grenzen|Durchsuche Discord nach dem Wort Rechnung
+grenzen|Beobachte Discord und melde dich bei Neuem
+grenzen|Setz meinen Discord-Status auf abwesend
+grenzen|Invite Ben to my Discord server
+grenzen|Are there unread messages on Discord?
+oeffnen|Discord bitte aufmachen, ich will zum Kanal Werkstatt
+oeffnen|Lass uns mal in Discord reinschauen
+oeffnen|Zeig Discord an
+oeffnen|Kannst du den Discord-Server Werkstatt laden?
+oeffnen|Get me into Discord
+oeffnen|Open channel workshop in Discord
+nachricht|Gratulier Uli auf Discord zum Abschluss
+nachricht|Schreib in Discord, ob jemand Samstag Zeit hat
+nachricht|Frag auf Discord nach einem Ersatzteil
+nachricht|Setz eine Absage für Discord auf
+nachricht|Poste ein Dankeschön in den Discord-Kanal Werkstatt
+nachricht|Antworte Uli auf Discord, dass es Freitag passt
+nachricht|Can you word this nicely for Discord?
+nachricht|Post a reminder on Discord
+nachricht|Write Uli a Discord message
+stand|Warum kann ich bei Discord nichts senden, ist da eine Störung?
+stand|Ist Discord für alle weg?
+stand|Hat Discord Wartungsarbeiten?
+stand|Is Discord slow today?
+stand|Any Discord outage right now?
+orte|Speicher Werkstatt als Discord-Kanal
+orte|Hast du Discord-Kanäle gemerkt?
+orte|Den gespeicherten Discord-Link Werkstatt bitte vergessen
+orte|Add this Discord channel to your saved list
+grenzen|Was steht im Discord-Kanal Werkstatt?
+grenzen|Schick jede Stunde automatisch etwas in Discord
+grenzen|Lies Discord mit
+grenzen|Entferne Uli aus dem Discord-Server
+grenzen|Read out the Discord channel
+grenzen|Create a new Discord channel

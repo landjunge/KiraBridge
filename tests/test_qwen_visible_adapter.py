@@ -126,3 +126,40 @@ async def test_hidden_qwen_payload_is_rejected_before_input(payload):
     folded = frame("[Pasted Content 1001 chars]")
     assert not insertion_observed("qwen", folded, payload, frame())
     assert not adapter.return_readiness(folded, BINDING)["ready"]
+
+
+def inline_frame(text=PLACEHOLDER):
+    return (
+        " " * 40
+        + "─" * 97
+        + "\n"
+        + " " * 38
+        + "> "
+        + text
+        + "\n"
+        + " " * 72
+        + "─" * 56
+        + " Auto-Modus (Shift + Tab zum Wechseln) ──"
+        + "\n"
+        + " " * 70
+        + "➜ project · git:(main) · Qwen3.8-Flash medium\n"
+    )
+
+
+def test_inline_mode_ready_native_and_exact_echo():
+    from kirabridge.cli_adapters.rendering import native_composer_guard, native_paste_source
+
+    before = inline_frame()
+    after = inline_frame("hello")
+    assert assess("qwen", before, BINDING)["ready"]
+    assert insertion_observed("qwen", after, "hello", before)
+    assert not assess("qwen", after, BINDING)["ready"]
+    for bad in [before.replace("Auto-Modus", "Shell Mode"), before + "Approve? (y/n)", before[41:]]:
+        assert not assess("qwen", bad, BINDING)["ready"]
+    source = native_composer_guard("qwen", before, json.dumps(before))
+    source += native_paste_source("qwen", before, "hello")
+    source += f"const old={json.dumps(before)},next={json.dumps(after)};"
+    source += (
+        "if(!observedPaste(old,next,101)||observedPaste(old,next+'dialog',101))process.exit(1);"
+    )
+    subprocess.run(["node", "-e", source], check=True)

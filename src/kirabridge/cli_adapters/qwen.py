@@ -21,6 +21,9 @@ _MODE = re.compile(
     r" *(?:\((?:Shift \+ )?Tab (?:to cycle|zum Wechseln)\)))",
     re.I,
 )
+# 0.29 embeds the mode in the bottom rule. Terminal.app can report
+# different left margins for each row. Keep every character after "> ".
+_INLINE_MODE = re.compile(r"─{10,} (" + _MODE.pattern + r") ──", re.I)
 _BUSY = re.compile(r"\b(?:esc(?:ape)? to cancel|esc(?:ape)? zum abbrechen)\b|[⠀-⣿]", re.I)
 _FOLDED = re.compile(r"\[Pasted Content \d+ chars\](?: #\d+)?")
 _SINGLE_CELL_TEXT = re.compile(r"[ -~À-ÖØ-öø-ÿ\n]+")
@@ -37,6 +40,19 @@ class Composer(NamedTuple):
 
 def composer(text):
     lines = text.rstrip().split("\n")
+    if len(lines) >= 4 and _MODEL.fullmatch(lines[-1].strip()):
+        top, prompt, bottom, model = (line.lstrip(" ") for line in lines[-4:])
+        mode = _INLINE_MODE.fullmatch(bottom)
+        if (
+            mode
+            and len(top) == len(bottom)
+            and _BOTTOM_RULE.fullmatch(top)
+            and prompt.startswith("> ")
+            and not _DIALOG.search(model)
+        ):
+            return Composer(
+                lines[:-4], (prompt[2:],), (top, bottom, model, mode[1]), "\n".join(lines[-4:])
+            )
     # Only skip diagnostics outside the bottom border. Identical indented
     # lines inside the field are literal continuations and must survive.
     chrome = []

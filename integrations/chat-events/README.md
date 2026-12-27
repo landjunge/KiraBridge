@@ -132,6 +132,8 @@ separaten Sender und dieselben Callback-Hostfreigaben. Die bestehende
 Stdio-Einrichtung bleibt der Standard. Der opt-in Transport ändert kein
 vorhandenes Tunnelprofil und startet keinen Dienst neu.
 
+Beim Start wartet die HTTP-Fassade vor dem Öffnen des Sockets auf den Dispatcher. Bei vorübergehender Nichterreichbarkeit oder explizit inaktivem Dispatcher prüft derselbe Prozess nach einer Pause erneut ausschließlich `bridge_health`. Anmeldefehler und ungültige Antworten beenden den Start. Während der Wartezeit nimmt die Fassade keine Aufträge entgegen. Der externe Sender bleibt eigenständig.
+
 Über HTTP kann `server/discover` mit MCP 2026-07-28 ohne Legacy-Sitzung laufen,
 während ein anschließendes `initialize` für MCP 2025-11-25 seine eigene
 HTTP-Sitzung erhält. Beide verwenden dieselben Werkzeuge und Events. Die

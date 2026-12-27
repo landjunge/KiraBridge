@@ -19,9 +19,9 @@ from kirabridge.event_push import EventError
 SERVE = Path(__file__).parents[1] / "integrations/chat-events/serve.py"
 
 
-@pytest.mark.parametrize("persistent", [False, True])
+@pytest.mark.parametrize("persistent,external", [(False, False), (True, False), (True, True)])
 async def test_sender_recovers_after_exhausted_transient_startup_probes(
-    tmp_path, monkeypatch, persistent
+    tmp_path, monkeypatch, persistent, external
 ):
     spec = importlib.util.spec_from_file_location("chat_events_test", SERVE)
     adapter = importlib.util.module_from_spec(spec)
@@ -54,7 +54,12 @@ async def test_sender_recovers_after_exhausted_transient_startup_probes(
     monkeypatch.setenv("KB_EVENTS_TEST_TOKEN", "t" * 48)
     state = tmp_path / "event-state"
     *_, lifecycle = adapter.make_sender(
-        adapter.load_config(str(config)), "chatgpt", state, [], persistent=persistent
+        adapter.load_config(str(config)),
+        "chatgpt",
+        state,
+        [],
+        persistent=persistent,
+        external_sender=external,
     )
     if not persistent:
         with pytest.raises(EventError, match="backend_startup_unavailable"):
@@ -65,7 +70,11 @@ async def test_sender_recovers_after_exhausted_transient_startup_probes(
         return
 
     async with lifecycle(None) as worker:
-        assert not worker.done()
+        if external:
+            assert worker is None
+            assert not (state / "sender.lock").exists()
+        else:
+            assert not worker.done()
     assert len(calls) == 2
     assert delays == [15]
     with sqlite3.connect(state / "events.sqlite3") as db:
@@ -130,3 +139,43 @@ def test_sender_only_starts_with_current_config_structure(tmp_path):
         process.wait(timeout=10)
         server.shutdown()
     assert "Traceback" not in process.stderr.read()
+
+
+async def test_private_http_does_not_bind_or_queue_before_readiness(tmp_path, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    spec = importlib.util.spec_from_file_location("chat_events_http_test", SERVE)
+    adapter = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(adapter)
+    args = SimpleNamespace(
+        config=tmp_path / "config.toml",
+        principal="chatgpt",
+        state=tmp_path,
+        sender_only=False,
+        allow_callback_host=[],
+        external_sender=True,
+        http_unix_socket=tmp_path / "mcp.sock",
+    )
+    events = []
+    server = object()
+
+    @asynccontextmanager
+    async def lifecycle(instance):
+        assert instance is server
+        events.append("ready")
+        yield None
+        events.append("closed")
+
+    async def make_server(*args, **kwargs):
+        assert kwargs == {"private_http": True, "external_sender": True}
+        return server, None, lifecycle
+
+    async def serve(instance, path):
+        assert instance is server and path == args.http_unix_socket
+        events.append("serve")
+
+    monkeypatch.setattr(adapter, "load_config", lambda _: None)
+    monkeypatch.setattr(adapter, "make_server", make_server)
+    monkeypatch.setattr(adapter, "serve_private_http", serve)
+    await adapter.main_async(args)
+    assert events == ["ready", "serve", "closed"]

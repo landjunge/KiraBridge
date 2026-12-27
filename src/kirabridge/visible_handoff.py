@@ -982,7 +982,12 @@ class VisibleHandoffs:
                     "visible_selection_required",
                     "Literal paste requires task-owned native identities",
                 )
-            await self.check_target(principal, target, binding, ready=not explicit_edit)
+            # A literal edit just inspected this exact widget inside agent_selection.
+            # With no reservation to reconcile, another discarded catalog + screen
+            # here adds latency. insert() still reselects and checks the live field
+            # under the input lock immediately before native dispatch.
+            if not explicit_edit:
+                await self.check_target(principal, target, binding, ready=True)
         if explicit_return_task_id is not None:
             # The key owner has already validated its scoped observation and
             # current Return frame. This is a resource check, never Paste-ready
@@ -1009,6 +1014,8 @@ class VisibleHandoffs:
             "ORDER BY updated,id",
             (target,),
         ).fetchall()
+        if active and explicit_edit and explicit_paste_task_id is not None:
+            await self.check_target(principal, target, binding)
         for row in active:
             if (
                 explicit_edit

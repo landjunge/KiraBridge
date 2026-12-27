@@ -113,6 +113,37 @@ async def _kiros_pids(pids):
     return await _interpreter_pids(pids, _KIROS_ARGS)
 
 
+def _gemini_launchers(rows):
+    """Gemini 0.37 pauses stdin and relaunches the same entry point via Node.
+
+    Only collapse the exact foreground wrapper pair. Independent CLI roots,
+    multiple children and differing arguments must remain ambiguous.
+    """
+    by_tty = {}
+    for pid, (_, _, _, tty, _) in rows.items():
+        by_tty.setdefault(tty, []).append(pid)
+    launchers = set()
+    for tty, ids in by_tty.items():
+        if len(ids) != 2 or not re.fullmatch(r"ttys[0-9]+", tty):
+            continue
+        for child in ids:
+            parent, group, front, _, args = rows[child]
+            if parent not in ids or parent == child or group != parent or front != parent:
+                continue
+            _, pgid, active, _, command = rows[parent]
+            if pgid != parent or active != parent or not command.startswith("node "):
+                continue
+            binary, _, argv = args.partition(" ")
+            if (
+                binary.startswith("/")
+                and binary.endswith("/node")
+                and argv == command[5:]
+                and _GEMINI_ARGS.fullmatch(command)
+            ):
+                launchers.add(parent)
+    return launchers
+
+
 async def _interpreter_pids(pids, pattern):
     """Match only the installed CLI entry point, never a project argument."""
     if not pids:
@@ -122,7 +153,7 @@ async def _interpreter_pids(pids, pattern):
         child = await asyncio.create_subprocess_exec(
             "/bin/ps",
             "-o",
-            "pid=,args=",
+            "pid=,ppid=,pgid=,tpgid=,tty=,args=" if pattern is _GEMINI_ARGS else "pid=,args=",
             "-p",
             ",".join(str(pid) for pid in sorted(pids)),
             stdout=asyncio.subprocess.PIPE,
@@ -139,12 +170,26 @@ async def _interpreter_pids(pids, pattern):
             except BridgeError:
                 pass
     found = set()
+    gemini_rows = {}
     # Arguments are matched only; they are never stored or logged.
     for line in output[:1048576].decode("utf-8", errors="replace").splitlines():
         pid, _, args = line.strip().partition(" ")
+        if pattern is _GEMINI_ARGS:
+            fields = line.split(None, 5)
+            if len(fields) != 6 or not all(v.isdigit() for v in fields[:3]):
+                continue
+            pid, parent, group, front, tty, args = fields
+            if int(pid) in pids and pattern.fullmatch(args):
+                gemini_rows[int(pid)] = (
+                    int(parent),
+                    int(group),
+                    int(front) if front.isdigit() else -1,
+                    tty,
+                    args,
+                )
         if pid.isdigit() and int(pid) in pids and pattern.fullmatch(args.strip()):
             found.add(int(pid))
-    return frozenset(found)
+    return frozenset(found - _gemini_launchers(gemini_rows))
 
 
 def _process_catalog_invalid(reason):
@@ -942,6 +987,8 @@ class TerminalAppTransport:
         # was supplied. Agent composers use their own composer checks.
         if verify_shell:
             await self.verify_shell_readiness(row, surface["screen"])
+            if expected_screen is not None and surface["screen"] != expected_screen:
+                raise BridgeError("visible_input_changed", "Shell changed while focusing")
         return await self.prove_existing_target(row, surface["surface"], principal=principal)
 
     async def verify_shell_readiness(self, row, screen=None):
@@ -1005,6 +1052,15 @@ class TerminalAppTransport:
     def native_screen_guard(expected_screen, *, composer_only=False):
         if expected_screen is None:
             return ""
+        if composer_only == "kiros":
+            # The REPL owns only the final line. A previous TUI's modal
+            # text can still be in scrollback. Pin the entire observed tail
+            # rather than parsing those old controls as a live dialog.
+            from kirabridge.cli_adapters._legacy_readiness import composer_field
+
+            if composer_field("kiros", expected_screen) is None:
+                raise BridgeError("visible_target_unknown", "No current KirOS prompt")
+            composer_only = False
         if isinstance(composer_only, str):
             from kirabridge.cli_adapters.rendering import native_composer_guard
 
@@ -2024,11 +2080,15 @@ JSON.stringify(detach());
         expected_cwd=None,
         require_physical_visibility=False,
         principal="local",
+        tab_receipt=None,
+        expected_screen=None,
     ):
         """Check process start time/UID/TTY and empty input in the same native dispatch."""
         if identity.split()[1] != Path(row["tty"]).name:
             raise BridgeError("visible_target_changed", "Selected process TTY changed")
         screen = await self.read(row["pane_id"])
+        if expected_screen is not None and screen != expected_screen:
+            raise BridgeError("visible_input_changed", "Shell changed since session.read")
         await self.verify_shell_readiness(row, screen)
         detailed = len(identity.split(None, 8)) == 9
         if expected_cwd is not None:
@@ -2059,6 +2119,14 @@ JSON.stringify(detach());
             if expected_cwd is not None
             else ""
         )
+        if tab_receipt is not None:
+            from .macos.terminal_tab import launch_guard
+
+            if not require_physical_visibility or not expected_cwd:
+                raise BridgeError(
+                    "visible_target_changed", "Tab needs physical and directory proof"
+                )
+            own_boundary = launch_guard(row, tab_receipt)
         if before_transport is not None and not require_physical_visibility:
             await before_transport()
         target = self.native_target(row["pane_id"])
@@ -2102,6 +2170,13 @@ JSON.stringify(detach());
             )
         else:
             screen = focused_result
+        if tab_receipt is not None and any(
+            surface_binding[k] != tab_receipt["physical_window"][k]
+            for k in ("cg_window_id", "owner_pid", "application_start", "tty", "terminal_window_id")
+        ):
+            raise BridgeError("visible_target_changed", "Created tab moved")
+        if expected_screen is not None and screen != expected_screen:
+            raise BridgeError("visible_input_changed", "Shell changed while focusing")
         # Tab selection may reflow history or change blank row padding. Accept
         # only the fresh history tail read AFTER that transition in the same
         # focus call. Compare it byte-for-byte later, without another selection
@@ -2247,7 +2322,9 @@ JSON.stringify(detach());
         if key not in {"enter", "escape"} and not queue_key and not dialog_key:
             raise BridgeError("invalid_arguments", "Unsupported bound terminal key")
         code = {"enter": 36, "escape": 53, "tab": 48, "right": 124, "up": 126, "down": 125}[key]
-        await self.native(
+        # Rebuild stale JXA references only while acquiring the keyboard target.
+        # The single key dispatch is outside the observation loop.
+        guards = (
             self.native_focus(pane_id)
             + self.native_write_inventory(pane_id)
             + self.native_identity_guard(identity_guard)
@@ -2256,13 +2333,40 @@ JSON.stringify(detach());
             + self.native_screen_guard(expected_screen, composer_only=composer_only)
             + "\ncheckFocus();"
             + self.native_keyboard_guard()
-            + "\ncheckFocus();\nse.keyCode("
-            + str(code)
-            + "); JSON.stringify({key_sent:true});",
+            + "\ncheckFocus();"
+        )
+        if composer_only == "claude" and key == "enter":
+            guards = (
+                "function acquireKeyboard() {\n"
+                + guards
+                + """
+                return se;
+                }
+                let se;
+                try { se=acquireKeyboard(); }
+                catch(e) {
+                    if(e.errorNumber!==-1728) throw e;
+                    delay(0.04);
+                    se=acquireKeyboard();
+                }
+                """
+            )
+        await self.native(
+            guards + "\nse.keyCode(" + str(code) + "); JSON.stringify({key_sent:true});",
             mutation=True,
         )
 
-    async def send(self, pane_id, text, *, submit, require_idle, identity_guard=None, row=None):
+    async def send(
+        self,
+        pane_id,
+        text,
+        *,
+        submit,
+        require_idle,
+        identity_guard=None,
+        row=None,
+        expected_screen=None,
+    ):
         if not submit:
             raise BridgeError("session_submit_required", "Terminal.app input submits a line")
         if not identity_guard:
@@ -2273,6 +2377,8 @@ JSON.stringify(detach());
         # input first, refuse unless it is an empty shell prompt, and freeze that exact
         # screen in the same native call so a change between check and send is refused.
         screen = await self.read(pane_id)
+        if expected_screen is not None and screen != expected_screen:
+            raise BridgeError("visible_input_changed", "Shell changed since session.read")
         await self.verify_shell_readiness(row if row is not None else {"pane_id": pane_id}, screen)
         await self.native(
             self.native_target(pane_id)

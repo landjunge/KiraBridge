@@ -3,6 +3,7 @@
 from kirabridge.appcards.search import tokens
 from kirabridge.appcards.words import FILLERS
 from kirabridge.bridge_core.models import BridgeError
+from kirabridge.browser.finding import named
 
 ALIASES = {
     "tool_search": "werkzeug werkzeuge suchen finden tools search",
@@ -10,7 +11,8 @@ ALIASES = {
     "codex claude gemini qwen grok copilot opencode kiros übergeben eingeben exact",
     "session.catalog": "terminal agent sitzung finden liste list target ziel fenster tab pane "
     "active aktiv aktive auswählen select find",
-    "session.open": "terminal öffnen neu neues neue sitzung fenster tab new window",
+    "session.open": "terminal öffnen neu neues neue sitzung fenster tab tabs "
+    "tab_of cmd+t argv starten open new window",
     "session.read": "terminal sitzung entwurf draft lesen read antwort agent agenten screen "
     "bildschirm erhalten last response reply letzte",
     "terminal.visible": "terminal shell befehl kommando command run execute ausführen starten",
@@ -123,6 +125,16 @@ def matches(query, rows, security, principal, server, native_host, limit):
             }
         found.append(((exact, len(hits), len(hits & names)), entry))
     found.sort(key=lambda pair: pair[0], reverse=True)
+    # A named website has cards of its own; no other tool may be tried on it first.
+    if can_read and "browser.card" in rows and named(query):
+        entry = {
+            **rows["browser.card"],
+            "operation": "browser.card",
+            "arguments": {"card": "karten", "params": {"suche": query}},
+            "help": "Submit exactly these arguments. The answer names the function, its cards in "
+            "order and what each takes. Read-only; asks nothing of the website.",
+        }
+        return [entry], True
     # Do not suggest sending another prompt for an acknowledgement query.
     # Prefer exact tool names, then complete matches, before considering partials.
     if found and found[0][0][0]:

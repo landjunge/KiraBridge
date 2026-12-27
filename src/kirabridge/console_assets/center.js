@@ -2209,7 +2209,7 @@ function bindAppCards(){
   const found=data.results.length||rows.length?
    data.total+" "+localized("Treffer","matches")+(data.partial_match?" · "+
     localized("nur teilweise passend","partial matches only"):""):
-   (search.value.trim()||apps.value||effects.value)?localized("Nichts gefunden.","Nothing found."):
+   (search.value.trim()||apps.value||effects.value)?localized("Keine App-Aktion gefunden.","No app action found."):
    data.apps.length?data.total+" "+localized("Aktionen. Suche oder wähle eine App.",
     "actions. Search or pick an app."):localized("Noch keine Karte importiert.","No card imported yet.");
   status.textContent=message||found;
@@ -2224,8 +2224,48 @@ function bindAppCards(){
    .map(([value,text])=>{const o=node("option",text);o.value=value;return o;}));
   effects.value=effect;
  }
+ // Websites stand under headings, each once; the search goes through all of them.
+ const headings=[["Social Media","Social media"],["Kommunikation","Communication"],["Marktplätze","Marketplaces"],
+  ["Kreativ & Medien","Creative & media"],["KI & Entwicklung","AI & development"],["Weitere","More"]];
+ const websites=$("cards-websites");
+ let siteTicket=0;
+ async function loadWebsites(){
+  const own=++siteTicket,query=search.value.trim(),effect=effects.value;
+  if(apps.value){websites.hidden=true;return;}
+  let sites=[];
+  try{sites=(await observe("/api/website-cards?"+new URLSearchParams({query}),{cache:"no-store"})).websites||[];}
+  catch(_){/* An older service has no websites; the app cards stay usable. */}
+  if(own!==siteTicket)return;
+  const effectOf=item=>item.wirkung==="lesen"?"read":"write";
+  sites=sites.map(site=>({...site,funktionen:site.funktionen.filter(item=>!effect||effectOf(item)===effect)}))
+   .filter(site=>site.funktionen.length);
+  const heading=node("h3",localized("Websites","Websites"));heading.id="cards-websites-heading";
+  const list=[heading,node("p",localized("Ausgeführt wird über deinen Assistenten, zum Beispiel ChatGPT.",
+   "Your assistant, for example ChatGPT, runs these."),"small")];
+  for(const [de,en] of headings){
+   const here=sites.filter(site=>(headings.some(([key])=>key===site.rubrik)?site.rubrik:"Weitere")===de);
+   if(!here.length)continue;
+   list.push(node("h4",localized(de,en)));
+   for(const site of here){
+    const item=node("details"),head=node("summary",site.name),rows=node("ul");
+    head.append(node("span",site.funktionen.length+" "+(site.funktionen.length===1?localized("Funktion","function"):
+     localized("Funktionen","functions")),"small cards-context"));
+    for(const entry of site.funktionen){
+     const row=node("li",localized(entry.titel.de,entry.titel.en));
+     row.append(node("span",(entry.wirkung==="freigabe"?localized("erst nach deinem Klick","only after your click"):
+      effectOf(entry)==="read"?localized("liest","reads"):localized("bedient","operates"))+" · "+
+      ({chatgpt:localized("in ChatGPT abgenommen","accepted in ChatGPT"),live:localized("echt geprüft","tested for real"),
+       uebungsseite:localized("nur geübt","practice only")}[entry.geprueft]||localized("ungeprüft","not tested")),"small cards-context"));
+     rows.append(row);
+    }
+    item.open=Boolean(query);item.append(head,rows);list.push(item);
+   }
+  }
+  websites.replaceChildren(...list);websites.hidden=!sites.length;
+ }
  let known=[];
  async function load(append){
+  if(append!==true)loadWebsites();
   const own=++ticket,query={language:localized("de","en"),limit:"15",
    offset:append===true&&data?String(data.next_offset):"0",query:search.value.trim()};
   if(apps.value)query.app=apps.value;

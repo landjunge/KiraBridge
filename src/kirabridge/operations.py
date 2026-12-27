@@ -144,6 +144,7 @@ for _name in (
     "logic.control",
     "logic.project_generate",
     "appcard.run",
+    "browser.card",
     "etc.select_channel",
     "etc.record_group",
     "etc.select_group",
@@ -192,7 +193,7 @@ for _name in (
         else "bridge.health"
         if _name == "platform.status"
         else "accessibility.action"
-        if _name == "logic.control" or _name.startswith("appcard.")
+        if _name in {"logic.control", "browser.card"} or _name.startswith("appcard.")
         else "admin.execute"
         if _name
         in {

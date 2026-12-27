@@ -328,3 +328,57 @@ async def test_plain_shell_validates_effective_text_after_actual_buffer_framing(
         source = native.call_args.args[0]
         assert "go-go-go" not in source and effective in source
         assert "keyCode(36)" not in source and "app.doScript" not in source
+
+
+@pytest.mark.parametrize("submit", [False, True])
+@pytest.mark.parametrize(
+    ("change", "error"),
+    [
+        ("same", None),
+        ("new_prompt", "visible_input_changed"),
+        ("other_pane", "visible_capture_unavailable"),
+        ("explicit_agent", "visible_target_changed"),
+        ("focus_reflow", "visible_input_changed"),
+    ],
+)
+async def test_chatgpt_shell_cursor_at_native_boundary(
+    bridge, plain, monkeypatch, submit, change, error
+):
+    sessions, row, _, native = plain
+    app = sessions.terminal_app
+    bridge.config.principals["chatgpt"] = bridge.config.principals["local"].model_copy(deep=True)
+    view = await sessions.read_observed("chatgpt", row["pane_id"], row["expected_pid"])
+    args = arguments().model_dump()
+    args.update(submit=submit, expected_cursor=view["next_cursor"])
+    screen = app.read.return_value
+    if change == "new_prompt":
+        app.read.return_value = "Different shell % "
+    elif change == "other_pane":
+        args["pane_id"] = row["pane_id"] = "terminal:888:ttys004"
+    elif change == "explicit_agent":
+        args["expected_agent_pid"] = 901
+    elif change == "focus_reflow":
+        screen = "Different shell % "
+    monkeypatch.setattr(
+        app, "process_identity", AsyncMock(return_value="501 ttys004 Sat Oct 24 12:00:00 2026")
+    )
+    monkeypatch.setattr(app, "prove_existing_target", AsyncMock(return_value={}))
+    monkeypatch.setattr(app, "native_window_surface_guard", lambda proof: "")
+    native.return_value = {"screen": screen, "surface": {}}
+    task = {"id": "shell-read", "operation": "session.input", "principal": "chatgpt", "args": args}
+    running = AsyncMock()
+    if error:
+        with pytest.raises(BridgeError) as failure:
+            await bridge.execute(task, running, AsyncMock())
+        assert failure.value.code == error
+        running.assert_not_awaited()
+    else:
+        result = await bridge.execute(task, running, AsyncMock())
+        assert result["submitted"] is submit
+        running.assert_awaited_once()
+    dispatches = [
+        call.args[0]
+        for call in native.await_args_list
+        if "app.doScript(" in call.args[0] or 'paste.actions.byName("AXPress")' in call.args[0]
+    ]
+    assert len(dispatches) == (0 if error else 1)

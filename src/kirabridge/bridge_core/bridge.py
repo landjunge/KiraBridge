@@ -54,6 +54,7 @@ from kirabridge.bridge_core.models import (
     WorkflowStopInput,
     WriteInput,
 )
+from kirabridge.browser.operation import BrowserCardInput
 from kirabridge.clipboard_manager import ClipboardManager
 from kirabridge.directory_ranges import DirectoryInput
 from kirabridge.file_transfer.models import InventoryInput, PrepareInput, TransferInput
@@ -122,6 +123,7 @@ INPUTS = {
     "process.output": OutputRangeInput,
     "logic.control": LogicControlInput,
     "appcard.run": AppCardRunInput,
+    "browser.card": BrowserCardInput,
     **appcard_queries.INPUTS,
     "logic.project_generate": LogicProjectGenerateInput,
     "system.report": SystemReportInput,
@@ -907,6 +909,10 @@ class Bridge:
             from kirabridge.appcards.execute import execute_appcard
 
             return await execute_appcard(args, scope, running)
+        if operation == "browser.card":
+            from kirabridge.browser.operation import execute_browser_card
+
+            return await execute_browser_card(args, scope, running)
         if operation == "logic.control":
             from kirabridge.application_tasks import execute_logic_control
 
@@ -1244,7 +1250,9 @@ class Bridge:
                 ):
                     raise BridgeError("visible_target_changed", "Wrapper shell generation changed")
                 target, selected_binding = self.sessions.explicit_agent_binding(selected)
-                if args.expected_agent_pid is not None or args.expected_cursor:
+                # A cursor also identifies an observed idle shell. Its exact
+                # screen is checked at the shell transport boundary below.
+                if args.expected_agent_pid is not None or (target and args.expected_cursor):
                     if (
                         not target
                         or not selected_binding

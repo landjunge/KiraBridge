@@ -20,6 +20,24 @@ if(!member(anchor,false)||!member(tty,true))throw Error("Tab membership unconfir
 """
 
 
+_OBSERVE_INVENTORY = """
+let found=null;
+function observeInventory(){
+const next=inventory();
+if(found===null && JSON.stringify(next.slice().sort())===before)return null;
+// A completed tab retains its device name when macOS recycles the TTY.
+const added=next.filter(([id,tty])=>!prior.some(old=>old[0]===id && old[1]===tty));
+if(added.length!==1 || JSON.stringify(next.filter(pair=>pair!==added[0]).sort())!==before)
+ throw Error("Tab inventory changed");
+const [id,tty]=added[0];
+if(tty===anchor)throw Error("Source TTY reused");
+if(found!==null && found!==JSON.stringify(added[0]))throw Error("New tab changed");
+found=JSON.stringify(added[0]);
+return added[0];
+}
+"""
+
+
 async def open_tab(terminal, parent, principal, on_created=None):
     pane, pid = parent["pane_id"], parent["expected_pid"]
     identity = await terminal.process_identity(pid, detailed=True)
@@ -60,14 +78,14 @@ checkTargetIdentity();checkFocus();
 commands[0].click();
 // Terminal rebuilds AX objects asynchronously. Repeat only observations,
  // never the menu action. Keep the first discovered new identity pinned.
-let found=null;
+"""
+        + _OBSERVE_INVENTORY
+        + """
 function observe(){
-const next=inventory(), added=next.filter(pair=>!prior.some(old=>old[1]===pair[1]));
-if(added.length!==1 || JSON.stringify(next.filter(pair=>pair!==added[0]).sort())!==before)
- throw Error("Tab inventory changed");
-const [id,tty]=added[0], front=app.windows.byId(id);
-if(found!==null && found!==JSON.stringify(added[0]))throw Error("New tab changed");
-found=JSON.stringify(added[0]);
+const pair=observeInventory();
+if(!pair)return null;
+const [id,tty]=pair, front=app.windows.byId(id);
+endedCreationTabs(app.windows().filter(w=>w.id()!==id),tty);
 if(!owner.frontmost() || app.windows()[0].id()!==id || front.selectedTab().tty()!==tty)
  throw Error("New tab not selected");
 """
@@ -79,9 +97,10 @@ return {window_id:id,tty:tty,owner_pid:owner.unixId(),bounds:front.bounds(),titl
 let result;
 for(let attempt=0;attempt<5;attempt++){
  delay(attempt===0?0.8:0.25);
- try {result=observe();break;}
+ try {result=observe();if(result)break;}
  catch(error){if(attempt===4 || error.errorNumber!==-1728)throw error;}
 }
+if(!result)throw Error("Tab creation unconfirmed");
 JSON.stringify(result);
 """
     )
@@ -105,3 +124,31 @@ JSON.stringify(result);
         raise UncertainExecution(
             "session_open_unknown", "Tab creation unconfirmed; never repeat"
         ) from exc
+
+
+def launch_guard(row, receipt):
+    """Recheck the created tab and its anchor, including physical membership."""
+    import json
+
+    proof = receipt["physical_window"]
+    anchor = receipt["tab_of"].split(":")[-1]
+    if (
+        not re.fullmatch("ttys[0-9]+", anchor)
+        or row["pane_id"] != receipt["pane_id"]
+        or row["tty"] != proof["tty"]
+        or row["tty"] == "/dev/" + anchor
+        or proof["terminal_window_id"] != receipt["window_id"]
+    ):
+        raise BridgeError("visible_target_changed", "Tab creation identity changed")
+    return (
+        "\n{const anchor="
+        + json.dumps("/dev/" + anchor)
+        + ",tty="
+        + json.dumps(row["tty"])
+        + ";"
+        + "if(tab.tty()!==tty || app.windows()[0].id()!==targetWindow.id()"
+        + "|| targetWindow.selectedTab().tty()!==tty)"
+        + "throw Error('Selected target identity changed');"
+        + _VERIFY_GROUP
+        + "}\n"
+    )

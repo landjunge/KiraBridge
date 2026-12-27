@@ -77,6 +77,12 @@ async def test_exact_agent_prompt_once(
                 == ("draft_preserved" if draft else "return_sent" if submit else "inserted")
                 and receipt["insertion_verified"]
             )
+            follow = dict(receipt["follow"])
+            assert follow.pop("tool") == "session_read"
+            assert follow.get("prompt_task_id") == payload["task_id"], str(readback.get("evidence"))
+            observed = (await pool.call("chatgpt", "session_read", follow)).structuredContent
+            assert observed["prompt_observation"]["stage"] == "still_visible_in_input", observed
+            assert not observed["prompt_observation"]["execution_confirmed"]
             assert receipt["expected_agent_pid"] == 901 and receipt["transport_accepted"]
             assert (
                 not receipt["agent_acceptance_observed"] and not receipt["agent_response_observed"]
@@ -219,6 +225,16 @@ async def test_chatgpt_tool_search(chat_client, key_visible, http_bridge, tmp_pa
                 assert len(hits) == 1
             if tool == "session_prompt":
                 assert "expected_agent_pid" in hits[0]["required"]
+        # A website is answered by its cards, and the arguments given can be sent as they are.
+        (hit,) = await search("Schreib in Discord, dass das Update da ist")
+        assert hit["operation"] == "browser.card" and hit["route"]["tool"] == "action_request"
+        request = {"operation": "browser.card", "arguments": hit["arguments"]}
+        request |= {"task_id": "discord-1", "idempotency_key": "discord-1"}
+        level, policy.permission_level = policy.permission_level, "full"
+        reply = await pool.call("chatgpt", "action_request", {"request": request})
+        policy.permission_level = level
+        assert reply.structuredContent["state"] == "completed", reply.structuredContent
+        assert "discord.nachricht" in str(reply.structuredContent["result"])
         hit = await search("Finder Datei löschen")
         assert hit and hit[0]["available"] is None and hit[0]["status"] == "not_probed", hit
         assert (await search("Finder read"))[0]["action_id"] == "script.get.file"
@@ -241,3 +257,71 @@ async def test_chatgpt_tool_search(chat_client, key_visible, http_bridge, tmp_pa
         ]
         assert not await search("Auftrag Rückmeldung Status")
         assert not await search("Finder Datei löschen")
+
+
+async def test_late_claude_read_no_replay(chat_client, key_visible, http_bridge, monkeypatch):
+    from test_explicit_cli_edit import claude_frame
+
+    from kirabridge.bridge_core.models import BridgeError
+
+    bridge, endpoint = http_bridge
+    _, transport, row, _ = key_visible
+    configure(bridge, row, "claude")
+    transport["text"] = claude_frame("")
+    calls = []
+
+    async def insert(pane, text, **guards):
+        calls.append(text)
+        transport["text"] = claude_frame(text)
+
+    async def enter(pane, **guards):
+        calls.append("Return")
+        raise BridgeError("session_transport_unavailable", "lost acknowledgement")
+
+    monkeypatch.setattr(bridge.sessions.terminal_app, "insert", insert)
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_return", enter)
+    async with MCPClientPool() as pool:
+        await pool.connect(Peer("chatgpt", url=endpoint, token=chat_client))
+        args = dict(pane_id=row["pane_id"], expected_pid=900)
+        tid = "late-claude"
+        await pool.call(
+            "chatgpt",
+            "session_prompt",
+            dict(
+                args, expected_agent_pid=901, text="Example proof", task_id=tid, idempotency_key=tid
+            ),
+        )
+        task = await bridge.tasks.wait("chatgpt", tid, timeout=8)
+        assert task["state"] == "unknown", task
+        receipt = bridge.task("chatgpt", tid)["prompt_delivery"]
+        assert receipt["follow"]["prompt_task_id"] == tid
+        for screen, expected in [
+            (claude_frame("Example proof"), "still_visible_in_input"),
+            ("❯ Another\n" + claude_frame(""), "unconfirmed"),
+            ("❯ Example proof  \n" + claude_frame(""), "matching_transcript_entry"),
+        ]:
+            transport["text"] = screen
+            result = (
+                await pool.call("chatgpt", "session_read", dict(args, prompt_task_id=tid))
+            ).structuredContent
+            assert result.get("prompt_observation", {}).get("stage") == expected, result
+            assert not result["prompt_observation"]["return_observed"]
+        assert calls == ["Example proof", "Return"]
+
+
+def test_codex_receipt_excludes_live_draft_duplicate_and_truncation():
+    from kirabridge.prompt_receipt import codex_transcript
+
+    prompt = "Grüße  123"
+    line = "› " + prompt
+    footer = "› Ask Codex to do anything\n\n  GPT-6 high · ~"
+    assert codex_transcript(line + "\n\n• 42\n" + footer, prompt)
+    for history in (
+        "",
+        line + "\n  continued\n",
+        line + "\n\n" + line + "\n\n",
+        line + "\n\n› Other\n\n",
+        "» " + prompt + "\n\n",
+    ):
+        assert not codex_transcript(history + footer, prompt)
+    assert not codex_transcript(line, prompt)

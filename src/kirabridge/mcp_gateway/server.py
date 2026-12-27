@@ -111,6 +111,9 @@ def inline_task_timeout(operation: str) -> float:
         "handoff.start",
     }:
         return 1
+    if operation == "browser.card":
+        # A page needs a few seconds; answer with the result instead of "running".
+        return 18
     return 2
 
 
@@ -640,13 +643,22 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=read)
     async def session_read(
-        pane_id: str, expected_pid: int, ctx: Context, since: str = ""
+        pane_id: str, expected_pid: int, ctx: Context, since: str = "", prompt_task_id: str = ""
     ) -> dict[str, Any]:
-        """Read one terminal without focusing it. Pass since=next_cursor for newer output only."""
+        """Read one terminal without focusing it. Pass since=next_cursor for newer output only.
+        For a verified CLI insertion pass prompt_task_id alone with pane_id and expected_pid.
+        A matching transcript entry is read evidence only. Never repeat uncertain input.
+        """
         try:
             arguments = {"pane_id": pane_id, "expected_pid": expected_pid}
             if since:
                 arguments["since"] = since
+            if prompt_task_id:
+                from kirabridge.prompt_receipt import follow_prompt
+
+                if since:
+                    raise BridgeError("invalid_arguments", "Prompt evidence needs a full read")
+                return await follow_prompt(bridge, identity(ctx), prompt_task_id, arguments)
             return await bridge.terminal_queries.execute(identity(ctx), "session.read", arguments)
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}
@@ -2441,9 +2453,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     ) -> dict[str, Any]:
         """Open an owned Linux PTY or native Terminal.app window, preserving existing sessions.
 
-        On macOS use tab_of={pane_id, expected_pid} for a new empty tab in the exact
-        existing window. Supply its inherited cwd, omit argv. Never retry an uncertain tab.
-        Optional argv runs a program in the new window. Read task_get for the resulting
+        On macOS use tab_of={pane_id, expected_pid} for a new tab in the exact
+        existing window. Supply its inherited cwd. Optional argv runs a permitted program
+        only in the confirmed new empty tab or window. Never repeat an uncertain launch.
+        Read task_get for the resulting
         pane_id and expected_pid; session_read reads output, session.input sends input.
         Reuse task_id and idempotency_key for retries of this same request.
         """
@@ -2883,7 +2896,25 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         annotations=write,
         description=(
             "Execute any authorized catalog operation; no Events subscription required. "
-            "Poll task_get for evidence. Same idempotent task_request implementation."
+            "Poll task_get for evidence. Same idempotent task_request implementation. "
+            "Kleinanzeigen, Discord, eBay: operation browser.card, arguments {card, params}. "
+            "Start with {card:'karten', params:{suche:'the wish in the person's words'}}: it "
+            "answers the function, its steps in order and what each step takes. New ad: "
+            "entwurf.anlegen, entwurf.vorschau, anzeige.ausfuellen, anzeige.veroeffentlichen; "
+            "the person releases it by a click in the browser, then ask freigabe.stand. "
+            "browser.sehen lists the controls on the page with codes for browser.klicken and "
+            "browser.eintragen. schablone.stand tells "
+            "whether the overlay in the person's Chrome is on; switch it on only when the person "
+            "asks. ok=false says what to do; never repeat 'unbestaetigt'. "
+            "Discord: same operation, name Discord in suche. It opens Discord, lays a text ready "
+            "to paste and reads the service status. Asked to read, answer, react or manage there: "
+            "run card discord.grenzen first, then tell the person its reason and what it can do "
+            "instead; never read the screen for it. "
+            "eBay: same way, name eBay in suche. It opens pages and filtered searches, lays texts "
+            "ready, reminds before an auction ends (the person bids) and practises a last-second "
+            "bid on a made-up auction. The maximum bid and the auction's end come from the person, "
+            "ask when missing. Asked to read, bid, buy or list there: card ebay.grenzen first, "
+            "same rule."
         ),
     )
     server.add_tool(
