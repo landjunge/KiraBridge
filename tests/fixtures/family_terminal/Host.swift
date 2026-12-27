@@ -48,6 +48,7 @@ let workspace = KirOSWorkspaceController(store: store) { member, team, _ in
     return candidate
 }
 let content = FamilyContentController(split: split, kirosWorkspace: workspace)
+content.header.products.releaseLookup = { _ in throw FamilyIconInstaller.Failure.network }
 let owner = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 780),
                      styleMask: [.titled, .resizable], backing: .buffered, defer: false)
 owner.contentViewController = content

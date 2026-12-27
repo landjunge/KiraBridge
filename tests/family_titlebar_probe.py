@@ -8,6 +8,7 @@ from pathlib import Path
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--simulate-update", action="store_true", help="Show an update for an installed ThreadDesk")
     parser.add_argument("output", type=Path)
     parser.add_argument("bundles", type=Path, nargs="+")
     args = parser.parse_args()
@@ -75,6 +76,7 @@ sample.restartButton.performClick(nil)
 precondition(restarts == 1)
 sample.onRestart = nil
 precondition(sample.restartButton.isHidden)
+let simulateUpdate = CommandLine.arguments.contains("--simulate-update")
 let delegate = Delegate()
 let header = FamilyHeaderView(frame: .zero)
 if !FamilyHostProduct.isKirOS {
@@ -98,8 +100,13 @@ if !FamilyHostProduct.isKirOS {
     for response in [NSApplication.ModalResponse.alertFirstButtonReturn, .alertSecondButtonReturn] {
         let timer = Timer(timeInterval: 0.1, repeats: false) { _ in NSApp.stopModal(withCode: response) }
         RunLoop.main.add(timer, forMode: .modalPanel)
-        let confirmed = header.products.confirmInstall(installer, package: package)
+        let confirmed = header.products.confirmInstall(installer, package: package, updating: true)
         precondition(confirmed == (response == .alertSecondButtonReturn))
+    }
+    let newer = try installer.select([release("v999.0.0")])
+    header.products.releaseLookup = { product in
+        if simulateUpdate && product.repository == "ThreadDesk" { return newer }
+        throw FamilyIconInstaller.Failure.network
     }
     let icons = header.products.arrangedSubviews.compactMap { $0 as? FamilyInstallIcon }
     precondition(icons.count == 6)
@@ -139,6 +146,30 @@ for width in [1440,820,1025] {
     window.setContentSize(NSSize(width: width, height: 100))
     window.center()
     RunLoop.main.run(until: Date().addingTimeInterval(0.45))
+    if !FamilyHostProduct.isKirOS {
+        for icon in header.products.arrangedSubviews {
+            let isUpdate = simulateUpdate && icon.identifier?.rawValue == "threaddesk" &&
+                familyProductBundleInstalled(URL(fileURLWithPath: "/Applications/ThreadDesk.app"),
+                                             expectedID: FamilyNativePort.bundles["threaddesk"]!)
+            precondition(icon.toolTip?.contains(L("family.updateAvailable")) == isUpdate)
+        }
+    }
+    if width == 820, simulateUpdate, !FamilyHostProduct.isKirOS,
+       let icon = header.products.arrangedSubviews[1] as? FamilyInstallIcon,
+       icon.toolTip?.contains(L("family.updateAvailable")) == true {
+        let event = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 2, clickCount: 2, pressure: 1)!
+        var cancelled = false
+        let cancel = Timer(timeInterval: 0.1, repeats: false) { _ in
+            precondition(NSApp.modalWindow != nil)
+            cancelled = true
+            NSApp.stopModal(withCode: .alertFirstButtonReturn)
+        }
+        RunLoop.main.add(cancel, forMode: .modalPanel)
+        icon.mouseDown(with: event)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        precondition(cancelled && icon.toolTip?.contains(L("family.updateAvailable")) == true)
+    }
     let magnet = delegate.magnetButton!
     let delta = magnet.convert(magnet.bounds, to: nil).midX - window.frame.width/2
     precondition(header.identity.restartButton.isHidden == FamilyHostProduct.isKirOS)
@@ -180,7 +211,8 @@ for width in [1440,820,1025] {
             check=True,
         )
         for bundle in args.bundles:
-            subprocess.run([binary, bundle.resolve(), args.output.resolve()], check=True)
+            flags = ["--simulate-update"] if args.simulate_update else []
+            subprocess.run([binary, bundle.resolve(), args.output.resolve(), *flags], check=True)
 
 
 if __name__ == "__main__":

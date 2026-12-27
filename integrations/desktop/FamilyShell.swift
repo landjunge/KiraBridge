@@ -49,8 +49,12 @@ final class ProductHeaderView: NSStackView {
 
 
     private var indicators: [NSImageView] = []
-    private var artwork: [(color: NSImage?, gray: NSImage?)] = []
+    private var artwork: [(color: NSImage?, gray: NSImage?, orange: NSImage?)] = []
     private var installedIDs = Set<String>()
+    private var releases: [String: FamilyIconInstaller.Package] = [:]
+    private var nextCheck: [String: Date] = [:]
+    private var lookups: [String: Task<Void, Never>] = [:]
+    var releaseLookup: (FamilyIconInstaller) async throws -> FamilyIconInstaller.Package = { try await $0.latest() }
     private var statusTimer: Timer?
     private var checkingRelease = false
     private static let context = CIContext()
@@ -115,16 +119,22 @@ final class ProductHeaderView: NSStackView {
                 indicator.imageScaling = .scaleNone
                 indicator.setAccessibilityLabel(Self.names[index])
                 let isKirOS = ids[index] == "kiros"
-                func framed(_ image: NSImage?, gray: Bool) -> NSImage? {
+                func framed(_ image: NSImage?, gray: Bool, update: Bool = false) -> NSImage? {
                     guard let image, !crop.isEmpty else { return nil }
                     // Manifest coordinates start at the top. Keep both variants at source resolution.
                     let source = NSRect(x: crop.minX, y: 256 - crop.maxY, width: crop.width, height: crop.height)
                     return NSImage(size: NSSize(width: 32, height: 30), flipped: false) { rect in
                         image.draw(in: rect, from: source, operation: .sourceOver, fraction: 1)
-                        if isKirOS {
+                        if update {
+                            // Multiply the grayscale drawing so white letters become orange.
+                            NSColor(srgbRed: 1, green: 0.53, blue: 0, alpha: 1).setFill()
+                            rect.fill(using: .multiply)
+                        }
+                        if isKirOS || update {
                             // Match the other five frames at 1.5 pt, including on Retina displays.
                             let green = NSColor(srgbRed: 80/255, green: 225/255, blue: 143/255, alpha: 1)
-                            (gray ? NSColor(white: 0.77, alpha: 1) : green).setStroke()
+                            let normal = gray ? NSColor(white: 0.77, alpha: 1) : green
+                            (update ? NSColor(srgbRed: 1, green: 0.53, blue: 0, alpha: 1) : normal).setStroke()
                             let border = NSBezierPath(rect: rect.insetBy(dx: 0.75, dy: 0.75))
                             border.lineWidth = 1.5
                             border.stroke()
@@ -132,7 +142,9 @@ final class ProductHeaderView: NSStackView {
                         return true
                     }
                 }
-                artwork.append((framed(original, gray: false), framed(original.flatMap(Self.grayscale), gray: true)))
+                let gray = original.flatMap(Self.grayscale)
+                artwork.append((framed(original, gray: false), framed(gray, gray: true),
+                                framed(gray, gray: true, update: true)))
                 indicators.append(indicator)
                 item = indicator
             }
@@ -163,16 +175,43 @@ final class ProductHeaderView: NSStackView {
         super.viewDidMoveToWindow()
         statusTimer?.invalidate()
         guard window != nil, !indicators.isEmpty else { return }
+        refreshInstallations()
         statusTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             self?.refreshInstallations()
         }
     }
 
+    private func installer(at index: Int) -> FamilyIconInstaller? {
+        guard let repository = FamilyIconInstaller.repositories[ids[index]],
+              let bundleID = FamilyNativePort.bundles[ids[index]] else { return nil }
+        return FamilyIconInstaller(repository: repository, name: Self.names[index], bundleID: bundleID)
+    }
+
+    // The local installation poll never downloads packages. Limit the public
+    // GitHub metadata check to once per hour per installed app.
+    private func checkForUpdates() {
+        guard window != nil, !indicators.isEmpty, !checkingRelease else { return }
+        for (index, id) in ids.enumerated() where installedIDs.contains(id) {
+            guard lookups[id] == nil, (nextCheck[id] ?? .distantPast) <= Date(),
+                  let installer = installer(at: index) else { continue }
+            nextCheck[id] = Date().addingTimeInterval(3600)
+            let lookup = releaseLookup
+            lookups[id] = Task { @MainActor [weak self] in
+                let package = try? await lookup(installer)
+                guard !Task.isCancelled, let self else { return }
+                self.lookups[id] = nil
+                self.releases[id] = package
+                self.renderIndicators()
+            }
+        }
+    }
+
     private func checkRelease(at index: Int) {
-        guard !checkingRelease, let repository = FamilyIconInstaller.repositories[ids[index]],
-              let bundleID = FamilyNativePort.bundles[ids[index]] else { return }
+        guard !checkingRelease, let installer = installer(at: index) else { return }
         let name = Self.names[index]
-        let installer = FamilyIconInstaller(repository: repository, name: name, bundleID: bundleID)
+        let id = ids[index]
+        lookups.removeValue(forKey: id)?.cancel()
+        nextCheck[id] = Date().addingTimeInterval(3600)
         checkingRelease = true
         onDetail?(name + " · " + L("family.checkRelease"))
         Task { @MainActor in
@@ -182,13 +221,16 @@ final class ProductHeaderView: NSStackView {
                 onDetail?("")
             }
             do {
-                let package = try await installer.latest()
+                let package = try await releaseLookup(installer)
+                releases[id] = package
+                renderIndicators()
                 guard window != nil else { return }
-                if let installed = try installer.version(at: installer.destination), installed >= package.version {
+                let installed = try installer.version(at: installer.destination)
+                if let installed, installed >= package.version {
                     notice(name, L("family.currentRelease") + " (" + package.tag + ")")
                     return
                 }
-                guard confirmInstall(installer, package: package) else { return }
+                guard confirmInstall(installer, package: package, updating: installed != nil) else { return }
                 onDetail?(name + " · " + L("family.installing"))
                 let backup = try await installer.install(package)
                 refreshInstallations()
@@ -197,6 +239,7 @@ final class ProductHeaderView: NSStackView {
             } catch FamilyIconInstaller.Failure.network {
                 notice(name, L("family.githubUnavailable"))
             } catch FamilyIconInstaller.Failure.unavailable {
+                releases[id] = nil
                 notice(name, L("family.noRelease"))
             } catch FamilyIconInstaller.Failure.conflict {
                 notice(name, L("family.installConflict"))
@@ -208,13 +251,13 @@ final class ProductHeaderView: NSStackView {
         }
     }
 
-    func confirmInstall(_ installer: FamilyIconInstaller, package: FamilyIconInstaller.Package) -> Bool {
+    func confirmInstall(_ installer: FamilyIconInstaller, package: FamilyIconInstaller.Package, updating: Bool) -> Bool {
         let alert = NSAlert()
-        alert.messageText = installer.name + " " + package.tag + " · " + L("family.installQuestion")
+        alert.messageText = installer.name + " " + package.tag + " · " + L(updating ? "family.updateQuestion" : "family.installQuestion")
         alert.informativeText = "GitHub · landjunge/" + installer.repository + "\n" + installer.destination.path
             + "\n\n" + L("family.installScope")
         alert.addButton(withTitle: L("restart.cancel"))
-        alert.addButton(withTitle: L("family.install"))
+        alert.addButton(withTitle: L(updating ? "family.update" : "family.install"))
         return alert.runModal() == .alertSecondButtonReturn
     }
 
@@ -229,10 +272,17 @@ final class ProductHeaderView: NSStackView {
     private func renderIndicators() {
         for (index, indicator) in indicators.enumerated() {
             let installed = installedIDs.contains(ids[index])
-            let image = installed ? artwork[index].color : artwork[index].gray
+            let update = releases[ids[index]].flatMap { package -> String? in
+                guard installed, let installer = installer(at: index),
+                      let local = try? installer.version(at: installer.destination),
+                      local < package.version else { return nil }
+                return package.tag
+            }
+            let image = update != nil ? artwork[index].orange : (installed ? artwork[index].color : artwork[index].gray)
             if indicator.image !== image { indicator.image = image }
-            let text = Self.names[index] + " · " + L(installed ? "family.installed" : "family.notInstalled")
-                + " · " + L("family.doubleClickInstall")
+            let description = update.map { L("family.updateAvailable") + " " + $0 + " · " + L("family.doubleClickUpdate") }
+                ?? (L(installed ? "family.installed" : "family.notInstalled") + " · " + L("family.doubleClickInstall"))
+            let text = Self.names[index] + " · " + description
             if indicator.toolTip != text {
                 indicator.toolTip = text
                 indicator.setAccessibilityHelp(text)
@@ -242,6 +292,7 @@ final class ProductHeaderView: NSStackView {
 
     deinit {
         statusTimer?.invalidate()
+        for task in lookups.values { task.cancel() }
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 
@@ -256,6 +307,7 @@ final class ProductHeaderView: NSStackView {
             if !buttons.isEmpty, buttons[index].isInstalled != installed { buttons[index].isInstalled = installed }
         }
         localize()
+        checkForUpdates()
     }
 
     func localize() {
