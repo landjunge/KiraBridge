@@ -144,7 +144,7 @@ In der Entwicklungsversion findest du laufende Agenten in Terminal.app mit `sess
 
 **Discord-Karten, in privaten Testfassungen abgenommen, nicht veröffentlicht:** Discord oder einen gemerkten Kanal in Chrome öffnen, eine Nachricht prüfen und in die Zwischenablage legen, den öffentlichen Dienststatus lesen. Discord verbietet Schablonen und automatisch bediente Konten; KiraBridge liest deshalb keine Nachrichten und sendet nichts, Einfügen und Senden macht der Mensch. Details: [Discord-Karten](docs/DISCORD.md).
 
-**eBay-Karten, Quellstand:** Bereich, Artikel oder gefilterte Suche öffnen, Texte bereitlegen, vor Auktionsende an das eigene Limit erinnern und ein automatisches Gebot an einer erfundenen Auktion üben. eBay untersagt KI-Bots; KiraBridge liest dort nichts, bietet und kauft nicht. Details: [eBay-Karten](docs/EBAY.md).
+**eBay-Karten, in privater Testfassung abgenommen, nicht veröffentlicht:** Bereich, Artikel oder gefilterte Suche öffnen, Texte bereitlegen, vor Auktionsende an das eigene Limit erinnern und ein automatisches Gebot an einer erfundenen Auktion üben. eBay untersagt KI-Bots; KiraBridge liest dort nichts, bietet und kauft nicht. Details: [eBay-Karten](docs/EBAY.md).
 
 **KiraBridge-Browser, Quellstand, noch nicht gebaut oder installiert:** Ein eigenes sichtbares Browserfenster mit Kennungen an den Bedienelementen, zuerst für Kleinanzeigen: Anzeigen entwerfen, Formular ausfüllen, eigene Anzeigen verwalten, Antworten entwerfen, Treffer aus Suchauftrags-Mails bewerten. Anmelden und jede Veröffentlichung bleiben ein Klick des Menschen im Browser. Geprüft an einer erfundenen Übungsseite; Formular und Verwaltung der echten Seite sind noch nicht abgenommen. Details: [KiraBridge-Browser](docs/BROWSER.md).
 

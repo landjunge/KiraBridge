@@ -59,7 +59,7 @@
    "ablauf": [
     "ebay.oeffnen"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "chatgpt"
   },
   {
    "id": "ebay.suchen",
@@ -113,7 +113,7 @@
    "ablauf": [
     "ebay.suchen"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "chatgpt"
   },
   {
    "id": "ebay.text",
@@ -174,7 +174,7 @@
    "ablauf": [
     "ebay.text"
    ],
-   "geprueft": "uebungsseite",
+   "geprueft": "chatgpt",
    "hinweis": "Stellt nichts ein und sendet nicht. Den fertigen Text übergeben."
   },
   {
@@ -252,7 +252,7 @@
     "ebay.gebot_aendern",
     "ebay.gebot_stoppen"
    ],
-   "geprueft": "uebungsseite",
+   "geprueft": "chatgpt",
    "hinweis": "Bietet nicht, sondern erinnert. Limit und Auktionsende nennt der Mensch."
   },
   {
@@ -300,7 +300,7 @@
     "ebay.uebung",
     "ebay.gebote"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "chatgpt"
   },
   {
    "id": "ebay.grenzen",
@@ -377,7 +377,7 @@
    "ablauf": [
     "ebay.grenzen"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "chatgpt"
   }
  ]
 }
