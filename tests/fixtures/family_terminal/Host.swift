@@ -60,7 +60,14 @@ let statusStates: [(FamilyServiceStatus, String)] = [
     (.maintenance, "status.maintenance"), (.failed, "status.failed"),
     (.unknown, "status.unknown"), (.checking, "status.loading"),
 ]
-let buttons = header.products.arrangedSubviews.compactMap { $0 as? NSButton }
+let icons = header.products.arrangedSubviews.compactMap { $0 as? NSImageView }
+precondition(icons.count == 6 && icons.allSatisfy { $0.action == nil && $0.target == nil && !$0.acceptsFirstResponder })
+header.products.updateIndicators(apps: ["de.netzwerkpunkt.kiros"], services: ["threaddesk"])
+for (index, icon) in icons.enumerated() {
+    precondition(icon.toolTip?.contains(L([1, 5].contains(index) ? "state.active" : "state.inactive")) == true)
+}
+header.products.updateIndicators(apps: [], services: [])
+precondition(icons.allSatisfy { $0.toolTip?.contains(L("state.inactive")) == true })
 let names = header.products.nameRow.arrangedSubviews.compactMap { $0 as? CompactActionButton }
 precondition(names.map(\.title) == ProductHeaderView.names)
 precondition(names.first?.selectedBorder != nil)
@@ -83,7 +90,7 @@ for width: CGFloat in [820, 980, 1440] {
     precondition(header.products.frame.minY == row.frame.minY - header.products.frame.maxY)
     precondition(names.allSatisfy { abs($0.frame.width - names[0].frame.width) <= 1
         && $0.frame.height == FamilyLayout.fieldHeight })
-    precondition(abs(header.wordmark.frame.midY - header.bounds.midY) <= 1)
+    precondition(abs(header.wordmark.frame.midY - header.products.frame.midY) <= 1)
     precondition(header.wordmark.frame.maxY < row.frame.minY)
     let dot = header.statusDot.frame
     precondition(dot.size == NSSize(width: 5, height: 5))
@@ -162,7 +169,7 @@ for product in [FamilyWorkArea.vault, .tollgate, .authority] {
 }
 let restoredTD = showCollections(.threaddesk)
 precondition(restoredTD.collections == [.k1, .k3] && restoredTD.selected == .k3)
-buttons.first!.performClick(nil)
+names.first!.performClick(nil)
 precondition(productView.superview == nil && owner.frame.size == startSize)
 precondition(!header.products.nameRow.isHiddenOrHasHiddenAncestor && names[0].selectedBorder != nil)
 
@@ -325,7 +332,7 @@ let handle = terminal!
 let sessionID = handle.sessionID
 precondition(handle.bridgeSessionID == "kiros#42")
 precondition(String(handle.processID!) == originalPID)
-buttons.first!.performClick(nil)
+names.first!.performClick(nil)
 precondition(!split.main.terminalVisible)
 precondition(teamSelector.titleOfSelectedItem == "Fixture")
 precondition(!descendants(content.header).contains { ($0 as? NSTextField)?.stringValue == "Team · Fixture" && !$0.isHidden })
@@ -348,8 +355,8 @@ _ = awaitText("echoed: hello-fixture")
 terminal.view.evaluateJavaScript("terminal.paste('fail\\n');")
 _ = awaitText(L("family.kirosExecFailed"))
 precondition(terminal.exitMessage == "family.kirosExecFailed")
-buttons.first!.performClick(nil)
-buttons.last!.performClick(nil)
+names.first!.performClick(nil)
+names.last!.performClick(nil)
 precondition(terminal === handle && created == 1 && split.main.terminalVisible)
 _ = awaitText("echoed: hello-fixture")
 var closure: Int32?
@@ -359,7 +366,7 @@ while closure == nil && Date() < cleanupDeadline {
     RunLoop.main.run(until: Date().addingTimeInterval(0.02))
 }
 precondition(closure == 0 && handle.processID == nil)
-buttons.last!.performClick(nil)
+names.last!.performClick(nil)
 precondition(created == 1)
 workspace.startPane(pane)
 precondition(created == 2 && terminal !== handle && terminal.sessionID != sessionID)

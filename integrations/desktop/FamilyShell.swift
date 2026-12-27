@@ -30,7 +30,34 @@ enum FamilyHostProduct {
     static let title = isKirOS ? "KirOS" : "KiraBridge"
 }
 
-/// UI metadata only. No collector, process or transport state is inferred.
+// Only the KiraBridge host uses passive indicators. The standalone KirOS
+// host retains its existing navigation controls.
+private enum HeaderServices {
+    static let paths = [
+        "/Applications/ThreadDesk.app/Contents/Resources/bin/ThreadDeskServer": "threaddesk",
+        "/Applications/4AllPass.app/Contents/MacOS/fourallpass-core": "4allpass",
+        "/Applications/TollGate.app/Contents/MacOS/TollGateHost": "tollgate",
+    ]
+
+    // Match current-user executables only. Never read arguments or launch a probe.
+    static func running() -> Set<String> {
+        let bytes = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), nil, 0)
+        guard bytes > 0 else { return [] }
+        var pids = [pid_t](repeating: 0, count: Int(bytes) / MemoryLayout<pid_t>.stride + 32)
+        let count = pids.withUnsafeMutableBytes {
+            proc_listpids(UInt32(PROC_UID_ONLY), getuid(), $0.baseAddress, Int32($0.count))
+        }
+        guard count > 0 else { return [] }
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        var products = Set<String>()
+        for pid in pids.prefix(Int(count) / MemoryLayout<pid_t>.stride) where pid > 0 {
+            if proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0,
+               let product = paths[String(cString: buffer)] { products.insert(product) }
+        }
+        return products
+    }
+}
+
 final class ProductHeaderView: NSStackView {
     static let names = ["KiraBridge", "ThreadDesk", "4AllPass", "TollGate", "Agent Authority", "KirOS"]
     private let ids = ["kirabridge", "threaddesk", "4allpass", "tollgate", "agent-authority", "kiros"]
@@ -49,13 +76,20 @@ final class ProductHeaderView: NSStackView {
     var onDetail: ((String) -> Void)?
 
 
-    /// CIColorControls at zero saturation; not-installed products render gray.
+    private var indicators: [NSImageView] = []
+    private var artwork: [(color: NSImage?, gray: NSImage?)] = []
+    private var installedIDs = Set<String>()
+    private var runningIDs = Set<String>()
+    private var statusTimer: Timer?
+    private var sampling = false
+    private static let context = CIContext()
+
     static func grayscale(_ image: NSImage) -> NSImage? {
         guard let tiff = image.tiffRepresentation, let input = CIImage(data: tiff),
               let filter = CIFilter(name: "CIColorControls", parameters: [
                   kCIInputImageKey: input, kCIInputSaturationKey: 0.0,
               ]), let output = filter.outputImage else { return nil }
-        guard let bitmap = CIContext().createCGImage(output, from: output.extent) else { return nil }
+        guard let bitmap = context.createCGImage(output, from: output.extent) else { return nil }
         return NSImage(cgImage: bitmap, size: image.size)
     }
 
@@ -79,26 +113,61 @@ final class ProductHeaderView: NSStackView {
         nameRow.spacing = Self.targetSpacing
         let assets = ProductHeaderAssetManifest.load()?.files ?? []
         for index in ids.indices {
-            let button = ProductIconButton(title: "", target: self, action: #selector(openProduct(_:)))
-            button.identifier = NSUserInterfaceItemIdentifier(ids[index])
-            button.tag = index; button.isBordered = false; button.focusRingType = .exterior
-
+            var crop = NSRect.zero
+            var original: NSImage?
             if ids[index] == "kiros" {
-                button.crop = NSRect(x: 0, y: 0, width: 256, height: 256)
-                button.original = productHeaderResourceURL("KirOS", extension: "png").flatMap { NSImage(contentsOf: $0) }
-                button.original?.size = NSSize(width: 256, height: 256)
+                // Outer frame of the packaged 256 px KirOS artwork.
+                crop = activeProductID == "kiros" ? NSRect(x: 0, y: 0, width: 256, height: 256)
+                    : NSRect(x: 8, y: 14, width: 240, height: 228)
+                original = productHeaderResourceURL("KirOS", extension: "png").flatMap { NSImage(contentsOf: $0) }
+                original?.size = NSSize(width: 256, height: 256)
             } else if let asset = assets.first(where: { $0.appId == ids[index] }), asset.viewport.count == 4,
                asset.viewport.allSatisfy({ $0.isFinite && $0 >= 0 }), asset.viewport[2] > 0, asset.viewport[3] > 0,
                let url = productHeaderResourceURL(asset.file, extension: nil) {
-                button.crop = NSRect(x: asset.viewport[0], y: asset.viewport[1],
+                crop = NSRect(x: asset.viewport[0], y: asset.viewport[1],
                                      width: asset.viewport[2], height: asset.viewport[3])
-                button.original = NSImage(contentsOf: url)
-                button.original?.size = NSSize(width: 256, height: 256)
+                original = NSImage(contentsOf: url)
+                original?.size = NSSize(width: 256, height: 256)
             }
-            button.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([button.widthAnchor.constraint(equalToConstant: Self.targetSize),
-                                         button.heightAnchor.constraint(equalToConstant: Self.targetSize)])
-            addArrangedSubview(button); buttons.append(button)
+            let item: NSView
+            if activeProductID == "kiros" {
+                let button = ProductIconButton(title: "", target: self, action: #selector(openProduct(_:)))
+                button.tag = index; button.isBordered = false; button.focusRingType = .exterior
+                button.original = original
+                button.crop = crop
+                buttons.append(button)
+                item = button
+            } else {
+                let indicator = NSImageView()
+                indicator.imageScaling = .scaleNone
+                indicator.setAccessibilityLabel(Self.names[index])
+                let isKirOS = ids[index] == "kiros"
+                func framed(_ image: NSImage?, gray: Bool) -> NSImage? {
+                    guard let image, !crop.isEmpty else { return nil }
+                    // Manifest coordinates start at the top. Keep both variants at source resolution.
+                    let source = NSRect(x: crop.minX, y: 256 - crop.maxY, width: crop.width, height: crop.height)
+                    return NSImage(size: NSSize(width: 32, height: 30), flipped: false) { rect in
+                        image.draw(in: rect, from: source, operation: .sourceOver, fraction: 1)
+                        if isKirOS {
+                            // Match the other five frames at 1.5 pt, including on Retina displays.
+                            let green = NSColor(srgbRed: 80/255, green: 225/255, blue: 143/255, alpha: 1)
+                            (gray ? NSColor(white: 0.77, alpha: 1) : green).setStroke()
+                            let border = NSBezierPath(rect: rect.insetBy(dx: 0.75, dy: 0.75))
+                            border.lineWidth = 1.5
+                            border.stroke()
+                        }
+                        return true
+                    }
+                }
+                artwork.append((framed(original, gray: false), framed(original.flatMap(Self.grayscale), gray: true)))
+                indicators.append(indicator)
+                item = indicator
+            }
+            item.identifier = NSUserInterfaceItemIdentifier(ids[index])
+            item.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([item.widthAnchor.constraint(equalToConstant: Self.targetSize),
+                                         item.heightAnchor.constraint(equalToConstant: Self.targetSize)])
+            addArrangedSubview(item)
             let name = CompactActionButton(title: Self.names[index], target: self, action: #selector(openProduct(_:)))
             name.tag = index
             name.isBordered = false
@@ -117,44 +186,97 @@ final class ProductHeaderView: NSStackView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        statusTimer?.invalidate()
+        guard window != nil, !indicators.isEmpty else { return }
+        sampleStatus()
+        statusTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            self?.sampleStatus()
+        }
+    }
+
+    private func sampleStatus() {
+        guard !sampling else { return }
+        sampling = true
+        DispatchQueue.global(qos: .utility).async {
+            let services = HeaderServices.running()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.sampling = false
+                let apps = Set(NSWorkspace.shared.runningApplications.compactMap {
+                    $0.isTerminated ? nil : $0.bundleIdentifier
+                })
+                self.updateIndicators(apps: apps, services: services)
+            }
+        }
+    }
+
+    func updateIndicators(apps: Set<String>, services: Set<String>) {
+        runningIDs = services.union(ids.filter { id in
+            FamilyNativePort.bundles[id].map(apps.contains) == true
+        })
+        renderIndicators()
+    }
+
+    private func renderIndicators() {
+        for (index, indicator) in indicators.enumerated() {
+            let running = runningIDs.contains(ids[index])
+            let image = running ? artwork[index].color : artwork[index].gray
+            if indicator.image !== image { indicator.image = image }
+            let text = Self.names[index] + " · " + L(running ? "state.active" : "state.inactive")
+            if indicator.toolTip != text {
+                indicator.toolTip = text
+                indicator.setAccessibilityHelp(text)
+            }
+        }
+    }
+
+    deinit {
+        statusTimer?.invalidate()
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
 
     func refreshInstallations() {
         let applications = URL(fileURLWithPath: "/Applications")
-        for index in buttons.indices {
+        for index in ids.indices {
             guard ids[index] != "kiros" else { continue }
             let installed = index == selfIndex || (FamilyNativePort.bundles[ids[index]].map { expectedID in
                 familyProductBundleInstalled(applications.appendingPathComponent(Self.names[index] + ".app"),
                                              expectedID: expectedID)
             } ?? false)
-            if buttons[index].isInstalled != installed { buttons[index].isInstalled = installed }
+            if installed { installedIDs.insert(ids[index]) } else { installedIDs.remove(ids[index]) }
+            if !buttons.isEmpty, buttons[index].isInstalled != installed { buttons[index].isInstalled = installed }
         }
         localize()
     }
 
     func localize() {
-        for index in buttons.indices {
-            let installed = buttons[index].isInstalled
-            // No collector runs in this app, so an installed product honestly reports "unknown".
+        for index in ids.indices {
+            let installed = installedIDs.contains(ids[index])
+
             let version = index == selfIndex ? FamilyHostProduct.version : nil
             let text = ids[index] == "kiros" ? L(onOpenKirOS == nil ? "family.kirosPending" : "family.kirosOpen") : installed
                 ? Self.names[index] + " · " + L("family.unknown") + " · "
                     + (version.map { L("family.version", ["version": $0]) } ?? L("family.versionUnknown"))
                 : Self.names[index] + " · " + L("family.notInstalled")
-            buttons[index].toolTip = text
-            buttons[index].setAccessibilityLabel(Self.names[index])
-            buttons[index].setAccessibilityHelp(text)
+            if !buttons.isEmpty {
+                buttons[index].toolTip = text
+                buttons[index].setAccessibilityLabel(Self.names[index])
+                buttons[index].setAccessibilityHelp(text)
+            }
             nameButtons[index].toolTip = text
             nameButtons[index].setAccessibilityHelp(text)
         }
+        renderIndicators()
         setAccessibilityLabel(L("family.products"))
         nameRow.setAccessibilityLabel(L("family.products"))
     }
 
     func selectProduct(_ id: String) {
-        for (index, button) in buttons.enumerated() {
+        for index in ids.indices {
             let active = ids[index] == id
-            button.setAccessibilityValue(active ? L("family.selected") : nil)
+            if !buttons.isEmpty { buttons[index].setAccessibilityValue(active ? L("family.selected") : nil) }
             nameButtons[index].selectedBorder = active ? accent(for: id) : nil
             nameButtons[index].setAccessibilityValue(active ? L("family.selected") : nil)
         }
