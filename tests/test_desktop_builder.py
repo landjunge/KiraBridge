@@ -194,6 +194,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             "FamilyCollectionBar.swift",
             "FamilyTerminal.swift",
             "KirOSTerminalSocket.swift",
+            "FamilyAccount.swift",
             "FamilyInstalledKirOS.swift",
             "FamilyKirOSLaunchAuthority.swift",
             "KirOSWorkspaceModel.swift",
@@ -513,3 +514,14 @@ def test_builder_requires_explicit_staging_destination(builder, monkeypatch, tmp
         with pytest.raises(RuntimeError, match="only the installer"):
             builder.build(path)
     assert not (tmp_path / "Applications").exists()
+
+
+def test_family_origin_is_distribution_only(builder, monkeypatch):
+    monkeypatch.delenv("KB_FAMILY_PORTAL_ORIGIN", raising=False)
+    assert builder._family_endpoint() == {}
+    monkeypatch.setenv("KB_FAMILY_PORTAL_ORIGIN", "https://family.invalid")
+    assert builder._family_endpoint() == {"FamilyPortalOrigin": "https://family.invalid"}
+    for invalid in ("http://family.invalid", "https://family.invalid/path", "https://x@y"):
+        monkeypatch.setenv("KB_FAMILY_PORTAL_ORIGIN", invalid)
+        with pytest.raises(ValueError):
+            builder._family_endpoint()

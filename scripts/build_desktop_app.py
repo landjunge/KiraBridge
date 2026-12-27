@@ -16,6 +16,15 @@ from pathlib import Path
 
 # Bundle members of the reused Agent Authority product header: the pinned shared manifest
 # plus one dark 256 px icon per family product, copied verbatim from the console assets.
+def _family_endpoint() -> dict[str, str]:
+    origin = os.environ.get("KB_FAMILY_PORTAL_ORIGIN")
+    if not origin:
+        return {}
+    if not re.fullmatch(r"https://[a-zA-Z0-9][a-zA-Z0-9.-]*(?::[0-9]{1,5})?", origin):
+        raise ValueError("Invalid Family portal origin")
+    return {"FamilyPortalOrigin": origin}
+
+
 PRODUCT_HEADER_ASSETS = (
     "networkpunkt-appbar-assets.json",
     "np-appbar-kirabridge-dark-256.png",
@@ -111,6 +120,7 @@ def build(destination=None, *, kiros_destination=None):
         root / "integrations/desktop/FamilyCollectionBar.swift",
         root / "integrations/desktop/FamilyTerminal.swift",
         root / "integrations/desktop/KirOSTerminalSocket.swift",
+        root / "integrations/desktop/FamilyAccount.swift",
         root / "integrations/desktop/FamilyInstalledKirOS.swift",
         root / "integrations/desktop/FamilyKirOSLaunchAuthority.swift",
         root / "integrations/desktop/KirOSWorkspaceModel.swift",
@@ -237,6 +247,7 @@ def build(destination=None, *, kiros_destination=None):
         plistlib.dumps(
             {
                 "CFBundleExecutable": "KiraBridge",
+                **_family_endpoint(),
                 "CFBundleIdentifier": "de.netzwerkpunkt.kirabridge",
                 "CFBundleName": "KiraBridge",
                 "CFBundleDisplayName": "KiraBridge",
@@ -356,6 +367,7 @@ TAURI_PRODUCT_INPUTS = (
     "integrations/desktop/KirOSWorkspace.swift",
     "integrations/desktop/KirOSResultsView.swift",
     "integrations/desktop/FamilyKirOSLaunchAuthority.swift",
+    "integrations/desktop/FamilyAccount.swift",
     "integrations/desktop/FamilyInstalledKirOS.swift",
     "integrations/desktop/FamilyTerminal.swift",
     "integrations/desktop/KirOSTerminalSocket.swift",
@@ -535,6 +547,7 @@ def _build_linked_tauri(destination, executable, source_commit, unsigned_sha256,
         (resources / "LICENSE").write_bytes(license_bytes)
         info = {
             "CFBundleExecutable": "KiraBridge",
+            **_family_endpoint(),
             "CFBundleIdentifier": "de.netzwerkpunkt.kirabridge",
             "CFBundleName": "KiraBridge",
             "CFBundleDisplayName": "KiraBridge",

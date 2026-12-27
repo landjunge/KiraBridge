@@ -48,7 +48,9 @@ final class KirOSTerminalSocket {
     private static let maxFrame = 256 * 1024
     private static let timeout: TimeInterval = 9
 
-    init(path: String, handle: @escaping Handler) throws {
+    private let bindPeer: Bool
+    init(path: String, bindPeer: Bool = false, handle: @escaping Handler) throws {
+        self.bindPeer = bindPeer
         let parent = (path as NSString).deletingLastPathComponent
         var directory = stat()
         guard path.hasPrefix("/"), !path.utf8.contains(0), lstat(parent, &directory) == 0,
@@ -129,7 +131,7 @@ final class KirOSTerminalSocket {
         POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
 
-    private static func configure(_ fd: Int32) -> Bool {
+    static func configure(_ fd: Int32) -> Bool {
         let flags = fcntl(fd, F_GETFL)
         var one: Int32 = 1
         return flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0
@@ -147,7 +149,14 @@ final class KirOSTerminalSocket {
         var gid: gid_t = 0
         guard getpeereid(fd, &uid, &gid) == 0, uid == geteuid(), Self.configure(fd) else { return }
         let deadline = ProcessInfo.processInfo.systemUptime + Self.timeout
-        guard let request = Self.readRequest(fd, deadline: deadline) else { return }
+        guard var received = Self.readRequest(fd, deadline: deadline) else { return }
+        if bindPeer {
+            var pid: Int32 = 0
+            var size = socklen_t(MemoryLayout<Int32>.size)
+            guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0, pid > 1 else { return }
+            received["_verifiedPeer"] = pid
+        }
+        let request = received
 
         let pending = PendingReply()
         DispatchQueue.main.async { [weak self] in
@@ -174,7 +183,7 @@ final class KirOSTerminalSocket {
         }
     }
 
-    private static func readRequest(_ fd: Int32, deadline: TimeInterval) -> [String: Any]? {
+    static func readRequest(_ fd: Int32, deadline: TimeInterval) -> [String: Any]? {
         var frame = Data()
         var bytes = [UInt8](repeating: 0, count: 4096)
         while wait(fd, event: Int16(POLLIN), deadline: deadline) {
@@ -192,7 +201,7 @@ final class KirOSTerminalSocket {
         return nil
     }
 
-    private static func writeResponse(_ response: [String: Any], to fd: Int32, deadline: TimeInterval) {
+    static func writeResponse(_ response: [String: Any], to fd: Int32, deadline: TimeInterval) {
         guard var frame = try? JSONSerialization.data(withJSONObject: response),
               frame.count < maxFrame else { return }
         frame.append(10)

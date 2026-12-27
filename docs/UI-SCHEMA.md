@@ -862,3 +862,9 @@ Der normale Bereitschaftspuls, sonstige Auftragsaktivität sowie Fehler-,
 Pausen- und Wartungszustände behalten ihre Darstellung.
 Der Status ist eine Momentaufnahme. Kurze Aufträge zwischen Abfragen
 können unsichtbar bleiben. Offene Terminals allein lösen keinen Wechsel aus.
+
+### Family pairing and personal KirOS housekeeper
+
+The KiraBridge application menu owns **Family-Konto verbinden**. Only this app accepts the five-minute code in a secure text field. The account UUID identifies the account. The separate device UUID and private signing key are stored in the local Keychain. An existing binding can be forgotten here. Revoke the device separately from the dashboard. No app accepts an endpoint in the code. Distribution builds use KB_FAMILY_PORTAL_ORIGIN for the fixed HTTPS origin. Unconfigured builds do not enroll devices.
+
+The normal KirOS workspace uses the personal profile when a Family server is configured. The KirOS application menu also offers **Mein Family-Hausmeister**. Five independent checkboxes select the areas allowed by the server, alongside CLI, model name and a monthly USD limit. No implicit migration of an existing local global profile. Saving starts no job. Zero budget disables execution. A private Unix socket identifies the installed peer by kernel PID and registration. The app supplies no account UUID for routing and receives no credential. Account IDs shown on screen are never accepted as authentication.

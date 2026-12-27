@@ -384,6 +384,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions
         NSApp.setActivationPolicy(snapshot == nil ? .regular : .prohibited)
         FamilyLocalization.choose(snapshot?.language ?? (snapshot == nil ? UserDefaults.standard.string(forKey: "family_language") : nil) ?? "de")
         updateApplicationMenu()
+        #if FAMILY_WINDOW_BROKER
+        if snapshot == nil { FamilyAccountPort.activate() }
+        #endif
         let domain = "de.netzwerkpunkt.kirabridge" as CFString
         func preference(_ key: String) -> CFPropertyList? {
             CFPreferencesCopyValue(key as CFString, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
@@ -420,6 +423,13 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions
 
     private let folderMenu = DesktopFolderMenu()
 
+    #if FAMILY_WINDOW_BROKER
+    @objc private func openFamilyAccount() {
+        if FamilyHostProduct.isKirOS { FamilyAccountPort.keeper() }
+        else { FamilyAccount.connect() }
+    }
+    #endif
+
     private func updateApplicationMenu() {
         let menu = NSMenu()
         let item = NSMenuItem()
@@ -429,6 +439,12 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions
                                action: #selector(showAbout(_:)), keyEquivalent: "")
         about.target = self
         applicationMenu.addItem(about)
+        #if FAMILY_WINDOW_BROKER
+        let family = NSMenuItem(title: FamilyHostProduct.isKirOS ? "Mein Family-Hausmeister" : "Family-Konto verbinden",
+                                action: #selector(openFamilyAccount), keyEquivalent: "")
+        family.target = self
+        applicationMenu.addItem(family)
+        #endif
         applicationMenu.addItem(NSMenuItem.separator())
         applicationMenu.addItem(withTitle: L(FamilyHostProduct.isKirOS ? "kiros.quit" : "app.quit"),
                                 action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -515,7 +531,15 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions
                     guard let installed = Self.installedKirOS() else { done(nil); return }
                     installed.familyLink(arguments, input: input, completion: done)
                 }
-                workspace?.manageHousekeeper = { [weak workspace] in workspace?.presentHousekeeper() }
+                workspace?.manageHousekeeper = { [weak workspace] in
+                    #if FAMILY_WINDOW_BROKER
+                    if Bundle.main.object(forInfoDictionaryKey: "FamilyPortalOrigin") != nil {
+                        FamilyAccountPort.keeper()
+                        return
+                    }
+                    #endif
+                    workspace?.presentHousekeeper()
+                }
                 workspace?.readTeamModels = { query, done in
                     guard let installed = Self.installedKirOS() else { done(nil); return }
                     installed.readTeamModels(query, completion: done)
