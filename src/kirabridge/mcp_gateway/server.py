@@ -2926,7 +2926,12 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "publishes, generates and pays. Read directly: openrouter.modelle, openrouter.kosten, "
             "github.lesen, and .stand of github, reddit, linkedin. Anything else to read or do "
             "there: card <website>.grenzen first. Shops: .bedingungen explains condition grades, "
-            "warranty and returns; keep shop and private prices apart."
+            "warranty and returns; keep shop and private prices apart. "
+            "Asked to find something to buy: card angebote.suchen, not a .suchen card. It returns "
+            "real offers with total price, condition, faults, seller, open details and link, and "
+            "says per marketplace whether it may be read. Name only those offers and the "
+            "unsupported marketplaces; never fill the gap with another connector unless the "
+            "person asks."
         ),
     )
     server.add_tool(

@@ -1469,4 +1469,4 @@ async def watch(desk, other: Path | None = None) -> None:
         await asyncio.sleep(WATCH)
 
 
-from . import discord, ebay, linked, public_data, quoka, surface_cards  # noqa: E402, F401 - register their cards here
+from . import discord, ebay, linked, offers, public_data, quoka, surface_cards  # noqa: E402, F401 - register their cards here

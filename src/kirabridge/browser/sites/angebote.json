@@ -1,0 +1,69 @@
+{
+ "format": "kb-sitefunctions/1",
+ "website": "angebote",
+ "name": "Marktplatz-Angebote",
+ "version": 1,
+ "rubrik": "Marktplätze",
+ "funktionen": [
+  {
+   "id": "angebote.suchen",
+   "titel": {
+    "de": "Echte Angebote auf lesbaren Marktplätzen finden",
+    "en": "Find real offers on marketplaces that may be read"
+   },
+   "worte": {
+    "de": [
+     "finde",
+     "bestes",
+     "beste",
+     "billigstes",
+     "günstigstes",
+     "günstig",
+     "gebraucht",
+     "gebrauchtes",
+     "will kaufen",
+     "such",
+     "suche",
+     "such mir",
+     "finde gebraucht",
+     "gebrauchtes unter",
+     "unter euro",
+     "bis euro",
+     "max euro",
+     "inklusive versand",
+     "deutschlandweit",
+     "leichte schäden",
+     "preise vergleichen",
+     "marktplätze",
+     "ersatzteil",
+     "möchte kaufen"
+    ],
+    "en": [
+     "find me",
+     "find used",
+     "used under",
+     "best",
+     "cheapest",
+     "cheap",
+     "used",
+     "buy",
+     "search",
+     "under",
+     "up to",
+     "including shipping",
+     "minor scratches",
+     "compare prices",
+     "marketplaces",
+     "look for",
+     "spare part"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "angebote.suchen"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Nur die gelieferten Angebote nennen, mit Link und offenen Angaben. Nicht unterstützte Marktplätze sagen, nicht über andere Anschlüsse ersetzen."
+  }
+ ]
+}

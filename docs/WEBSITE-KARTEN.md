@@ -4,10 +4,36 @@ Für Websites, auf denen KiraBridge nichts bedienen darf oder soll: Links öffne
 Grenzen nennen. Stand 27.12.2026: Quellcode mit Tests. Noch in keinem Paket und in ChatGPT nicht
 abgenommen.
 
+## Angebote suchen
+
+`angebote.suchen` beantwortet Kaufwünsche mit tatsächlichen Angeboten. Eine geöffnete Suchseite ist
+kein Ergebnis.
+
+| Marktplatz | Weg | Stand |
+|---|---|---|
+| LapStore | Öffentliche Such- und Artikelseiten; robots.txt gibt sie frei, die AGB nennen keine Regel dagegen | wird gelesen |
+| Kleinanzeigen | Mails gespeicherter Suchaufträge; Sammeln durch Programme verbieten die Nutzungsbedingungen | nur diese Treffer |
+| eBay | Browse API, im Echtbetrieb eBay-Partnern vorbehalten | nicht unterstützt |
+| Amazon | Creators API, braucht ein Partnerkonto | nicht unterstützt |
+| Reverb | Schnittstelle, braucht eine Registrierung | nicht unterstützt |
+| Refurbed, Back Market, Rebuy, AliExpress, Alibaba, Quoka, buyZOXS | AGB, robots.txt oder Sperre stehen entgegen | nicht unterstützt |
+
+- Je Suche werden höchstens zehn Artikelseiten gelesen, drei zugleich; eine Antwort gilt zehn Minuten.
+  robots.txt wird mitgelesen und befolgt.
+- `preis_bis` gilt einschließlich Versand nach Deutschland. Unbekannter Versand bleibt offen.
+- Genannte Mängel werden in optisch, technisch und unklar getrennt. Was die Seite nicht sagt, steht
+  unter `offen`, zum Beispiel Akkuzustand oder Kamera.
+- Jede Antwort nennt, was aussortiert wurde und warum, und je Marktplatz den Stand. Eine Störung wird
+  nicht als „keine Angebote“ gemeldet.
+- `marktradar=ja` ergänzt je Angebot eine Zeile für den Import (`ingest`) von MarketRadar oder die
+  fehlenden Angaben. Bei Notebooks fehlt meist das Baujahr. MarketRadar ist noch nicht angeschlossen;
+  `preisvergleich` vergleicht nur die Angebote derselben Antwort und ist kein Marktwert.
+
 ## Karten
 
 | Karte | Wirkung |
 |---|---|
+| `angebote.suchen` | Echte Angebote lesen: Modell, Zustand, Mängel, Preis mit Versand, Verkäufer, offene Angaben, Link |
 | `<website>.oeffnen` | Bereich, benannten Ort (Profil, Kanal, Repository) oder erlaubten Link in Chrome öffnen |
 | `<website>.suchen` | Suche mit belegten Filtern öffnen; die Treffer liest der Mensch |
 | `<website>.text` | Text auf Länge, Hashtags, Kontaktdaten oder Schlüssel prüfen und in die Zwischenablage legen |
@@ -35,7 +61,7 @@ abgenommen.
 | Refurbed | `refurbed` | Suche über Google, Bedingungen |
 | Back Market | `backmarket` | Suche, Bedingungen |
 | Rebuy | `rebuy` | Suche, Bedingungen |
-| LapStore | `lapstore` | Suche über Google, Ersatzteil-Rubriken, Bedingungen |
+| LapStore | `lapstore` | Suche, Ersatzteil-Rubriken, Bedingungen; Angebote über `angebote.suchen` |
 | buyZOXS | `buyzoxs` | Suche über Google, Bedingungen |
 
 Selbst gelesen wird nur, was die Anbieter für Programme veröffentlichen, ohne Schlüssel und ohne
@@ -63,7 +89,7 @@ neue Website braucht diese Datei, ein Profil im App Atlas und dessen Export in `
   aus Presseberichten.
 - Die Bedingungen von Reverb, Instagram und Reddit waren nicht abrufbar.
 - Ob Reddit den Text im vorbereiteten Beitrag übernimmt, ist unsicher; der Titel ist belegt.
-- Bei Refurbed, LapStore und buyZOXS ist keine Suchadresse belegt; dort sucht Google auf der Website.
+- Bei Refurbed und buyZOXS ist keine Suchadresse belegt; dort sucht Google auf der Website.
   Preisfilter gibt es deshalb nur bei AliExpress, Amazon und Reverb.
 - Nicht belegt sind die Zustandsstufen von Back Market und buyZOXS und deren Bedeutung bei Rebuy. Die
   Karten sagen das. Angaben zu Garantie und Versand gelten für den genannten Stand.

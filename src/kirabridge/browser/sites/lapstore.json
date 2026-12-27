@@ -2,7 +2,7 @@
  "format": "kb-sitefunctions/1",
  "website": "lapstore",
  "name": "LapStore",
- "version": 1,
+ "version": 2,
  "rubrik": "Marktplätze",
  "funktionen": [
   {
@@ -67,8 +67,8 @@
   {
    "id": "lapstore.suchen",
    "titel": {
-    "de": "Auf LapStore suchen",
-    "en": "Search LapStore"
+    "de": "Angebote bei LapStore finden oder die Suche öffnen",
+    "en": "Find offers at LapStore or open its search"
    },
    "worte": {
     "de": [
@@ -124,9 +124,11 @@
    },
    "wirkung": "bedienen",
    "ablauf": [
+    "angebote.suchen",
     "lapstore.suchen"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "uebungsseite",
+   "hinweis": "angebote.suchen mit quellen=LapStore liefert die Angebote. lapstore.suchen nur, wenn der Mensch die Suche selbst sehen will."
   },
   {
    "id": "lapstore.text",

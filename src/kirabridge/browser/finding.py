@@ -14,7 +14,8 @@ from .store import fold
 FOLDER = Path(__file__).parent / "sites"
 UNNAMED = "kleinanzeigen"  # meant when a request names no website and this one fits
 # Found without being named as well. With every website in it, "play some music" would find one.
-UNASKED = frozenset({UNNAMED, "discord", "ebay", "quoka"})
+OFFERS = "angebote"  # searches the marketplaces that may be read, so it needs no name either
+UNASKED = frozenset({UNNAMED, OFFERS, "discord", "ebay", "quoka"})
 EMPTY = frozenset(
     "der die das den dem des ein eine einen einem einer eines ich du er sie es wir ihr mir mich "
     "dir dich uns ist sind war bin bist sein seine hat habe haben hast und oder aber auf aus bei "
@@ -101,8 +102,9 @@ def find(request: str, offered: list[dict] | None = None, most: int = 3) -> list
             return ranked(request, asked, offered, most) or [
                 f for f in offered if f["id"].endswith(".oeffnen")
             ]
-        return ranked(request, asked, offered, most)
-    first = [f for f in offered if f["website"] == UNNAMED]
+        found = ranked(request, asked, offered, most)
+        return found or [f for f in offered if f["website"] == OFFERS]  # "offers for a tablet"
+    first = [f for f in offered if f["website"] in (UNNAMED, OFFERS)]
     rest = [f for f in offered if f["website"] in UNASKED]
     return ranked(request, asked, first, most) or ranked(request, asked, rest, most)
 

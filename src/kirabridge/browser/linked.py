@@ -16,6 +16,7 @@ from .bidding import cents
 from .cards import WITHOUT_BROWSER, card
 from .discord import length
 from .handover import copy, open_link
+from .offers import CLOSED
 from .store import Refused, fold
 
 FOLDER = Path(__file__).parent / "links"
@@ -130,6 +131,15 @@ def filtered(filters: dict, given: dict) -> dict:
     return chosen
 
 
+def elsewhere(key: str) -> str:
+    """Opening a search is no result. Says where offers come from, or that none do."""
+    if key == "lapstore":
+        return "Diese Karte öffnet nur die Suche. Echte Angebote liefert angebote.suchen."
+    if key in CLOSED:
+        return f"Keine. {CLOSED[key][1]} Lesbare Marktplätze durchsucht angebote.suchen."
+    return "Liest KiraBridge nicht aus."
+
+
 def add_search(key: str, site: dict) -> None:
     search = site["suche"]
     filters, inside = search.get("filter", {}), search.get("in")
@@ -172,7 +182,7 @@ def add_search(key: str, site: dict) -> None:
                 f"{search['ueber']} zeigt in Chrome Seiten von {site['name']}. Preis und "
                 "Verfügbarkeit gelten erst auf der Seite selbst."
             )
-        return {**answer, "gesucht": wanted, "treffer": "Liest KiraBridge nicht aus."}
+        return {**answer, "gesucht": wanted, "treffer": elsewhere(key)}
 
     card(
         f"{key}.suchen",

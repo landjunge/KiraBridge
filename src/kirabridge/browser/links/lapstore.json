@@ -81,10 +81,8 @@
   "kontakt": "hilfe"
  },
  "suche": {
-  "link": "https://www.google.com/search",
-  "wort": "q",
-  "davor": "site:lapstore.de",
-  "ueber": "Google",
+  "link": "https://www.lapstore.de/search.php",
+  "wort": "searcharg",
   "filter": {}
  },
  "texte": {
@@ -120,19 +118,19 @@
  },
  "grenzen": {
   "nicht_moeglich": [
-   "Preise, Treffer, Bestand, Bestellungen oder Nachrichten auslesen",
-   "in den Warenkorb legen, kaufen, bezahlen, reklamieren, zurückgeben, Nachrichten senden",
-   "Direkt bei LapStore suchen: eine Suchadresse ist nicht belegt, die Suche läuft über Google"
+   "Bestellungen, Kundenkonto oder Nachrichten auslesen",
+   "in den Warenkorb legen, kaufen, bezahlen, reklamieren, zurückgeben, Nachrichten senden"
   ],
-  "grund": "Die AGB nennen weder Bots noch KI. Eine Erlaubnis zum Auslesen ist das nicht; bis zur Klärung liest KiraBridge dort nichts.",
+  "grund": "robots.txt gibt Such- und Artikelseiten für Programme frei, die AGB nennen keine Regel dagegen. KiraBridge liest dort nur auf Wunsch, höchstens zehn Artikelseiten je Suche, und prüft robots.txt mit.",
   "kostet": [
    "Versand in Deutschland 0 bis 15,95 € je nach Ware"
   ],
   "stand": "2026-12-27",
   "quellen": [
+   "https://www.lapstore.de/robots.txt",
    "https://www.lapstore.de/doc.php/shop/lapstore/lang/de/i/agbs/",
    "https://www.lapstore.de/doc.php/shop/lapstore/lang/de/i/versandkosten/"
   ],
-  "stattdessen": "Rubrik oder Suche öffnen, Zustände und Garantie erklären, Nachricht bereitlegen. Kopiert der Mensch Angebote in den Chat, lassen sie sich dort vergleichen."
+  "stattdessen": "Angebote mit Preis, Zustand und Link liest angebote.suchen. Außerdem Rubrik oder Suche öffnen, Zustände und Garantie erklären, Nachricht bereitlegen."
  }
 }
