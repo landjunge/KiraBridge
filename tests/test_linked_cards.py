@@ -278,3 +278,8 @@ def test_every_function_leads_to_cards_that_exist(name):
 )
 def test_everyday_sentences_find_the_function(request_, function):
     assert finding.find(request_)[0]["id"] == function
+
+
+def test_these_websites_are_found_only_when_named():
+    for request_ in ("Spiel Musik ab", "Schreib einen Songtext", "Such mir ein Repository"):
+        assert not {f["website"] for f in finding.find(request_)} & set(NAMES), request_
