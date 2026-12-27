@@ -1,0 +1,82 @@
+{
+ "name": "Back Market",
+ "hosts": [
+  "www.backmarket.de",
+  "backmarket.de"
+ ],
+ "behalten": [
+  "q"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://www.backmarket.de/de-de/"
+  ],
+  "zustande": [
+   "Qualität und Zustände",
+   "https://www.backmarket.de/de-de/quality"
+  ],
+  "garantie": [
+   "Garantie",
+   "https://www.backmarket.de/de-de/legal/warranty"
+  ],
+  "verkaufen": [
+   "Gerät verkaufen",
+   "https://www.backmarket.de/de-de/buyback/home"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://www.backmarket.de/de-de/help"
+  ]
+ },
+ "woerter": {
+  "ankauf": "verkaufen",
+  "qualitat": "zustande"
+ },
+ "suche": {
+  "link": "https://www.backmarket.de/de-de/search",
+  "wort": "q"
+ },
+ "texte": {
+  "nachricht": {
+   "prueft": [
+    "telefon",
+    "email"
+   ],
+   "grund": "Kontaktdaten nur weitergeben, wenn der Mensch das ausdrücklich will."
+  }
+ },
+ "bedingungen": {
+  "zustaende": {
+   "alle Stufen": "100 % funktionsfähig, Akku mindestens 80 %; die Namen der Stufen waren nicht belegt, am Angebot nachsehen"
+  },
+  "garantie": "12 Monate",
+  "rueckgabe": "30 Tage",
+  "versand": "nicht belegt; steht am Angebot",
+  "verkaeufer": "Marktplatz: Vermittler, verantwortlich ist der jeweilige Händler",
+  "achten": [
+   "Zustand, Speicher, Akku und Tastaturlayout je Variante vergleichen"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.backmarket.de/de-de/quality",
+   "https://www.backmarket.fr/de-de/terms/use"
+  ]
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Preise, Treffer, Bestand, Bestellungen oder Nachrichten auslesen",
+   "in den Warenkorb legen, kaufen, bezahlen, reklamieren, zurückgeben, Nachrichten senden"
+  ],
+  "grund": "Back Market untersagt in den Nutzungsbedingungen, Artikel 4.4, Roboter und automatisches Auslesen; die robots.txt sperrt die Suche für Programme.",
+  "kostet": [
+   "Versand und mögliche Zusatzkosten zeigt Back Market vor dem Kauf"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.backmarket.fr/de-de/terms/use",
+   "https://www.backmarket.de/robots.txt"
+  ],
+  "stattdessen": "Rubrik oder Suche öffnen, Zustände und Garantie erklären, Nachricht bereitlegen. Kopiert der Mensch Angebote in den Chat, lassen sie sich dort vergleichen."
+ }
+}

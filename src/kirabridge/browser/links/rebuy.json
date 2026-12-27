@@ -1,0 +1,131 @@
+{
+ "name": "Rebuy",
+ "hosts": [
+  "www.rebuy.de",
+  "rebuy.de"
+ ],
+ "behalten": [
+  "q"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://www.rebuy.de/"
+  ],
+  "notebooks": [
+   "Notebooks",
+   "https://www.rebuy.de/kaufen/notebooks"
+  ],
+  "macbook air": [
+   "MacBook Air",
+   "https://www.rebuy.de/kaufen/apple/notebooks/macbook-air"
+  ],
+  "macbook pro": [
+   "MacBook Pro",
+   "https://www.rebuy.de/kaufen/apple/notebooks/macbook-pro"
+  ],
+  "ipads": [
+   "iPads",
+   "https://www.rebuy.de/kaufen/apple/tablets/ipad"
+  ],
+  "iphones": [
+   "iPhones",
+   "https://www.rebuy.de/kaufen/apple/iphone"
+  ],
+  "smartphones": [
+   "Handys",
+   "https://www.rebuy.de/kaufen/handy"
+  ],
+  "tablets": [
+   "Tablets und E-Book-Reader",
+   "https://www.rebuy.de/kaufen/tablets-und-ebook-reader"
+  ],
+  "elektronik": [
+   "Elektronik",
+   "https://www.rebuy.de/kaufen/elektronik"
+  ],
+  "verkaufen": [
+   "Verkaufen",
+   "https://www.rebuy.de/verkaufen"
+  ],
+  "kaufe": [
+   "Käufe",
+   "https://www.rebuy.de/my/orders/blue"
+  ],
+  "verkaufe": [
+   "Verkäufe",
+   "https://www.rebuy.de/my/orders/green"
+  ],
+  "wunschliste": [
+   "Wunschzettel",
+   "https://www.rebuy.de/wishlist"
+  ],
+  "kaufalarm": [
+   "Kaufalarm",
+   "https://www.rebuy.de/buy-alerts"
+  ],
+  "warenkorb": [
+   "Warenkorb",
+   "https://www.rebuy.de/checkout/cart"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://www.rebuy.de/my/help"
+  ]
+ },
+ "woerter": {
+  "laptops": "notebooks",
+  "macbooks": "notebooks",
+  "handys": "smartphones",
+  "bestellungen": "kaufe",
+  "ankauf": "verkaufen",
+  "wunschzettel": "wunschliste",
+  "preisalarm": "kaufalarm"
+ },
+ "suche": {
+  "link": "https://www.rebuy.de/kaufen/suchen",
+  "wort": "q"
+ },
+ "texte": {
+  "nachricht": {
+   "prueft": [
+    "telefon",
+    "email"
+   ],
+   "grund": "Kontaktdaten nur weitergeben, wenn der Mensch das ausdrücklich will."
+  }
+ },
+ "bedingungen": {
+  "zustaende": {
+   "Stufen": "ungeöffnet, exzellent, sehr gut, gut, stark genutzt; die Bedeutung war nicht belegt, am Angebot nachsehen"
+  },
+  "garantie": "3 Jahre rebuy-Garantie laut Seitenkopf",
+  "rueckgabe": "21 Tage, nur aus einer Zusammenfassung belegt; vor dem Kauf prüfen",
+  "versand": "nicht belegt; steht im Warenkorb",
+  "verkaeufer": "eigener Bestand, vorher angekauft",
+  "achten": [
+   "Akkuzustand und Tastaturlayout am einzelnen Artikel prüfen"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.rebuy.de/kaufen/notebooks",
+   "https://www.rebuy.de/verkaufen"
+  ]
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Preise, Treffer, Bestand, Bestellungen oder Nachrichten auslesen",
+   "in den Warenkorb legen, kaufen, bezahlen, reklamieren, zurückgeben, Nachrichten senden"
+  ],
+  "grund": "Rebuy sperrt Suche, Filter, Konto und Warenkorb in der robots.txt für Programme; die AGB waren für die Prüfung nicht lesbar.",
+  "kostet": [
+   "Versandkosten zeigt Rebuy im Warenkorb"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.rebuy.de/robots.txt",
+   "https://www.rebuy.de/kaufen/notebooks"
+  ],
+  "stattdessen": "Rubrik oder Suche öffnen, Zustände und Garantie erklären, Nachricht bereitlegen. Kopiert der Mensch Angebote in den Chat, lassen sie sich dort vergleichen."
+ }
+}

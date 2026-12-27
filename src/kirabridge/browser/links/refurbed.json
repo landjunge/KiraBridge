@@ -1,0 +1,138 @@
+{
+ "name": "Refurbed",
+ "hosts": [
+  "www.refurbed.de",
+  "refurbed.de"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://www.refurbed.de/"
+  ],
+  "laptops": [
+   "Laptops",
+   "https://www.refurbed.de/c/laptops/"
+  ],
+  "macbooks": [
+   "MacBooks",
+   "https://www.refurbed.de/c/macbooks/"
+  ],
+  "smartphones": [
+   "Smartphones",
+   "https://www.refurbed.de/c/smartphones/"
+  ],
+  "iphones": [
+   "iPhones",
+   "https://www.refurbed.de/c/iphones/"
+  ],
+  "tablets": [
+   "Tablets",
+   "https://www.refurbed.de/c/tablets/"
+  ],
+  "ipads": [
+   "iPads",
+   "https://www.refurbed.de/c/ipads/"
+  ],
+  "konsolen": [
+   "Konsolen",
+   "https://www.refurbed.de/c/consoles/"
+  ],
+  "kameras": [
+   "Kameras",
+   "https://www.refurbed.de/c/cameras/"
+  ],
+  "laptop-zubehor": [
+   "Laptop-Zubehör",
+   "https://www.refurbed.de/c/laptop-zubehor/"
+  ],
+  "computer-zubehor": [
+   "Computer-Zubehör",
+   "https://www.refurbed.de/c/computer-zubehoer/"
+  ],
+  "zustande": [
+   "Produktzustände",
+   "https://www.refurbed.de/produktzustande/"
+  ],
+  "verkaufen": [
+   "Gerät verkaufen",
+   "https://www.refurbed.de/verkaufen/"
+  ],
+  "lieferstatus": [
+   "Lieferstatus",
+   "https://www.refurbed.de/order-tracking/"
+  ],
+  "ruckgabe": [
+   "Rückgabe",
+   "https://www.refurbed.de/wie-produkte-zurucksenden/"
+  ],
+  "warenkorb": [
+   "Warenkorb",
+   "https://www.refurbed.de/checkout/"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://www.refurbed.de/fragen-und-antworten/"
+  ]
+ },
+ "woerter": {
+  "notebooks": "laptops",
+  "macbook": "macbooks",
+  "handys": "smartphones",
+  "bestellungen": "lieferstatus",
+  "ankauf": "verkaufen",
+  "retoure": "ruckgabe"
+ },
+ "suche": {
+  "link": "https://www.google.com/search",
+  "wort": "q",
+  "davor": "site:refurbed.de",
+  "ueber": "Google",
+  "filter": {}
+ },
+ "texte": {
+  "nachricht": {
+   "prueft": [
+    "telefon",
+    "email"
+   ],
+   "grund": "Kontaktdaten nur weitergeben, wenn der Mensch das ausdrücklich will."
+  }
+ },
+ "bedingungen": {
+  "zustaende": {
+   "Premium": "wie neu, Akku ab 90 %",
+   "Exzellent": "sieht aus wie neu; Akku ab 85 % bei Smartphones, sonst ab 80 %",
+   "Sehr gut": "leichte Spuren, Akku wie Exzellent",
+   "Gut": "einige Spuren, Akku wie Exzellent"
+  },
+  "garantie": "mindestens 12 Monate",
+  "rueckgabe": "30 Tage kostenlos",
+  "versand": "Standardlieferung enthalten; Servicegebühr 0,99 bis 5,99 € bei Warenkörben über 50 bis 1.500 €",
+  "verkaeufer": "Marktplatz: Vertragspartner ist der jeweilige Händler",
+  "achten": [
+   "Zustand, Akku, Speicher und Tastaturlayout je Variante vergleichen"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.refurbed.de/produktzustande/",
+   "https://www.refurbed.de/tos/"
+  ]
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Preise, Treffer, Bestand, Bestellungen oder Nachrichten auslesen",
+   "in den Warenkorb legen, kaufen, bezahlen, reklamieren, zurückgeben, Nachrichten senden",
+   "Direkt auf Refurbed suchen: eine Suchadresse ist nicht belegt, die Suche läuft über Google"
+  ],
+  "grund": "Refurbed untersagt in den AGB, Abschnitt 13.2, Data Mining und Webcrawler ohne Zustimmung.",
+  "kostet": [
+   "Servicegebühr 0,99 bis 5,99 € je nach Warenkorb"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.refurbed.de/tos/",
+   "https://www.refurbed.de/robots.txt"
+  ],
+  "stattdessen": "Rubrik oder Suche öffnen, Zustände und Garantie erklären, Nachricht bereitlegen. Kopiert der Mensch Angebote in den Chat, lassen sie sich dort vergleichen."
+ }
+}

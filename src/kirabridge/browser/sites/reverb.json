@@ -1,0 +1,260 @@
+{
+ "format": "kb-sitefunctions/1",
+ "website": "reverb",
+ "name": "Reverb",
+ "version": 1,
+ "rubrik": "Marktplätze",
+ "funktionen": [
+  {
+   "id": "reverb.oeffnen",
+   "titel": {
+    "de": "Reverb, einen Bereich oder einen Link öffnen",
+    "en": "Open Reverb, one of its pages or a link"
+   },
+   "worte": {
+    "de": [
+     "öffnen",
+     "öffne",
+     "bring",
+     "aufmachen",
+     "mach auf",
+     "starten",
+     "startseite",
+     "geh zu",
+     "spring",
+     "link",
+     "hilfeseite",
+     "einstellungen",
+     "profil",
+     "postfach",
+     "posteingang",
+     "marktplatz",
+     "preisguide",
+     "meine angebote",
+     "verkäufe",
+     "bestellungen",
+     "nachrichten"
+    ],
+    "en": [
+     "open",
+     "go to",
+     "launch",
+     "take me",
+     "settings",
+     "profile",
+     "inbox",
+     "help page",
+     "show",
+     "price guide",
+     "my listings",
+     "orders",
+     "messages"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "reverb.oeffnen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "reverb.suchen",
+   "titel": {
+    "de": "Auf Reverb suchen",
+    "en": "Search Reverb"
+   },
+   "worte": {
+    "de": [
+     "suche",
+     "suchen",
+     "such",
+     "finde",
+     "finden",
+     "stöbern",
+     "gibt es",
+     "schau nach",
+     "gitarre",
+     "synthesizer",
+     "verstärker",
+     "gebraucht",
+     "günstig",
+     "unter euro",
+     "bis euro",
+     "instrument",
+     "kaufen"
+    ],
+    "en": [
+     "search",
+     "find",
+     "look for",
+     "look up",
+     "guitar",
+     "synth",
+     "amp",
+     "used",
+     "cheap",
+     "under"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "reverb.suchen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "reverb.text",
+   "titel": {
+    "de": "Text für Reverb prüfen und bereitlegen",
+    "en": "Check and prepare a text for Reverb"
+   },
+   "worte": {
+    "de": [
+     "text",
+     "texte",
+     "schreib",
+     "schreiben",
+     "verfassen",
+     "formulieren",
+     "formulier",
+     "entwurf",
+     "titel",
+     "kommentar",
+     "antwort",
+     "antworten",
+     "zwischenablage",
+     "kürzen",
+     "umformulieren",
+     "text prüfen",
+     "zeichen",
+     "zu lang",
+     "beschreibung",
+     "angebotstext",
+     "verkaufstext",
+     "nachricht an verkäufer",
+     "frag verkäufer",
+     "verkaufen",
+     "verkaufe"
+    ],
+    "en": [
+     "text",
+     "write",
+     "draft",
+     "compose",
+     "title",
+     "comment",
+     "reply",
+     "answer",
+     "clipboard",
+     "rephrase",
+     "shorten",
+     "too long",
+     "description",
+     "listing text",
+     "message to seller",
+     "sell"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "reverb.text"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Veröffentlicht nichts und sendet nicht. Den fertigen Text übergeben."
+  },
+  {
+   "id": "reverb.grenzen",
+   "titel": {
+    "de": "Sagen, was bei Reverb nicht geht, was Geld kostet und was erlaubt ist",
+    "en": "Say what is not possible, what costs money and what is allowed"
+   },
+   "worte": {
+    "de": [
+     "lesen",
+     "lies",
+     "vorlesen",
+     "auslesen",
+     "zusammenfassen",
+     "fass zusammen",
+     "neue nachrichten",
+     "was neues",
+     "kostet",
+     "kosten",
+     "gebühr",
+     "gebühren",
+     "preis",
+     "teuer",
+     "bezahlen",
+     "abo",
+     "erlaubt",
+     "verboten",
+     "darf ich",
+     "darf man",
+     "darf",
+     "regeln",
+     "poste",
+     "posten",
+     "veröffentlichen",
+     "veröffentliche",
+     "senden",
+     "sende",
+     "schick",
+     "schick ab",
+     "absenden",
+     "löschen",
+     "lösch",
+     "automatisch",
+     "überwachen",
+     "für mich",
+     "poste das",
+     "poste foto",
+     "poste video",
+     "einstellen",
+     "stell ein",
+     "bieten",
+     "biete",
+     "biete auf",
+     "gebot",
+     "kaufe",
+     "kauf",
+     "preisvorschlag",
+     "versandetikett",
+     "bump",
+     "beenden"
+    ],
+    "en": [
+     "read",
+     "summarize",
+     "new messages",
+     "cost",
+     "costs",
+     "fee",
+     "price",
+     "pay",
+     "allowed",
+     "forbidden",
+     "may i",
+     "rules",
+     "publish",
+     "post for me",
+     "send",
+     "delete",
+     "automatically",
+     "monitor",
+     "selling fees",
+     "bid",
+     "buy",
+     "list it",
+     "make offer",
+     "end listing",
+     "shipping label"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "reverb.grenzen"
+   ],
+   "geprueft": "uebungsseite"
+  }
+ ]
+}

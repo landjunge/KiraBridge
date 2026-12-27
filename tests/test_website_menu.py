@@ -9,6 +9,13 @@ from test_browser_cards import needs_browser
 
 from kirabridge.browser import finding
 
+HEADINGS = [
+    "Social Media",
+    "Kommunikation",
+    "Marktplätze",
+    "Kreativ & Medien",
+    "KI & Entwicklung",
+]
 ASSETS = Path(__file__).parents[1] / "src/kirabridge/console_assets"
 
 
@@ -21,8 +28,9 @@ def test_every_website_stands_once_under_its_heading():
 
 
 def test_the_search_goes_through_all_headings():
-    every = {"Discord", "Kleinanzeigen", "Quoka", "eBay"}
-    assert {s["name"] for s in finding.menu("Nachricht")} == every
+    found = {s["name"]: s["rubrik"] for s in finding.menu("Nachricht")}
+    assert found.items() >= {"Discord": "Kommunikation", "Quoka": "Marktplätze"}.items()
+    assert found.items() >= {"LinkedIn": "Social Media", "Telegram": "Kommunikation"}.items()
     only = finding.menu("Discord Störung")
     assert [s["name"] for s in only] == ["Discord"]
     assert "gestört" in only[0]["funktionen"][0]["titel"]["de"]
@@ -71,7 +79,7 @@ def section():
 def test_the_view_shows_headings_and_opens_what_the_search_finds(section):
     box = section.locator("#cards-websites")
     box.locator("h4").first.wait_for()
-    assert box.locator("h4").all_text_contents() == ["Kommunikation", "Marktplätze"]
+    assert box.locator("h4").all_text_contents() == HEADINGS
     assert box.locator("details[open]").count() == 0
     section.fill("#cards-search", "Nachricht")
     box.locator("details[open]").nth(1).wait_for()

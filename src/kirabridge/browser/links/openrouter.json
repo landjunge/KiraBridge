@@ -1,0 +1,122 @@
+{
+ "name": "OpenRouter",
+ "hosts": [
+  "openrouter.ai",
+  "www.openrouter.ai"
+ ],
+ "behalten": [
+  "q",
+  "max_price"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://openrouter.ai/"
+  ],
+  "modelle": [
+   "Modelle",
+   "https://openrouter.ai/models"
+  ],
+  "ranglisten": [
+   "Ranglisten",
+   "https://openrouter.ai/rankings"
+  ],
+  "chat": [
+   "Chat",
+   "https://openrouter.ai/chat"
+  ],
+  "verbrauch": [
+   "Verbrauch",
+   "https://openrouter.ai/activity"
+  ],
+  "guthaben": [
+   "Guthaben",
+   "https://openrouter.ai/settings/credits"
+  ],
+  "schlussel": [
+   "Zugangsschlüssel",
+   "https://openrouter.ai/settings/keys"
+  ],
+  "einstellungen": [
+   "Einstellungen",
+   "https://openrouter.ai/settings/preferences"
+  ],
+  "datenschutz": [
+   "Datenschutz-Einstellungen",
+   "https://openrouter.ai/settings/privacy"
+  ],
+  "preise": [
+   "Preise",
+   "https://openrouter.ai/pricing"
+  ],
+  "doku": [
+   "Dokumentation",
+   "https://openrouter.ai/docs/quickstart"
+  ],
+  "status": [
+   "Statusseite",
+   "https://status.openrouter.ai/"
+  ]
+ },
+ "woerter": {
+  "credits": "guthaben",
+  "kosten": "verbrauch",
+  "activity": "verbrauch",
+  "keys": "schlussel",
+  "api key": "schlussel",
+  "docs": "doku",
+  "rankings": "ranglisten"
+ },
+ "namen": {
+  "modell": {
+   "titel": "Modell",
+   "link": "https://openrouter.ai/{}",
+   "form": "[\\w~.-]{1,80}/[\\w.-]{1,120}(:[\\w-]{1,30})?",
+   "gebraucht": "die Modell-Kennung wie openai/gpt-5 aus openrouter.modelle"
+  }
+ },
+ "suche": {
+  "link": "https://openrouter.ai/models",
+  "wort": "q",
+  "filter": {
+   "kostenlos": {
+    "werte": {
+     "ja": {
+      "max_price": "0"
+     }
+    }
+   }
+  }
+ },
+ "texte": {
+  "prompt": {
+   "prueft": [
+    "schluessel"
+   ],
+   "grund": "Nicht einfügen, Schlüssel gehören nie in einen Text.",
+   "beachten": "Eine Anfrage an ein bezahltes Modell kostet Guthaben und geht an den Anbieter des Modells."
+  }
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Zugangsschlüssel lesen, anlegen, anzeigen oder verwenden",
+   "Guthaben und Verbrauch lesen: dafür verlangt OpenRouter einen Schlüssel",
+   "Anfragen an Modelle schicken, Guthaben kaufen, Einstellungen ändern",
+   "Den Dienststatus lesen: die Statusseite weist Programme ab"
+  ],
+  "grund": "Schlüssel bleiben beim Menschen, Anfragen kosten Geld, und OpenRouter untersagt das automatische Auslesen seiner Seiten. Die offene Modellliste ist davon ausgenommen, sie ist eine offizielle Schnittstelle ohne Schlüssel.",
+  "kostet": [
+   "Eingabe und Ausgabe je Modell nach Token: openrouter.modelle und openrouter.kosten rechnen es aus",
+   "Guthaben kaufen: 5,5 % Gebühr, mindestens 0,80 $; Krypto 5 %",
+   "Modelle mit :free kosten nichts, begrenzt auf 20 Anfragen je Minute und 50 am Tag, ab 10 gekauften Credits 1.000 am Tag"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://openrouter.ai/terms",
+   "https://openrouter.ai/docs/faq",
+   "https://openrouter.ai/docs/api-reference/limits",
+   "https://openrouter.ai/pricing"
+  ],
+  "stattdessen": "Modelle und Preise lesen, Kosten schätzen, Seiten öffnen; Guthaben und Verbrauch sieht der Mensch dort selbst."
+ }
+}

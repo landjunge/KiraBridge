@@ -1,0 +1,388 @@
+{
+ "format": "kb-sitefunctions/1",
+ "website": "github",
+ "name": "GitHub",
+ "version": 1,
+ "rubrik": "KI & Entwicklung",
+ "funktionen": [
+  {
+   "id": "github.oeffnen",
+   "titel": {
+    "de": "GitHub, einen Bereich oder einen Link öffnen",
+    "en": "Open GitHub, one of its pages or a link"
+   },
+   "worte": {
+    "de": [
+     "öffnen",
+     "öffne",
+     "bring",
+     "aufmachen",
+     "mach auf",
+     "starten",
+     "startseite",
+     "geh zu",
+     "spring",
+     "link",
+     "hilfeseite",
+     "einstellungen",
+     "profil",
+     "postfach",
+     "posteingang",
+     "repository",
+     "repo",
+     "issues seite",
+     "pull requests seite",
+     "benachrichtigungen",
+     "diskussionen",
+     "actions",
+     "sterne",
+     "abrechnung",
+     "neues repository",
+     "quellcode"
+    ],
+    "en": [
+     "open",
+     "go to",
+     "launch",
+     "take me",
+     "settings",
+     "profile",
+     "inbox",
+     "help page",
+     "show",
+     "repository",
+     "repo",
+     "issues page",
+     "pull requests page",
+     "notifications",
+     "discussions",
+     "actions",
+     "stars",
+     "billing",
+     "new repository"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "github.oeffnen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "github.suchen",
+   "titel": {
+    "de": "Auf GitHub suchen",
+    "en": "Search GitHub"
+   },
+   "worte": {
+    "de": [
+     "suche",
+     "suchen",
+     "such",
+     "finde",
+     "finden",
+     "stöbern",
+     "gibt es",
+     "schau nach",
+     "code suchen",
+     "projekte",
+     "bibliothek für",
+     "repositories über"
+    ],
+    "en": [
+     "search",
+     "find",
+     "look for",
+     "look up",
+     "search code",
+     "projects",
+     "library for",
+     "repositories about"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "github.suchen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "github.text",
+   "titel": {
+    "de": "Text für GitHub prüfen und bereitlegen",
+    "en": "Check and prepare a text for GitHub"
+   },
+   "worte": {
+    "de": [
+     "text",
+     "texte",
+     "schreib",
+     "schreiben",
+     "verfassen",
+     "formulieren",
+     "formulier",
+     "entwurf",
+     "titel",
+     "kommentar",
+     "antwort",
+     "antworten",
+     "zwischenablage",
+     "kürzen",
+     "umformulieren",
+     "text prüfen",
+     "zeichen",
+     "zu lang",
+     "bio",
+     "kommentar formulieren",
+     "antwort auf issue",
+     "issue text",
+     "pr beschreibung",
+     "beschreibung"
+    ],
+    "en": [
+     "text",
+     "write",
+     "draft",
+     "compose",
+     "title",
+     "comment",
+     "reply",
+     "answer",
+     "clipboard",
+     "rephrase",
+     "shorten",
+     "too long",
+     "bio",
+     "issue comment",
+     "pr description",
+     "description"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "github.text"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Veröffentlicht nichts und sendet nicht. Den fertigen Text übergeben."
+  },
+  {
+   "id": "github.grenzen",
+   "titel": {
+    "de": "Sagen, was bei GitHub nicht geht, was Geld kostet und was erlaubt ist",
+    "en": "Say what is not possible, what costs money and what is allowed"
+   },
+   "worte": {
+    "de": [
+     "lesen",
+     "lies",
+     "vorlesen",
+     "auslesen",
+     "zusammenfassen",
+     "fass zusammen",
+     "neue nachrichten",
+     "was neues",
+     "kostet",
+     "kosten",
+     "gebühr",
+     "gebühren",
+     "preis",
+     "teuer",
+     "bezahlen",
+     "abo",
+     "erlaubt",
+     "verboten",
+     "darf ich",
+     "darf man",
+     "darf",
+     "regeln",
+     "poste",
+     "posten",
+     "veröffentlichen",
+     "veröffentliche",
+     "senden",
+     "sende",
+     "schick",
+     "schick ab",
+     "absenden",
+     "löschen",
+     "lösch",
+     "automatisch",
+     "überwachen",
+     "für mich",
+     "poste das",
+     "poste foto",
+     "poste video",
+     "merge",
+     "mergen",
+     "schließen",
+     "schließ issue",
+     "privat",
+     "private repositories",
+     "repo löschen",
+     "copilot",
+     "minuten",
+     "schlüssel",
+     "token",
+     "kommentiere"
+    ],
+    "en": [
+     "read",
+     "summarize",
+     "new messages",
+     "cost",
+     "costs",
+     "fee",
+     "price",
+     "pay",
+     "allowed",
+     "forbidden",
+     "may i",
+     "rules",
+     "publish",
+     "post for me",
+     "send",
+     "delete",
+     "automatically",
+     "monitor",
+     "merge",
+     "close",
+     "private",
+     "delete repo",
+     "copilot",
+     "minutes",
+     "token",
+     "key"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "github.grenzen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "github.entwurf",
+   "titel": {
+    "de": "Neues Issue mit Titel und Text vorbereiten",
+    "en": "Prepare a new issue with title and text"
+   },
+   "worte": {
+    "de": [
+     "neues issue",
+     "issue anlegen",
+     "issue erstellen",
+     "leg issue an",
+     "fehler melden",
+     "bug melden",
+     "issue vorbereiten",
+     "ticket",
+     "fehlerbericht"
+    ],
+    "en": [
+     "new issue",
+     "create issue",
+     "open issue",
+     "file issue",
+     "report bug",
+     "bug report"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "github.entwurf"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Sendet nichts. Der Mensch prüft und drückt selbst."
+  },
+  {
+   "id": "github.stand",
+   "titel": {
+    "de": "Ist GitHub gestört? Dienststatus lesen",
+    "en": "Is GitHub down? Read the service status"
+   },
+   "worte": {
+    "de": [
+     "gestört",
+     "störung",
+     "störungen",
+     "status",
+     "down",
+     "offline",
+     "erreichbar",
+     "ausfall",
+     "ausgefallen",
+     "läuft gerade",
+     "lädt nicht",
+     "geht nicht",
+     "wartung",
+     "dienststatus",
+     "probleme",
+     "kaputt"
+    ],
+    "en": [
+     "down",
+     "outage",
+     "status",
+     "offline",
+     "not loading",
+     "not working",
+     "maintenance",
+     "working right now",
+     "problems"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "github.stand"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "github.lesen",
+   "titel": {
+    "de": "Öffentliches Repository, Issues, Pull Requests oder Releases lesen",
+    "en": "Read a public repository, its issues, pull requests or releases"
+   },
+   "worte": {
+    "de": [
+     "lesen",
+     "lies",
+     "offene issues",
+     "welche issues",
+     "offene pull requests",
+     "welche pull requests",
+     "offene prs",
+     "neueste version",
+     "letztes release",
+     "release",
+     "releases",
+     "version",
+     "wie viele sterne",
+     "fass repository zusammen",
+     "worum geht es",
+     "stand von repository",
+     "öffentlich"
+    ],
+    "en": [
+     "read",
+     "open issues",
+     "which issues",
+     "open pull requests",
+     "open prs",
+     "latest version",
+     "latest release",
+     "releases",
+     "version",
+     "how many stars",
+     "summarize repository",
+     "public"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "github.lesen"
+   ],
+   "geprueft": "uebungsseite"
+  }
+ ]
+}

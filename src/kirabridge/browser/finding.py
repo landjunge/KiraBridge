@@ -13,6 +13,9 @@ from .store import fold
 
 FOLDER = Path(__file__).parent / "sites"
 UNNAMED = "kleinanzeigen"  # meant when a request names no website and this one fits
+# Found without being named as well. With every website in it, "play some music" would find one.
+OFFERS = "angebote"  # searches the marketplaces that may be read, so it needs no name either
+UNASKED = frozenset({UNNAMED, OFFERS, "discord", "ebay", "quoka"})
 EMPTY = frozenset(
     "der die das den dem des ein eine einen einem einer eines ich du er sie es wir ihr mir mich "
     "dir dich uns ist sind war bin bist sein seine hat habe haben hast und oder aber auf aus bei "
@@ -22,6 +25,11 @@ EMPTY = frozenset(
     "mach mache machen gib zeig zeige mein meine meinen meiner meinem dein deine ihm sag nicht "
     "the a an my me i you it is are was be to of for on in at and or with this that these those "
     "please can could would do does did any some new now have has not no".split()
+)
+# Names of websites that are often written in two words. Taken apart, "back" would name one.
+SPLIT = re.compile(
+    r"\b(?:back[ -]market|ali[ -]express|lap[ -]store|buy[ -]zoxs|open[ -]router|you[ -]tube|"
+    r"tik[ -]tok|git[ -]hub)"
 )
 
 
@@ -38,7 +46,8 @@ def functions(folder: Path = FOLDER) -> list[dict]:
 
 
 def words(text: str) -> list[str]:
-    return [w for w in re.findall(r"[a-z0-9]+", fold(text)) if w not in EMPTY]
+    text = SPLIT.sub(lambda name: re.sub(r"\W", "", name[0]), fold(text))
+    return [w for w in re.findall(r"[a-z0-9]+", text) if w not in EMPTY]
 
 
 def alike(a: str, b: str) -> float:
@@ -93,9 +102,11 @@ def find(request: str, offered: list[dict] | None = None, most: int = 3) -> list
             return ranked(request, asked, offered, most) or [
                 f for f in offered if f["id"].endswith(".oeffnen")
             ]
-        return ranked(request, asked, offered, most)
-    first = [f for f in offered if f["website"] == UNNAMED]
-    return ranked(request, asked, first, most) or ranked(request, asked, offered, most)
+        found = ranked(request, asked, offered, most)
+        return found or [f for f in offered if f["website"] == OFFERS]  # "offers for a tablet"
+    first = [f for f in offered if f["website"] in (UNNAMED, OFFERS)]
+    rest = [f for f in offered if f["website"] in UNASKED]
+    return ranked(request, asked, first, most) or ranked(request, asked, rest, most)
 
 
 def menu(request: str = "") -> list[dict]:

@@ -1,0 +1,94 @@
+{
+ "name": "buyZOXS",
+ "hosts": [
+  "www.buyzoxs.de",
+  "buyzoxs.de"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://www.buyzoxs.de/"
+  ],
+  "notebooks": [
+   "Notebooks",
+   "https://www.buyzoxs.de/kaufen/notebooks-laptops.html"
+  ],
+  "macbooks": [
+   "MacBooks",
+   "https://www.buyzoxs.de/kaufen/apple-macbooks.html"
+  ],
+  "macbook pro": [
+   "MacBook Pro",
+   "https://www.buyzoxs.de/kaufen/macbook-pro.html"
+  ],
+  "vorteile": [
+   "Vorteile und Garantie",
+   "https://www.buyzoxs.de/vorteile-bei-uns4.html"
+  ],
+  "agb": [
+   "AGB und Widerruf",
+   "https://www.buyzoxs.de/agb-widerrufsbelehrung2.html"
+  ],
+  "refurbishing": [
+   "Wie buyZOXS aufbereitet",
+   "https://www.buyzoxs.de/refurbished-produkte-von-buyzoxs.html"
+  ]
+ },
+ "woerter": {
+  "laptops": "notebooks",
+  "macbook": "macbooks",
+  "garantie": "vorteile",
+  "widerruf": "agb",
+  "ruckgabe": "agb"
+ },
+ "suche": {
+  "link": "https://www.google.com/search",
+  "wort": "q",
+  "davor": "site:buyzoxs.de",
+  "ueber": "Google",
+  "filter": {}
+ },
+ "texte": {
+  "nachricht": {
+   "prueft": [
+    "telefon",
+    "email"
+   ],
+   "grund": "Kontaktdaten nur weitergeben, wenn der Mensch das ausdrücklich will."
+  }
+ },
+ "bedingungen": {
+  "zustaende": {
+   "Stufen": "nicht belegt, am Angebot nachsehen"
+  },
+  "garantie": "12 Monate bei Geräten, gegen Aufpreis länger; nur für Privatpersonen",
+  "rueckgabe": "gesetzlicher Widerruf, Rücksendung zahlt der Käufer",
+  "versand": "4,95 € in Deutschland, ab 100 € frei laut AGB (eine Rubrikseite nennt 50 €)",
+  "verkaeufer": "Händler mit eigenem Bestand, Ankauf über ZOXS",
+  "achten": [
+   "Akkuzustand und Tastaturlayout am einzelnen Artikel prüfen"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.buyzoxs.de/agb-widerrufsbelehrung2.html",
+   "https://www.buyzoxs.de/kaufen/apple-macbooks.html"
+  ]
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Preise, Treffer, Bestand, Bestellungen oder Nachrichten auslesen",
+   "in den Warenkorb legen, kaufen, bezahlen, reklamieren, zurückgeben, Nachrichten senden",
+   "Direkt bei buyZOXS suchen: eine Suchadresse ist nicht belegt, die Suche läuft über Google"
+  ],
+  "grund": "buyZOXS weist Programme mit Fehler 403 ab. Das wird nicht umgangen; Regeln zu Bots waren deshalb nicht prüfbar.",
+  "kostet": [
+   "4,95 € Versand in Deutschland, ab 100 € frei laut AGB",
+   "Längere Garantie gegen Aufpreis"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.buyzoxs.de/agb-widerrufsbelehrung2.html"
+  ],
+  "stattdessen": "Rubrik oder Suche öffnen, Zustände und Garantie erklären, Nachricht bereitlegen. Kopiert der Mensch Angebote in den Chat, lassen sie sich dort vergleichen."
+ }
+}

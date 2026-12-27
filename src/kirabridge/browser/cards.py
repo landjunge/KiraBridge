@@ -18,6 +18,8 @@ from .store import Refused, Shelf, euros, fold, now
 from .surface import Maps
 
 CARDS: dict[str, dict] = {}
+# These need neither a page nor Chrome's extension, so they work while both are off.
+WITHOUT_BROWSER = {"karten", "discord", "ebay", "quoka"}
 WATCH = 5 * 60
 
 
@@ -38,8 +40,7 @@ def card(name: str, title: str, effect: str = "lesen", /, **params: str):
 
 
 def without_browser(name: str) -> bool:
-    """These need neither a page nor Chrome's extension, so they work while both are off."""
-    return name == "karten" or name.startswith(("discord.", "ebay.", "quoka."))
+    return name.split(".")[0] in WITHOUT_BROWSER
 
 
 def described(name: str) -> dict:
@@ -1468,4 +1469,4 @@ async def watch(desk, other: Path | None = None) -> None:
         await asyncio.sleep(WATCH)
 
 
-from . import discord, ebay, quoka, surface_cards  # noqa: E402, F401 - register their cards here
+from . import discord, ebay, linked, offers, public_data, quoka, surface_cards  # noqa: E402, F401 - register their cards here

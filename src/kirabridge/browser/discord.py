@@ -6,13 +6,12 @@ reading of messages and no sending. These cards work without the browser service
 Discord's data; the person pastes and sends."""
 
 import asyncio
-import json
 import re
-import urllib.request
 
+from . import statuspage
 from .cards import card
 from .handover import copy, open_link
-from .store import Refused, Shelf, fold, now
+from .store import Refused, Shelf, fold
 
 LIMIT = 2000  # characters of a message without Nitro
 STATUS = "https://discordstatus.com/api/v2/summary.json"
@@ -21,20 +20,6 @@ PLACE = re.compile(
     r"(?:@me(?:/(\d{17,20}))?|(\d{17,20})(?:/(\d{17,20}))?)(?:/\d{17,20})?/?"
 )
 HOME = "https://discord.com/channels/@me"
-WORDS = {
-    "operational": "läuft",
-    "degraded_performance": "langsam",
-    "partial_outage": "teilweise gestört",
-    "major_outage": "gestört",
-    "under_maintenance": "Wartung",
-}
-OVERALL = {
-    "none": "läuft",
-    "minor": "kleine Störung",
-    "major": "große Störung",
-    "critical": "schwere Störung",
-    "maintenance": "Wartung",
-}
 
 
 def address(link: str) -> str:
@@ -103,43 +88,14 @@ def parts(text: str, most: int = LIMIT) -> list[str]:
 
 
 def fetch_status() -> dict:
-    request = urllib.request.Request(STATUS, headers={"User-Agent": "KiraBridge"})
-    with urllib.request.urlopen(request, timeout=8) as answer:
-        return json.loads(answer.read(2_000_000))
+    return statuspage.fetch(STATUS)
 
 
 @card("discord.stand", "Läuft Discord gerade? Offizielle Statusseite")
 async def discord_state(desk):
-    try:
-        data = await asyncio.to_thread(fetch_status)
-        overall = data["status"]["indicator"]
-        broken = [
-            {"dienst": c["name"], "zustand": WORDS.get(c["status"], c["status"])}
-            for c in data["components"]
-            if c["status"] != "operational" and not c.get("group")
-        ]
-        trouble = [
-            {"meldung": i["name"], "seit": i["created_at"], "stand": i["status"]}
-            for i in data["incidents"]
-        ]
-        planned = [
-            {"wartung": m["name"], "ab": m["scheduled_for"]} for m in data["scheduled_maintenances"]
-        ]
-        since = data["page"]["updated_at"]
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise Refused(
-            "status_unbekannt",
-            "Discords Statusseite antwortet nicht. Ob Discord läuft, ist damit offen.",
-        ) from exc
-    return {
-        "zustand": OVERALL.get(overall, overall),
-        "gestoert": broken[:15],
-        "stoerungen": trouble[:5],
-        "wartungen": planned[:5],
-        "statusseite_vom": since,
-        "abgefragt": now(),
-        "quelle": "https://discordstatus.com",
-    }
+    return await asyncio.to_thread(
+        statuspage.told, lambda: fetch_status(), "Discord", "https://discordstatus.com"
+    )
 
 
 @card("discord.orte", "Gemerkte Discord-Server und -Kanäle")

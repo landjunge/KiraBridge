@@ -205,7 +205,8 @@ async def ebay_search(desk, suche, preis_bis="", preis_ab="", art="", zustand=""
         "gesucht": words,
         "link": link,
         "hinweis": "Die Suche ist in Chrome geöffnet. Treffer und Preise liest KiraBridge nicht "
-        "aus; der Mensch nennt Artikelnummer oder kopiert, was er vergleichen will.",
+        "aus; der Mensch nennt Artikelnummer oder kopiert, was er vergleichen will. Lesbare "
+        "Marktplätze durchsucht angebote.suchen.",
     }
 
 

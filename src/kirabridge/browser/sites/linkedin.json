@@ -1,0 +1,313 @@
+{
+ "format": "kb-sitefunctions/1",
+ "website": "linkedin",
+ "name": "LinkedIn",
+ "version": 1,
+ "rubrik": "Social Media",
+ "funktionen": [
+  {
+   "id": "linkedin.oeffnen",
+   "titel": {
+    "de": "LinkedIn, einen Bereich oder einen Link öffnen",
+    "en": "Open LinkedIn, one of its pages or a link"
+   },
+   "worte": {
+    "de": [
+     "öffnen",
+     "öffne",
+     "bring",
+     "aufmachen",
+     "mach auf",
+     "starten",
+     "startseite",
+     "geh zu",
+     "spring",
+     "link",
+     "hilfeseite",
+     "einstellungen",
+     "profil",
+     "postfach",
+     "posteingang",
+     "nachrichten seite",
+     "mitteilungen",
+     "netzwerk",
+     "einladungen",
+     "kontaktanfragen",
+     "jobs seite",
+     "mein profil",
+     "unternehmensseite",
+     "unternehmensseite verwalten",
+     "gespeichert"
+    ],
+    "en": [
+     "open",
+     "go to",
+     "launch",
+     "take me",
+     "settings",
+     "profile",
+     "inbox",
+     "help page",
+     "show",
+     "messages page",
+     "notifications",
+     "network",
+     "invitations",
+     "jobs page",
+     "my profile",
+     "company page",
+     "saved"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "linkedin.oeffnen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "linkedin.suchen",
+   "titel": {
+    "de": "Auf LinkedIn suchen",
+    "en": "Search LinkedIn"
+   },
+   "worte": {
+    "de": [
+     "suche",
+     "suchen",
+     "such",
+     "finde",
+     "finden",
+     "stöbern",
+     "gibt es",
+     "schau nach",
+     "stellen",
+     "job als",
+     "jobs",
+     "personen",
+     "unternehmen finden",
+     "leute"
+    ],
+    "en": [
+     "search",
+     "find",
+     "look for",
+     "look up",
+     "jobs",
+     "job as",
+     "people",
+     "companies"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "linkedin.suchen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "linkedin.text",
+   "titel": {
+    "de": "Text für LinkedIn prüfen und bereitlegen",
+    "en": "Check and prepare a text for LinkedIn"
+   },
+   "worte": {
+    "de": [
+     "text",
+     "texte",
+     "schreib",
+     "schreiben",
+     "verfassen",
+     "formulieren",
+     "formulier",
+     "entwurf",
+     "titel",
+     "kommentar",
+     "antwort",
+     "antworten",
+     "zwischenablage",
+     "kürzen",
+     "umformulieren",
+     "text prüfen",
+     "zeichen",
+     "zu lang",
+     "beitrag",
+     "beitragstext",
+     "post",
+     "einladung schreiben",
+     "vernetzungsanfrage",
+     "slogan",
+     "profilslogan",
+     "info",
+     "zusammenfassung",
+     "nachricht an",
+     "recruiter"
+    ],
+    "en": [
+     "text",
+     "write",
+     "draft",
+     "compose",
+     "title",
+     "comment",
+     "reply",
+     "answer",
+     "clipboard",
+     "rephrase",
+     "shorten",
+     "too long",
+     "post text",
+     "post",
+     "invitation note",
+     "connection request",
+     "headline",
+     "about section",
+     "message to",
+     "recruiter"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "linkedin.text"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Veröffentlicht nichts und sendet nicht. Den fertigen Text übergeben."
+  },
+  {
+   "id": "linkedin.grenzen",
+   "titel": {
+    "de": "Sagen, was bei LinkedIn nicht geht, was Geld kostet und was erlaubt ist",
+    "en": "Say what is not possible, what costs money and what is allowed"
+   },
+   "worte": {
+    "de": [
+     "lesen",
+     "lies",
+     "vorlesen",
+     "auslesen",
+     "zusammenfassen",
+     "fass zusammen",
+     "neue nachrichten",
+     "was neues",
+     "kostet",
+     "kosten",
+     "gebühr",
+     "gebühren",
+     "preis",
+     "teuer",
+     "bezahlen",
+     "abo",
+     "erlaubt",
+     "verboten",
+     "darf ich",
+     "darf man",
+     "darf",
+     "regeln",
+     "poste",
+     "posten",
+     "veröffentlichen",
+     "veröffentliche",
+     "senden",
+     "sende",
+     "schick",
+     "schick ab",
+     "absenden",
+     "löschen",
+     "lösch",
+     "automatisch",
+     "überwachen",
+     "für mich",
+     "poste das",
+     "poste foto",
+     "poste video",
+     "vernetze",
+     "vernetzen",
+     "kontaktanfrage annehmen",
+     "annehmen",
+     "bewerben",
+     "bewirb",
+     "like",
+     "premium",
+     "inmail",
+     "wer hat mein profil",
+     "profilbesucher"
+    ],
+    "en": [
+     "read",
+     "summarize",
+     "new messages",
+     "cost",
+     "costs",
+     "fee",
+     "price",
+     "pay",
+     "allowed",
+     "forbidden",
+     "may i",
+     "rules",
+     "publish",
+     "post for me",
+     "send",
+     "delete",
+     "automatically",
+     "monitor",
+     "connect",
+     "accept",
+     "apply",
+     "like",
+     "premium",
+     "inmail",
+     "who viewed"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "linkedin.grenzen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "linkedin.stand",
+   "titel": {
+    "de": "Ist LinkedIn gestört? Dienststatus lesen",
+    "en": "Is LinkedIn down? Read the service status"
+   },
+   "worte": {
+    "de": [
+     "gestört",
+     "störung",
+     "störungen",
+     "status",
+     "down",
+     "offline",
+     "erreichbar",
+     "ausfall",
+     "ausgefallen",
+     "läuft gerade",
+     "lädt nicht",
+     "geht nicht",
+     "wartung",
+     "dienststatus",
+     "probleme",
+     "kaputt"
+    ],
+    "en": [
+     "down",
+     "outage",
+     "status",
+     "offline",
+     "not loading",
+     "not working",
+     "maintenance",
+     "working right now",
+     "problems"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "linkedin.stand"
+   ],
+   "geprueft": "uebungsseite"
+  }
+ ]
+}

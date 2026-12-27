@@ -1,0 +1,268 @@
+{
+ "format": "kb-sitefunctions/1",
+ "website": "youtube",
+ "name": "YouTube",
+ "version": 1,
+ "rubrik": "Kreativ & Medien",
+ "funktionen": [
+  {
+   "id": "youtube.oeffnen",
+   "titel": {
+    "de": "YouTube, einen Bereich oder einen Link öffnen",
+    "en": "Open YouTube, one of its pages or a link"
+   },
+   "worte": {
+    "de": [
+     "öffnen",
+     "öffne",
+     "bring",
+     "aufmachen",
+     "mach auf",
+     "starten",
+     "startseite",
+     "geh zu",
+     "spring",
+     "link",
+     "hilfeseite",
+     "einstellungen",
+     "profil",
+     "postfach",
+     "posteingang",
+     "abos",
+     "verlauf",
+     "playlists",
+     "später ansehen",
+     "kanal",
+     "kanal wechseln",
+     "kanal erstellen",
+     "studio",
+     "analytics",
+     "statistik",
+     "inhalte",
+     "kommentare verwalten",
+     "hochladen seite",
+     "untermenü"
+    ],
+    "en": [
+     "open",
+     "go to",
+     "launch",
+     "take me",
+     "settings",
+     "profile",
+     "inbox",
+     "help page",
+     "show",
+     "subscriptions",
+     "history",
+     "playlists",
+     "watch later",
+     "channel",
+     "switch channel",
+     "create channel",
+     "studio",
+     "analytics",
+     "upload page"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "youtube.oeffnen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "youtube.suchen",
+   "titel": {
+    "de": "Auf YouTube suchen",
+    "en": "Search YouTube"
+   },
+   "worte": {
+    "de": [
+     "suche",
+     "suchen",
+     "such",
+     "finde",
+     "finden",
+     "stöbern",
+     "gibt es",
+     "schau nach",
+     "video",
+     "videos",
+     "tutorial",
+     "kanäle finden",
+     "musikvideo"
+    ],
+    "en": [
+     "search",
+     "find",
+     "look for",
+     "look up",
+     "video",
+     "videos",
+     "tutorial"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "youtube.suchen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "youtube.text",
+   "titel": {
+    "de": "Text für YouTube prüfen und bereitlegen",
+    "en": "Check and prepare a text for YouTube"
+   },
+   "worte": {
+    "de": [
+     "text",
+     "texte",
+     "schreib",
+     "schreiben",
+     "verfassen",
+     "formulieren",
+     "formulier",
+     "entwurf",
+     "titel",
+     "kommentar",
+     "antwort",
+     "antworten",
+     "zwischenablage",
+     "kürzen",
+     "umformulieren",
+     "text prüfen",
+     "zeichen",
+     "zu lang",
+     "videotitel",
+     "beschreibung",
+     "videobeschreibung",
+     "tags",
+     "hashtags",
+     "kanalbeschreibung",
+     "kanalinfo"
+    ],
+    "en": [
+     "text",
+     "write",
+     "draft",
+     "compose",
+     "title",
+     "comment",
+     "reply",
+     "answer",
+     "clipboard",
+     "rephrase",
+     "shorten",
+     "too long",
+     "video title",
+     "description",
+     "tags",
+     "hashtags",
+     "channel description"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "youtube.text"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Veröffentlicht nichts und sendet nicht. Den fertigen Text übergeben."
+  },
+  {
+   "id": "youtube.grenzen",
+   "titel": {
+    "de": "Sagen, was bei YouTube nicht geht, was Geld kostet und was erlaubt ist",
+    "en": "Say what is not possible, what costs money and what is allowed"
+   },
+   "worte": {
+    "de": [
+     "lesen",
+     "lies",
+     "vorlesen",
+     "auslesen",
+     "zusammenfassen",
+     "fass zusammen",
+     "neue nachrichten",
+     "was neues",
+     "kostet",
+     "kosten",
+     "gebühr",
+     "gebühren",
+     "preis",
+     "teuer",
+     "bezahlen",
+     "abo",
+     "erlaubt",
+     "verboten",
+     "darf ich",
+     "darf man",
+     "darf",
+     "regeln",
+     "poste",
+     "posten",
+     "veröffentlichen",
+     "veröffentliche",
+     "senden",
+     "sende",
+     "schick",
+     "schick ab",
+     "absenden",
+     "löschen",
+     "lösch",
+     "automatisch",
+     "überwachen",
+     "für mich",
+     "poste das",
+     "poste foto",
+     "poste video",
+     "aufrufe",
+     "wie viele aufrufe",
+     "hochladen",
+     "lade hoch",
+     "abonnieren",
+     "abonniere",
+     "like",
+     "kanal löschen",
+     "premium",
+     "kommentare lesen",
+     "zahlen",
+     "herunterladen"
+    ],
+    "en": [
+     "read",
+     "summarize",
+     "new messages",
+     "cost",
+     "costs",
+     "fee",
+     "price",
+     "pay",
+     "allowed",
+     "forbidden",
+     "may i",
+     "rules",
+     "publish",
+     "post for me",
+     "send",
+     "delete",
+     "automatically",
+     "monitor",
+     "views",
+     "upload",
+     "subscribe",
+     "like",
+     "delete channel",
+     "premium",
+     "download"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "youtube.grenzen"
+   ],
+   "geprueft": "uebungsseite"
+  }
+ ]
+}

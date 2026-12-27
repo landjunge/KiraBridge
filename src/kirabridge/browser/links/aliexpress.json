@@ -1,0 +1,94 @@
+{
+ "name": "AliExpress",
+ "hosts": [
+  "www.aliexpress.com",
+  "de.aliexpress.com",
+  "aliexpress.com"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://www.aliexpress.com/"
+  ],
+  "bestellungen": [
+   "Bestellungen",
+   "https://www.aliexpress.com/p/order/index.html"
+  ],
+  "warenkorb": [
+   "Warenkorb",
+   "https://www.aliexpress.com/p/shoppingcart/index.html"
+  ],
+  "nachrichten": [
+   "Nachrichten",
+   "https://message.aliexpress.com/"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://customerservice.aliexpress.com/"
+  ]
+ },
+ "woerter": {
+  "einkaufswagen": "warenkorb",
+  "kaufe": "bestellungen",
+  "postfach": "nachrichten"
+ },
+ "suche": {
+  "link": "https://www.aliexpress.com/w/wholesale-{}.html",
+  "im_pfad": true,
+  "filter": {
+   "hoechstens": {
+    "betrag": "maxPrice",
+    "text": "höchster Preis in der Währung, die AliExpress dem Menschen zeigt"
+   },
+   "mindestens": {
+    "betrag": "minPrice",
+    "text": "kleinster Preis"
+   }
+  }
+ },
+ "texte": {
+  "nachricht": {
+   "prueft": [
+    "telefon",
+    "email"
+   ],
+   "grund": "Kontaktdaten nur weitergeben, wenn der Mensch das ausdrücklich will."
+  }
+ },
+ "bedingungen": {
+  "zustaende": {
+   "Angaben wie A+ oder Original Grade A": "eigene Bezeichnungen der Händler, keine festen Stufen"
+  },
+  "garantie": "nicht belegt; hängt vom Händler ab",
+  "rueckgabe": "nicht belegt; steht am einzelnen Angebot",
+  "versand": "steht am Angebot. Seit 1.7.2026 kommen bei Sendungen bis 150 € aus Ländern außerhalb der EU 3 € Zoll je Warenkategorie dazu, neben der Einfuhrumsatzsteuer",
+  "verkaeufer": "Marktplatz mit vielen Händlern, meist außerhalb der EU",
+  "achten": [
+   "Bei Ersatzteilen die genaue Modellnummer vergleichen, bei MacBooks A- und EMC-Nummer",
+   "Bei Displays klären, ob nur das Panel oder die ganze Einheit gemeint ist",
+   "Bei Akkus und Netzteilen Sicherheitszeichen und Versandbeschränkungen prüfen"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.aliexpress.com/w/wholesale-macbook-a2338-screen.html",
+   "https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Zoll/wegfall-der-150-euro-zollfreigrenze.html"
+  ]
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Preise, Treffer, Bestand, Bestellungen oder Nachrichten auslesen",
+   "in den Warenkorb legen, kaufen, bezahlen, reklamieren, zurückgeben, Nachrichten senden"
+  ],
+  "grund": "AliExpress sperrt Suche, Warenkorb und Bestellungen in der robots.txt für Programme; die Nutzungsbedingungen waren für die Prüfung nicht lesbar.",
+  "kostet": [
+   "Seit 1.7.2026 kommen bei Sendungen bis 150 € aus Ländern außerhalb der EU 3 € Zoll je Warenkategorie dazu, neben der Einfuhrumsatzsteuer",
+   "Versand je Angebot"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://de.aliexpress.com/robots.txt",
+   "https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Zoll/wegfall-der-150-euro-zollfreigrenze.html"
+  ],
+  "stattdessen": "Rubrik oder Suche öffnen, Zustände und Garantie erklären, Nachricht bereitlegen. Kopiert der Mensch Angebote in den Chat, lassen sie sich dort vergleichen."
+ }
+}

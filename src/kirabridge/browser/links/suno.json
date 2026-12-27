@@ -1,0 +1,91 @@
+{
+ "name": "Suno",
+ "hosts": [
+  "suno.com",
+  "www.suno.com"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://suno.com/home"
+  ],
+  "erstellen": [
+   "Erstellen",
+   "https://suno.com/create"
+  ],
+  "bibliothek": [
+   "Eigene Bibliothek",
+   "https://suno.com/me"
+  ],
+  "entdecken": [
+   "Entdecken",
+   "https://suno.com/explore"
+  ],
+  "guthaben": [
+   "Konto mit Credits und Abo",
+   "https://suno.com/account"
+  ],
+  "preise": [
+   "Preise",
+   "https://suno.com/pricing"
+  ],
+  "neuigkeiten": [
+   "Neuerungen",
+   "https://suno.com/release-notes"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://help.suno.com/"
+  ],
+  "richtlinien": [
+   "Richtlinien",
+   "https://suno.com/community-guidelines"
+  ]
+ },
+ "woerter": {
+  "credits": "guthaben",
+  "konto": "guthaben",
+  "abo": "guthaben",
+  "meine songs": "bibliothek",
+  "library": "bibliothek",
+  "create": "erstellen",
+  "regeln": "richtlinien"
+ },
+ "texte": {
+  "songtext": {
+   "hoechstens": 5000,
+   "beachten": "Fremde Songtexte nur mit Erlaubnis; keine bestimmte Person oder Band nachahmen lassen. Die Generierung startet der Mensch, sie kostet Credits."
+  },
+  "stil": {
+   "hoechstens": 1000,
+   "zeile": true,
+   "beachten": "Klang, Tempo und Instrumente beschreiben statt Künstler zu nennen."
+  },
+  "titel": {
+   "hoechstens": 80,
+   "zeile": true
+  }
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Songs generieren, verlängern, covern, herunterladen, veröffentlichen oder löschen",
+   "Bibliothek, Credits oder fremde Songs auslesen",
+   "Suno durchsuchen: eine Suchadresse ist nicht belegt"
+  ],
+  "grund": "Suno untersagt in seinen Bedingungen Roboter und automatisches Sammeln, und jede Generierung kostet Credits. Eine offene Programmierschnittstelle wurde nicht gefunden.",
+  "kostet": [
+   "10 Credits je Klick auf Create, das ergibt zwei Songs (v6.1); Zusätze und Max Mode kosten mehr",
+   "Free: 50 Credits am Tag, nur private, nicht kommerzielle Nutzung",
+   "Pro 10 $ mit 2.500, Premier 30 $ mit 10.000, Platinum 120 $ mit 15.000 Credits im Monat",
+   "Den eigenen Stand zeigt nur das Konto: suno.oeffnen mit guthaben"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://suno.com/terms",
+   "https://suno.com/pricing",
+   "https://suno.com/v6.1",
+   "https://suno.com/community-guidelines"
+  ],
+  "stattdessen": "Seite öffnen, Songtext, Stil und Titel prüfen und einzeln bereitlegen."
+ }
+}

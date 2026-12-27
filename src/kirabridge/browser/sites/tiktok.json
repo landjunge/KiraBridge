@@ -1,0 +1,262 @@
+{
+ "format": "kb-sitefunctions/1",
+ "website": "tiktok",
+ "name": "TikTok",
+ "version": 1,
+ "rubrik": "Social Media",
+ "funktionen": [
+  {
+   "id": "tiktok.oeffnen",
+   "titel": {
+    "de": "TikTok, einen Bereich oder einen Link öffnen",
+    "en": "Open TikTok, one of its pages or a link"
+   },
+   "worte": {
+    "de": [
+     "öffnen",
+     "öffne",
+     "bring",
+     "aufmachen",
+     "mach auf",
+     "starten",
+     "startseite",
+     "geh zu",
+     "spring",
+     "link",
+     "hilfeseite",
+     "einstellungen",
+     "profil",
+     "postfach",
+     "posteingang",
+     "studio",
+     "upload seite",
+     "analytics",
+     "statistik seite",
+     "kommentare verwalten",
+     "nachrichten seite",
+     "live",
+     "folge ich",
+     "entdecken",
+     "meine videos",
+     "hashtag seite"
+    ],
+    "en": [
+     "open",
+     "go to",
+     "launch",
+     "take me",
+     "settings",
+     "profile",
+     "inbox",
+     "help page",
+     "show",
+     "studio",
+     "upload page",
+     "analytics",
+     "manage comments",
+     "messages",
+     "live",
+     "following",
+     "my videos"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "tiktok.oeffnen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "tiktok.suchen",
+   "titel": {
+    "de": "Auf TikTok suchen",
+    "en": "Search TikTok"
+   },
+   "worte": {
+    "de": [
+     "suche",
+     "suchen",
+     "such",
+     "finde",
+     "finden",
+     "stöbern",
+     "gibt es",
+     "schau nach",
+     "videos",
+     "videos über",
+     "nutzer",
+     "trend",
+     "trends"
+    ],
+    "en": [
+     "search",
+     "find",
+     "look for",
+     "look up",
+     "videos",
+     "videos about",
+     "users",
+     "trend"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "tiktok.suchen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "tiktok.text",
+   "titel": {
+    "de": "Text für TikTok prüfen und bereitlegen",
+    "en": "Check and prepare a text for TikTok"
+   },
+   "worte": {
+    "de": [
+     "text",
+     "texte",
+     "schreib",
+     "schreiben",
+     "verfassen",
+     "formulieren",
+     "formulier",
+     "entwurf",
+     "titel",
+     "kommentar",
+     "antwort",
+     "antworten",
+     "zwischenablage",
+     "kürzen",
+     "umformulieren",
+     "text prüfen",
+     "zeichen",
+     "zu lang",
+     "beschreibung",
+     "videobeschreibung",
+     "caption",
+     "hashtags",
+     "bio"
+    ],
+    "en": [
+     "text",
+     "write",
+     "draft",
+     "compose",
+     "title",
+     "comment",
+     "reply",
+     "answer",
+     "clipboard",
+     "rephrase",
+     "shorten",
+     "too long",
+     "description",
+     "caption",
+     "hashtags",
+     "bio"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "tiktok.text"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Veröffentlicht nichts und sendet nicht. Den fertigen Text übergeben."
+  },
+  {
+   "id": "tiktok.grenzen",
+   "titel": {
+    "de": "Sagen, was bei TikTok nicht geht, was Geld kostet und was erlaubt ist",
+    "en": "Say what is not possible, what costs money and what is allowed"
+   },
+   "worte": {
+    "de": [
+     "lesen",
+     "lies",
+     "vorlesen",
+     "auslesen",
+     "zusammenfassen",
+     "fass zusammen",
+     "neue nachrichten",
+     "was neues",
+     "kostet",
+     "kosten",
+     "gebühr",
+     "gebühren",
+     "preis",
+     "teuer",
+     "bezahlen",
+     "abo",
+     "erlaubt",
+     "verboten",
+     "darf ich",
+     "darf man",
+     "darf",
+     "regeln",
+     "poste",
+     "posten",
+     "veröffentlichen",
+     "veröffentliche",
+     "senden",
+     "sende",
+     "schick",
+     "schick ab",
+     "absenden",
+     "löschen",
+     "lösch",
+     "automatisch",
+     "überwachen",
+     "für mich",
+     "poste das",
+     "poste foto",
+     "poste video",
+     "aufrufe",
+     "wie viele aufrufe",
+     "lade hoch",
+     "hochladen",
+     "folgen",
+     "folge",
+     "like",
+     "coins",
+     "promote",
+     "herunterladen",
+     "ki kennzeichnen",
+     "werbung kennzeichnen"
+    ],
+    "en": [
+     "read",
+     "summarize",
+     "new messages",
+     "cost",
+     "costs",
+     "fee",
+     "price",
+     "pay",
+     "allowed",
+     "forbidden",
+     "may i",
+     "rules",
+     "publish",
+     "post for me",
+     "send",
+     "delete",
+     "automatically",
+     "monitor",
+     "views",
+     "upload",
+     "follow",
+     "like",
+     "coins",
+     "promote",
+     "download",
+     "label"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "tiktok.grenzen"
+   ],
+   "geprueft": "uebungsseite"
+  }
+ ]
+}

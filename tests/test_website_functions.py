@@ -29,7 +29,14 @@ def test_every_step_is_a_card_and_a_release_is_asked_after():
         ("Lösch die Anzeige vom Sofa", "anzeigen.entfernen"),
         ("Lösch den Entwurf mit dem Sofa", "entwurf.verwalten"),
         ("Die Anzeige läuft morgen ab, lass sie weiterlaufen", "anzeigen.verlaengern"),
-        ("Find me a used guitar under 200", "suche.schnaeppchen"),
+        ("Find me a used guitar under 200", "angebote.suchen"),
+        ("Ich will ein iPhone kaufen", "angebote.suchen"),
+        ("Günstige Angebote für ein Tablet", "angebote.suchen"),
+        ("Antworte auf das Angebot vom Käufer", "nachrichten.antworten"),
+        ("Such auf Kleinanzeigen eine Gitarre bis 100 Euro", "suche.schnaeppchen"),
+        ("Sag Bescheid, wenn ein günstiges Fahrrad auftaucht", "suche.schnaeppchen"),
+        ("Stell mein altes iPhone zum Verkauf ein", "anzeige.neu"),
+        ("Mach den Preis vom iPhone billiger", "anzeigen.bearbeiten"),
     ],
 )
 def test_everyday_sentences(request_, function):
