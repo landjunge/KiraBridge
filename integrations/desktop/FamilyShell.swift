@@ -436,7 +436,10 @@ final class FamilyHeaderView: LayoutView {
             self.wordmark.frame = NSRect(x: pad, y: markY, width: nameWidth, height: height)
             self.versionLabel.frame = NSRect(x: pad, y: self.wordmark.frame.maxY + 1,
                                              width: max(nameWidth, 136), height: 14)
-            self.statusDot.frame = NSRect(x: self.wordmark.frame.maxX + pad, y: floor(self.wordmark.frame.midY - 2.5), width: 5, height: 5)
+            // Visible bounds of the final “e” in the 28 pt bold wordmark (29 × 30 Retina pixels).
+            // Preserve the right edge so the restart control stays in place.
+            let indicatorEnd = self.wordmark.frame.maxX + pad + 5
+            self.statusDot.frame = NSRect(x: indicatorEnd - 14.5, y: markY + 12, width: 14.5, height: 15)
             self.restartButton.frame = NSRect(x: self.statusDot.frame.maxX + 3, y: self.wordmark.frame.midY - 14, width: 26, height: 28)
             self.products.frame = NSRect(x: max(self.restartButton.frame.maxX + FamilyLayout.headerGap,
                                                 (rect.width - productWidth) / 2),

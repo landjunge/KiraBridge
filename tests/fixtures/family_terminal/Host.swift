@@ -93,8 +93,9 @@ for width: CGFloat in [820, 980, 1440] {
     precondition(abs(header.wordmark.frame.midY - header.products.frame.midY) <= 1)
     precondition(header.wordmark.frame.maxY < row.frame.minY)
     let dot = header.statusDot.frame
-    precondition(dot.size == NSSize(width: 5, height: 5))
-    precondition(dot.minX - header.wordmark.frame.maxX == header.wordmark.frame.minX)
+    precondition(dot.size == NSSize(width: 14.5, height: 15))
+    precondition(dot.minY == header.wordmark.frame.minY + 12)
+    precondition(dot.maxX == header.wordmark.frame.maxX + FamilyLayout.pad + 5)
     precondition(header.restartButton.frame.minX > dot.maxX)
     precondition(!header.restartButton.frame.intersects(header.products.frame))
     for language in ["de", "en"] {
