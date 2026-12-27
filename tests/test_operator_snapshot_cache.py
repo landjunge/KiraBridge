@@ -52,3 +52,18 @@ async def test_settings_require_an_observed_config_revision(bridge, monkeypatch)
     for revision, expected in [("b" * 64, False), ("a" * 64, True)]:
         health.return_value = {"runtime": {"config_sha256": revision}}
         assert (await control.snapshot(fresh=True))["settings_loaded"] is expected
+
+
+def test_codex_helpers_do_not_count_as_interactive_sessions():
+    commands = [
+        "/Applications/ChatGPT.app/Contents/MacOS/codex -c a=true -c b=false exec-server --remote",
+        "codex app-server daemon",
+        "codex --config=flag=true mcp-server",
+        "codex --enable some_feature app-server",
+        "/usr/local/bin/codex",
+        "codex resume abc",
+        "codex -c a=true 'explain exec-server or app-server'",
+        "codex -- exec-server",
+    ]
+    rows = [{"pid": i, "comm": "codex", "args": line} for i, line in enumerate(commands)]
+    assert [row[0] for row in operator_control._profile_processes(rows)] == [4, 5, 6, 7]

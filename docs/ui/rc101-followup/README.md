@@ -20,7 +20,8 @@ Im isolierten AppKit-Fenster jeden Menüeintrag per Maus gewählt. Für jedes ne
 
 ## Agenten und Terminals
 
-* Der Inventarabruf brach nach acht Sekunden ab, obwohl die macOS-Terminalabfrage bis zu 29 Sekunden dauern kann. Für diesen Leseweg gelten jetzt 31 Sekunden im Client und 35 Sekunden in der Oberfläche. Ungültige Antworten erhalten die letzte Karte mit unbestätigtem Status. Der nächste erfolgreiche Statusabruf stößt eine Leseprüfung an. Kein erneuter Startversuch.
+* Beim Vergleich mit allen Terminal-PIDs zählte die Prozesserkennung den Hintergrunddienst `codex -c … exec-server` der ChatGPT-App als achte Codex-Sitzung. Nach Auswertung des Unterbefehls stimmten sieben Codex-PIDs und eine Claude-PID exakt mit den echten Terminals überein. Das Wort „app-server“ im Prompt allein schließt die Sitzung nicht aus.
+* Der Inventarabruf hatte eine Frist von acht Sekunden, obwohl die macOS-Terminalabfrage bis zu 29 Sekunden dauern kann. Eine Abfrage mit dem korrigierten Client am installierten Dienst dauerte 16,32 Sekunden. Eine zweite Abfrage meldete belegte Terminal-Leseplätze bei weiterhin verfügbarem CLI-Inventar. Für diesen Leseweg gelten jetzt 31 Sekunden im Client und 35 Sekunden in der Oberfläche. Ungültige Antworten erhalten die letzte Karte mit unbestätigtem Status. Der nächste erfolgreiche Statusabruf stößt eine Leseprüfung an. Kein erneuter Startversuch.
 * tmux 3.6a ersetzte echte Tabulatoren im Format durch Unterstriche. Zwei isolierte Panes erschienen vorher als unvollständiger leerer Katalog. Mit druckbarem Trenner stimmten beide IDs, PIDs und TTYs mit tmux überein. Das nachweisliche Fehlen des Standardsockets ergibt einen vollständigen leeren Katalog. Zugriffsfehler bleiben sichtbar.
 * Alle sieben beobachteten Codex-Prozesse und Claude erbten `NO_COLOR=1` und ein leeres `COLORTERM`. Die ursprüngliche Quelle dieser Umgebung blieb offen. Neue interaktive Starts korrigieren diese Kombination im Kindprozess. Im PTY-Vergleich stiegen die SGR-Sequenzen bei Codex-Hilfe von 0 auf 138, die Farbsequenzen beim isolierten interaktiven Claude-Start ohne Netz von 0 auf 24. Die Claude-Hilfe blieb einfarbig. Laufende Sitzungen wurden nicht neu gestartet.
 
@@ -37,7 +38,7 @@ node --test tests/agent_card_observation.test.cjs
 python tests/return_channel_browser_probe.py
 KB_CONSOLE_PROBE_OUTPUT="$(mktemp -d)" python tests/family_console_browser_probe.py
 node tests/showbox_active_help_browser_probe.cjs
-python -m pytest -q tests/test_inventory_timeout.py tests/test_tmux_catalog.py tests/test_owner_launch_environment.py tests/test_return_channel.py tests/test_event_push.py tests/test_kira_wake.py
+python -m pytest -q tests/test_inventory_timeout.py tests/test_operator_snapshot_cache.py tests/test_tmux_catalog.py tests/test_owner_launch_environment.py tests/test_return_channel.py tests/test_event_push.py tests/test_kira_wake.py
 ```
 
 Die Browserproben simulieren die Gegenstelle. Native App-Integration, echte Agentenstarts aus der nächsten Auslieferung und ein quittierter Empfang im vorgesehenen Chat sind eigene Prüfschritte.
