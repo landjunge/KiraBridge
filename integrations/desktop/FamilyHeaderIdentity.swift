@@ -3,7 +3,7 @@ import AppKit
 /// AppKit-only identity block. The host supplies branding, localized text and service actions.
 final class FamilyHeaderIdentity: NSView {
     let wordmark: FamilyWordmark
-    let versionLabel: NSTextField
+    let versionLabel: FamilyVersionLabel
     let statusDot = StatusIndicator(frame: .zero)
     let restartButton = NSButton()
     var onRestart: (() -> Void)? {
@@ -16,14 +16,8 @@ final class FamilyHeaderIdentity: NSView {
 
     init(title: NSAttributedString, version: String?, secondaryColor: NSColor, showsStatus: Bool) {
         wordmark = FamilyWordmark(title: title)
-        versionLabel = NSTextField(labelWithString: version ?? "")
+        versionLabel = FamilyVersionLabel(version: version, secondaryColor: secondaryColor)
         super.init(frame: .zero)
-        versionLabel.font = .systemFont(ofSize: 11)
-        versionLabel.textColor = secondaryColor
-        versionLabel.lineBreakMode = .byTruncatingTail
-        versionLabel.isHidden = version == nil
-        versionLabel.toolTip = version
-        versionLabel.setAccessibilityIdentifier("family.product.version")
         statusDot.setAccessibilityElement(true)
         statusDot.setAccessibilityRole(.staticText)
         statusDot.wantsLayer = true

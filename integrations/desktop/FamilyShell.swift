@@ -54,6 +54,9 @@ final class ProductHeaderView: NSStackView {
     private var nextCheck: [String: Date] = [:]
     private var lookups: [String: Task<Void, Never>] = [:]
     var releaseLookup: (FamilyIconInstaller) async throws -> FamilyIconInstaller.Package = { try await $0.latest() }
+    var onHostUpdate: ((String?) -> Void)?
+    private var lastSyncCheck = Date()
+    private var syncCheck: Task<Void, Never>?
     private var statusTimer: Timer?
     private var checkingRelease = false
     private static let context = CIContext()
@@ -163,11 +166,39 @@ final class ProductHeaderView: NSStackView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         statusTimer?.invalidate()
+        syncCheck?.cancel()
+        syncCheck = nil
+        lastSyncCheck = Date()
         guard window != nil, !indicators.isEmpty else { return }
         refreshInstallations()
         statusTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             self?.refreshInstallations()
+            self?.checkSyncActivity()
         }
+    }
+
+    private func checkSyncActivity() {
+        guard syncCheck == nil, window?.isVisible == true else { return }
+        let start = lastSyncCheck
+        let now = Date()
+        lastSyncCheck = now
+        let installed = installedIDs
+        syncCheck = Task { @MainActor [weak self] in
+            let completed = await Task.detached(priority: .utility) {
+                FamilySyncActivity.completed(home: FileManager.default.homeDirectoryForCurrentUser,
+                                             since: start, until: now, installed: installed)
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            self.syncCheck = nil
+            guard self.window?.isVisible == true else { return }
+            for id in completed { self.showSync(for: id) }
+        }
+    }
+
+    func showSync(for id: String) {
+        guard installedIDs.contains(id), let index = ids.firstIndex(of: id),
+              indicators.indices.contains(index) else { return }
+        indicators[index].pulseSync(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     private func installer(at index: Int) -> FamilyIconInstaller? {
@@ -267,6 +298,9 @@ final class ProductHeaderView: NSStackView {
                       local < package.version else { return nil }
                 return package.tag
             }
+            if index == selfIndex {
+                onHostUpdate?(update.map { L("family.updateAvailable") + " " + $0 })
+            }
             indicator.show(update != nil ? .update : (installed ? .installed : .missing),
                            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             let description = update.map { L("family.updateAvailable") + " " + $0 + " · " + L("family.doubleClickUpdate") }
@@ -281,6 +315,7 @@ final class ProductHeaderView: NSStackView {
 
     deinit {
         statusTimer?.invalidate()
+        syncCheck?.cancel()
         for task in lookups.values { task.cancel() }
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
@@ -432,6 +467,7 @@ final class FamilyHeaderView: LayoutView {
         detail.textColor = Palette.muted
         detail.lineBreakMode = .byTruncatingTail
         detail.alignment = .right
+        products.onHostUpdate = { [weak self] hint in self?.identity.versionLabel.setUpdateHint(hint) }
         products.onDetail = { [weak self] text in self?.showDetail(text) }
         [identity, products, products.nameRow, detail].forEach { addSubview($0) }
         localize()

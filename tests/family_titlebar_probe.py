@@ -8,6 +8,7 @@ from pathlib import Path
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--simulate-sync", action="store_true", help="Show a ThreadDesk sync and a host update")
     parser.add_argument("--simulate-update", action="store_true", help="Show an update for an installed ThreadDesk")
     parser.add_argument("output", type=Path)
     parser.add_argument("bundles", type=Path, nargs="+")
@@ -76,6 +77,7 @@ sample.restartButton.performClick(nil)
 precondition(restarts == 1)
 sample.onRestart = nil
 precondition(sample.restartButton.isHidden)
+let simulateSync = CommandLine.arguments.contains("--simulate-sync")
 let simulateUpdate = CommandLine.arguments.contains("--simulate-update")
 let delegate = Delegate()
 let header = FamilyHeaderView(frame: .zero)
@@ -105,6 +107,7 @@ if !FamilyHostProduct.isKirOS {
     }
     let newer = try installer.select([release("v999.0.0")])
     header.products.releaseLookup = { product in
+        if simulateSync && product.repository == "KiraBridge" { return newer }
         if simulateUpdate && product.repository == "ThreadDesk" { return newer }
         throw FamilyIconInstaller.Failure.network
     }
@@ -157,7 +160,8 @@ for width in [1440,820,1025] {
     RunLoop.main.run(until: Date().addingTimeInterval(0.45))
     if !FamilyHostProduct.isKirOS {
         for icon in header.products.arrangedSubviews {
-            let isUpdate = simulateUpdate && icon.identifier?.rawValue == "threaddesk" &&
+            let isUpdate = (simulateSync && icon.identifier?.rawValue == "kirabridge") ||
+                simulateUpdate && icon.identifier?.rawValue == "threaddesk" &&
                 familyProductBundleInstalled(URL(fileURLWithPath: "/Applications/ThreadDesk.app"),
                                              expectedID: FamilyNativePort.bundles["threaddesk"]!)
             precondition(icon.toolTip?.contains(L("family.updateAvailable")) == isUpdate)
@@ -183,6 +187,14 @@ for width in [1440,820,1025] {
         icon.mouseDown(with: event)
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         precondition(cancelled && icon.toolTip?.contains(L("family.updateAvailable")) == true)
+    }
+    if !FamilyHostProduct.isKirOS {
+        precondition((header.identity.versionLabel.textColor == .systemOrange) == simulateSync)
+        precondition(header.identity.versionLabel.stringValue == FamilyHostProduct.version)
+        if simulateSync {
+            header.products.showSync(for: "threaddesk")
+            RunLoop.main.run(until: Date().addingTimeInterval(0.36))
+        }
     }
     let magnet = delegate.magnetButton!
     let delta = magnet.convert(magnet.bounds, to: nil).midX - window.frame.width/2
@@ -220,7 +232,7 @@ for width in [1440,820,1025] {
         source = Path(work) / "main.swift"
         source.write_text(code)
         binary = Path(work) / "header"
-        files = ["FamilyIconInstaller", "FamilyHeaderIdentity", "FamilyComponents", "FamilyViewSupport", "FamilyWindowMagnet"]
+        files = ["FamilyVersionLabel", "FamilySyncActivity", "FamilyIconInstaller", "FamilyHeaderIdentity", "FamilyComponents", "FamilyViewSupport", "FamilyWindowMagnet"]
         subprocess.run(
             [
                 "xcrun",
@@ -237,6 +249,8 @@ for width in [1440,820,1025] {
         )
         for bundle in args.bundles:
             flags = ["--simulate-update"] if args.simulate_update else []
+            if args.simulate_sync:
+                flags.append("--simulate-sync")
             subprocess.run([binary, bundle.resolve(), args.output.resolve(), *flags], check=True)
 
 

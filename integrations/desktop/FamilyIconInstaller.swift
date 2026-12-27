@@ -7,6 +7,25 @@ final class FamilyInstallIcon: NSImageView {
 
     enum State { case missing, installed, update }
     private let statusFrame = CALayer()
+    private let syncFrame = CALayer()
+
+    func pulseSync(reduceMotion: Bool) {
+        if syncFrame.superlayer == nil {
+            syncFrame.name = "syncStatus"
+            syncFrame.zPosition = 2
+            syncFrame.borderWidth = 1.5
+            syncFrame.borderColor = NSColor.systemGreen.cgColor
+            syncFrame.opacity = 0
+            layer?.addSublayer(syncFrame)
+            positionBorder()
+        }
+        let pulse = CAKeyframeAnimation(keyPath: "opacity")
+        pulse.values = reduceMotion ? [1, 1] : [0, 1, 1, 0]
+        if !reduceMotion { pulse.keyTimes = [0, 0.25, 0.55, 1] }
+        pulse.duration = 1.2
+        syncFrame.add(pulse, forKey: "syncPulse")
+    }
+
     private static let orange = NSColor(srgbRed: 1, green: 0.53, blue: 0.04, alpha: 1).cgColor
 
     override func layout() {
@@ -20,6 +39,7 @@ final class FamilyInstallIcon: NSImageView {
         CATransaction.setDisableActions(true)
         statusFrame.frame = CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
                                    width: size.width, height: size.height)
+        syncFrame.frame = statusFrame.frame
         CATransaction.commit()
     }
 
@@ -38,6 +58,7 @@ final class FamilyInstallIcon: NSImageView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         positionBorder()
+        if state == .missing { syncFrame.removeAnimation(forKey: "syncPulse") }
         statusFrame.isHidden = state == .installed
         statusFrame.borderColor = state == .update ? Self.orange : NSColor(white: 0.58, alpha: 1).cgColor
         let key = "updatePulse"
