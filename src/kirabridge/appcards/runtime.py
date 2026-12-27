@@ -166,6 +166,16 @@ def scripted(name: str):
         return None
 
 
+def logic_live():
+    """App Atlas' adapter for the open Logic project, or None when this Atlas has none."""
+    if atlas_modules() is None:
+        return None
+    try:
+        return importlib.import_module(f"{ATLAS}.logic_adapter")
+    except ImportError:
+        return None
+
+
 def adapter_runner(name: str) -> tuple[str | None, object, Path | None]:
     """(why not, module that runs the route, helper app) of one library adapter."""
     if name == "macos.photos":
@@ -180,6 +190,11 @@ def adapter_runner(name: str) -> tuple[str | None, object, Path | None]:
             return "tool_runner_missing", None, None
         module = scripted(name)
         return (None, module, None) if module else ("adapter_runner_missing", None, None)
+    if name == "macos.logic.live":
+        if atlas_modules() is None:
+            return "tool_runner_missing", None, None
+        live = logic_live()
+        return (None, live, None) if live else ("logic_runner_missing", None, None)
     return "adapter_unknown", None, None
 
 
@@ -207,6 +222,12 @@ def adapter_route_fingerprints() -> dict:
                 found[name] = module.fingerprint()
             except OSError:
                 pass
+    live = logic_live()
+    if live is not None:
+        try:
+            found["macos.logic.live"] = live.fingerprint()
+        except OSError:
+            pass
     return found
 
 
