@@ -10,7 +10,7 @@ body { margin:0; min-width:820px; height:100vh; display:flex; flex-direction:col
 button { color:inherit; font:inherit; background:#25272d; border:1px solid #656c77; border-radius:6px; height:25px; cursor:pointer }
 button:hover:enabled { background:#393c45 }
 button:disabled { color:#92969f; cursor:default }
-button[aria-pressed=true], button[aria-current=true] { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 18%,#25272d) }
+button[aria-pressed=true], button[aria-current=true] { border-color:color-mix(in srgb,var(--accent) 50%,transparent) }
 button:focus-visible { outline:2px solid white; outline-offset:1px }
 #toolbar, nav, #icons, #functions { display:flex; justify-content:center; align-items:center; gap:4px }
 #toolbar { position:relative; height:38px; background:#161616; border-bottom:1px solid black; color:#bac0cd }

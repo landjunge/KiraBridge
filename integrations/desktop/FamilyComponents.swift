@@ -103,9 +103,9 @@ final class CompactActionButton: NSButton {
     var selectedBorder: NSColor? { didSet { needsDisplay = true } }
     private var hovering = false
     private var hoverArea: NSTrackingArea?
-    private static let normal = Palette.adaptive("25282e", "dce1e8")
+    fileprivate static let normal = Palette.adaptive("25282e", "dce1e8")
     private static let hover = Palette.adaptive("353940", "c3cad4")
-    private static let outline = Palette.adaptive("808996", "687381")
+    fileprivate static let outline = Palette.adaptive("808996", "687381")
     private static let focus = Palette.adaptive("edf0f4", "174ea6")
 
     override func draw(_ dirtyRect: NSRect) {
@@ -113,11 +113,8 @@ final class CompactActionButton: NSButton {
         let fill = isEnabled && (hovering || cell?.isHighlighted == true) ? Self.hover : Self.normal
         (isEnabled ? fill : fill.withAlphaComponent(0.45)).setFill()
         bezel.fill()
-        if let selectedBorder {
-            selectedBorder.withAlphaComponent(0.18).setFill()
-            bezel.fill()
-        }
-        (selectedBorder ?? (isEnabled ? Self.outline : Self.outline.withAlphaComponent(0.45))).setStroke()
+        let outline = isEnabled ? Self.outline : Self.outline.withAlphaComponent(0.45)
+        (selectedBorder?.withAlphaComponent(0.5) ?? outline).setStroke()
         bezel.stroke()
         if image != nil, imagePosition == .imageLeading, !title.isEmpty, let cell {
             let inset = min(8, max(0, (bounds.width - cell.cellSize.width) / 2))
@@ -158,4 +155,30 @@ func compactButton(_ title: String, target: AnyObject?, action: Selector, symbol
     }
     b.toolTip = title
     return b
+}
+
+
+/// Equal-width text segments keep AppKit tracking, keyboard and accessibility.
+/// Draw only the selection outline in the workspace accent.
+final class FamilyActionSegments: NSSegmentedControl {
+    override func draw(_ dirtyRect: NSRect) {
+        guard segmentCount > 0 else { return }
+        let width = bounds.width / CGFloat(segmentCount)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: isEnabled ? NSColor.labelColor : NSColor.disabledControlTextColor
+        ]
+        for index in 0..<segmentCount {
+            let frame = NSRect(x: CGFloat(index) * width, y: 0, width: width, height: bounds.height)
+            let path = NSBezierPath(roundedRect: frame.insetBy(dx: 2, dy: 0.5), xRadius: 5, yRadius: 5)
+            CompactActionButton.normal.setFill()
+            path.fill()
+            let accent = isSelected(forSegment: index) ? selectedSegmentBezelColor : nil
+            (accent?.withAlphaComponent(0.5) ?? CompactActionButton.outline).setStroke()
+            path.stroke()
+            let text = NSAttributedString(string: label(forSegment: index) ?? "", attributes: attributes)
+            let size = text.size()
+            text.draw(at: NSPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
+        }
+    }
 }

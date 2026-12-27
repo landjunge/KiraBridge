@@ -104,7 +104,9 @@ top of its column. Two equal 25-point buttons switch the panel independently.
 KiraBridge uses Agents on the left and Details on the right. KirOS uses Teams
 and Team details. The second button reads Showbox on both sides, with the
 side identified in the tooltip and accessibility label. The active button
-uses the current workspace accent, including in an embedded KirOS workspace.
+uses the current workspace accent only for a 1-point outline at 50% opacity.
+The fill stays neutral. Product names, action segments and collection buttons
+use the same rule. Icon status frames retain their independent colors.
 
 **Settings → Showbox tabs** hides the row for the active workspace and side
 and restores the regular content without a gap. Each host stores row visibility

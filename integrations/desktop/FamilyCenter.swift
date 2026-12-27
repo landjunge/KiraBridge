@@ -144,7 +144,7 @@ final class CenterViewController: NSViewController {
     let webView: WKWebView
     var api: ConsoleAPI?
     private let heading = NSTextField(labelWithString: "")
-    private let tabs = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: nil, action: nil)
+    private let tabs = FamilyActionSegments()
     let toolsMenu = NSPopUpButton(frame: .zero, pullsDown: true)
     private let inboxPicker = NSPopUpButton(frame: .zero, pullsDown: false)
     private var previewTeam: String?
@@ -182,6 +182,7 @@ final class CenterViewController: NSViewController {
         root.frame = mount.bounds
         root.autoresizingMask = [.width, .height]
         mount.addSubview(root)
+        tabs.trackingMode = .selectOne
         tabs.segmentCount = 3; tabs.controlSize = .small; tabs.segmentStyle = .rounded
         tabs.target = self; tabs.action = #selector(tabChanged)
         tabs.selectedSegment = 0
@@ -252,6 +253,7 @@ final class CenterViewController: NSViewController {
         tabs.selectedSegmentBezelColor = Palette.brand
         NSLayoutConstraint.activate([
             tabs.widthAnchor.constraint(equalToConstant: 360),
+            tabs.heightAnchor.constraint(equalToConstant: FamilyLayout.fieldHeight),
             toolsMenu.widthAnchor.constraint(equalToConstant: 160),
             refreshButton.widthAnchor.constraint(equalToConstant: 124),
             refreshButton.heightAnchor.constraint(equalToConstant: FamilyLayout.fieldHeight)
