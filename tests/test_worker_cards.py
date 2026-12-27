@@ -293,3 +293,54 @@ async def test_stalled_first_batch_leaves_time_for_another_worker(bridge, direct
     result = await worker_cards.snapshot(bridge, catalog, asyncio.get_running_loop().time() + 2)
     assert [w["state"] for w in result["workers"]] == ["unknown"] * 3 + ["ready"]
     assert direct.read.await_count == 4
+
+
+async def test_many_worker_screens_have_bounded_native_parallelism(bridge, direct):
+    direct.catalog.return_value = [native(index) for index in range(1, 9)]
+    active = peak = 0
+
+    async def read(pane):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        try:
+            await asyncio.sleep(0.01)
+            return "›\nGPT-5"
+        finally:
+            active -= 1
+
+    direct.read.side_effect = read
+    catalog = await bridge.sessions.catalog("local", transport="terminal_app")
+    result = await worker_cards.snapshot(bridge, catalog, asyncio.get_running_loop().time() + 2)
+    assert len(result["workers"]) == 8
+    assert all(w["state"] == "ready" for w in result["workers"])
+    assert peak == 2 and active == 0
+
+
+async def test_explicit_read_preempts_active_worker_screen_probe(bridge, direct, monkeypatch):
+    started, cleaned = asyncio.Event(), asyncio.Event()
+    queries = bridge.terminal_queries
+    queries.slots = 1
+
+    async def read(pane):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cleaned.set()
+
+    async def foreground(principal, pane_id, expected_pid, **kwargs):
+        assert cleaned.is_set()
+        return {"text": "explicit-fresh"}
+
+    direct.read.side_effect = read
+    monkeypatch.setattr(bridge.sessions, "read_observed", foreground)
+    async with asyncio.timeout(2):
+        worker = asyncio.create_task(queries.local_workers(bridge))
+        await started.wait()
+        result = await queries.execute(
+            "local", "session.read", {"pane_id": "terminal:20:ttys001", "expected_pid": 101}
+        )
+        assert result["text"] == "explicit-fresh"
+        assert await worker == {"complete": False, "workers": []}
+    assert queries.active == 0 and queries._worker_task is None

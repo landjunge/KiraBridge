@@ -90,8 +90,13 @@ def probe(browser, native):
     }""")
     snapshot["workers"] = []
     snapshot["complete"] = False
-    # The normal polling tick must refresh the visible section without a manual reload.
-    expect(cards.nth(1)).to_contain_text("Status unconfirmed", timeout=7000)
+    # Automatic sweeps leave an idle gap, rather than following every 4s tick.
+    reads_before = len(reads)
+    page.wait_for_timeout(4500)
+    assert len(reads) == reads_before
+    # The normal polling tick must still refresh without a manual reload.
+    expect(cards.nth(1)).to_contain_text("Status unconfirmed", timeout=16000)
+    assert page.evaluate("workerRetry") == 24000
     # A proven session stays reachable; the server checks its generation on the click.
     expect(cards.nth(1)).to_be_enabled()
     expect(cards.nth(1)).to_contain_text("Working")

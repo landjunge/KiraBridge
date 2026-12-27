@@ -1712,6 +1712,8 @@ const workerLabels={
 };
 const workerCards=new Map();
 let workerComplete=false,workerRequest=null,workerExpiry=null,workerFocusPending=false;
+const WORKER_INTERVAL=12000,WORKER_RETRY_MAX=60000;
+let workerNextPoll=0,workerRetry=WORKER_INTERVAL;
 function workersVisible(){
  return !document.hidden&&activeView==="overview"&&!$("overview-home").hidden;
 }
@@ -1810,10 +1812,14 @@ function invalidateWorkers(){
  workerComplete=false;
  renderWorkers();
 }
-async function loadWorkers(){
- if(!workersVisible()||workerRequest||workerFocusPending)return;
+async function loadWorkers(automatic=false){
+ // The main four-second timer is not a request cadence for native sweeps.
+ // Leave a gap after completion and back off if the Core is busy/unavailable.
+ if(!workersVisible()||workerRequest||workerFocusPending||
+    (automatic&&performance.now()<workerNextPoll))return;
  const request=new AbortController();
  workerRequest=request;
+ let success=false;
  // Allow the Mac catalog (29 s), local RPC margin (2 s) and HTTP response (1 s).
  const deadline=setTimeout(()=>request.abort(),32000);
  try{
@@ -1823,6 +1829,7 @@ async function loadWorkers(){
   // A partial inventory cannot prove that a previously observed tab has closed.
   if(data.complete!==true){invalidateWorkers();return;}
   reconcileWorkers(data);
+  success=true;
   clearTimeout(workerExpiry);
   // Longer than the request deadline: one slow read must not void the cards.
   workerExpiry=setTimeout(invalidateWorkers,40000);
@@ -1830,7 +1837,11 @@ async function loadWorkers(){
  }catch{if(workerRequest===request)invalidateWorkers();}
  finally{
   clearTimeout(deadline);
-  if(workerRequest===request)workerRequest=null;
+  if(workerRequest===request){
+   workerRequest=null;
+   workerRetry=success?WORKER_INTERVAL:Math.min(WORKER_RETRY_MAX,workerRetry*2);
+   workerNextPoll=performance.now()+workerRetry;
+  }
  }
 }
 let overviewVisible=workersVisible();
@@ -1954,7 +1965,7 @@ window.addEventListener("np-kirabridge-language",()=>{
 });
 setInterval(()=>{
  if(document.hidden)return;
- loadWorkers();
+ loadWorkers(true);
  if(terminalIntent)pollTerminalInput();
  refresh();
  if(activeView==="permissions"&&!busy&&!approvalLoading)loadApprovals();

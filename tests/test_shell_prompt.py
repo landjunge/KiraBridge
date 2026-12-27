@@ -29,6 +29,7 @@ from kirabridge.session_manager import SessionInput
         "Last login: Friday\n➜  ~ cd -- /Users/operator\n➜  ~ \n\n",
         "host project% ",
         " " * 52 + "%" + " " * 48 + "user@host ~ % \n\n",
+        "user@host ~ % printf KIRA_OK=%s 42\nKIRA_OK=42%    user@host ~ % ",
         "host:project user$ \n\n",
         "KiraBridge visible % ",
         "previous output\nKiraBridge visible % \n\n",
@@ -68,6 +69,8 @@ def test_known_empty_prompts(screen):
         "    %   user@host ~ %  ",
         "    %   user@host ~ % draft",
         "host% echo %   user@host ~ % ",
+        "unknown custom ❯ KIRA_OK=42%    user@host ~ % ",
+        "user@host ~ % printf KIRA_OK=%s 42\nKIRA_OK=42%    user@host ~ % draft",
         # A prompt-like suffix inside typed text is not the live prompt. The
         # first marker is the real one and the rest is pending input.
         "➜  repo echo ➜  ~ ",

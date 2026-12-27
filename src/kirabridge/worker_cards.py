@@ -221,7 +221,9 @@ async def snapshot(bridge, catalog, deadline):
     except BridgeError:
         return result
     rows = {row["pane_id"]: row for row in catalog["sessions"]}
-    concurrency = 3
+    # Native screen probes are costly even on a healthy desktop. At most two
+    # of them may run in this optional sweep; explicit reads can preempt it.
+    concurrency = 2
     slots = asyncio.Semaphore(concurrency)
     # Share the remaining query time across batches. A fixed two-second
     # cutoff used to discard valid native reads even with most of the query

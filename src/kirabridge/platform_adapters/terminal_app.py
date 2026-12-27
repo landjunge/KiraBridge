@@ -1420,9 +1420,37 @@ class TerminalAppTransport:
             mutation=True,
         )
 
+    async def prepare_idle_close(self, row, *, principal):
+        """Acquire exact focus with no close, then re-prove the idle shell."""
+        before = await self.prepare_shell_paste(row)
+        # Terminal reports every scripting window as non-frontmost while a
+        # different app is active. Prove the exact selected physical surface
+        # rather than treating that foreground ambiguity as a duplicate TTY.
+        surface = await self.focus_and_prove_existing_target(
+            row,
+            principal=principal,
+            identity_guard=before["identities"],
+            shell_snapshot=before["snapshot"],
+        )
+        # Selection may reflow history. Require a fresh empty prompt after
+        # focus, and the same process set and birth identities as before.
+        proof = await self.prepare_shell_paste(row)
+        if any(proof[key] != before[key] for key in ("identities", "snapshot")):
+            raise BridgeError("visible_target_changed", "Selected shell changed while focusing")
+        return {**proof, "surface": surface}
+
     async def close_idle_tab(self, row, proof):
         """Close one individually addressable scripting window in a proven tab group."""
         pane = row["pane_id"]
+        surface = proof.get("surface")
+        if (
+            not isinstance(surface, dict)
+            or surface.get("terminal_window_id") != int(pane.split(":")[1])
+            or surface.get("tty") != row["tty"]
+        ):
+            raise BridgeError(
+                "visible_window_unconfirmed", "Exact focused close surface is missing"
+            )
         if row.get("controlled_shell") is True:
             await self.verify_shell_readiness(row)
         # Terminal exposes each physical tab as a separate scripting window on
@@ -1430,6 +1458,9 @@ class TerminalAppTransport:
         source = (
             self.native_target(pane)
             + self.native_identity_guard(proof["identities"])
+            + self.native_focus_check(pane)
+            + "\ncheckFocus();"
+            + self.native_window_surface_guard(surface)
             + "\nconst expected = "
             + json.dumps(
                 {
@@ -1500,6 +1531,8 @@ class TerminalAppTransport:
             + """
             guard(bounds(targetWindow) === rect);
             verifyTarget();
+            checkTargetIdentity();
+            checkFocus();
             function closeOnce() {
                 try {
                     targetWindow.close();
