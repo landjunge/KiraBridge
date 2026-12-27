@@ -24,9 +24,13 @@ async def test_real_dispatcher_sigkill_never_duplicates(tmp_path):
 
     config = load_config(str(policy))
     original = Bridge(config)
+    # The task runs until the test lets it go. One that ends by itself can be over before a busy
+    # machine looks, and the wait for RUNNING would then never end.
     code = (
         "import time; from pathlib import Path; "
-        "p=Path('effect'); p.write_text(p.read_text()+'x' if p.exists() else 'x'); time.sleep(0.3)"
+        "p=Path('effect'); p.write_text(p.read_text()+'x' if p.exists() else 'x')\n"
+        "while not Path('release').exists(): time.sleep(0.02)\n"
+        "Path('done').touch()"
     )
     value = request(
         "terminal.execute", {"argv": [sys.executable, "-c", code], "cwd": str(workspace)}
@@ -56,7 +60,10 @@ async def test_real_dispatcher_sigkill_never_duplicates(tmp_path):
         child_pid = original.store.get(value.task_id)["evidence"]["pid"]
         process.kill()
         await process.wait()
-        await asyncio.sleep(0.4)
+        (workspace / "release").touch()
+        async with asyncio.timeout(60):
+            while not (workspace / "done").exists():
+                await asyncio.sleep(0.01)
         original.store.close()
         async with Bridge(config) as recovered:
             assert recovered.store.get(value.task_id)["state"] == "unknown"
@@ -74,4 +81,7 @@ async def test_real_dispatcher_sigkill_never_duplicates(tmp_path):
                 os.killpg(child_pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+            except PermissionError:  # macOS says this of a group that has just ended
+                if not (workspace / "done").exists():
+                    raise
         original.store.close()
