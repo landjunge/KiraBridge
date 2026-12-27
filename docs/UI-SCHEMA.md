@@ -223,6 +223,28 @@ remain inline so the user can still work in other panes. The host retains
 the existing web view, page selection, profile and terminal sessions across
 workspace and sidebar changes.
 
+### Window status bar
+
+`FamilyStatusBar` reserves 26 points across the bottom of the native window,
+below the three columns. Its center stays aligned to the window as panels
+collapse. KiraBridge shows the local console endpoint on the left. The center
+reports console loading or errors, then the existing dispatcher state once
+the console is ready. KirOS shows the selected team or single-user mode and
+summarizes the selected profile's observed local processes. A running process
+does not imply model activity. Embedded product views supply their own title
+and leave the activity field blank when no status is available.
+
+The right field starts empty. It shows the newest successful sync marker
+observed by the existing icon monitor during this window session. ThreadDesk
+uses the status file modification time and TollGate uses the catalog's
+`last_ok_at`. Hover for the full date and time. No additional polling,
+network calls or history storage are required. The HTML reference displays
+example values only.
+
+Run `python -m pytest -q tests/test_family_terminal_host_native.py::test_family_layout_offscreen`
+on macOS to check layout without opening a window or starting a terminal.
+The separate terminal integration test opens a visible window.
+
 ### Native window geometry and Magnet mode
 
 The primary macOS window opens centered in the main display's usable area, using

@@ -47,6 +47,11 @@ h2 { margin:0 0 12px; color:#b8bfca; font-size:12px; font-weight:600 }
 .panel button { display:block; text-align:left; height:34px; width:100%; margin-bottom:4px; padding-inline:10px; border-color:transparent; background:transparent }
 p { margin:0; padding:12px 0; border-bottom:1px solid var(--line); line-height:1.55 }
 pre { padding:16px; min-height:210px; background:#0c0d10; color:#98e9b5; border:1px solid var(--line); border-radius:6px }
+footer { height:26px; flex:none; padding:0 16px; display:grid; grid-template-columns:30% 1fr 30%;
+  gap:8px; align-items:center; border-top:1px solid var(--line); font-size:11px; color:#afb6c1 }
+footer span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#activity { text-align:center; color:#7bdaa7 }
+footer span:last-child { text-align:right }
 </style>
 <!-- Same sRGB correction as ProductHeaderView.tollGateArtwork. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -79,6 +84,7 @@ pre { padding:16px; min-height:210px; background:#0c0d10; color:#98e9b5; border:
     <div class="panel"></div>
   </aside>
 </main>
+<footer><span id="context"></span><span id="activity"></span><span>Sync · ThreadDesk · 14:32:08</span></footer>
 <script>
 const find = selector => document.querySelector(selector);
 const products = [
@@ -220,6 +226,8 @@ function render() {
       .setAttribute('aria-current',page===state.page);
   }
   const selected = state.items[state.selection];
+  find('#context').textContent = active === 'KirOS' ? 'KirOS · '+selected : 'Lokal · 127.0.0.1:8766';
+  find('#activity').textContent = active === 'KirOS' ? 'Codex · Prozess läuft' : 'KiraBridge läuft';
   find('article').innerHTML = '<h1>'+state.page+' · '+selected+'</h1>'+
     state.pages[state.page].map(item=>state.page==='Terminals'
       ? '<pre>'+item+'\n\n'+selected+'  ~  ▍</pre>' : '<p>'+item+'</p>').join('');

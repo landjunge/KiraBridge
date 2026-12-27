@@ -159,7 +159,9 @@ final class CenterViewController: NSViewController {
     private var terminalSurface: NSView?
     private let webHost = SurfaceView(frame: .zero)
     private lazy var webFallback = FamilyMainNotice(message: "", actions: [webRetry])
-    private var consoleState: ConsolePageState = .loading
+    private(set) var consoleState: ConsolePageState = .loading
+    var serviceState: FamilyServiceStatus { state.bridge }
+    var onStatusChanged: (() -> Void)?
     private var state = OverviewState()
     private(set) var page: Page = .workspace
     private var timer: Timer?
@@ -391,12 +393,16 @@ final class CenterViewController: NSViewController {
         let bridgeChange = s.bridge != state.bridge
         state = s
         if agentChange { onAgents?(s.agents) }
-        if bridgeChange { onBridge?(s.bridge) }
+        if bridgeChange {
+            onBridge?(s.bridge)
+            onStatusChanged?()
+        }
         render()
     }
 
     func setConsoleState(_ state: ConsolePageState, newPage: Bool = false) {
         consoleState = state
+        onStatusChanged?()
         if newPage {
             refreshID = nil
             if state == .unavailable {

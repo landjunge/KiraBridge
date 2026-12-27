@@ -21,7 +21,8 @@ let home = URL(fileURLWithPath: CommandLine.arguments[1])
 let end = Date(timeIntervalSince1970: 1800000000)
 let products = FamilySyncActivity.completed(home: home, since: end.addingTimeInterval(-3),
     until: end, installed: Set(CommandLine.arguments.dropFirst(2)))
-print(products.sorted().joined(separator: ","))
+precondition(products.values.allSatisfy { $0 == end.addingTimeInterval(-1) })
+print(products.keys.sorted().joined(separator: ","))
 """)
     binary = tmp_path / "sync-test"
     subprocess.run(["xcrun", "swiftc", source, desktop / "FamilySyncActivity.swift", "-o", binary], check=True)

@@ -4,17 +4,17 @@ import SQLite3
 /// Read only completed sync markers. Old records, retries and failed transfers
 /// must not produce activity when the window opens or the Mac wakes.
 enum FamilySyncActivity {
-    static func completed(home: URL, since: Date, until: Date, installed: Set<String>) -> Set<String> {
+    static func completed(home: URL, since: Date, until: Date, installed: Set<String>) -> [String: Date] {
         let start = max(since, until.addingTimeInterval(-6))
-        var result = Set<String>()
+        var result: [String: Date] = [:]
         if installed.contains("threaddesk"),
-           threadDesk(home.appendingPathComponent(".threaddesk/server-sync-private"), start, until) {
-            result.insert("threaddesk")
+           let time = threadDesk(home.appendingPathComponent(".threaddesk/server-sync-private"), start, until) {
+            result["threaddesk"] = time
         }
         if installed.contains("tollgate"),
            let time = tollGate(home.appendingPathComponent(".tollgate/User/provider.db"), start),
            time > start, time <= until {
-            result.insert("tollgate")
+            result["tollgate"] = time
         }
         return result
     }
@@ -26,20 +26,21 @@ enum FamilySyncActivity {
         let local_issues: [String]?
     }
 
-    private static func threadDesk(_ directory: URL, _ start: Date, _ end: Date) -> Bool {
+    private static func threadDesk(_ directory: URL, _ start: Date, _ end: Date) -> Date? {
+        var latest: Date?
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: directory,
-            includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles) else { return false }
+            includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles) else { return nil }
         for file in files where file.lastPathComponent.hasSuffix(".status.json") {
             guard let info = try? file.resourceValues(forKeys: keys), info.isRegularFile == true,
-                  let date = info.contentModificationDate, date > start, date <= end,
+                  let date = info.contentModificationDate, date > (latest ?? start), date <= end,
                   let size = info.fileSize, size <= 262144, let data = try? Data(contentsOf: file),
                   let status = try? JSONDecoder().decode(ThreadStatus.self, from: data),
                   !status.config_id.isEmpty, status.error == nil, status.local_issues?.isEmpty != false
             else { continue }
-            if status.state == "ready" || status.state == "metadata_only" { return true }
+            if status.state == "ready" || status.state == "metadata_only" { latest = date }
         }
-        return false
+        return latest
     }
 
     private static func tollGate(_ file: URL, _ start: Date) -> Date? {

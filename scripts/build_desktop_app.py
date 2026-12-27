@@ -102,6 +102,7 @@ def build(destination=None, *, kiros_destination=None):
         root / "integrations/desktop/FamilyProductNavigation.swift",
         root / "integrations/desktop/FamilyWindowToolbar.swift",
         root / "integrations/desktop/FamilyActionBar.swift",
+        root / "integrations/desktop/FamilyStatusBar.swift",
         root / "integrations/desktop/FamilyVersionLabel.swift",
         root / "integrations/desktop/FamilySyncActivity.swift",
         root / "integrations/desktop/FamilyIconInstaller.swift",

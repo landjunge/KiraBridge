@@ -12,10 +12,20 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.skipif(
+pytestmark = pytest.mark.skipif(
     sys.platform != "darwin" or not shutil.which("xcrun"), reason="macOS WebKit fixture"
 )
+
+
+def test_family_layout_offscreen(tmp_path):
+    run_family_fixture(tmp_path, layout_only=True)
+
+
 def test_family_header_retains_own_terminal(tmp_path):
+    run_family_fixture(tmp_path, layout_only=False)
+
+
+def run_family_fixture(tmp_path, *, layout_only):
     root = Path(__file__).resolve().parents[1]
     desktop = root / "integrations/desktop"
     pty = desktop / "pty"
@@ -261,6 +271,7 @@ esac
             commit,
             str(entrypoint),
             str(release / "release.json"),
+            *(["--layout-only"] if layout_only else []),
         ],
         cwd=tmp_path,
         env={
@@ -273,5 +284,9 @@ esac
             "KIROS_FIXTURE_TRACE": str(trace),
         },
     )
+    if layout_only:
+        assert "Family layout passed without window activation or terminal launch" in output
+        assert not trace.exists()
+        return
     assert "retained genuine terminal renderer and PTY, test window closed" in output
     assert trace.read_text().splitlines() == ["prepare", "end", "prepare", "end"]

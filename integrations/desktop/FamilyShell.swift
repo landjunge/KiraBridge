@@ -35,6 +35,7 @@ final class ProductHeaderView: NSStackView {
     private var indicators: [FamilyInstallIcon] = []
     let status = FamilyProductStatus()
     var onHostUpdate: ((String?) -> Void)?
+    var onSync: ((String, Date) -> Void)?
     private var lastSyncCheck = Date()
     private var syncCheck: Task<Void, Never>?
     private var statusTimer: Timer?
@@ -143,13 +144,14 @@ final class ProductHeaderView: NSStackView {
             guard !Task.isCancelled, let self else { return }
             self.syncCheck = nil
             guard self.window?.isVisible == true else { return }
-            for id in completed { self.showSync(for: id) }
+            for (id, date) in completed.sorted(by: { $0.key < $1.key }) { self.showSync(for: id, at: date) }
         }
     }
 
-    func showSync(for id: String) {
+    func showSync(for id: String, at date: Date = Date()) {
         guard status.installedIDs.contains(id), let index = ids.firstIndex(of: id),
               indicators.indices.contains(index) else { return }
+        onSync?(Self.names[index], date)
         indicators[index].pulseSync(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
@@ -506,6 +508,8 @@ final class FamilySettingsController: NSViewController {
 final class FamilyContentController: NSViewController {
     let header = FamilyHeaderView()
     let actionBar = FamilyActionBar()
+    let statusBar = FamilyStatusBar(frame: .zero)
+    private var embeddedProduct: FamilyWorkArea?
     let split: MainSplitController
     var onOpenStandalone: ((String) -> Void)?
     var onWorkspaceTeamChanged: (() -> Void)?
@@ -519,6 +523,10 @@ final class FamilyContentController: NSViewController {
         self.split = split
         self.kirosWorkspace = kirosWorkspace
         super.init(nibName: nil, bundle: nil)
+        split.main.onStatusChanged = { [weak self] in self?.updateStatusBar() }
+        header.products.onSync = { [weak self] product, date in
+            self?.statusBar.recordSync(product: product, at: date)
+        }
         if let kirosWorkspace {
             kirosWorkspace.usesWindowActionBar = true
             addChild(kirosWorkspace)
@@ -575,6 +583,7 @@ final class FamilyContentController: NSViewController {
         let visible = split.main.terminalVisible && productView == nil
         let team = kirosWorkspace?.selectedTeam
         let profile = kirosWorkspace?.selectedProfile
+        updateStatusBar()
         updateKirOSTeamMenu()
         split.sidebar.showKirOS(team: team, choices: kirosWorkspace?.workspace.teamChoices ?? [],
                                  member: profile?.id, visible: visible, workspaceAvailable: kirosWorkspace != nil,
@@ -597,7 +606,36 @@ final class FamilyContentController: NSViewController {
         }
     }
 
-    func localizeWorkArea() { productTabs?.localize() }
+    private func updateStatusBar() {
+        if let embeddedProduct {
+            statusBar.display(context: embeddedProduct.title, activity: "")
+        } else if split.main.terminalVisible, let workspace = kirosWorkspace {
+            let team = workspace.isSolo ? workspaceText("Einzelmodus", "Single-user mode") : workspace.selectedTeam?.name
+            let profile = workspace.selectedProfile
+            let processes = profile.flatMap { workspace.profileProcesses[$0.id] } ?? []
+            let summary = KirOSProfileProcess.summary(processes)
+            statusBar.display(context: "KirOS · " + (team ?? ""),
+                              activity: profile.map { $0.displayName + " · " + summary } ?? summary)
+        } else {
+            let local = workspaceText("Lokal", "Local") + " · 127.0.0.1:8766"
+            switch split.main.consoleState {
+            case .loading:
+                statusBar.display(context: local, activity: L("center.consoleLoading"))
+            case .unavailable, .destinationUnavailable:
+                let key = split.main.consoleState == .unavailable ? "center.consoleUnavailable" : "center.destinationUnavailable"
+                statusBar.display(context: local, activity: L(key), color: Palette.risk)
+            case .ready:
+                let (key, color) = split.main.serviceState.presentation
+                statusBar.display(context: local, activity: L(key), color: color)
+            }
+        }
+    }
+
+    func localizeWorkArea() {
+        productTabs?.localize()
+        statusBar.localize()
+        updateStatusBar()
+    }
 
     func closeTerminal(completion: @escaping () -> Void) {
         split.main.discardTerminal()
@@ -611,6 +649,7 @@ final class FamilyContentController: NSViewController {
         addChild(split)
         root.addSubview(header)
         root.addSubview(actionBar)
+        root.addSubview(statusBar)
         root.addSubview(split.view)
         updateKirOSContext()
         root.arrange = { [weak self] rect in
@@ -621,7 +660,9 @@ final class FamilyContentController: NSViewController {
             self.actionBar.frame = row
             self.productTabs?.frame = row
             let top = self.actionBar.isHidden && self.productTabs == nil ? row.minY : row.maxY
-            let area = NSRect(x: 0, y: top, width: rect.width, height: max(0, rect.height - top))
+            let bottom = max(top, rect.height - FamilyStatusBar.height)
+            self.statusBar.frame = NSRect(x: 0, y: bottom, width: rect.width, height: FamilyStatusBar.height)
+            let area = NSRect(x: 0, y: top, width: rect.width, height: bottom - top)
             self.split.view.frame = area
             self.productView?.frame = area
             self.split.view.layoutSubtreeIfNeeded()
@@ -650,6 +691,7 @@ final class FamilyContentController: NSViewController {
                 view.addSubview(dashboard)
             }
         }
+        embeddedProduct = product
         productTabs?.removeFromSuperview()
         productTabs = tabs
         if let tabs { view.addSubview(tabs) }
