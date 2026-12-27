@@ -156,7 +156,9 @@ def _domain_arguments(args: Any) -> dict[str, Any] | None:
     domain = dict(domain)
     for field in ("operation_id", "expected_revision"):
         if field in values:
-            if field in domain and domain[field] != values[field]:
+            if field in domain and (
+                type(domain[field]) is not type(values[field]) or domain[field] != values[field]
+            ):
                 return None
             domain[field] = values[field]
     return domain
@@ -242,8 +244,291 @@ def _direct_receipt(args: Any, value: Any) -> bool:
     )
 
 
+_TRASH = {
+    "td_trash__move": ("trash.move", "trashed"),
+    "td_trash__restore": ("trash.restore", "restored"),
+    "td_trash__purge": ("trash.purge", "purged"),
+}
+_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+
+
+def _valid_id(value: Any) -> bool:
+    return isinstance(value, str) and _ID.fullmatch(value) is not None
+
+
+def _trash_arguments(args: Any) -> dict[str, Any] | None:
+    values = args.arguments
+    domain = values.get("arguments")
+    if not isinstance(domain, dict) or not _valid_id(values.get("operation_id")):
+        return None
+    if not isinstance(values.get("workspace_id"), str) or not values["workspace_id"]:
+        return None
+    expected = values.get("expected_revision", domain.get("expected_revision"))
+    if (
+        type(expected) is not int
+        or expected < 0
+        or type(domain.get("expected_revision", expected)) is not int
+        or domain.get("expected_revision", expected) != expected
+        or domain.get("operation_id", values["operation_id"]) != values["operation_id"]
+    ):
+        return None
+    return {**domain, "operation_id": values["operation_id"], "expected_revision": expected}
+
+
+def _revision_rejection(args: Any, failure: dict[str, Any], result: Any) -> dict | None:
+    """Only direct CAS errors on known, transactional owner operations are final."""
+    if failure.get("stage") != "peer_response" or failure.get("code") != "revision_conflict":
+        return None
+    expected = _domain_arguments(args)
+    if args.name == "td_trash__move":
+        expected = _trash_arguments(args)
+        if not expected or expected.get("kind") not in ("thread", "node", "relation"):
+            return None
+        identity = expected.get("object_id")
+    else:
+        if not expected or expected.get("action") not in (
+            "update",
+            "set_note",
+            "organize",
+            "family_mark",
+            "add_file",
+            "remove_file",
+            "archive",
+            "unarchive",
+            "switch",
+            "snapshot",
+            "restore_snapshot",
+            "delete",
+        ):
+            return None
+        if args.name == "td_thread_umanage" and not (
+            isinstance(args.arguments.get("workspace_id"), str)
+            and args.arguments.get("workspace_id")
+            and args.arguments.get("operation_id")
+        ):
+            return None
+        identity = expected.get("id")
+    details = failure.get("details", {})
+    revision = expected.get("expected_revision")
+    if (
+        not _valid_id(identity)
+        or not _valid_id(expected.get("operation_id"))
+        or type(revision) is not int
+        or revision != details.get("expected_revision")
+        or type(details.get("actual_revision")) is not int
+        or revision == details["actual_revision"]
+    ):
+        return None
+    # The manager intentionally drops extra fields from public evidence.
+    # Reject contradictory bindings before using its numeric projection.
+    raw = result.structuredContent
+    if raw is None:
+        raw = json.loads("\n".join(item.text for item in result.content if item.type == "text"))
+    moving = args.name == "td_trash__move"
+    bindings = {
+        "code": "revision_conflict",
+        "tool": args.name,
+        "command": "trash.move" if moving else "thread_manage",
+        "kind": expected["kind"] if moving else "thread",
+        "operation_id": expected["operation_id"],
+        "id": identity,
+        "object_id": identity,
+        "action": "move" if moving else expected["action"],
+        "expected_revision": revision,
+        "actual_revision": details["actual_revision"],
+        "ok": False,
+        "isError": True,
+        "success": False,
+        "duplicate": False,
+        "applied": False,
+        "effect_confirmed": False,
+        "side_effect_possible": False,
+    }
+    if bindings["kind"] == "thread":
+        bindings["thread_id"] = identity
+    if args.name != "thread_manage":
+        bindings["workspace_id"] = args.arguments["workspace_id"]
+    if not isinstance(raw, dict) or not isinstance(raw.get("details"), dict):
+        return None
+    # A final rejection is stronger than an error response. Only known CAS
+    # facts may accompany it. Future/ambiguous evidence stays UNKNOWN.
+    for row in (raw, raw["details"]):
+        for key, value in row.items():
+            if row is raw and (
+                key == "details" or (key in {"error", "message"} and isinstance(value, str))
+            ):
+                continue
+            if (
+                key not in bindings
+                or type(value) is not type(bindings[key])
+                or value != bindings[key]
+            ):
+                return None
+    facts = {key: details[key] for key in ("expected_revision", "actual_revision")}
+    error = {"code": "revision_conflict", "details": facts}
+    return {
+        "success": False,
+        "outcome": "rejected",
+        "error": error,
+        "value": {"error": error},
+        "tool": args.name,
+        "scope": "threaddesk_dynamic_write",
+        "response_received": True,
+        "effect_confirmed": False,
+        "automatic_retry": False,
+        "peer_operation_id": expected["operation_id"],
+        "evidence": {
+            "provider_error": failure,
+            "side_effect_possible": False,
+            "safe_to_retry": False,
+            "automatic_retry": False,
+        },
+        **(
+            {"compact_response": {"applied": False}}
+            if getattr(args, "compact_response", False)
+            else {}
+        ),
+    }
+
+
+def _trash_entry(args: Any, value: Any) -> dict | None:
+    command, state = _TRASH[args.name]
+    expected = _trash_arguments(args)
+    if expected is None or not _envelope(value, args.arguments["workspace_id"], command):
+        return None
+    receipt = value["result"]
+    if (
+        not isinstance(receipt, dict)
+        or value.get("operation_id") != expected["operation_id"]
+        or receipt.get("operation_id") != expected["operation_id"]
+        or type(receipt.get("duplicate")) is not bool
+        or type(value.get("duplicate")) is not bool
+        or value.get("result_digest") != digest(receipt)
+    ):
+        return None
+    entry = receipt.get("entry")
+    if not isinstance(entry, dict):
+        return None
+    kind, identity = entry.get("kind"), entry.get("object_id")
+    generation = entry.get("generation")
+    if (
+        kind not in ("thread", "node", "relation")
+        or not _valid_id(identity)
+        or type(generation) is not int
+        or generation < 1
+        or entry.get("trash_id") != f"{kind}-{identity}-g{generation}"
+        or entry.get("state") != state
+        or not _valid_id(entry.get("workspace_id"))
+        or type(entry.get("revision")) is not int
+        or type(entry.get("object_revision")) is not int
+        or entry["object_revision"] < 0
+        or not isinstance(entry.get("object_digest"), str)
+        or not re.fullmatch(r"[a-f0-9]{64}", entry["object_digest"])
+        or type(entry.get("version")) is not int
+        or entry["version"] != 1
+    ):
+        return None
+    if state != "trashed" and expected["expected_revision"] < 1:
+        return None
+    if state == "restored" and not isinstance(receipt.get("unresolved_references"), list):
+        return None
+    if state == "purged" and receipt.get("external_originals_preserved") is not True:
+        return None
+    if state == "trashed":
+        if (
+            kind != expected.get("kind")
+            or identity != expected.get("object_id")
+            or entry["object_revision"] != expected["expected_revision"]
+            or entry["revision"] != 1
+        ):
+            return None
+    elif (
+        entry["trash_id"] != expected.get("trash_id")
+        or type(expected.get("generation")) is not int
+        or generation != expected["generation"]
+        or entry["revision"] != expected["expected_revision"] + 1
+    ):
+        return None
+    return entry
+
+
+async def _trash_readback(bridge: Any, principal: str, args: Any, value: Any) -> bool:
+    try:
+        entry = _trash_entry(args, value)
+    except ValueError:
+        return False
+    if entry is None:
+        return False
+    name = "td_trash__get"
+    workspace = args.arguments["workspace_id"]
+    request = {"workspace_id": workspace, "arguments": {"trash_id": entry["trash_id"]}}
+    manager = bridge.threaddesk
+    try:
+        async with _discovery(manager):
+            _guard(bridge, principal)
+            tools = await _fresh_tools(manager, operation=True, raw_name=name)
+            _guard(bridge, principal)
+            if name not in tools or not tools[name]["readOnly"]:
+                return False
+            _validate(tools[name], request)
+        meta = manager.authentication_meta(principal, name, request)
+        result = await manager.pool.call(
+            "threaddesk", name, request, **({"meta": meta} if meta is not None else {})
+        )
+        success, current = manager.decode(result, mutation=False, verified_read_tool=name)
+        # Compare canonical content, including generation, lifecycle workspace
+        # and both revisions. A later restore must not confirm an earlier move.
+        return bool(
+            success
+            and _envelope(current, workspace, "trash.get")
+            and current.get("result_digest") == digest(entry) == digest(current["result"])
+        )
+    except (BridgeError, TimeoutError, ValueError):
+        return False
+
+
+def _compact_trash(args: Any, value: dict) -> dict:
+    receipt = value["result"]
+    entry = receipt["entry"]
+    projected = {
+        "operation_id": receipt["operation_id"],
+        "duplicate": receipt["duplicate"],
+        "entry": {
+            key: entry[key]
+            for key in (
+                "kind",
+                "object_id",
+                "revision",
+                "object_revision",
+                "trash_id",
+                "generation",
+                "state",
+            )
+        },
+        "content_omitted": True,
+        "readback": {
+            "tool": "td_trash__get",
+            "verified": True,
+            "arguments": {
+                "workspace_id": args.arguments["workspace_id"],
+                "arguments": {"trash_id": entry["trash_id"]},
+            },
+        },
+    }
+    if isinstance(receipt.get("unresolved_references"), list):
+        projected["unresolved_reference_count"] = len(receipt["unresolved_references"])
+    fields = ("schema", "command", "workspace_id", "operation_id", "duplicate", "next_offset")
+    return {
+        **{key: value[key] for key in fields},
+        "result": projected,
+        "original_result_digest": value["result_digest"],
+    }
+
+
 def _compact_receipt(args: Any, value: Any) -> Any:
-    """Project only a verified thread_manage receipt, before durable task storage."""
+    """Only project verified receipts before durable task storage."""
+    if args.name in _TRASH:
+        return _compact_trash(args, value)
     receipt = value if args.name == "thread_manage" else value["result"]
     projected = {
         key: receipt[key]
@@ -820,6 +1105,8 @@ async def call(
         "scope": "threaddesk_dynamic_write",
         "automatic_retry": False,
     }
+    if task["state"] == "failed" and result.get("outcome") == "rejected":
+        return outcome
     if task["state"] != "completed":
         error = task.get("error") or {}
         code = error.get("code")
@@ -900,6 +1187,10 @@ async def execute(bridge: Any, task: dict, args: Any, running: Any) -> dict[str,
                             stage="peer_response",
                         )
         if failure is not None:
+            if failure.get("stage") == "peer_response":
+                rejection = _revision_rejection(args, failure, result)
+                if rejection is not None:
+                    return rejection
             # Conflict means this ID may belong to a different original request.
             # An old receipt must never turn that conflict into current success.
             if failure.get("code") not in {
@@ -916,7 +1207,10 @@ async def execute(bridge: Any, task: dict, args: Any, running: Any) -> dict[str,
             )
             uncertain.provider_error = failure
             raise uncertain from None
-        confirmed = _direct_receipt(args, value)
+        if args.name in _TRASH:
+            confirmed = await _trash_readback(bridge, principal, args, value)
+        else:
+            confirmed = _direct_receipt(args, value)
         compact_requested = getattr(args, "compact_response", False)
         compact_applied = compact_requested and confirmed
         if compact_applied:

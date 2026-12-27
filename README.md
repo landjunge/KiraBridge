@@ -291,6 +291,8 @@ You do not have to operate every terminal yourself or pass on every task individ
 
 ## ThreadDesk – Turn conversations into knowledge
 
+For a confirmed [ThreadDesk revision conflict](docs/THREADDESK-OPERATIONS-RELIABILITY.md), the development version reports both the expected and current revisions. KiraBridge reads back a trash move to confirm its effect. It never automatically retries an ambiguous action.
+
 A good idea should not get lost in a chat history. With [ThreadDesk](https://github.com/landjunge/ThreadDesk), KiraBridge gains a shared knowledge and project environment.
 
 While talking to ChatGPT, you can:

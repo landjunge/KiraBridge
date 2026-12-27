@@ -59,6 +59,25 @@ contracts remain full and report that compaction was not applied. The default
 remains the full response. Changing this option changes the immutable request;
 do not change it when repeating an existing operation ID.
 
+For a known ThreadDesk management update or trash move, a direct
+`revision_conflict` with integer revisions is a deterministic rejection when
+the expected revision matches the submitted request, the actual revision
+differs and no identity field contradicts that request. The task is `failed`
+with `outcome=rejected`, `success=false` and both numbers in `error.details`.
+The original request stays immutable. No automatic retry occurs. Missing
+numbers, conflicting bindings, transport loss and unrecognized tools retain the
+existing unknown-outcome behavior.
+
+For `td_trash__move`, `td_trash__restore` and `td_trash__purge`, the bridge
+matches the direct operation receipt, command workspace, target, generation,
+revision, state and result digest before one authorized `td_trash__get` read.
+Only an exact readback of that generation confirms the effect. A missing,
+paged or changed entry leaves `effect_confirmed=false` and keeps the full
+peer response. The optional compact projection includes the entry identity,
+revisions, state, generation, readback arguments and any unresolved reference
+count. The stored result describes the observation at that time. A later
+lookup of the original task does not refresh the lifecycle state.
+
 Failure responses include the original task ID, state and attempt, enumerated
 peer error codes and safe numeric details. Arbitrary peer exception prose is
 not returned. Recovery names KiraBridge's outer operation ID separately from
