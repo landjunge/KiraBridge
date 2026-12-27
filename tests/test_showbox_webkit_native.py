@@ -21,7 +21,8 @@ def checked(args, timeout=60, **kwargs):
 @pytest.mark.skipif(
     sys.platform != "darwin" or not shutil.which("xcrun"), reason="WKWebView requires macOS"
 )
-def test_showbox_panel_cors_and_render_in_native_webkit(tmp_path):
+@pytest.mark.parametrize(("app", "side"), [("kirabridge", "links"), ("kiros", "rechts")])
+def test_showbox_panel_cors_and_render_in_native_webkit(tmp_path, app, side):
     root = Path(__file__).resolve().parents[1]
     fixture_dir = tmp_path / "isolated-console"
     fixture_dir.mkdir(mode=0o700)
@@ -72,7 +73,7 @@ def test_showbox_panel_cors_and_render_in_native_webkit(tmp_path):
         result = subprocess.run(
             [
                 str(binary),
-                fixture["url"] + "/showbox-panel?app=kirabridge&seite=links&lang=en&theme=dark",
+                fixture["url"] + f"/showbox-panel?app={app}&seite={side}&lang=en&theme=dark",
             ],
             cwd=root,
             env=env,
@@ -83,8 +84,13 @@ def test_showbox_panel_cors_and_render_in_native_webkit(tmp_path):
         assert result.returncode == 0, result.stderr + result.stdout
         observed = json.loads(result.stdout)
         assert observed["state"] == "ready"
-        assert observed["app"] == "kirabridge"
-        assert observed["side"] == "links"
+        assert observed["app"] == app
+        assert observed["side"] == side
+        help_file = root / f"src/kirabridge/console_assets/hilfe-{app}.json"
+        entries = [e for g in json.loads(help_file.read_text())["gruppen"] for e in g["eintraege"]]
+        assert observed["film"] is True
+        assert observed["helpCount"] == len(entries)
+        assert observed["newsCount"] > 0
         assert observed["buttonCount"] == 4
         assert observed["accessibleButtons"][:2] == ["Next campaign", "Previous campaign"]
         assert observed["accessibleButtons"][2] in {"Play", "Stop"}

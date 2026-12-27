@@ -31,6 +31,10 @@ struct TestShowboxTabs {
             check(!FamilyShowbox.isPanelURL(URL(string: bad)), "must refuse \(bad)")
         }
         check(!FamilyShowbox.isPanelURL(nil), "nil must be refused")
+        check(FamilyShowbox.isFamilySource(URL(string: "https://github.com/landjunge/KirOS/pull/59")), "news source")
+        for bad in ["http://github.com/landjunge/KirOS", "https://github.com/other/x", "https://u@github.com/landjunge/x"] {
+            check(!FamilyShowbox.isFamilySource(URL(string: bad)), "must not open \(bad)")
+        }
 
         let regular = NSViewController()
         regular.view = NSView(frame: NSRect(x: 0, y: 0, width: 292, height: 600))
@@ -42,7 +46,9 @@ struct TestShowboxTabs {
         box.view.frame = host.bounds
         box.view.layoutSubtreeIfNeeded()
 
-        // Defaults: tab row visible, regular content selected, no player.
+        // First visit starts the story. Returning to the normal view still works.
+        check(box.showboxSelected && box.playerLoaded, "intro selected")
+        box.select(showbox: false)
         check(box.tabsVisible && !box.showboxSelected && !box.playerLoaded, "default state")
         check(!regular.view.isHidden && regular.view.frame.minY == FamilyLayout.tabBarHeight, "content below tab row: \(regular.view.frame)")
         check(abs(regular.view.frame.height - (600 - FamilyLayout.tabBarHeight)) < 1, "content height")

@@ -31,6 +31,16 @@ SHOWBOX_LOCAL_HOST_PATHS = frozenset(
         "/showbox.mjs",
         "/showbox.css",
         "/family-showbox.css",
+        "/showbox-family.mjs",
+        "/family-story.mjs",
+        "/showbox-family.css",
+        "/showbox-demos.mjs",
+        "/showbox-ablaeufe.mjs",
+        "/showbox-drahtgitter.mjs",
+        "/showbox-gefechte.mjs",
+        "/family-news.json",
+        "/hilfe-kirabridge.json",
+        "/hilfe-kiros.json",
         "/favicon.ico",
     }
 )
@@ -88,6 +98,16 @@ class ApprovalConsole:
                 Route("/showbox.css", self.asset),
                 Route("/showbox-panel.mjs", self.asset),
                 Route("/family-showbox.css", self.asset),
+                Route("/showbox-family.mjs", self.asset),
+                Route("/family-story.mjs", self.asset),
+                Route("/showbox-family.css", self.asset),
+                Route("/showbox-demos.mjs", self.asset),
+                Route("/showbox-ablaeufe.mjs", self.asset),
+                Route("/showbox-drahtgitter.mjs", self.asset),
+                Route("/showbox-gefechte.mjs", self.asset),
+                Route("/family-news.json", self.asset),
+                Route("/hilfe-kirabridge.json", self.asset),
+                Route("/hilfe-kiros.json", self.asset),
                 Route("/showbox-panel", self.showbox_panel),
                 Route("/coordinator.js", self.asset),
                 Route("/keyboard.js", self.asset),
@@ -157,7 +177,7 @@ class ApprovalConsole:
         local_media_sources = b"'self' blob:" if showbox_panel else b"'self'"
         connect_sources = b"'self'"
         if showbox_panel:
-            connect_sources += b" https://v2202608211799501333.goodsrv.de/showbox/v1/"
+            connect_sources += b" https://v2202608211799501333.goodsrv.de/showbox/v1/ https://raw.githubusercontent.com/landjunge/KirasShowbox/main/stories/"
         frame_sources = (
             f"frame-src 'self' http://localhost:{PORT}; ".encode() if console_root else b""
         )

@@ -1,0 +1,151 @@
+{
+  "app": "kiros",
+  "name": "KirOS",
+  "kurz": "Die Teamarbeitsfläche für mehrere CLI-Sitzungen. Beschrieben ist die KirOS-Ansicht in der KiraBridge-Mac-App.",
+  "stand": "KiraBridge origin/main ca867fc8 (KirOSWorkspace.swift, center.js)",
+  "quelle": "integrations/desktop/KirOSWorkspace.swift, KiraBridge console_assets/center.js",
+  "gruppen": [
+    {
+      "titel": "Team",
+      "eintraege": [
+        {
+          "name": "Team wählen · Neues Team · Team bearbeiten",
+          "ort": "Teammenü links",
+          "zweck": "Wählt das aktive Team oder legt eines an.",
+          "bedienung": "Menü öffnen und „Kein Team“, ein Team, „Neues Team“ oder „Team bearbeiten“ wählen. Ohne Team steht „Wähle oder erstelle ein Team“.",
+          "ergebnis": "Das Fenster zeigt Mitglieder, Startmodell und Rolle des Teams.",
+          "status": "ok",
+          "beleg": "KirOSWorkspace.swift: makeTeamPicker, showTeamMenu"
+        },
+        {
+          "name": "Team-Formular: Name, Verknüpfungen, Worker hinzufügen, Speichern",
+          "ort": "Blatt „Neues Team“ / „Team bearbeiten“",
+          "zweck": "Legt Teamname, optionale Verknüpfungen (ThreadDesk, KiraBridge) und Mitglieder fest.",
+          "bedienung": "Teamnamen eintragen (Pflicht, sonst „Gib einen Teamnamen ein“). „Optionale Verknüpfungen anzeigen“ blendet ThreadDesk- und KiraBridge-Felder ein. Mitglieder mit CLI, Modell (leer = CLI-Standard) und Rolle (Worker oder Koordinator) hinzufügen, dann „Speichern“.",
+          "ergebnis": "Das Team ist gespeichert, sonst meldet das Blatt „Das Team konnte nicht gespeichert werden.“",
+          "status": "ok",
+          "beispiel": "Team „Release“ mit einem Koordinator (Claude Code) und zwei Workern (Codex, Qwen).",
+          "beleg": "KirOSWorkspace.swift: Teamblatt"
+        },
+        {
+          "name": "Mitglied entfernen",
+          "ort": "Teamblatt, Zeile eines Mitglieds",
+          "zweck": "Nimmt ein Mitglied aus dem Team.",
+          "bedienung": "Minus-Symbol anklicken.",
+          "ergebnis": "Das Mitglied verschwindet nach dem Speichern.",
+          "status": "bedingt",
+          "hinweis": "Gesperrt mit dem Tooltip „Das Mitglied hat eine laufende Sitzung.“",
+          "beleg": "KirOSWorkspace.swift: remove, canRemove"
+        }
+      ]
+    },
+    {
+      "titel": "Sitzungen",
+      "eintraege": [
+        {
+          "name": "Neue Sitzung",
+          "ort": "Eigenschaften des Teams",
+          "zweck": "Startet eine CLI-Sitzung für ein Teammitglied.",
+          "bedienung": "Mitglied im Menü „Neue Sitzung“ wählen.",
+          "ergebnis": "Ein CLI-Tab mit Terminal öffnet sich. Status: Startet …, Läuft, Eigenes Fenster, Beendet.",
+          "status": "bedingt",
+          "hinweis": "Nur sichtbar, wenn das Team Mitglieder hat.",
+          "beleg": "KirOSWorkspace.swift: newSessionMenu, startMember"
+        },
+        {
+          "name": "Launcher prüfen",
+          "ort": "Werkzeugleiste",
+          "zweck": "Prüft, ob der Launcher für Sitzungen bereit ist.",
+          "bedienung": "Anklicken.",
+          "ergebnis": "Ein Hinweis meldet das Prüfergebnis.",
+          "status": "ok",
+          "beleg": "KirOSWorkspace.swift: launchTools"
+        },
+        {
+          "name": "Terminalanordnung",
+          "ort": "Auswahlmenü in der Werkzeugleiste",
+          "zweck": "Ordnet mehrere Terminals an: Einzeln, Raster, Nebeneinander, Untereinander oder Frei anordnen.",
+          "bedienung": "Eintrag wählen. Bei „Frei anordnen“ ziehst du die Kopfzeile zum Verschieben und die Ecke zum Skalieren.",
+          "ergebnis": "Die Terminals ordnen sich neu.",
+          "status": "ok",
+          "beleg": "KirOSWorkspace.swift: layout, Tooltips „Zum Verschieben ziehen“"
+        },
+        {
+          "name": "Terminal maximieren · Maximieren beenden",
+          "ort": "Werkzeugleiste des CLI-Tabs",
+          "zweck": "Zeigt ein Terminal groß.",
+          "bedienung": "Anklicken. Derselbe Knopf stellt die Anordnung wieder her.",
+          "ergebnis": "Das Terminal füllt die Fläche.",
+          "status": "ok",
+          "beleg": "KirOSWorkspace.swift: cliTools"
+        },
+        {
+          "name": "Terminal auskoppeln · einkoppeln",
+          "ort": "Werkzeugleiste des CLI-Tabs",
+          "zweck": "Löst das Terminal in ein eigenes Fenster oder holt es zurück.",
+          "bedienung": "Anklicken. Im Platzhalter „Terminal ist ausgekoppelt“ gibt es „Einkoppeln“.",
+          "ergebnis": "Status „Eigenes Fenster“ bzw. wieder eingebettet.",
+          "status": "ok",
+          "beleg": "KirOSWorkspace.swift: isDetached"
+        },
+        {
+          "name": "Sitzungskennung kopieren · Sitzung neu starten",
+          "ort": "Werkzeugleiste des CLI-Tabs",
+          "zweck": "Kopiert die Kennung oder startet eine gespeicherte Sitzung neu.",
+          "bedienung": "Anklicken. Bei gespeicherten Sitzungen zeigt der Platzhalter „Sitzung starten“.",
+          "ergebnis": "Kennung liegt in der Zwischenablage, die Sitzung läuft wieder.",
+          "status": "bedingt",
+          "hinweis": "Je Sitzungszustand sind nicht alle Knöpfe sichtbar.",
+          "beleg": "KirOSWorkspace.swift: cliTools"
+        },
+        {
+          "name": "CLI-Tab schließen",
+          "ort": "Werkzeugleiste des CLI-Tabs",
+          "zweck": "Beendet die Sitzung.",
+          "bedienung": "Anklicken und im Dialog „Sitzung beenden?“ bestätigen oder „Abbrechen“.",
+          "ergebnis": "Status „Wird beendet …“, dann „Beendet“. Bleibt der Abschluss ungeklärt, steht „Sitzungsabschluss ungeklärt“.",
+          "status": "ok",
+          "beleg": "KirOSWorkspace.swift: close, confirmation"
+        }
+      ]
+    },
+    {
+      "titel": "Profil-Eigenschaften",
+      "eintraege": [
+        {
+          "name": "Übersicht · Konfiguration · Sitzungen · Kommunikation · Berechtigungen",
+          "ort": "Reiter der Eigenschaften",
+          "zweck": "Zeigt alles zu einem Profil. „Zurück zu den Terminals“ schließt die Ansicht.",
+          "bedienung": "Reiter wählen.",
+          "ergebnis": "Fakten, Startmodell, Sitzungen und Rechte des Profils.",
+          "status": "ok",
+          "beleg": "KirOSWorkspace.swift: Tabs „Profileigenschaften“"
+        },
+        {
+          "name": "KiraBridge-Rechte öffnen",
+          "ort": "Eigenschaften des Teams",
+          "zweck": "Springt zu den KiraBridge-Rechten, wenn eine Teamverknüpfung nötig ist.",
+          "bedienung": "Anklicken. Fehlt die Verknüpfung, steht dort „KiraBridge-Teamverknüpfung fehlt.“",
+          "ergebnis": "Die Rechte-Ansicht öffnet sich.",
+          "status": "bedingt",
+          "hinweis": "Nur sichtbar, wenn das Team eine Verknüpfung braucht.",
+          "beleg": "KirOSWorkspace.swift: Zeile zu „KiraBridge-Rechte öffnen“"
+        },
+        {
+          "name": "KirOS starten (in der KiraBridge-Konsole)",
+          "ort": "Agentenkarte „KirOS“, Karte „Modelle über KiraBridge“",
+          "zweck": "Startet KirOS aus der Agentenübersicht. Die Rechte: „Ohne Werkzeuge“ oder „Dateiwerkzeuge im Arbeitsordner“.",
+          "bedienung": "Rechte wählen, „Starten“. Läuft KirOS schon, bleibt die Sitzung bestehen.",
+          "ergebnis": "Meldung „KirOS läuft. Prüfe den KirOS-Tab oder eine bereits sichtbare Sitzung.“",
+          "status": "bedingt",
+          "hinweis": "Dateiwerkzeuge lesen und schreiben nur im KirOS-Arbeitsordner.",
+          "beleg": "center.js: kirosProcessNotice, agentLaunchControls"
+        }
+      ]
+    }
+  ],
+  "grenzen": [
+    "Beschrieben ist die KirOS-Arbeitsfläche, wie sie in der KiraBridge-Mac-App liegt. Das eigenständige KirOS-Repository wurde nicht geprüft.",
+    "Geprüft wurde der Quellcode. Die App wurde nicht live bedient."
+  ]
+}
