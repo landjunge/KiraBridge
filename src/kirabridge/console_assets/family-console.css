@@ -339,7 +339,11 @@
 .native-shell .workspace.family-workspace .main-panel { min-height: 0; padding: 0; border: 0; }
 .native-shell .app-footer { min-block-size: 0; padding: 4px var(--np-space-4); justify-content: flex-end; }
 .native-shell .app-footer:not(:has(#notice:not(:empty))) { display: none; }
-.native-shell .workspace.family-workspace .view { overflow: auto; }
+.native-shell .workspace.family-workspace .view {
+  overflow: auto;
+  padding: var(--np-space-3) var(--np-space-4);
+  background: var(--np-surface);
+}
 .native-shell .view :where(button:not(.agent-details-trigger,.role-indicator,[role="tab"]),.np-button:not(.role-indicator)) {
   min-height: 28px;
   height: auto;

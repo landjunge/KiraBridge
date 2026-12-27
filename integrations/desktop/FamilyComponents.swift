@@ -29,6 +29,76 @@ enum FamilyLayout {
     static let pad: CGFloat = 16
 }
 
+/// Shared center column. The split view owns its size, the product owns
+/// its content. Web content applies the same insets inside its scroll view.
+final class FamilyMainFrame: LayoutView {
+    static let horizontal = FamilyLayout.pad
+    static let vertical: CGFloat = 12
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        color = Palette.surface
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func pinContent(_ child: NSView) {
+        child.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(child)
+        NSLayoutConstraint.activate([
+            child.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.horizontal),
+            child.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.horizontal),
+            child.topAnchor.constraint(equalTo: topAnchor, constant: Self.vertical),
+            child.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.vertical)
+        ])
+    }
+}
+
+/// Center a wrapped message and the actions supplied by the owning product.
+final class FamilyMainNotice: SurfaceView {
+    let label = wrapping("", size: 13)
+    private let actions: [NSButton]
+
+    init(message: String, actions: [NSButton]) {
+        self.actions = actions
+        super.init(frame: .zero)
+        label.alignment = .center
+        label.stringValue = message
+        addSubview(label)
+        for button in actions {
+            button.imageHugsTitle = true
+            addSubview(button)
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func update(message: String, failed: Bool, allowsRetry: Bool) {
+        label.stringValue = message
+        label.textColor = failed ? Palette.risk : Palette.muted
+        actions.forEach { $0.isHidden = !allowsRetry }
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let width = min(420, max(0, bounds.width - 2 * FamilyMainFrame.horizontal))
+        guard width > 0 else { return }
+        let text = NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)
+        let height = max(18, ceil(label.cell?.cellSize(forBounds: text).height ?? 18))
+        let visible = actions.filter { !$0.isHidden }
+        let pitch = FamilyLayout.buttonHeight + 10
+        let total = height + CGFloat(visible.count) * pitch
+        label.frame = NSRect(x: floor((bounds.width - width) / 2), y: max(0, floor((bounds.height - total) / 2)),
+                             width: width, height: height)
+        for (index, button) in visible.enumerated() {
+            let w = min(width, max(120, ceil(button.fittingSize.width) + 24))
+            button.frame = NSRect(x: floor((bounds.width - w) / 2), y: label.frame.maxY + 10 + CGFloat(index) * pitch,
+                                  width: w, height: FamilyLayout.buttonHeight)
+        }
+    }
+}
+
 final class CompactActionButton: NSButton {
     var selectedBorder: NSColor? { didSet { needsDisplay = true } }
     private var hovering = false

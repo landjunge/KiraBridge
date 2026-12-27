@@ -207,6 +207,22 @@ access and action handlers in the owning app. Do not copy a product's actions
 into a shared dispatcher. Standalone KirOS workspace embeddings without the
 Family window (including Tauri) retain their inline tools.
 
+### Main frame
+
+In KiraBridge and KirOS, `FamilyMainFrame` uses the adaptive surface color
+and reserves 16 points at each side and 12 above and below the content.
+The split view controls the available width. The embedded console fills the
+column and applies the same padding once within the scrolling web content.
+A standalone browser keeps its own layout.
+
+`FamilyMainNotice` centers the console loading and error messages and the
+empty KirOS canvas. The host supplies localized actions. Retry appears after
+a console failure. Empty lists center their notice, while a failed refresh
+with cached data keeps the rows visible beneath a warning. Terminal failures
+remain inline so the user can still work in other panes. The host retains
+the existing web view, page selection, profile and terminal sessions across
+workspace and sidebar changes.
+
 ### Native window geometry and Magnet mode
 
 The primary macOS window opens centered in the main display's usable area, using

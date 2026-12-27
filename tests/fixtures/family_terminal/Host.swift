@@ -147,6 +147,32 @@ for width in [820, 1025, 1440] {
     owner.setContentSize(NSSize(width: width, height: 780))
     checkActionRow(bridgeActions)
 }
+let mainFrame = descendants(split.main.view).compactMap { $0 as? FamilyMainFrame }.first!
+let notice = descendants(mainFrame).compactMap { $0 as? FamilyMainNotice }.first!
+let retry = notice.subviews.compactMap { $0 as? NSButton }.first!
+var retryCount = 0
+split.main.onConsoleRetry = { retryCount += 1 }
+for language in ["de", "en"] {
+    FamilyLocalization.choose(language)
+    split.main.localize()
+    for state in [ConsolePageState.loading, .unavailable, .destinationUnavailable, .ready] {
+        split.main.setConsoleState(state)
+        checkActionRow(bridgeActions)
+        precondition(mainFrame.bounds.size == split.main.view.bounds.size)
+        precondition(notice.isHidden == (state == .ready))
+        if state == .ready { continue }
+        precondition(notice.frame == mainFrame.bounds)
+        precondition(abs(notice.label.frame.midX - notice.bounds.midX) <= 1)
+        precondition(!notice.label.stringValue.isEmpty && notice.label.frame.height > 0)
+        precondition(retry.isHidden == (state == .loading))
+        if !retry.isHidden {
+            precondition(notice.label.frame.maxY < retry.frame.minY && notice.bounds.contains(retry.frame))
+            retry.performClick(nil)
+        }
+    }
+}
+precondition(retryCount == 4)
+split.main.onConsoleRetry = nil
 for page in [CenterViewController.Page.status, .inbox, .workspace] {
     pageTabs.selectedSegment = page.rawValue
     NSApp.sendAction(pageTabs.action!, to: pageTabs.target, from: pageTabs)
@@ -329,6 +355,13 @@ precondition(split.rightShowbox.tabs.regular.title == "Team details")
 split.rightShowbox.tabs.regular.performClick(nil)
 precondition(split.leftShowbox.showboxSelected && !split.rightShowbox.showboxSelected)
 checkActionRow(workspace.launchTools)
+let terminalFrame = workspace.view as! FamilyMainFrame
+let terminalStack = terminalFrame.subviews.compactMap { $0 as? NSStackView }.first!
+precondition(terminalStack.frame == terminalFrame.bounds.insetBy(dx: 16, dy: 12))
+let emptyNotice = descendants(terminalFrame).compactMap { $0 as? FamilyMainNotice }.first!
+precondition(!emptyNotice.isHiddenOrHasHiddenAncestor && emptyNotice.bounds.width > 0)
+precondition(abs(emptyNotice.label.frame.midX - emptyNotice.bounds.midX) <= 1)
+precondition(emptyNotice.subviews.contains { ($0 as? NSButton)?.title == "Edit team" })
 try captureActionRow("KirOS")
 precondition(descendants(content.actionBar).contains { $0.accessibilityLabel() == "Choose team" })
 precondition(descendants(content.actionBar).contains { $0.accessibilityLabel() == "New session" })

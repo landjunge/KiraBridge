@@ -194,7 +194,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     private let canvas = KirOSCanvas()
     private let status = NSTextField(wrappingLabelWithString: "")
     private var splitHandles: [KirOSDragRegion] = []
-    private var canvasMessage: NSStackView?
+    private var canvasMessage: FamilyMainNotice?
     var showsTeamMenuInCenter = false {
         didSet {
             if oldValue != showsTeamMenuInCenter, isViewLoaded {
@@ -265,7 +265,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
     }
 
     override func loadView() {
-        let root = SurfaceView()
+        let root = FamilyMainFrame(frame: .zero)
         let cliRow = NSStackView(views: [cliTabs, cliTools])
         cliRow.orientation = .horizontal
         cliRow.alignment = .centerY
@@ -291,16 +291,12 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         status.textColor = Palette.risk
         status.isHidden = true
         canvas.onLayout = { [weak self] in self?.placePanes() }
-        root.addSubview(stack)
+        root.pinContent(stack)
         terminalSurface = stack
         properties.translatesAutoresizingMaskIntoConstraints = false
         properties.isHidden = true
         root.addSubview(properties)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
-            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 6),
-            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -8),
             cliRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
             canvas.widthAnchor.constraint(equalTo: stack.widthAnchor),
             status.widthAnchor.constraint(equalTo: stack.widthAnchor),
@@ -1662,37 +1658,24 @@ extension KirOSWorkspaceController {
     }
 
     private func showEmpty(_ message: String) {
-        let notice = NSTextField(wrappingLabelWithString: message)
-        notice.alignment = .center
-        notice.font = .systemFont(ofSize: 13)
-        notice.textColor = Palette.muted
-        let controls = NSStackView()
-        controls.orientation = .vertical
-        controls.alignment = .centerX
-        controls.spacing = 10
-        controls.addArrangedSubview(notice)
-        notice.widthAnchor.constraint(equalTo: controls.widthAnchor).isActive = true
+        var buttons: [NSButton] = []
         if isSolo {
-            controls.addArrangedSubview(action(workspaceText("Einzelworker hinzufügen", "Add solo worker"),
+            buttons.append(action(workspaceText("Einzelworker hinzufügen", "Add solo worker"),
                 "person.badge.plus", { [weak self] in self?.addSoloWorker() }, showsTitle: true))
-            controls.addArrangedSubview(action(workspaceText("Neues Team", "New team"),
+            buttons.append(action(workspaceText("Neues Team", "New team"),
                 "person.2", { [weak self] in self?.createTeam() }, showsTitle: true))
         } else {
-            controls.addArrangedSubview(action(workspaceText("Team bearbeiten", "Edit team"),
+            buttons.append(action(workspaceText("Team bearbeiten", "Edit team"),
                 "square.and.pencil", { [weak self] in self?.editSelectedTeam() }, showsTitle: true))
         }
-        canvas.addSubview(controls)
-        canvasMessage = controls
+        let notice = FamilyMainNotice(message: message, actions: buttons)
+        canvas.addSubview(notice)
+        canvasMessage = notice
     }
 
     private func placePanes() {
         let bounds = canvas.bounds
-        if let message = canvasMessage {
-            let width = min(max(0, bounds.width - 32), 420)
-            let height = isSolo ? CGFloat(116) : CGFloat(80)
-            message.frame = NSRect(x: (bounds.width - width) / 2, y: (bounds.height - height) / 2,
-                                   width: width, height: height)
-        }
+        canvasMessage?.frame = bounds
         guard let team = selectedTeam else { return }
         let layout = dragPreview ?? team.layout
         let panes = displayedPanes.compactMap { visible in layout.panes.first { $0.id == visible.id } }
