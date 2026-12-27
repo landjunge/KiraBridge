@@ -292,6 +292,10 @@ def find(
     cards = index(root)
     language = "en" if language == "en" else "de"
     wanted = dict.fromkeys(query_words(query))
+    # "Ermitteln" asks to read a property, even when absent from the title.
+    read_property = "ermitteln" in wanted and len(wanted) > 1
+    if read_property:
+        del wanted["ermitteln"]
     chosen = fold(app) if app else ""
     cards = [
         (item, docs)
@@ -315,6 +319,8 @@ def find(
     for item, docs in cards:
         candidates = docs.scores(terms) if terms else ((d, 0.0, 0, []) for d in docs)
         for doc, total, matched, why in candidates:
+            if read_property and doc["action"].get("effect", "read") != "read":
+                continue
             if effect and doc["action"].get("effect", "read") != effect:
                 continue
             if not wanted or matched:
