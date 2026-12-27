@@ -2897,7 +2897,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         description=(
             "Execute any authorized catalog operation; no Events subscription required. "
             "Poll task_get for evidence. Same idempotent task_request implementation. "
-            "Kleinanzeigen, Discord, eBay: operation browser.card, arguments {card, params}. "
+            "Kleinanzeigen, Discord, eBay, Quoka: operation browser.card, "
+            "arguments {card, params}. "
             "Start with {card:'karten', params:{suche:'the wish in the person's words'}}: it "
             "answers the function, its steps in order and what each step takes. New ad: "
             "entwurf.anlegen, entwurf.vorschau, anzeige.ausfuellen, anzeige.veroeffentlichen; "
@@ -2914,7 +2915,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "ready, reminds before an auction ends (the person bids) and practises a last-second "
             "bid on a made-up auction. The maximum bid and the auction's end come from the person, "
             "ask when missing. Asked to read, bid, buy or list there: card ebay.grenzen first, "
-            "same rule."
+            "same rule. "
+            "Quoka: same way. It opens pages and searches and checks an ad's text against Quoka's "
+            "rules before laying it ready; tell the person what 'beanstandet' names. Asked to "
+            "read, publish, renew, delete, send or pay there: card quoka.grenzen first."
         ),
     )
     server.add_tool(

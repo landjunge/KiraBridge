@@ -144,6 +144,8 @@ In development, use `session_catalog` and `session_read` to identify a running T
 
 **Discord cards, accepted in private test versions, not released:** open Discord or a saved channel in Chrome, check a message and lay it ready on the clipboard, read the public service status. Discord forbids overlays and automated accounts, so KiraBridge neither reads messages nor sends; the person pastes and sends. Details: [Discord cards](docs/DISCORD.md) (in German).
 
+**Quoka cards, source only, not yet built or accepted in ChatGPT:** open a page, an ad or a search by section and town, check an ad's text for links and contact data and lay it ready, name costs and rules. KiraBridge reads nothing on Quoka and neither publishes, sends nor pays. Details: [Quoka cards](docs/QUOKA.md) (in German).
+
 **eBay cards, accepted in a private test build, not released:** open a page, an item or a filtered search, lay texts ready, remind the person of their limit before an auction ends, and practise an automatic bid on a made-up auction. eBay forbids AI bots, so KiraBridge reads nothing there and neither bids nor buys. Details: [eBay cards](docs/EBAY.md) (in German).
 
 **KiraBridge browser, source only, not built or installed yet:** a visible browser window of its own with codes on the controls, for Kleinanzeigen first: draft ads, fill in the form, manage your own ads, draft replies, rate hits from saved-search mails. Signing in and every publication remain a click by the person in the browser. Tested on a made-up practice site; the form and management pages of the real site are not yet accepted. Details: [KiraBridge browser](docs/BROWSER.md) (in German).
