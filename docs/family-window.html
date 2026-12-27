@@ -121,7 +121,7 @@ const artwork = {
   '4AllPass':['4allpass',33,38,190,180],
   TollGate:['tollgate',35,40,186,176],
   'Agent Authority':['agent-authority',14,23,219,211],
-  KirOS:['kiros',18,40,220,192]
+  KirOS:['kiros',27,62,202,169]
 };
 for (const [name] of products) {
   const [id,x,y,w,h] = artwork[name];
@@ -134,6 +134,13 @@ for (const [name] of products) {
   Object.assign(icon.style, {
     width:25600/w+'%',height:25600/h+'%',left:-100*x/w+'%',top:-100*y/h+'%'
   });
+  // The square SVG preserves its aspect ratio inside an img. Scale the
+  // square directly so its viewport matches the native raster crop.
+  if (id==='kiros') {
+    icon.style.height = 'auto';
+    icon.style.transformOrigin = 'top left';
+    icon.style.transform = 'scaleY('+(30*w/(32*h))+')';
+  }
   frame.append(icon);
   find('#icons').append(frame);
   choice(find('nav'),name,workspaces[name] && (() => { active=name; render(); }));

@@ -51,7 +51,7 @@ final class ProductHeaderView: NSStackView {
             if ids[index] == "kiros" {
                 // The KO lettering sits low inside the original frame. Sample only
                 // the interior and draw the standard border once below.
-                crop = NSRect(x: 18, y: 40, width: 220, height: 192)
+                crop = NSRect(x: 27, y: 62, width: 202, height: 169)
                 original = productHeaderResourceURL("KirOS", extension: "png").flatMap { NSImage(contentsOf: $0) }
                 original?.size = NSSize(width: 256, height: 256)
             } else if let asset = assets.first(where: { $0.appId == ids[index] }), asset.viewport.count == 4,
