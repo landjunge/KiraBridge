@@ -1,11 +1,22 @@
 name: Verify build source
 description: The checkout is exactly the event commit and states one version
+outputs:
+  threaddesk:
+    description: Exact validated ThreadDesk pin
+    value: ${{ steps.pins.outputs.threaddesk }}
+  kiros:
+    description: Exact validated KirOS pin
+    value: ${{ steps.pins.outputs.kiros }}
+  tollgate:
+    description: Exact validated TollGate pin
+    value: ${{ steps.pins.outputs.tollgate }}
 runs:
   using: composite
   steps:
-    - shell: bash
+    - id: pins
+      shell: bash
       run: |
         set -euo pipefail
         test "$(git rev-parse HEAD)" = "$GITHUB_SHA" || { echo "::error::Checkout differs from the event commit"; exit 1; }
         test -z "$(git status --porcelain --untracked-files=all)" || { echo "::error::Checkout is dirty"; exit 1; }
-        python3 -IB scripts/release_version.py check --commit HEAD
+        python3 -IB scripts/release_version.py check --commit HEAD --github-output "$GITHUB_OUTPUT"

@@ -79,7 +79,9 @@ def package(tmp_path, target, *, legacy=False):
     return artifacts
 
 
-LINUX_PIN = "69f51b85b1160f64aa6a5832b97d4b23942e0025"
+LINUX_PIN = json.loads(
+    (Path(__file__).resolve().parents[1] / "src/kirabridge/release-versions.json").read_text()
+)["repositories"]["KIROS"]
 
 
 def linux_metadata(inputs, version=VERSION):

@@ -34,13 +34,17 @@ jobs:
           version: '0.11.6'
       - run: uv sync --locked --dev
       - name: Fetch ThreadDesk, KirOS and TollGate Git objects (outside the work tree, which must stay clean)
+        env:
+          THREADDESK_PIN: ${{ steps.family.outputs.threaddesk }}
+          KIROS_PIN: ${{ steps.family.outputs.kiros }}
+          TOLLGATE_PIN: ${{ steps.family.outputs.tollgate }}
         run: |
           git clone --quiet --no-checkout https://github.com/landjunge/ThreadDesk.git "$RUNNER_TEMP/threaddesk"
-          test "$(git -C "$RUNNER_TEMP/threaddesk" rev-parse --verify 8dff7834882c0001090af88483895a35fb52b192^{commit})" = 8dff7834882c0001090af88483895a35fb52b192
+          test "$(git -C "$RUNNER_TEMP/threaddesk" rev-parse --verify "${THREADDESK_PIN}^{commit}")" = "$THREADDESK_PIN"
           git clone --quiet --no-checkout https://github.com/landjunge/KirOS.git "$RUNNER_TEMP/kiros"
-          test "$(git -C "$RUNNER_TEMP/kiros" rev-parse --verify 69f51b85b1160f64aa6a5832b97d4b23942e0025^{commit})" = 69f51b85b1160f64aa6a5832b97d4b23942e0025
+          test "$(git -C "$RUNNER_TEMP/kiros" rev-parse --verify "${KIROS_PIN}^{commit}")" = "$KIROS_PIN"
           git clone --quiet --no-checkout https://github.com/landjunge/TollGate.git "$RUNNER_TEMP/tollgate"
-          test "$(git -C "$RUNNER_TEMP/tollgate" rev-parse --verify 0e97da9cb41940a84c46a7e64c1e737e20aeeede^{commit})" = 0e97da9cb41940a84c46a7e64c1e737e20aeeede
+          test "$(git -C "$RUNNER_TEMP/tollgate" rev-parse --verify "${TOLLGATE_PIN}^{commit}")" = "$TOLLGATE_PIN"
       - name: Build package of this exact commit
         run: uv run python scripts/build_release.py --out dist/candidate --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros" --tollgate-repo "$RUNNER_TEMP/tollgate"
       - name: Verify checksums

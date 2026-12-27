@@ -57,20 +57,26 @@ jobs:
       - run: uv sync --locked --dev
       - name: Fetch ThreadDesk, KirOS and TollGate Git objects for the macOS package
         if: ${{ matrix.runner == 'macos-15' }}
+        env:
+          THREADDESK_PIN: ${{ steps.family.outputs.threaddesk }}
+          KIROS_PIN: ${{ steps.family.outputs.kiros }}
+          TOLLGATE_PIN: ${{ steps.family.outputs.tollgate }}
         run: |
           git clone --quiet --no-checkout https://github.com/landjunge/ThreadDesk.git "$RUNNER_TEMP/threaddesk"
-          test "$(git -C "$RUNNER_TEMP/threaddesk" rev-parse --verify 8dff7834882c0001090af88483895a35fb52b192^{commit})" = 8dff7834882c0001090af88483895a35fb52b192
+          test "$(git -C "$RUNNER_TEMP/threaddesk" rev-parse --verify "${THREADDESK_PIN}^{commit}")" = "$THREADDESK_PIN"
           git clone --quiet --no-checkout https://github.com/landjunge/KirOS.git "$RUNNER_TEMP/kiros"
-          test "$(git -C "$RUNNER_TEMP/kiros" rev-parse --verify 69f51b85b1160f64aa6a5832b97d4b23942e0025^{commit})" = 69f51b85b1160f64aa6a5832b97d4b23942e0025
+          test "$(git -C "$RUNNER_TEMP/kiros" rev-parse --verify "${KIROS_PIN}^{commit}")" = "$KIROS_PIN"
           git clone --quiet --no-checkout https://github.com/landjunge/TollGate.git "$RUNNER_TEMP/tollgate"
-          test "$(git -C "$RUNNER_TEMP/tollgate" rev-parse --verify 0e97da9cb41940a84c46a7e64c1e737e20aeeede^{commit})" = 0e97da9cb41940a84c46a7e64c1e737e20aeeede
+          test "$(git -C "$RUNNER_TEMP/tollgate" rev-parse --verify "${TOLLGATE_PIN}^{commit}")" = "$TOLLGATE_PIN"
       - name: Build macOS candidate
         if: ${{ matrix.runner == 'macos-15' }}
         run: uv run python scripts/build_release.py --out dist/candidate --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros" --tollgate-repo "$RUNNER_TEMP/tollgate"
       - name: Fetch KirOS and package the headless Linux CLI
+        env:
+          KIROS_PIN: ${{ steps.family.outputs.kiros }}
         run: |
           git clone --quiet --no-checkout https://github.com/landjunge/KirOS.git "$TMPDIR/kiros"
-          test "$(git -C "$TMPDIR/kiros" rev-parse --verify 69f51b85b1160f64aa6a5832b97d4b23942e0025^{commit})" = 69f51b85b1160f64aa6a5832b97d4b23942e0025
+          test "$(git -C "$TMPDIR/kiros" rev-parse --verify "${KIROS_PIN}^{commit}")" = "$KIROS_PIN"
           uv run python scripts/build_release.py --target linux-server --out dist/candidate --kiros-repo "$TMPDIR/kiros"
         if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
       - name: Smoke Linux package in non-root Ubuntu 24.04 userland

@@ -71,6 +71,8 @@ The buttons link to published installers from the latest eligible desktop releas
 
 **Development after RC101** · Open Overview → ChatGPT → Check return channel for [shared browser and desktop setup and repair](docs/CHATGPT-RETURN.md) (German). Confirm delivery using the receipt and code in the chosen chat. [Verification notes](docs/ui/rc101-followup/README.md) also cover agent status, tmux, terminal colors and the three Finder folders in the File menu. These changes are not in the published downloads.
 
+**RC102 candidate source:** combines the verified Family Showbox/story and private MarketRadar handoff work, and pins the reviewed ThreadDesk, KirOS and TollGate sources. The Intel macOS artifact and live acceptance are not yet confirmed. [RC102 notes](docs/RELEASE-0.8.0rc102.md).
+
 The [updated card search](docs/APP-CARDS.md) (German, development version) routes questions about active agents, ThreadDesk and TollGate directly to the relevant tools. It identifies missing marketplace cards by name.
 
 <!-- family-discovery-v1 -->

@@ -71,6 +71,8 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 
 **Entwicklungsstand nach RC101** · Unter Übersicht → ChatGPT → Rückkanal prüfen teilen Browser und Desktop eine [Einrichtung mit Reparaturhilfe](docs/CHATGPT-RETURN.md). Erst die Quittung und der Code im gewählten Chat bestätigen den Empfang. Die [Prüfung der Korrekturen](docs/ui/rc101-followup/README.md) umfasst auch Agentenstatus, tmux, Terminalfarben und die drei Finder-Ordner unter Datei. Die Änderungen sind noch in keinem Download enthalten.
 
+**RC102-Kandidatenquellstand:** verbindet die geprüften Family-Showbox-/Story-Änderungen und den privaten MarketRadar-Kanal mit den festgelegten ThreadDesk-, KirOS- und TollGate-Quellen. Intel-macOS-Artefakt und Live-Abnahme noch nicht bestätigt. [RC102-Hinweise](docs/RELEASE-0.8.0rc102.md).
+
 Die [überarbeitete Kartensuche](docs/APP-CARDS.md) im Entwicklungsstand führt Fragen zu aktiven Agenten, ThreadDesk und TollGate direkt zur passenden Funktion. Fehlende Marktplatzkarten nennt sie einzeln.
 
 <!-- family-discovery-v1 -->
