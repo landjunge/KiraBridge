@@ -49,8 +49,9 @@ final class ProductHeaderView: NSStackView {
             var crop = NSRect.zero
             var original: NSImage?
             if ids[index] == "kiros" {
-                // Outer frame of the packaged 256 px KirOS artwork.
-                crop = NSRect(x: 8, y: 14, width: 240, height: 228)
+                // The KO lettering sits low inside the original frame. Sample only
+                // the interior and draw the standard border once below.
+                crop = NSRect(x: 18, y: 40, width: 220, height: 192)
                 original = productHeaderResourceURL("KirOS", extension: "png").flatMap { NSImage(contentsOf: $0) }
                 original?.size = NSSize(width: 256, height: 256)
             } else if let asset = assets.first(where: { $0.appId == ids[index] }), asset.viewport.count == 4,

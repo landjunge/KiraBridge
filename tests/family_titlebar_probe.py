@@ -104,6 +104,7 @@ do {
     }
     let icons = header.products.arrangedSubviews.compactMap { $0 as? FamilyInstallIcon }
     precondition(icons.count == 6)
+    precondition(icons.allSatisfy { $0.image?.size == NSSize(width: 32, height: 30) })
     let empty = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     header.products.refreshInstallations(applications: empty)
     let artwork = icons.map { $0.image }
