@@ -1839,13 +1839,164 @@ def threaddesk_config(text, values):
     return result
 
 
-def write_config(args, text):
-    atomic(args.config, text, args.config.stat().st_mode & 0o777, exact_mode=True)
+def _family_registry_snapshot(release, config):
+    """Use the verified release's actual registry locator and policy/path guards."""
+    if sys.platform != "darwin":
+        return None
+    code = (
+        "import json,sys;"
+        "from kirabridge.family_windows import installer_registry_snapshot;"
+        "print(json.dumps(installer_registry_snapshot(sys.argv[1])))"
+    )
+    return json.loads(
+        run([python(release), "-I", "-B", "-c", code, config], capture=True, timeout=15)
+    )
 
 
-def restore_threaddesk_config(args, plan):
+def _family_registry_path(release):
+    code = (
+        "import json;from kirabridge.paths import family_windows_file;"
+        "print(json.dumps(str(family_windows_file())))"
+    )
+    return Path(json.loads(run([python(release), "-I", "-B", "-c", code], capture=True, timeout=5)))
+
+
+def _family_registry_bytes(path):
+    validate_destination(path, private=True)
+    if not path.is_absolute() or path.resolve(strict=True) != path:
+        raise ValueError("Noncanonical family registry")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        before = os.fstat(fd)
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or before.st_uid != os.getuid()
+            or stat.S_IMODE(before.st_mode) != 0o600
+            or before.st_size > 65536
+        ):
+            raise ValueError("Invalid owner family registry")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            raw = stream.read(before.st_size + 1)
+        after = os.fstat(fd)
+        current = path.lstat()
+        if (
+            (current.st_dev, current.st_ino) != (after.st_dev, after.st_ino)
+            or len(raw) != before.st_size
+            or (before.st_dev, before.st_ino, before.st_mtime_ns, before.st_ctime_ns)
+            != (after.st_dev, after.st_ino, after.st_mtime_ns, after.st_ctime_ns)
+            or before.st_mode != after.st_mode
+            or before.st_uid != after.st_uid
+        ):
+            raise ValueError("Family registry changed while reading")
+        return raw, (after.st_dev, after.st_ino)
+    finally:
+        os.close(fd)
+
+
+def _family_refresh_warning():
+    report(
+        "warn",
+        "Family-Fensterregistrierung nicht automatisch aktualisiert",
+        detail="Unverändert; Eigentümer muss die Registrierung prüfen und erneut freigeben",
+        hint="kirabridge --principal local family registration (disabled template)",
+    )
+
+
+def _family_policy_neutral(before, after):
+    """Only the installer's exact two-value ThreadDesk rewrite is policy-neutral."""
+    try:
+        new_values = tomllib.loads(after.decode())["threaddesk"]
+        expected = threaddesk_config(before.decode(), {key: new_values[key] for key in TD_KEYS})
+        return expected is not None and expected.encode() == after
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+def _family_rebind_plan(args, release, backup, before, after):
+    if before == after:
+        return None
+    try:
+        captured = _family_registry_snapshot(release, args.config)
+        if captured is None:
+            return None
+        path = Path(captured["path"])
+        raw, identity = _family_registry_bytes(path)
+        prior_sha = hashlib.sha256(before).hexdigest()
+        if (
+            args.config.read_bytes() != before
+            or captured["sha256"] != hashlib.sha256(raw).hexdigest()
+            or captured["policy_sha256"] != prior_sha
+        ):
+            raise ValueError("Family registry or policy changed")
+        value = json.loads(raw)
+        if value["policy"]["sha256"] != prior_sha or value.get("enabled") is not True:
+            raise ValueError("Family registry was not admitted")
+        value["policy"]["sha256"] = hashlib.sha256(after).hexdigest()
+        updated = (json.dumps(value, indent=2) + "\n").encode()
+        # Save the exact private owner bytes before any write, even on a rollback.
+        saved = backup / ("family-windows.before-" + captured["sha256"] + ".json")
+        if saved.exists():
+            if _family_registry_bytes(saved)[0] != raw:
+                raise ValueError("Family registry backup mismatch")
+        else:
+            atomic(saved, raw, 0o600, exact_mode=True, no_replace=True)
+        return path, raw, identity, updated
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        _family_refresh_warning()
+        return None
+
+
+def write_config(args, text, *, release=None, backup=None, expected_before=None):
+    before = args.config.read_bytes()
+    after = text.encode() if isinstance(text, str) else text
+    if expected_before is not None and before != expected_before:
+        raise RuntimeError("Configuration changed during preparation; no switch")
+    if release is not None and backup is not None and not _family_policy_neutral(before, after):
+        raise RuntimeError("Installer may only rewrite the two recorded ThreadDesk values")
+    plan = (
+        _family_rebind_plan(args, release, backup, before, after)
+        if release is not None and backup is not None
+        else None
+    )
+
+    def check_config(expected):
+        if args.config.read_bytes() != expected:
+            raise RuntimeError("Configuration changed during write; preserve and review")
+
+    atomic(
+        args.config,
+        after,
+        args.config.stat().st_mode & 0o777,
+        exact_mode=True,
+        before_replace=lambda: check_config(before),
+    )
+    if plan is not None:
+        path, raw, identity, updated = plan
+
+        def check_binding():
+            check_config(after)
+            if _family_registry_path(release) != path or _family_registry_bytes(path) != (
+                raw,
+                identity,
+            ):
+                raise ValueError("Family registry changed; preserve and review")
+
+        try:
+            atomic(path, updated, 0o600, exact_mode=True, before_replace=check_binding)
+            if _family_registry_bytes(path)[0] != updated:
+                raise ValueError("Family registry readback failed")
+            check_config(after)
+            report("ok", "Family-Fensterregistrierung aktualisiert", detail="Nur Policy-Prüfsumme")
+        except (OSError, RuntimeError, ValueError, TypeError, subprocess.SubprocessError):
+            # A registry race or interruption is not permission to repair an unknown
+            # policy. Leave it untouched where possible; native admission still fails closed.
+            _family_refresh_warning()
+
+
+def restore_threaddesk_config(args, plan, *, release=None, backup=None):
     """Rollback: put back the two recorded values unless someone changed them since."""
-    text = args.config.read_text()
+    before = args.config.read_bytes()
+    text = before.decode()
     section = tomllib.loads(text).get("threaddesk") or {}
     now = {key: section.get(key) for key in plan["previous"]}
     if now == plan["previous"]:
@@ -1860,7 +2011,7 @@ def restore_threaddesk_config(args, plan):
     restored = threaddesk_config(text, plan["previous"])
     if restored is None:
         raise RuntimeError("Cannot restore ThreadDesk configuration; recovery retained")
-    write_config(args, restored)
+    write_config(args, restored, release=release, backup=backup, expected_before=before)
 
 
 def ensure_macos_family_folder(release):
@@ -4218,7 +4369,13 @@ def activate(args, release):
                     atomic(args.plist, plistlib.dumps(plist))
                 if threaddesk_plan:
                     # Bundled library and this release's Python; only these two values change.
-                    write_config(args, config_after)
+                    write_config(
+                        args,
+                        config_after,
+                        release=release,
+                        backup=backup,
+                        expected_before=config_before,
+                    )
                 before["installed_wrapper_sha256"] = sha(args.launcher)
                 if args.service != "none":
                     before["installed_plist_sha256"] = sha(args.plist)
@@ -4561,7 +4718,12 @@ def rollback(args, *, _compensating=False):
                 else:
                     path.unlink(missing_ok=True)
             if active.get("threaddesk_config"):
-                restore_threaddesk_config(args, active["threaddesk_config"])
+                restore_threaddesk_config(
+                    args,
+                    active["threaddesk_config"],
+                    release=Path(active["release"]),
+                    backup=backup,
+                )
             active["rollback_core_restored"] = True
             active["restored_installed_wrapper_sha256"] = (
                 sha(args.launcher) if args.launcher.exists() else None

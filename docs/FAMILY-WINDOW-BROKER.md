@@ -63,6 +63,36 @@ requires the same approved policy bytes and registration before **each** effect.
 Policy/registry changes invalidate admission rather than retaining stale grants.
 No OS permission request or chmod of an existing policy/app is performed.
 
+### Installer and owner refresh
+
+A normal bundle update (or its rollback) may rewrite precisely the existing
+`[threaddesk]` `source_root` and `command` strings to the pinned runtime.
+That rewrite is checked against the exact old and new TOML. Before writing,
+the installer asks the verified release for a read-only snapshot of the
+**already valid, enabled** owner registry. This checks the old policy hash,
+principal, all automatic grants, the exact installed bundles, and all registered
+path scopes. The existing private registry bytes are backed up in the
+transaction's private backup directory. After the approved rewrite the
+installer may replace only the registry's `policy.sha256`, provided the
+config and original registry still match the proof. No app, principal,
+operation, root, permission, capability, or enabled-state changes are admitted.
+Missing, stale, disabled, malformed, unsafe or concurrently changed registries
+are not auto-enabled or rebound. A crash between writes fails closed.
+
+If the registry was already out of date, the previous policy cannot be
+proven from its hash alone. The owner must explicitly review and re-register:
+run `kirabridge --config /absolute/operator/config.toml --principal local family registration`
+(add `--app PRODUCT=/exact/path.app` for each already selected installation if
+needed, including KirOS). This prints a **disabled** template with the current
+policy hash. Compare the principal, three operations, roots/capabilities in the
+policy, exact bundle paths/IDs and optional KirOS entry with the approved setup.
+Only after owner approval, preserve the old registry as a private backup and
+replace the operator registry atomically with the reviewed template using
+`enabled: true`, mode 0600. Do not copy a new hash into an otherwise unreviewed
+registry. A read-only `family path-check TARGET` can verify each registered
+path before a native switch is tried.
+
+
 Registration also preserves `apps.launch`'s existing `PathScope.directory` gate:
 the registered target must be inside the principal's **roots**, with the existing
 `state_exclusions` applied. Empty/unrelated roots, read-roots alone, excluded

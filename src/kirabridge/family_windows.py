@@ -192,6 +192,67 @@ def validate_registry(value, expected_policy):
             raise BridgeError("family_registry_invalid", "Invalid fixed product registration")
 
 
+def installer_registry_snapshot(config_path: str) -> dict | None:
+    """Read-only proof for the installer, never a registration/grant creator.
+
+    Only an already enabled, exact, fully valid owner registry may be rebound
+    by a proven installer-owned, policy-neutral config edit. The caller must
+    preserve the registry bytes and recheck this hash before replacing them.
+    A previously stale registry cannot establish this proof.
+    """
+    path = registry_path()
+    try:
+        raw, info = _private_file(path, 65536)
+    except FileNotFoundError:
+        return None
+    if (
+        path.resolve(strict=True) != path
+        or info.st_uid != os.getuid()
+        or stat.S_IMODE(info.st_mode) != 0o600
+    ):
+        raise BridgeError("family_registry_invalid", "Registration must be owner-only")
+    config = load_config(config_path)
+    snapshot = policy_snapshot(config, "local")
+    _, policy_info = _private_file(Path(snapshot["path"]), 2 * 1024 * 1024)
+    if policy_info.st_uid != os.getuid() or policy_info.st_mode & 0o077:
+        raise BridgeError("family_policy_required", "Owner-only policy is required for rebinding")
+
+    def unique_pairs(pairs):
+        value = {}
+        for key, item in pairs:
+            if key in value:
+                raise ValueError("Duplicate registration field")
+            value[key] = item
+        return value
+
+    registry = json.loads(raw, object_pairs_hook=unique_pairs)
+    validate_registry(registry, snapshot)
+    paths = [entry["path"] for entry in registry["apps"].values()]
+    if len(set(paths)) != len(paths):
+        raise BridgeError("family_registry_invalid", "Registered paths must be distinct")
+    digest = hashlib.sha256(raw).hexdigest()
+    for target, entry in registry["apps"].items():
+        if not _installed_bundle(Path(entry["path"]), entry["bundle_id"]):
+            raise BridgeError(
+                "family_registry_invalid", "Registered bundle is not exactly installed"
+            )
+        proof = authorize_registered_path(config, "local", registry, target)
+        if proof["registry_sha256"] != digest or proof["policy_sha256"] != snapshot["sha256"]:
+            raise BridgeError("family_policy_changed", "Registration changed during snapshot")
+    current = load_config(config_path)
+    current_raw, current_info = _private_file(path, 65536)
+    if (
+        registry_path() != path
+        or current_raw != raw
+        or (current_info.st_dev, current_info.st_ino) != (info.st_dev, info.st_ino)
+        or stat.S_IMODE(current_info.st_mode) != 0o600
+        or current_info.st_uid != os.getuid()
+        or policy_snapshot(current, "local") != snapshot
+    ):
+        raise BridgeError("family_policy_changed", "Registration changed during snapshot")
+    return {"path": str(path), "sha256": digest, "policy_sha256": snapshot["sha256"]}
+
+
 def authorize_registered_path(config, principal: str, registry: dict, target: str) -> dict:
     """Exactly Bridge.apps.launch's directory gate, including state exclusions.
 
