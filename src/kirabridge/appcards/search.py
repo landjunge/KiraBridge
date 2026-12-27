@@ -27,6 +27,9 @@ WEIGHTS = {
     "description": 2,
     "parameters": 1,
 }
+# Only conversational framing may be absent from a partial read match. Never
+# drop a requested app, object or operation just because no card mentions it.
+_REQUEST_WORDS = frozenset("bitte mir zeig zeige kannst du please me can you could".split())
 PATH_APPS = ("com.apple.finder", "com.apple.systemevents")
 
 _lock = threading.Lock()
@@ -52,7 +55,10 @@ def _nouns(table: dict) -> frozenset:
 def query_words(text: str) -> list[str]:
     """Search words: without fillers, "Dateigröße" as "datei" and "groesse"."""
     things, properties = _nouns(words.THINGS), _nouns(words.PROPERTIES)
-    found = [t for t in tokens(text) if t not in words.FILLERS] or tokens(text)
+    raw = tokens(text)
+    found = [t for t in raw if t not in words.FILLERS] or raw
+    if "wie" in raw and "gross" in found:
+        found = ["groesse" if token == "gross" else token for token in found]
     result = []
     for token in found:
         parts = next(
@@ -234,25 +240,27 @@ class Documents(list):
         totals = {}
         for token, synonyms in terms:
             best = {}
-            for word, hits in self.postings.items():
-                if word == token:
-                    factor = 1.5
-                elif token in word if len(token) >= 4 else word.startswith(token):
-                    factor = 1.0
-                elif word in synonyms:
-                    factor = 0.6
-                else:
-                    continue
-                for number, field in hits:
+            # Whole words only: "arbeiten" is not "bearbeiten", nor "app" "apple".
+            for word in synonyms | {token}:
+                factor = 1.5 if word == token else 0.6
+                for number, field in self.postings.get(word, ()):
                     candidate = (WEIGHTS[field] * factor, -FIELD_ORDER[field], field)
                     if number not in best or candidate > best[number]:
                         best[number] = candidate
             for number, (value, _, field) in best.items():
-                total, count, why = totals.setdefault(number, (0.0, 0, set()))
+                total, matched, why = totals.setdefault(number, (0.0, set(), set()))
+                matched.add(token)
                 why.add(field)
-                totals[number] = total + value, count + 1, why
-        for number, (total, count, why) in totals.items():
-            yield self[number], total, count, sorted(why)
+                totals[number] = total + value, matched, why
+        required = {token for token, _ in terms} - _REQUEST_WORDS
+        for number, (total, matched, why) in totals.items():
+            doc = self[number]
+            if len(matched) == len(terms) or (
+                doc["action"].get("effect", "read") == "read"
+                and len(required) >= 2
+                and required <= matched
+            ):
+                yield doc, total, len(matched), sorted(why)
 
 
 FIELD_ORDER = {name: i for i, name in enumerate(WEIGHTS)}
@@ -283,7 +291,11 @@ def find(
 ) -> dict:
     cards = index(root)
     language = "en" if language == "en" else "de"
-    wanted = query_words(query)
+    wanted = dict.fromkeys(query_words(query))
+    # "Ermitteln" asks to read a property, even when absent from the title.
+    read_property = "ermitteln" in wanted and len(wanted) > 1
+    if read_property:
+        del wanted["ermitteln"]
     chosen = fold(app) if app else ""
     cards = [
         (item, docs)
@@ -307,6 +319,8 @@ def find(
     for item, docs in cards:
         candidates = docs.scores(terms) if terms else ((d, 0.0, 0, []) for d in docs)
         for doc, total, matched, why in candidates:
+            if read_property and doc["action"].get("effect", "read") != "read":
+                continue
             if effect and doc["action"].get("effect", "read") != effect:
                 continue
             if not wanted or matched:

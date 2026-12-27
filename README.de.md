@@ -71,6 +71,8 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 
 **Entwicklungsstand nach RC101** · Unter Übersicht → ChatGPT → Rückkanal prüfen teilen Browser und Desktop eine [Einrichtung mit Reparaturhilfe](docs/CHATGPT-RETURN.md). Erst die Quittung und der Code im gewählten Chat bestätigen den Empfang. Die [Prüfung der Korrekturen](docs/ui/rc101-followup/README.md) umfasst auch Agentenstatus, tmux, Terminalfarben und die drei Finder-Ordner unter Datei. Die Änderungen sind noch in keinem Download enthalten.
 
+Die [überarbeitete Kartensuche](docs/APP-CARDS.md) im Entwicklungsstand führt Fragen zu aktiven Agenten, ThreadDesk und TollGate direkt zur passenden Funktion. Fehlende Marktplatzkarten nennt sie einzeln.
+
 <!-- family-discovery-v1 -->
 ## Die KiraBridge Family
 

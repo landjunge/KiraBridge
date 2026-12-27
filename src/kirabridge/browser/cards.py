@@ -234,6 +234,10 @@ def notification(title: str, text: str) -> bool:
     suche="der Wunsch in eigenen Worten, z. B. 'Hat mir jemand geschrieben?'; leer = alle",
 )
 async def cards_list(desk, suche=""):
+    from .site_selection import grouped
+
+    if suche and (group := grouped(suche, CARDS, described)) is not None:
+        return group
     plain = fold(suche).split()
     named = [n for n, c in CARDS.items() if all(w in fold(n + " " + c["titel"]) for w in plain)]
     if not plain:
