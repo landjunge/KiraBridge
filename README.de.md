@@ -305,6 +305,8 @@ Du musst nicht jedes Terminal selbst bedienen und jeden Arbeitsauftrag einzeln w
 
 ## ThreadDesk – Aus Gesprächen entsteht Wissen
 
+Bei einem bestätigten [Versionskonflikt in ThreadDesk](docs/THREADDESK-OPERATIONS-RELIABILITY.md) meldet die Entwicklungsversion die erwartete und die aktuelle Revision. Eine Verschiebung in den Papierkorb wird durch erneutes Lesen überprüft. Bei unklarem Ausgang wiederholt KiraBridge die Aktion nicht automatisch.
+
 Eine gute Idee sollte nicht irgendwo in einem Chatverlauf verloren gehen. Mit [ThreadDesk](https://github.com/landjunge/ThreadDesk) erhält KiraBridge eine gemeinsame Wissens- und Projektumgebung.
 
 Während du mit ChatGPT sprichst, kannst du:
