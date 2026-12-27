@@ -37,6 +37,8 @@ Anmelden, senden, veröffentlichen, generieren, kaufen, löschen und Einstellung
 der Mensch. Links zum An- und Abmelden, Bezahlen, Löschen und Freigeben von Zugängen öffnet keine
 Karte.
 
+Die Suche nach einer Funktion findet diese Websites nur, wenn der Auftrag ihren Namen nennt.
+
 ## Aufbau
 
 Je Website eine Datei in `src/kirabridge/browser/links/`; `linked.py` macht daraus die Karten. Eine
