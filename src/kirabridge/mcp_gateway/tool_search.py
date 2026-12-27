@@ -3,7 +3,8 @@
 from kirabridge.appcards.search import tokens
 from kirabridge.appcards.words import FILLERS
 from kirabridge.bridge_core.models import BridgeError
-from kirabridge.browser.finding import named
+from kirabridge.browser.finding import selection
+from kirabridge.mcp_gateway.search_intent import card_app, focused
 
 ALIASES = {
     "tool_search": "werkzeug werkzeuge suchen finden tools search",
@@ -39,7 +40,9 @@ DIRECT = {
 }
 
 
-def matches(query, rows, security, principal, server, native_host, limit):
+def matches(
+    query, rows, security, principal, server, native_host, limit, *, dynamic=False, language="de"
+):
     raw = set(tokens(query))
     wanted = (
         raw - FILLERS - {"und", "and", "wurde", "was", "warum", "why", "bitte", "please"} or raw
@@ -55,6 +58,11 @@ def matches(query, rows, security, principal, server, native_host, limit):
             return False
 
     can_read = allowed("task.read")
+    if card_app(query):
+        return [], False
+    specific = focused(query, rows, allowed, server, dynamic=dynamic, language=language)
+    if specific is not None:
+        return specific[:limit], True
     if can_read:
         for tool in ("task_get", "task_events", "task_list", "task_diagnose"):
             options[tool] = {"effect": "read", "route": {"tool": tool}}
@@ -101,6 +109,8 @@ def matches(query, rows, security, principal, server, native_host, limit):
         exact = query.strip().lower() == name or (not generic and query.strip().lower() == tool)
         if not hits or (not exact and len(hits) * 2 < len(wanted)):
             continue
+        if row.get("effect") != "read" and not exact and hits != wanted:
+            continue
         entry = {**row, "route": route, "matched_terms": len(hits)}
         if name in rows or name in ("task.observe", "terminal.output"):
             entry["operation"] = name
@@ -126,7 +136,9 @@ def matches(query, rows, security, principal, server, native_host, limit):
         found.append(((exact, len(hits), len(hits & names)), entry))
     found.sort(key=lambda pair: pair[0], reverse=True)
     # A named website has cards of its own; no other tool may be tried on it first.
-    if can_read and "browser.card" in rows and named(query):
+    if selection(query)[0]:
+        if not can_read or "browser.card" not in rows:
+            return [], True
         entry = {
             **rows["browser.card"],
             "operation": "browser.card",

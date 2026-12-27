@@ -179,3 +179,52 @@ def test_companion_replaced_same_length_and_mtime(tmp_path, monkeypatch):
     new.replace(path)
     assert not search.find(store, "wegwerfen")["results"]
     assert search.find(store, "neueswort")["results"]
+
+
+def test_catalog_requires_requested_product_and_whole_words(tmp_path, monkeypatch):
+    cards = []
+    for app, title, effect in [
+        ("Photos", "Bild bearbeiten", "write"),
+        ("Logic Pro", "Projekt öffnen", "read"),
+        ("System Events", "Status anzeigen Modelle", "read"),
+        ("Finder", "Datei Größe lesen", "read"),
+    ]:
+        app_id = "com.apple." + app.lower().replace(" ", "")
+        card = {"app": {"name": app, "id": app_id}, "id": "macos." + app_id}
+        action = {
+            "id": "example",
+            "title": title,
+            "effect": effect,
+            "routes": [{"kind": "adapter"}],
+            "params": {},
+        }
+        docs = search.Documents([search.document(card, action, {})])
+        cards.append(({"card": card}, docs))
+    monkeypatch.setattr(search, "index", lambda root: cards)
+
+    def find(query):
+        return search.find(tmp_path, query, catalog_only=True)
+
+    for query in (
+        "Welche Agenten arbeiten gerade?",
+        "arbeiten",
+        "app",
+        "Öffne die 4AllPass App-Karte",
+        "ThreadDesk Status anzeigen",
+        "TollGate Modelle anzeigen",
+        "UnbekanntesProdukt Projekt öffnen",
+        "Finder Größe löschen",
+        "Zeige mir Bild bearbeiten",
+        "Bitte Datei Datei",
+    ):
+        result = find(query)
+        assert not result["results"] and not result["partial_match"], query
+    assert find("Bild bearbeiten")["results"][0]["effect"] == "write"
+    assert find("Projekt öffnen")["results"][0]["app"] == "Logic Pro"
+    for query in ("Dateigröße im Finder", "Wie groß ist die Datei im Finder?", "Finder file size"):
+        result = find(query)
+        assert not result["partial_match"] and result["total"] == 1
+        assert result["results"][0]["app"] == "Finder"
+    partial = find("Zeige mir die Dateigröße im Finder")
+    assert partial["partial_match"] and partial["total"] == 1
+    assert partial["results"][0]["app"] == "Finder"

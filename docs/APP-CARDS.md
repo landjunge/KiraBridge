@@ -237,3 +237,28 @@ Projektdatei nicht, ob beliebige Dateien existieren.
 
 Geprüft mit synthetischen Projekten und dem Leser aus App Atlas `01c8d0f`; an einem echten
 Projekt ist die Karte über KiraBridge noch nicht abgenommen.
+
+## Natürliche Anfragen in ChatGPT und Kira (Entwicklungsstand nach RC101)
+
+Die Suche zeigt erlaubte Funktionen und ihre Eingaben. Sie öffnet keine App und führt keine Aktion aus.
+
+| Anfrage | Passende Funktion |
+| --- | --- |
+| Welche Agenten arbeiten gerade? | `agent_status` für Aufträge und Terminals. Bei fehlendem Terminalzugriff bleibt die Aktivität unbekannt. |
+| Öffne die 4AllPass App-Karte | Im Katalog gezielt nach 4AllPass suchen. Fehlt die Karte, meldet die Suche das ausdrücklich. |
+| Was steht in ThreadDesk an? | `list_threads` für die Übersicht |
+| ThreadDesk Thread lesen | `get_thread` mit der Thread-ID in `id` |
+| ThreadDesk Arbeitsauftrag finden | `search_all` mit dem Suchwort in `query` |
+| Welche Modelle und Preise gibt es in TollGate? | `agent_inventory` mit `catalog_provider` je Anbieter. Bei leeren Modelllisten bleiben Preise unbekannt. |
+| Wie hoch ist das Budget in TollGate? | `tollgate.budget.status` |
+| Wie groß ist die Datei im Finder? | `get.file.size` mit dem Dateiobjekt in `object` |
+| Suche bei eBay, Quoka, Reverb, AliExpress und Alibaba | Je vorhandener Website eine Suchfunktion. Fehlende Karten stehen unter `nicht_verfuegbar`. Ohne Suchabsicht stehen die Funktionen je Website zur Wahl. |
+
+Bei automatischer Lesefreigabe enthält ein App-Treffer die fertige Route für die Beschreibung.
+Beispiel für die Eingabe von `read_query` im Finder, ohne Zugriff auf eine Datei.
+
+```json
+{"query":{"operation":"appcard.describe","arguments":{"card_id":"macos.com.apple.finder","action_id":"get.file.size","language":"de"}}}
+```
+
+Der Katalogeintrag allein belegt weder die Installation einer App noch eine erfolgreiche Ausführung.

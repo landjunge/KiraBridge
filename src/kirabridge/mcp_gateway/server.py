@@ -1425,6 +1425,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         Try Terminal Agent Prompt senden, Auftrag Rückmeldung Status, Finder Dateigröße.
         Routes are templates. No execution, target probing or app availability check.
         """
+        from kirabridge.mcp_gateway.search_intent import card_app
         from kirabridge.mcp_gateway.tool_search import matches
 
         if not query.strip() or len(query) > 200 or not 1 <= limit <= 10:
@@ -1446,16 +1447,20 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             server,
             bridge.macos.host_platform == "darwin",
             limit,
+            dynamic=bridge.config.threaddesk.dynamic_read_proxy
+            or bridge.config.threaddesk.dynamic_tool_proxy,
+            language=language,
         )
         result = {"results": hits, "discovery": catalog["discovery"]}
         if not complete and rows.get("appcard.find", {}).get("permission_decision", {}).get(
             "automatic"
         ):
+            app = card_app(query)
             cards = await read_query(
                 {
                     "operation": "appcard.find",
                     "arguments": {
-                        "query": query,
+                        **({"app": app} if app else {"query": query}),
                         "limit": limit,
                         "language": language,
                         "catalog_only": True,
@@ -1468,9 +1473,35 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             data = cards.get("result", cards)
             result["partial_match"] = data.get("partial_match", False)
             app_hits = data["results"]
+            if app:
+                app_hits = [c for c in app_hits if c["app"].casefold() == app.casefold()]
+            if app and not app_hits:
+                result["unavailable"] = {
+                    "app": app,
+                    "reason": "no_matching_card",
+                    "help": (
+                        f"Keine Karte für {app} im Katalog. Keine andere App verwenden."
+                        if language == "de"
+                        else f"No card for {app} in this catalog. Do not substitute another app."
+                    ),
+                }
             for card in app_hits:
                 if "appcard.describe" in rows:
                     card["next_operation"] = "appcard.describe"
+                    if rows["appcard.describe"]["permission_decision"]["automatic"]:
+                        card["route"] = {
+                            "tool": "read_query",
+                            "arguments": {
+                                "query": {
+                                    "operation": "appcard.describe",
+                                    "arguments": {
+                                        "card_id": card["card_id"],
+                                        "action_id": card["action_id"],
+                                        "language": language,
+                                    },
+                                }
+                            },
+                        }
             result["results"] = (
                 (hits + app_hits) if data.get("partial_match") and hits else (app_hits + hits)
             )[:limit]

@@ -82,6 +82,8 @@ def named(request: str) -> list[dict]:
 def find(request: str, offered: list[dict] | None = None, most: int = 3) -> list[dict]:
     """The functions that fit, best first. Empty when no word of the request is known."""
     offered = functions() if offered is None else offered
+    if excludes_web(request, offered):
+        return []
     asked = list(dict.fromkeys(words(request)))
     # Who names a website means that one. Its name says nothing about the function.
     names = {w: f["website"] for f in offered for w in called(f)}
@@ -102,6 +104,8 @@ def menu(request: str = "") -> list[dict]:
     """Every website once with its functions, for a person to look through; with a request only
     what fits it, whatever heading it stands under."""
     offered = functions()
+    if excludes_web(request, offered):
+        return []
     if request.strip():
         asked = [w for w in dict.fromkeys(words(request))]
         names = {w for f in offered for w in called(f)}
@@ -137,3 +141,43 @@ def ranked(request: str, asked: list[str], offered: list[dict], most: int) -> li
         return []
     order = sorted(range(len(offered)), key=lambda i: -scores[i])
     return [offered[i] for i in order[:most] if scores[i] >= best * 0.5]
+
+
+# These names also occur in requests on installations predating the site packs.
+# Only loaded Atlas entries supply functions. Never manufacture a card from a name.
+_MARKETS = {"ebay", "quoka", "reverb", "aliexpress", "alibaba"}
+
+
+def selection(request):
+    by_name = {name: name for name in _MARKETS}
+    for entry in functions():
+        for word in called(entry):
+            by_name[word] = entry["website"]
+    sites = {}
+    rest = []
+    for word in words(request):
+        if word in by_name:
+            sites.setdefault(by_name[word], None)
+        else:
+            rest.append(word)
+    if len(sites) > 1:
+        sites.pop("angebote", None)
+    return list(sites), rest
+
+
+def excludes_web(request, offered):
+    asked = set(words(request))
+    if asked & {"threaddesk", "4allpass", "tollgate", "finder", "appkarte"}:
+        return True
+    if asked & {"agenten", "agents", "einzelworker", "worker", "agent"} and asked & {
+        "arbeiten",
+        "arbeitet",
+        "working",
+        "aktiv",
+        "active",
+        "laufen",
+        "status",
+    }:
+        return True
+    markets = asked & _MARKETS
+    return bool(markets and not any(f["website"] in markets for f in offered))
