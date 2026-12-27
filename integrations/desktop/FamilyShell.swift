@@ -1,5 +1,6 @@
 // Shared native shell for KiraBridge and KirOS.
 import AppKit
+import CoreImage
 import WebKit
 
 enum FamilyHostProduct {
@@ -49,6 +50,22 @@ final class ProductHeaderView: NSStackView {
         "kiros": (NSRect(x: 29, y: 73, width: 197, height: 158), "50e18f")
     ]
 
+    // Map the G's source orange (#eea258) to the brand frame (#e77745).
+    // Weight the correction by red minus blue so the white T, neutral mesh
+    // and antialiased edges keep their original luminance on neutral pixels.
+    private static func tollGateArtwork(_ image: NSImage) -> NSImage {
+        guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return image }
+        let corrected = CIImage(cgImage: source).applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: 143/150, y: 0, z: 7/150, w: 0),
+            "inputGVector": CIVector(x: -43/150, y: 1, z: 43/150, w: 0),
+            "inputBVector": CIVector(x: -19/150, y: 0, z: 169/150, w: 0)
+        ])
+        let context = CIContext(options: [.workingColorSpace: space, .outputColorSpace: space])
+        guard let rendered = context.createCGImage(corrected, from: corrected.extent) else { return image }
+        return NSImage(cgImage: rendered, size: image.size)
+    }
+
     private static func framedArtwork(_ image: NSImage, id: String) -> NSImage? {
         guard let (crop, color) = artwork[id] else { return nil }
         image.size = NSSize(width: 256, height: 256)
@@ -80,7 +97,8 @@ final class ProductHeaderView: NSStackView {
             indicator.setAccessibilityLabel(Self.names[index])
             if let file, let url = productHeaderResourceURL(file, extension: nil),
                let image = NSImage(contentsOf: url) {
-                indicator.image = Self.framedArtwork(image, id: id)
+                let artwork = id == "tollgate" ? Self.tollGateArtwork(image) : image
+                indicator.image = Self.framedArtwork(artwork, id: id)
             }
             indicators.append(indicator)
             indicator.identifier = NSUserInterfaceItemIdentifier(ids[index])
