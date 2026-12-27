@@ -21,7 +21,7 @@ struct InboxItem: Equatable {
 }
 
 enum FamilyServiceStatus: Equatable {
-    case checking, unknown, ready, working, paused, maintenance, failed
+    case checking, unknown, ready, working, agentWorking, paused, maintenance, failed
 
     var presentation: (String, NSColor) {
         let key: String, color: NSColor
@@ -29,6 +29,7 @@ enum FamilyServiceStatus: Equatable {
         case .checking: key = "status.loading"; color = Palette.muted
         case .unknown: key = "status.unknown"; color = Palette.muted
         case .ready: key = "status.running"; color = Palette.green
+        case .agentWorking: key = "status.agentWorking"; color = Palette.green
         case .working: key = "status.working"; color = Palette.green
         case .paused: key = "status.inactive"; color = Palette.amber
         case .maintenance: key = "status.maintenance"; color = Palette.amber
@@ -48,6 +49,7 @@ enum FamilyServiceStatus: Equatable {
         guard let active = bridge["dispatcher_active"] as? Bool else { self = .unknown; return }
         if !active { self = .paused; return }
         let busy = snapshot["busy"] as? [String: Int] ?? [:]
+        if busy["agent_running", default: 0] > 0 { self = .agentWorking; return }
         self = ["tasks", "message_jobs", "team_work"].contains { busy[$0, default: 0] > 0 } ? .working : .ready
     }
 }

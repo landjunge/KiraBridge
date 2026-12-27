@@ -69,8 +69,10 @@ async def remote(config, inventory=False):
 async def status(call):
     try:
         data = await asyncio.wait_for(call, 11)
-        if data.get("state") == "online" and re.fullmatch(r"[a-zA-Z0-9.+-]{1,48}", data["version"]):
-            return {"state": "online", "version": data["version"]}
+        if data.get("state") in ("online", "agent_working") and re.fullmatch(
+            r"[a-zA-Z0-9.+-]{1,48}", data["version"]
+        ):
+            return {"state": data["state"], "version": data["version"]}
     except FileNotFoundError:
         pass
     except Exception:
@@ -114,7 +116,9 @@ async def run(config, args):
         case ["submit" | "latest", "server", *_]:
             return {
                 "state": "failed",
-                "error": "Serverauftrag gesperrt. Es fehlt ein isolierter Benutzerraum auf dem Server.",
+                "error": (
+                    "Serverauftrag gesperrt. Es fehlt ein isolierter Benutzerraum auf dem Server."
+                ),
             }
         case _:
             return {"state": "failed", "error": "Kein freigegebener Auftragsweg."}

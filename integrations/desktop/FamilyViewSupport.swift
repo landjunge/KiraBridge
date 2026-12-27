@@ -129,6 +129,7 @@ enum FamilyLocalization {
         "status.inactive": ("KiraBridge nimmt keine Aufträge an", "KiraBridge is not accepting requests"),
         "status.loading": ("Dienststatus wird geladen …", "Checking service status …"),
         "status.unknown": ("Dienststatus nicht verfügbar", "Service status unavailable"),
+        "status.agentWorking": ("Agent arbeitet", "Agent working"),
         "status.working": ("KiraBridge verarbeitet Aufträge", "KiraBridge is processing work"),
         "status.maintenance": ("Wartung läuft", "Maintenance in progress"),
         "status.failed": ("KiraBridge antwortet nicht", "KiraBridge is not responding"),

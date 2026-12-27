@@ -850,3 +850,15 @@ Bindung nachgewiesen ist, bleibt der Serverauftrag für alle gesperrt.
 Beide Statusleuchten, ihre Hilfetexte und VoiceOver, die Agentenwahl und das
 Hausmeisterprofil verwenden „Lokal“ und „Server“ (englisch „Local“ und
 „Server“). Die gespeicherten Werte bleiben `mac` und `server`.
+
+### RC108 · Agentenaktivität
+
+Die Leuchten „Lokal“ und „Server“ pulsieren unabhängig voneinander abwechselnd
+grün und blau, wenn KiraBridge für den jeweiligen Ort einen laufenden
+Agentenauftrag meldet. Jeder Farbton bleibt einen Puls lang sichtbar (1,7 s).
+Der Wechsel erfolgt beim Abdunkeln. Bei reduzierter Bewegung steht die
+Leuchte statisch auf Blau. VoiceOver und Hilfetext melden „Agent arbeitet“.
+Der normale Bereitschaftspuls, sonstige Auftragsaktivität sowie Fehler-,
+Pausen- und Wartungszustände behalten ihre Darstellung.
+Der Status ist eine Momentaufnahme. Kurze Aufträge zwischen Abfragen
+können unsichtbar bleiben. Offene Terminals allein lösen keinen Wechsel aus.

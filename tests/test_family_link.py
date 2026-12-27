@@ -77,3 +77,33 @@ async def test_desktop_and_server_intersection(monkeypatch):
         assert not (await link.models(cfg, "server", cli))["models"]
     monkeypatch.setattr(link, "decision", lambda *args: {"authorized": False})
     assert not (await link.models(cfg, "server", "codex"))["models"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "operation,state,expected",
+    [
+        ("agent.execute", "running", True),
+        ("agent.execute", "queued", False),
+        ("agent.execute", "completed", False),
+        ("file.read", "running", False),
+    ],
+)
+async def test_colour_only_for_active_agent(operation, state, expected):
+    from kirabridge.family_peer import agent_running
+
+    async def call(peer, method, args):
+        assert (peer, method, args["state"]) == ("daemon", "task_list", "running")
+        return SimpleNamespace(
+            isError=False, structuredContent={"tasks": [{"operation": operation, "state": state}]}
+        )
+
+    assert await agent_running(SimpleNamespace(call=call)) is expected
+
+
+@pytest.mark.asyncio
+async def test_poll_retains_only_work_signal_and_version():
+    async def probe():
+        return {"state": "agent_working", "version": "1.0", "tasks": ["private"]}
+
+    assert await link.status(probe()) == {"state": "agent_working", "version": "1.0"}

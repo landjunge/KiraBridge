@@ -67,23 +67,25 @@ final class FamilyServiceControls: NSView {
 
     @objc private func restartService() { onRestart?() }
 
-    func setStatus(label: String, color: NSColor, pulsePeriod: TimeInterval?) {
-        update(statusDot, caption: macLabel, label: label, color: color, pulsePeriod: pulsePeriod)
+    func setStatus(label: String, color: NSColor, pulsePeriod: TimeInterval?, agentWorking: Bool = false) {
+        update(statusDot, caption: macLabel, label: label, color: color, pulsePeriod: pulsePeriod, agentWorking: agentWorking)
     }
 
-    func setServerStatus(label: String, color: NSColor, pulsePeriod: TimeInterval?) {
-        update(serverDot, caption: serverLabel, label: label, color: color, pulsePeriod: pulsePeriod)
+    func setServerStatus(label: String, color: NSColor, pulsePeriod: TimeInterval?, agentWorking: Bool = false) {
+        update(serverDot, caption: serverLabel, label: label, color: color, pulsePeriod: pulsePeriod, agentWorking: agentWorking)
     }
 
     private func update(_ statusDot: StatusIndicator, caption: NSTextField, label: String,
-                        color: NSColor, pulsePeriod: TimeInterval?) {
+                        color: NSColor, pulsePeriod: TimeInterval?, agentWorking: Bool) {
         caption.toolTip = label
-        statusDot.color = color
+        let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let alternating = agentWorking && !statusDot.isHidden && !reduced
+        statusDot.color = agentWorking && reduced ? .systemBlue : color
+        statusDot.showBluePulse(alternating)
         statusDot.toolTip = label
         statusDot.setAccessibilityLabel(label)
         let pulseKey = "serviceActivity"
-        guard let period = pulsePeriod, !statusDot.isHidden,
-              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        guard let period = agentWorking ? 1.7 : pulsePeriod, !statusDot.isHidden, !reduced else {
             statusDot.layer?.removeAnimation(forKey: pulseKey)
             return
         }
@@ -102,6 +104,34 @@ final class FamilyServiceControls: NSView {
 
     final class StatusIndicator: NSView {
         var color = NSColor.clear { didSet { needsDisplay = true } }
+        private let blue = CAShapeLayer()
+        func showBluePulse(_ enabled: Bool) {
+            guard enabled else {
+                blue.removeAllAnimations()
+                blue.removeFromSuperlayer()
+                return
+            }
+            guard blue.superlayer == nil, let layer else { return }
+            blue.fillColor = NSColor.systemBlue.cgColor
+            blue.path = CGPath(ellipseIn: bounds, transform: nil)
+            layer.removeAnimation(forKey: "serviceActivity")
+            layer.addSublayer(blue)
+            // Change colour at the dim point, with one full beat per colour.
+            let beat = CAKeyframeAnimation(keyPath: "opacity")
+            beat.values = [0, 0, 1, 1, 0, 0]
+            beat.keyTimes = [0, 0.19, 0.31, 0.69, 0.81, 1]
+            beat.duration = 3.4
+            beat.repeatCount = .infinity
+            blue.add(beat, forKey: "agentColour")
+        }
+
+        override func layout() {
+            super.layout()
+            if blue.superlayer != nil {
+                blue.path = CGPath(ellipseIn: bounds, transform: nil)
+            }
+        }
+
         override func draw(_ dirtyRect: NSRect) {
             color.setFill()
             NSBezierPath(ovalIn: bounds).fill()

@@ -16,6 +16,7 @@ def test_operator_service_uses_owners_without_a_bridge_or_database():
     seen = []
     tasks = SimpleNamespace(
         operator_work_count=lambda: 2,
+        operator_agent_running=lambda: False,
         operator_pending=lambda: [{"id": "pending"}],
         operator_snapshot_at=lambda identifier, at: (
             seen.append((identifier, at)) or {"state": "running", "result": None}
@@ -174,3 +175,20 @@ def test_operator_reads_do_not_claim_or_mutate_work(bridge, config):
     queries.recent_connection_checks()
     assert bridge.store.db.total_changes == before
     assert bridge.store.get("task-1")["state"] == "created"
+
+
+def test_local_activity_only_for_running_agent(bridge, config):
+    bridge.prepare("local", request(arguments={"path": config.principals["local"].roots[0]}))
+    queries = OperatorQueries(
+        bridge.store, bridge.messages, bridge.teams, AuditReader(bridge.store)
+    )
+    for op, state, active in [
+        ("agent.execute", "queued", False),
+        ("file.read", "running", False),
+        ("agent.execute", "running", True),
+        ("agent.execute", "completed", False),
+    ]:
+        bridge.store.db.execute(
+            "UPDATE tasks SET operation=?, state=? WHERE id='task-1'", (op, state)
+        )
+        assert bool(queries.busy().get("agent_running")) is active

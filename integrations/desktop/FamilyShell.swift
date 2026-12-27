@@ -283,6 +283,7 @@ struct FamilyLinkSnapshot: Decodable {
         var status: FamilyServiceStatus {
             switch state {
             case "online": return .ready
+            case "agent_working": return .agentWorking
             case "offline": return .failed
             default: return .unknown
             }
@@ -370,7 +371,7 @@ final class FamilyHeaderView: LayoutView {
 
     func startLinkPolling(read: @escaping (@escaping (FamilyLinkSnapshot?) -> Void) -> Void) {
         guard linkTimer == nil else { return }
-        let timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+        let timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             guard let self, !self.readingLink else { return }
             self.readingLink = true
             read { [weak self] result in
@@ -378,7 +379,7 @@ final class FamilyHeaderView: LayoutView {
                 self?.setLink(result)
             }
         }
-        timer.tolerance = 5
+        timer.tolerance = 1
         linkTimer = timer
         timer.fire()
     }
@@ -399,10 +400,12 @@ final class FamilyHeaderView: LayoutView {
         }
         identity.service.setStatus(label: description("status.local", local, link?.local.version),
                                    color: local.presentation.1,
-                                   pulsePeriod: local == .ready ? 3.2 : (local == .working ? 1.7 : nil))
+                                   pulsePeriod: local == .ready ? 3.2 : (local == .working ? 1.7 : nil),
+                                   agentWorking: local == .agentWorking)
         let server = link?.server.status ?? .unknown
         identity.service.setServerStatus(label: description("status.server", server, link?.server.version),
-                                         color: server.presentation.1, pulsePeriod: server == .ready ? 3.2 : nil)
+                                         color: server.presentation.1, pulsePeriod: server == .ready ? 3.2 : nil,
+                                         agentWorking: server == .agentWorking)
     }
 
     private func restartService() {

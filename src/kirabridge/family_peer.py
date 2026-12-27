@@ -10,6 +10,20 @@ from kirabridge.mcp_gateway.client import MCPClientPool
 from kirabridge.permissions import decision
 
 
+async def agent_running(pool):
+    try:
+        response = await asyncio.wait_for(
+            pool.call("daemon", "task_list", {"state": "running", "limit": 1000}), 2
+        )
+        return not response.isError and any(
+            row.get("state") == "running" and row.get("operation") == "agent.execute"
+            for row in response.structuredContent["tasks"]
+        )
+    except Exception:
+        # Older endpoints may only permit health. Never infer activity from a login.
+        return False
+
+
 async def inspect_service(config, inventory=False):
     policy = config.principals["local"]
     async with MCPClientPool(call_timeout=6) as pool:
@@ -21,6 +35,8 @@ async def inspect_service(config, inventory=False):
         if response.isError or not health or not health.get("version"):
             raise ValueError("unverified service")
         data = {"state": "online", "version": health["version"]}
+        if not inventory and "task.read" in policy.capabilities and await agent_running(pool):
+            data["state"] = "agent_working"
         if inventory:
             data["profiles"] = {}
             data["capabilities"] = policy.capabilities

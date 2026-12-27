@@ -92,10 +92,21 @@ fixtureCheck(service.statusDot.toolTip?.hasSuffix(" · 1") == true && service.se
 fixtureCheck(service.serverDot.toolTip == service.serverDot.accessibilityLabel())
 fixtureCheck(service.serverDot.layer?.animation(forKey: "serviceActivity")?.duration ==
              (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : 1.6))
+let busyEndpoint = FamilyLinkSnapshot.Endpoint(state: "agent_working", version: "2")
+func hasColourBeat(_ dot: FamilyServiceControls.StatusIndicator) -> Bool {
+    dot.layer?.sublayers?.contains { $0.animation(forKey: "agentColour")?.duration == 3.4 } == true
+}
+let animated = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !service.serverDot.isHidden
+header.setLink(.init(local: sampleLink.server, server: busyEndpoint))
+fixtureCheck(!hasColourBeat(service.statusDot) && hasColourBeat(service.serverDot) == animated)
+fixtureCheck(service.serverDot.toolTip?.contains(L("status.agentWorking")) == true)
+header.setBridgeStatus(.agentWorking)
+fixtureCheck(hasColourBeat(service.statusDot) == animated)
 header.setBridgeStatus(.maintenance)
+fixtureCheck(!hasColourBeat(service.statusDot))
 header.setLink(.init(local: sampleLink.server, server: sampleLink.local))
 fixtureCheck(service.statusDot.color == Palette.amber && service.serverDot.color == Palette.risk)
-fixtureCheck(service.serverDot.layer?.animation(forKey: "serviceActivity") == nil)
+fixtureCheck(service.serverDot.layer?.animation(forKey: "serviceActivity") == nil && !hasColourBeat(service.serverDot))
 header.setLink(nil)
 fixtureCheck(service.statusDot.color == Palette.amber && service.serverDot.color == Palette.muted)
 for bar in [header as SurfaceView, content.actionBar, content.statusBar,
@@ -171,6 +182,7 @@ for width: CGFloat in [820, 980, 1440] {
         }
     }
     fixtureCheck(FamilyServiceStatus(snapshot: ["bridge": ["dispatcher_active": true], "busy": ["tasks": 1]]) == .working)
+    fixtureCheck(FamilyServiceStatus(snapshot: ["bridge": ["dispatcher_active": true], "busy": ["agent_running": 1]]) == .agentWorking)
 }
 let headerJSON = #"{"bridge":{"dispatcher_active":true},"pending_count":25,"busy":{"tasks":1}}"#
 let headerPayload = try JSONSerialization.jsonObject(with: Data(headerJSON.utf8)) as? [String: Any]
