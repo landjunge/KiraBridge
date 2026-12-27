@@ -69,7 +69,7 @@ view and reserves separate AppKit containers to its left and right. Its two
 Showbox controls act on the product selected by the authenticated console and
 write their own per-product, per-side visibility/open preferences
 (`family.showbox.<app>.<side>.visible`/`.open`). These are separate from the
-AppKit Showbox tabs, which store visibility and selection per side only.
+AppKit Showbox tabs, which use `.enabled` and `.selected` per product and side.
 The ordinary Browser process and detail rail content remains in the console.
 
 `family_console.rs` routes the native launch through

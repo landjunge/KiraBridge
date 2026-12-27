@@ -63,6 +63,8 @@ enum FamilyLocalization {
         "family.dark": ("Dunkel", "Dark"),
         "family.agents": ("Agenten", "Agents"),
         "family.details": ("Details", "Details"),
+        "kiros.teams": ("Teams", "Teams"),
+        "kiros.teamDetails": ("Teamdetails", "Team details"),
         "family.placeholder": ("Weitere Inhalte folgen.", "More content will follow."),
         "family.unknown": ("App-Status ungeprüft", "App status not checked"),
         "family.version": ("Version [version]", "Version [version]"),

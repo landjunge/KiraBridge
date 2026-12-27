@@ -98,13 +98,22 @@ hidden. The local `/showbox-panel` route serves the same player to compatible
 native Family hosts with validated app/side query values.
 
 Native app (family decision 09.12.2026, work plan `7bb627e45ec3`, overall design
-ID `d08b73529010`, #811): each Family sidebar, left and right, carries a segmented
-tab row at the top of its column with its regular content (Agents, Details) and
-its Showbox. Both segments have equal width. The selected segment uses the
-KirOS brand color in the KirOS bundle and the KiraBridge brand color otherwise.
-The row is optional per side: **Settings → Showbox tabs** hides it,
-the regular content then fills the column without a gap, and the choice is stored
-per side. The selected tab is stored per side. The player is the `/showbox-panel`
+ID `d08b73529010`, #811): each sidebar has a 34-point `FamilySidebarBar` at the
+top of its column. Two equal 25-point buttons switch the panel independently.
+KiraBridge uses Agents on the left and Details on the right. KirOS uses Teams
+and Team details. The second button reads Showbox on both sides, with the
+side identified in the tooltip and accessibility label. The active button
+uses the current workspace accent, including in an embedded KirOS workspace.
+
+**Settings → Showbox tabs** hides the row for the active workspace and side
+and restores the regular content without a gap. Each host stores row visibility
+and selection under `family.showbox.<app>.<side>.enabled` and `.selected`.
+Existing side-only settings remain read-only defaults. With no saved choice,
+the first visit still shows the introduction. Collapsing the sidebar preserves
+the selection. Changing workspace restores its choice and unloads the previous
+player before loading a new one.
+
+The player is the `/showbox-panel`
 page on the `localhost` panel origin (query `app` = `kirabridge`, or `kiros` while
 the KirOS panels are active, plus `seite`, `lang` and `theme`) in a WebKit view that
 refuses any other navigation. It exists only while its tab is selected and its
@@ -269,10 +278,9 @@ The players load `/showbox-panel` from the same `localhost` panel origin as the
 AppKit tabs, separate from the authenticated `127.0.0.1` console, and use the
 persistent default WebKit store. Only the owning top-level document can open
 the side's ZIP chooser. The Showbox views carry no native command capability.
-Unlike the AppKit tabs, whose visibility and selection are stored per side,
-the Tauri selectors keep their own per-product, per-side preferences
-(`family.showbox.<app>.<side>.visible` and `.open`); the two hosts do not share
-these settings yet.
+The Tauri selectors keep their own per-product, per-side preferences
+(`family.showbox.<app>.<side>.visible` and `.open`). The AppKit host uses
+separate keys for the same two choices.
 
 An open Showbox in the Tauri window takes the place of the regular panel on
 its side. The other panel follows its own preference. The normal panel control

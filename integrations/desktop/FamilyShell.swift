@@ -681,9 +681,9 @@ final class MainSplitController: NSSplitViewController {
         sidebar = AgentSidebarViewController(); main = CenterViewController(webView: webView)
         inspector = InspectorViewController()
         leftShowbox = ShowboxTabsController(side: .links, content: sidebar, regularTitleKey: "family.agents",
-                                            preferences: preferences)
+                                            preferences: preferences, app: FamilyHostProduct.id)
         rightShowbox = ShowboxTabsController(side: .rechts, content: inspector, regularTitleKey: "family.details",
-                                             preferences: preferences)
+                                             preferences: preferences, app: FamilyHostProduct.id)
         self.preferences = preferences
         leftCollapsed = preferences?.bool(forKey: "family_left_collapsed") ?? false
         rightCollapsed = preferences?.bool(forKey: "family_right_collapsed") ?? false

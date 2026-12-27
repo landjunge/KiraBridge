@@ -2,11 +2,9 @@ import AppKit
 import UniformTypeIdentifiers
 import WebKit
 
-// Family design (work plan 7bb627e45ec3, overall design ID d08b73529010, #811):
-// each Family sidebar can show two tabs directly under the header, its regular
-// content and the Showbox player. The player is the console's /showbox-panel page
-// (anonymous, read-only feed access), loaded only while its tab is selected and
-// visible.
+// Each sidebar switches between its workspace content and a read-only
+// Showbox player. Collapsing the panel unloads the player without changing
+// selection. The two sides and each app have independent preferences.
 
 enum ShowboxSide: String {
     case links, rechts
@@ -46,8 +44,58 @@ enum FamilyShowbox {
             parts.user == nil && parts.password == nil && parts.path.hasPrefix("/landjunge/")
     }
 
-    static func enabledKey(_ side: ShowboxSide) -> String { "family.showbox.\(side.rawValue).enabled" }
-    static func selectedKey(_ side: ShowboxSide) -> String { "family.showbox.\(side.rawValue).selected" }
+    // Existing side-only keys remain read-only defaults for both workspaces.
+    static func enabledKey(_ side: ShowboxSide, app: String? = nil) -> String {
+        "family.showbox." + (app.map { $0 + "." } ?? "") + side.rawValue + ".enabled"
+    }
+    static func selectedKey(_ side: ShowboxSide, app: String? = nil) -> String {
+        "family.showbox." + (app.map { $0 + "." } ?? "") + side.rawValue + ".selected"
+    }
+}
+
+/// One pair of equal buttons per sidebar. A product supplies its own title
+/// and accent. Selection, preferences and player lifetime stay in the host.
+final class FamilySidebarBar: SurfaceView {
+    let regular = CompactActionButton()
+    let showbox = CompactActionButton()
+    var onSelect: ((Bool) -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        for button in [regular, showbox] {
+            button.isBordered = false
+            button.font = .systemFont(ofSize: 12, weight: .medium)
+            button.focusRingType = .none
+            button.target = self
+            button.action = #selector(choose(_:))
+            addSubview(button)
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    @objc private func choose(_ sender: NSButton) { onSelect?(sender === showbox) }
+
+    func display(title: String, side: ShowboxSide, accent: NSColor, selected: Bool) {
+        regular.title = title
+        showbox.title = "Showbox"
+        showbox.toolTip = L(side.tabKey)
+        showbox.setAccessibilityLabel(L(side.tabKey))
+        for button in [regular, showbox] {
+            let active = (button === showbox) == selected
+            button.selectedBorder = active ? accent : nil
+            button.setAccessibilityValue(active ? L("family.selected") : nil)
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        let gap: CGFloat = 4
+        let width = max(0, (bounds.width - 2 * FamilyLayout.pad - gap) / 2)
+        let y = floor((bounds.height - FamilyLayout.fieldHeight) / 2)
+        regular.frame = NSRect(x: FamilyLayout.pad, y: y, width: width, height: FamilyLayout.fieldHeight)
+        showbox.frame = regular.frame.offsetBy(dx: width + gap, dy: 0)
+    }
 }
 
 private final class ShowboxContainerView: NSView {
@@ -75,9 +123,10 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
     let content: NSViewController
     private let preferences: UserDefaults?
     private let regularTitleKey: String
-    private let tabs = NSSegmentedControl()
+    let tabs = FamilySidebarBar(frame: .zero)
+    private var remembered: [String: (visible: Bool, selected: Bool)] = [:]
     private var web: WKWebView?
-    private(set) var appName = "kirabridge"
+    private(set) var appName: String
     private(set) var showboxSelected: Bool
     private(set) var tabsVisible: Bool
     private var panelVisible = true
@@ -88,15 +137,24 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
     var playerURL: URL? { web?.url ?? pendingURL }
     private var pendingURL: URL?
 
-    init(side: ShowboxSide, content: NSViewController, regularTitleKey: String, preferences: UserDefaults?) {
+    init(side: ShowboxSide, content: NSViewController, regularTitleKey: String,
+         preferences: UserDefaults?, app: String = "kirabridge") {
         self.side = side
         self.content = content
         self.regularTitleKey = regularTitleKey
         self.preferences = preferences
-        tabsVisible = preferences?.object(forKey: FamilyShowbox.enabledKey(side)) as? Bool ?? true
-        showboxSelected = tabsVisible && (preferences?.object(forKey: FamilyShowbox.selectedKey(side)) as? Bool ?? true)
+        appName = app
+        (tabsVisible, showboxSelected) = Self.savedState(preferences, side: side, app: app)
         super.init(nibName: nil, bundle: nil)
         addChild(content)
+    }
+
+    private static func savedState(_ prefs: UserDefaults?, side: ShowboxSide, app: String) -> (Bool, Bool) {
+        let visible = prefs?.object(forKey: FamilyShowbox.enabledKey(side, app: app)) as? Bool
+            ?? prefs?.object(forKey: FamilyShowbox.enabledKey(side)) as? Bool ?? true
+        let selected = prefs?.object(forKey: FamilyShowbox.selectedKey(side, app: app)) as? Bool
+            ?? prefs?.object(forKey: FamilyShowbox.selectedKey(side)) as? Bool ?? true
+        return (visible, visible && selected)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -105,18 +163,11 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
         let root = ShowboxContainerView()
         view = root
         root.addSubview(content.view)
-        tabs.segmentCount = 2
-        tabs.trackingMode = .selectOne
-        tabs.segmentStyle = .texturedSquare
-        tabs.segmentDistribution = .fillEqually
-        tabs.selectedSegmentBezelColor = Bundle.main.bundleIdentifier == "de.netzwerkpunkt.kiros" ? Palette.kirosBrand : Palette.brand
-        tabs.target = self
-        tabs.action = #selector(tabChanged)
+        tabs.onSelect = { [weak self] in self?.select(showbox: $0) }
         tabs.identifier = NSUserInterfaceItemIdentifier("FamilyShowboxTabs.\(side.rawValue)")
         root.addSubview(tabs)
         root.onLayout = { [weak self] in self?.arrange() }
         root.onVisibility = { [weak self] visible in self?.setPanelVisible(visible) }
-        localize()
         refresh()
     }
 
@@ -124,33 +175,43 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
         let bounds = container.bounds
         let row = tabsVisible ? FamilyLayout.tabBarHeight : 0
         tabs.isHidden = !tabsVisible
-        tabs.frame = NSRect(x: FamilyLayout.pad, y: 4, width: max(0, bounds.width - 2 * FamilyLayout.pad),
-                            height: max(0, row - 8))
+        tabs.frame = NSRect(x: 0, y: 0, width: bounds.width, height: row)
         let area = NSRect(x: 0, y: row, width: bounds.width, height: max(0, bounds.height - row))
         content.view.frame = area
         web?.frame = area
     }
 
+    private func updateButtons() {
+        let kiros = appName == "kiros"
+        let key = kiros ? (side == .links ? "kiros.teams" : "kiros.teamDetails") : regularTitleKey
+        tabs.display(title: L(key), side: side, accent: kiros ? Palette.kirosBrand : Palette.brand,
+                     selected: showboxSelected)
+    }
+
     func localize() {
         guard isViewLoaded else { return }
-        tabs.setLabel(L(regularTitleKey), forSegment: 0)
-        tabs.setLabel(L(side.tabKey), forSegment: 1)
-        tabs.setAccessibilityLabel(L(side.tabKey))
+        updateButtons()
+        web?.setAccessibilityLabel(L(side.tabKey))
         updateAppearance()
     }
 
-    /// Hosts switch between the Bridge and KirOS panels; each has its own campaigns.
     func setApp(_ name: String) {
         guard name != appName else { return }
+        remembered[appName] = (tabsVisible, showboxSelected)
+        unloadPlayer()
         appName = name
-        if web != nil { unloadPlayer(); refresh() }
+        (tabsVisible, showboxSelected) = remembered[name] ?? Self.savedState(preferences, side: side, app: name)
+        refresh()
     }
 
     func setTabsVisible(_ visible: Bool) {
         guard visible != tabsVisible else { return }
         tabsVisible = visible
-        preferences?.set(visible, forKey: FamilyShowbox.enabledKey(side))
-        if !visible { select(showbox: false) }
+        preferences?.set(visible, forKey: FamilyShowbox.enabledKey(side, app: appName))
+        if !visible {
+            showboxSelected = false
+            preferences?.set(false, forKey: FamilyShowbox.selectedKey(side, app: appName))
+        }
         refresh()
     }
 
@@ -158,11 +219,9 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
         let wanted = showbox && tabsVisible
         guard wanted != showboxSelected else { return }
         showboxSelected = wanted
-        preferences?.set(wanted, forKey: FamilyShowbox.selectedKey(side))
+        preferences?.set(wanted, forKey: FamilyShowbox.selectedKey(side, app: appName))
         refresh()
     }
-
-    @objc private func tabChanged() { select(showbox: tabs.selectedSegment == 1) }
 
     private func setPanelVisible(_ visible: Bool) {
         guard visible != panelVisible else { return }
@@ -173,7 +232,7 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
     /// Keeps tab state, content and player in step; the player exists only while shown.
     private func refresh() {
         guard isViewLoaded else { return }
-        tabs.selectedSegment = showboxSelected ? 1 : 0
+        updateButtons()
         content.view.isHidden = showboxSelected
         if showboxSelected, panelVisible {
             loadPlayer()
