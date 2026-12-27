@@ -21,6 +21,7 @@ class TerminalQueries:
         self.active = 0
         self._worker_reads = TerminalInventory()
         self._native_reads = {}
+        self._worker_task = None
 
     async def local_workers(self, bridge):
         """Share only overlapping local-owner projections, before reserving a slot."""
@@ -30,15 +31,11 @@ class TerminalQueries:
 
         if self.security.authorize("local", "session.catalog")["approval_required"]:
             raise BridgeError("approval_required", "Terminalabfrage benötigt Erlaubnis")
+        self.sessions.authorization.principal("local", "session.inspect")
         epoch = self.sessions.lock.generation
         return await self._worker_reads.observe(
             epoch,
-            lambda: self.execute(
-                "local",
-                "session.catalog",
-                {"transport": "terminal_app"},
-                projection=partial(snapshot, bridge),
-            ),
+            lambda: self._run_workers(partial(snapshot, bridge)),
         )
 
     async def execute(self, principal, operation, arguments, *, task_id=None, projection=None):
@@ -85,9 +82,39 @@ class TerminalQueries:
             )
         return await self._run(principal, operation, args, projection)
 
+    async def _run_workers(self, projection):
+        # Worker cards are best-effort display metadata, not input authority.
+        # Never start another native sweep during explicit work. A foreground
+        # query can preempt an existing sweep and wait only for its cleanup.
+        incomplete = {"complete": False, "workers": []}
+        if self.active or self.sessions.lock.locked() or self._worker_task is not None:
+            return incomplete
+        task = self._worker_task = asyncio.create_task(
+            self._query(
+                "local", "session.catalog", SessionCatalog(transport="terminal_app"), projection
+            )
+        )
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                if not task.done() and not task.cancelling():
+                    task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                raise
+            # Explicit query preempted the sweep. Never present a partially
+            # observed inventory as proof of a tab's absence or readiness.
+            return incomplete
+        except TimeoutError:
+            return incomplete
+        finally:
+            if self._worker_task is task:
+                self._worker_task = None
+
     async def _run(self, principal, operation, args, projection):
-        # A saturated read lane returns a bounded, explicit failure; it never
-        # queues unbounded HTTP coroutines or takes capacity from stop commands.
+        # Bound explicit reads as before. Worker sweeps do not consume these
+        # slots, but never run alongside explicit reads: cancel and reap any
+        # outstanding observational work before starting another native call.
         if self.active >= self.slots:
             raise BridgeError(
                 "terminal_read_busy", "Terminal-Leseplätze belegt; später erneut lesen"
@@ -95,21 +122,32 @@ class TerminalQueries:
         self.active += 1
         try:
             async with asyncio.timeout(TERMINAL_QUERY_SECONDS) as budget:
-                if operation == "session.catalog":
-                    catalog = await self.sessions.catalog(principal, transport=args.transport)
-                    if projection is not None:
-                        return await projection(catalog, budget.when())
-                    return catalog
-                return await self.sessions.read_observed(
-                    principal,
-                    args.pane_id,
-                    args.expected_pid,
-                    max_bytes=args.max_bytes,
-                    since=args.since,
-                )
+                if (task := self._worker_task) is not None and not task.done():
+                    if not task.cancelling():
+                        task.cancel()
+                    await asyncio.shield(asyncio.gather(task, return_exceptions=True))
+                return await self._observe(principal, operation, args, projection, budget.when())
         except TimeoutError:
             raise BridgeError(
                 "terminal_read_timeout", "Terminalabfrage hat das Zeitbudget überschritten"
             ) from None
         finally:
             self.active -= 1
+
+    async def _query(self, principal, operation, args, projection):
+        async with asyncio.timeout(TERMINAL_QUERY_SECONDS) as budget:
+            return await self._observe(principal, operation, args, projection, budget.when())
+
+    async def _observe(self, principal, operation, args, projection, deadline):
+        if operation == "session.catalog":
+            catalog = await self.sessions.catalog(principal, transport=args.transport)
+            if projection is not None:
+                return await projection(catalog, deadline)
+            return catalog
+        return await self.sessions.read_observed(
+            principal,
+            args.pane_id,
+            args.expected_pid,
+            max_bytes=args.max_bytes,
+            since=args.since,
+        )

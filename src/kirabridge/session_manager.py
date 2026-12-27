@@ -1680,7 +1680,14 @@ class SessionManager:
                 or selected["tab_count"] < 1
                 or (selected["tab_count"] > 1) != confirm_tab_close
                 or selected.get("identity_ambiguous") is not False
-                or selected.get("selection_ambiguous") is not False
+                or selected.get("duplicate_view") is True
+                # The foreground tab can be unknown even when the requested
+                # TTY and scripting window are unique. Explicit single-tab
+                # closure acquires and re-proves that exact focus below.
+                or (
+                    selected.get("selection_ambiguous") is not False
+                    and not (confirm_tab_close and selected.get("selection_ambiguous") is True)
+                )
             ):
                 raise BridgeError(
                     "terminal_window_unsupported",
@@ -1701,8 +1708,9 @@ class SessionManager:
                     or len(selected.get("processes") or []) != 1
                 ):
                     raise BridgeError("session_busy", "Idle owned tab could not be established")
-                proof = await self.terminal_app.prepare_shell_paste(selected)
+                proof = await self.terminal_app.prepare_idle_close(selected, principal=principal)
                 self.authorization.principal(principal, "session.input")
+                self.authorization.principal(principal, "session.inspect")
                 self.require_current_catalog(pane_id)
             if before_transport is not None:
                 await before_transport()

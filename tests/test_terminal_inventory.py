@@ -182,10 +182,7 @@ async def test_overlapping_local_worker_clients_share_one_read_slot(bridge, nati
         await started.wait()
         second = asyncio.create_task(queries.local_workers(bridge))
         await asyncio.sleep(0)
-        assert queries.active == 1
-        with pytest.raises(BridgeError) as full:
-            await queries.execute("local", "session.catalog", {})
-        assert full.value.code == "terminal_read_busy"
+        assert queries.active == 0  # one optional display sweep, no explicit reader
         release.set()
         a, b = await asyncio.gather(first, second)
         assert a == b and a is not b and a["workers"]
@@ -194,6 +191,67 @@ async def test_overlapping_local_worker_clients_share_one_read_slot(bridge, nati
         mac.read.assert_awaited_once()
         await queries.local_workers(bridge)
         assert mac._native_catalog.await_count == 2
+
+
+@pytest.mark.parametrize("slots", [1, 2])
+async def test_explicit_read_preempts_worker_sweep_and_preserves_every_display_client(
+    bridge, native, slots
+):
+    mac, _ = native
+    queries = bridge.terminal_queries
+    queries.slots = slots
+    started, cleaned = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def scan(tty=None):
+        calls.append(tty)
+        if tty is None:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cleaned.set()
+        assert cleaned.is_set(), "explicit native work must wait for sweep cleanup"
+        return [dict(ROW)]
+
+    mac._native_catalog = scan
+    async with asyncio.timeout(3):
+        first = asyncio.create_task(queries.local_workers(bridge))
+        await started.wait()
+        other = asyncio.create_task(queries.local_workers(bridge))
+        await asyncio.sleep(0)
+        result = await queries.execute(
+            "local", "session.read", {"pane_id": PANE, "expected_pid": 101}
+        )
+        assert result["text"] == "›\nGPT-5"
+        assert await first == await other == {"complete": False, "workers": []}
+    assert calls == [None, "ttys004"]
+    assert queries.active == 0 and queries._worker_task is None
+
+
+async def test_worker_display_defers_to_explicit_reader_and_terminal_mutation(bridge, native):
+    mac, _ = native
+    queries = bridge.terminal_queries
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def held_scan(tty=None):
+        started.set()
+        await release.wait()
+        return [dict(ROW)]
+
+    mac._native_catalog = AsyncMock(side_effect=held_scan)
+    empty = {"complete": False, "workers": []}
+    async with bridge.sessions.lock:
+        assert await queries.local_workers(bridge) == empty
+    mac._native_catalog.assert_not_awaited()
+    async with asyncio.timeout(3):
+        explicit = asyncio.create_task(queries.execute("local", "session.catalog", {}))
+        await started.wait()
+        assert await queries.local_workers(bridge) == empty
+        release.set()
+        assert (await explicit)["sessions"]
+    mac._native_catalog.assert_awaited_once()
+    assert queries.active == 0
 
 
 @pytest.mark.parametrize("reason,attempts", [("timeout", 2), ("invalid_json", 1)])
