@@ -7,6 +7,7 @@ it observed. Unknown stays a hint, never a claimed success.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -18,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
+from kirabridge import macos_login
 from kirabridge.agent_manager.cli_versions import NON_CLI_ADAPTERS
 
 OK, WARN, FAIL, INFO = "ok", "warn", "fail", "info"
@@ -179,6 +181,16 @@ def kirabridge_section(health, error, *, release, config_path, audit):
         )
     )
     return {"title": "KiraBridge", "items": items}
+
+
+def login_section(login):
+    items = []
+    for label, state in login.items():
+        if state == "requires_approval":
+            items.append(item(WARN, label, "Autostart braucht Freigabe", macos_login.HINT))
+        elif state == "unknown":
+            items.append(item(WARN, label, "Autostart nicht prüfbar"))
+    return {"title": "macOS · Autostart", "items": items} if items else None
 
 
 def services_section(services):
@@ -382,6 +394,7 @@ async def live_checks(config, principal, *, config_path, audit, agents, home=Non
         kirabridge_section(
             health, error, release=release_identity(), config_path=config_path, audit=audit
         ),
+        login_section(await asyncio.to_thread(macos_login.login_status, home)),
         services_section(services),
         threaddesk_section(
             config,

@@ -367,15 +367,13 @@ async def run():
                 await expect(codex.locator(".coordinator")).to_be_enabled()
                 await expect(claude.locator(".coordinator")).to_be_disabled()
                 await expect(qwen.locator(".coordinator")).to_be_disabled()
-                for card in await page.locator(".cli-card").all():
-                    roles = card.locator(".role-indicator")
-                    await expect(roles).to_have_text(["W", "K", "H"])
-                    sizes = await roles.evaluate_all(
-                        "buttons => buttons.map(button => "
-                        "[button.offsetWidth, button.offsetHeight])"
-                    )
-                    assert sizes == [[25, 25]] * 3, sizes
-                    await expect(card.locator(".housekeeper-role")).to_be_disabled()
+                await expect(page.locator("#cli-mode-note")).to_contain_text("Hausmeister")
+                await expect(codex.locator(".worker-role")).to_have_text("Worker-Eigenschaften")
+                await expect(qwen.locator(".worker-role")).to_have_text("Eigenschaften")
+                await expect(codex.locator(".coordinator")).to_have_text(
+                    "Als Koordinator festlegen"
+                )
+                await expect(codex.locator(".cli-controls")).to_contain_text("Nächster Start")
                 await expect(codex.locator(".worker-role")).to_have_attribute("data-active", "true")
                 await expect(qwen.locator(".worker-role")).to_have_attribute("data-active", "false")
                 await codex.locator(".worker-role").click()
@@ -458,7 +456,7 @@ async def run():
                 assert await page.locator("html").get_attribute("data-theme") == "dark"
                 await page.locator('#settings [data-go="overview"]').click()
                 await expect(tabs.last).to_have_attribute("aria-selected", "true")
-                await properties.get_by_role("button", name="Schließen").click()
+                await properties.get_by_role("button", name="Zurück zur Übersicht").click()
                 await expect(codex_properties).to_be_focused()
                 assert await page.locator("[data-resize]").count() == 0
                 assert await page.locator("#agent-sidebar .cli-card").count() > 0
@@ -501,6 +499,24 @@ async def run():
                     )
                     != "rgb(237, 240, 244)"
                 )
+                assert await codex.locator(".play").evaluate(
+                    """button => {
+                        const text = document.createRange();
+                        text.selectNodeContents(button);
+                        return text.getClientRects().length === 1;
+                    }"""
+                )
+                await expect(page.locator("#header-version")).to_have_text("v0.8.0rc81")
+                for width in (1440, 820):
+                    await page.set_viewport_size({"width": width, "height": 818})
+                    mark = await page.locator(".kb-wordmark").bounding_box()
+                    version = await page.locator("#header-version").bounding_box()
+                    assert mark and version and abs(mark["x"] - version["x"]) <= 1
+                    assert 0 <= version["y"] - mark["y"] - mark["height"] <= 2
+                    await page.locator(".kb-product-header").screenshot(
+                        path=str(OUTPUT / f"header-{width}.png")
+                    )
+                await page.set_viewport_size({"width": 1728, "height": 1240})
                 screenshot = OUTPUT / "kirabridge-console-p1-1728x1240.png"
                 await page.screenshot(path=str(screenshot), full_page=False)
                 team_request = asyncio.Event()
@@ -560,9 +576,9 @@ async def run():
                 service = next(item for item in services if item["id"] == "codex")
                 service.update(active=True, state="active", detail="Aktiv")
                 await page.locator("#refresh").click()
-                await expect(codex.locator(".agent-state")).to_have_text("Aktiv")
+                await expect(codex.locator(".agent-state")).to_have_text("Sitzung aktiv")
                 await codex_properties.click()
-                await expect(properties.get_by_role("tabpanel")).to_contain_text("Aktiv")
+                await expect(properties.get_by_role("tabpanel")).to_contain_text("Sitzung aktiv")
                 await tabs.nth(2).click()
                 await expect(
                     properties.get_by_role("button", name="Terminals öffnen")
@@ -579,7 +595,11 @@ async def run():
                 await expect(codex.locator(".play")).to_be_disabled()
                 await page.unroute("**/api/control/status", unavailable)
                 await page.locator("#refresh").click()
-                await expect(codex.locator(".agent-state")).to_have_text("Aktiv")
+                await expect(codex.locator(".agent-state")).to_have_text("Sitzung aktiv")
+                await expect(codex.locator(".play")).to_be_hidden()
+                await codex.locator(".show-terminals").click()
+                await expect(page.locator("#terminals")).to_be_visible()
+                await page.locator('[data-view="overview"]').click()
                 services.remove(service)
                 await page.locator("#refresh").click()
                 await expect(page.locator("#bridge-indicator")).to_have_text("KiraBridge läuft")
@@ -689,20 +709,20 @@ async def run():
                 )
                 await compact.evaluate("window.kbSetWorkspaceTeam(null,false)")
                 await expect(compact.locator("#coordinator-summary")).to_have_text(
-                    "Koordinator: codex"
+                    "Einzelmodus · kein Team gewählt"
                 )
                 for chrome in (".kb-product-header", ".main-panel>.tabs", "#footer-state"):
                     await expect(compact.locator(chrome)).to_be_hidden()
                 assert await compact.locator(".main-panel").evaluate(
                     "e=>getComputedStyle(e).borderWidth==='0px' && e.scrollHeight===e.clientHeight"
                 )
-                await expect(compact.locator("#footer-version")).to_be_visible()
+                await expect(compact.locator("#header-version")).to_be_hidden()
                 await expect(compact.locator(".cli-card")).to_have_count(5)
-                roles = compact.locator(".cli-card .role-indicator")
-                sizes = await roles.evaluate_all(
-                    "buttons => buttons.map(button => [button.offsetWidth, button.offsetHeight])"
+                await expect(compact.locator(".cli-card .coordinator:visible")).to_have_count(0)
+                await expect(compact.locator(".cli-card .worker-role:visible")).to_have_count(5)
+                assert await compact.locator(".cli-card").evaluate_all(
+                    "cards=>cards.every(c=>c.scrollWidth<=c.clientWidth)"
                 )
-                assert sizes == [[25, 25]] * 15, sizes
                 assert await compact.locator("body").evaluate("e=>e.scrollWidth===innerWidth")
                 await compact.screenshot(path=str(OUTPUT / "kirabridge-native-compact-de.png"))
                 qwen_details = compact.locator(
@@ -819,7 +839,7 @@ async def run():
                 await linked_communication.press("Escape")
                 await compact.evaluate("window.kbSetWorkspaceTeam(null,false)")
                 await expect(compact.locator("#coordinator-summary")).to_have_text(
-                    "Coordinator: codex"
+                    "Solo mode · no team selected"
                 )
 
                 for name in ("overview", "terminals", "agents", "keyboard", "doctor", "settings"):

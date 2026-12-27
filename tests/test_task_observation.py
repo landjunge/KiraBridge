@@ -452,3 +452,35 @@ def test_inline_grace_covers_general_operations_and_respects_desktop_and_long_wo
     assert inline_task_timeout("session.read") == (30 if sys.platform == "darwin" else 9)
     assert inline_task_timeout("agent.execute") == 1
     assert inline_task_timeout("terminal.execute") == 1
+
+
+async def test_progress_returns_before_completion_once_per_cursor(bridge, config):
+    from kirabridge.read_query import ReadQuery, read_query_async
+
+    value = running(bridge, config)
+    initial = await observe_task(bridge, "local", value.task_id)
+    query = ReadQuery(
+        operation="task.observe",
+        task_id=value.task_id,
+        wait_seconds=2,
+        events_after=initial["next_after"],
+        return_on_event=True,
+    )
+    watching = asyncio.create_task(read_query_async(bridge, "local", query))
+    await asyncio.sleep(0)
+    assert not watching.done()
+    with bridge.store.transaction():
+        bridge.store.db.execute(
+            "INSERT INTO events(task_id,at,state,evidence) VALUES(?,1,'running',?)",
+            (value.task_id, json.dumps({"phase": "inserted"})),
+        )
+    seen = await asyncio.wait_for(watching, 1)
+    assert seen["pending"] and not seen["timed_out"]
+    assert seen["events"]["events"][0]["evidence"]["phase"] == "inserted"
+    assert seen["next_after"] > initial["next_after"]
+    quiet = await observe_task(
+        bridge, "local", value.task_id, 0.01, seen["next_after"], return_on_event=True
+    )
+    assert quiet["timed_out"] and not quiet["events"]["events"]
+    with pytest.raises(ValueError):
+        ReadQuery(operation="terminal.output", task_id=value.task_id, return_on_event=True)

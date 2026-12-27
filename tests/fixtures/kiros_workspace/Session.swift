@@ -117,11 +117,11 @@ struct SessionFixture {
         }
         func resize(_ width: CGFloat, height: CGFloat, showsSidebar: Bool = true, showsInspector: Bool = true) {
             owner.setContentSize(NSSize(width: width, height: height))
-            let left: CGFloat = showsSidebar ? 185 : 0
-            let right: CGFloat = showsInspector ? 225 : 0
+            let left: CGFloat = showsSidebar ? 292 : 0
+            let right: CGFloat = showsInspector ? 292 : 0
             sidebar.view.isHidden = !showsSidebar
             sidebar.view.frame = NSRect(x: 0, y: 0, width: left, height: height)
-            workspace.showsTeamMenuInCenter = !showsSidebar || workspace.isSolo
+            workspace.showsTeamMenuInCenter = true
             workspace.view.frame = NSRect(x: left, y: 0, width: width - left - right, height: height)
             inspector.view.isHidden = !showsInspector
             inspector.view.frame = NSRect(x: width - right, y: 0, width: right, height: height)
@@ -139,7 +139,7 @@ struct SessionFixture {
         sidebar.onEditKirOSTeam = { workspace.editSelectedTeam() }
         sidebar.onEditKirOSMember = { workspace.editTeamMember($0) }
         workspace.onContextChanged = { [weak workspace] team, member in
-            workspace?.showsTeamMenuInCenter = sidebar.view.isHidden || workspace?.isSolo == true
+            workspace?.showsTeamMenuInCenter = true
             sidebar.showKirOS(team: team, choices: workspace?.workspace.teamChoices ?? [],
                               member: member?.id, visible: true,
                               processes: workspace?.profileProcesses ?? [:])
@@ -147,16 +147,20 @@ struct SessionFixture {
         }
         sidebar.showKirOS(team: nil, choices: [], member: nil, visible: true)
         inspector.showKirOS(nil, team: nil, member: nil, visible: true)
-        resize(1310, height: 610)
+        resize(1484, height: 610)
         workspace.show()
         let worker = KirOSMember(name: "Review", cli: .codex, model: "fixture-model")
         let coordinator = KirOSMember(cli: .claude, model: "fixture-coordinator-model", role: .coordinator)
         let team = KirOSTeam(name: "Source", threadID: "fixture-thread", bridgeTeamID: "test-team",
                              members: [worker, coordinator])
-        precondition(controls(in: workspace.view, as: NSButton.self).allSatisfy { $0.title != "New team" })
+        precondition(!button("New team", in: owner).isHiddenOrHasHiddenAncestor)
+        precondition(!button("Add solo worker", in: owner).isHiddenOrHasHiddenAncestor)
         var firstQuery: KirOSTeamModelQuery?
+        var latestQuery: KirOSTeamModelQuery?
         workspace.readTeamModels = { query, done in
             if firstQuery == nil { firstQuery = query }
+            latestQuery = query
+            if query.cli == .qwen { done(nil); return }
             done(KirOSTeamModelOptions(cli: query.cli, status: "available",
                                        models: ["catalogue-model", "paid-model", "unpriced-model"],
                                        pricing: [
@@ -169,7 +173,14 @@ struct SessionFixture {
         }
         precondition(workspace.isSolo && workspace.selectedTeam == nil)
         precondition(controls(in: sidebar.view, as: AgentRowView.self).isEmpty)
-        button("Add worker", in: owner).performClick(nil)
+        func snapshot(_ view: NSView, _ file: String) throws {
+            guard let path = ProcessInfo.processInfo.environment["KIROS_WORKSPACE_CAPTURE"] else { return }
+            let directory = URL(fileURLWithPath: path, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try capture(view, terminals: [], to: directory.appendingPathComponent(file))
+        }
+        try snapshot(surface.view, "entry.png")
+        button("Add solo worker", in: owner).performClick(nil)
         let soloSheet = owner.attachedSheet!
         precondition(firstQuery?.cli == .codex && firstQuery?.workspaceID == nil && firstQuery?.memberID == nil)
         precondition(workspace.selectedTeam == nil && created.isEmpty)
@@ -177,6 +188,16 @@ struct SessionFixture {
         button("Confirm selection", in: soloSheet).performClick(nil)
         precondition(wait { owner.attachedSheet == nil })
         precondition(workspace.selectedTeam?.isSolo == true && workspace.workspace.teamChoices.isEmpty)
+        let soloID = workspace.selectedTeam!.members[0].id
+        button("Edit profile", in: owner).performClick(nil)
+        let soloEdit = owner.attachedSheet!
+        precondition(latestQuery?.workspaceID == KirOSTeam.soloID && latestQuery?.memberID == soloID)
+        field("Member name", in: soloEdit).stringValue = "Solo fixture"
+        button("Confirm selection", in: soloEdit).performClick(nil)
+        precondition(wait { owner.attachedSheet == nil })
+        precondition(workspace.selectedTeam?.members.count == 1 && workspace.selectedProfile?.id == soloID)
+        precondition(workspace.selectedProfile?.name == "Solo fixture" && workspace.selectedProfile?.role == .worker)
+        precondition(workspace.selectedTeam?.bridgeTeamID == nil && created.isEmpty)
         let soloCard = controls(in: sidebar.view, as: AgentRowView.self).first!
         precondition((soloCard.accessibilityValue() as? String)?.contains("Not started") == true)
         precondition(soloCard.accessibilityPerformPress() && created.isEmpty)
@@ -200,7 +221,29 @@ struct SessionFixture {
         })
         button("Save", in: createSheet).performClick(nil)
         precondition(owner.attachedSheet === createSheet && created.isEmpty)
+        let cliPicker = controls(in: createSheet.contentView!, as: NSPopUpButton.self).first {
+            $0.accessibilityLabel() == "CLI"
+        }!
+        cliPicker.selectItem(withTitle: "Qwen")
+        NSApp.sendAction(cliPicker.action!, to: cliPicker.target, from: cliPicker)
+        precondition(!modelPicker.isEnabled)
+        precondition(controls(in: createSheet.contentView!, as: NSTextField.self).contains {
+            $0.stringValue.hasPrefix("No catalogue.") && !$0.isHiddenOrHasHiddenAncestor
+        })
+        try snapshot(createSheet.contentView!, "qwen.png")
+        cliPicker.selectItem(withTitle: "Codex")
+        NSApp.sendAction(cliPicker.action!, to: cliPicker.target, from: cliPicker)
+        let initialWidth = createSheet.frame.width
         modelPicker.selectItem(at: 0)
+        precondition(wait {
+            !controls(in: createSheet.contentView!, as: NSTextField.self).contains {
+                $0.stringValue.hasPrefix("Choose a confirmed") && !$0.isHiddenOrHasHiddenAncestor
+            }
+        })
+        button("Show costs", in: createSheet).performClick(nil)
+        createSheet.contentView?.layoutSubtreeIfNeeded()
+        precondition(createSheet.frame.width == initialWidth)
+        try snapshot(createSheet.contentView!, "costs.png")
         button("Save", in: createSheet).performClick(nil)
         precondition(wait { owner.attachedSheet == nil })
         let second = workspace.selectedTeam!
@@ -230,19 +273,13 @@ struct SessionFixture {
         sidebar.view.layoutSubtreeIfNeeded()
         precondition(row.accessibilityValue() as? String == "No local session · Work unverified")
         let workerRoles = controls(in: row.superview!, as: NSButton.self)
-        precondition(workerRoles.map(\.title) == ["W", "K", "H"])
-        precondition(workerRoles.allSatisfy { $0.frame.size == NSSize(width: 25, height: 25) })
-        precondition(workerRoles.map { $0.accessibilityValue() as? String } == [
-            "Configured role", "Inactive", "Global role outside teams",
-        ])
-        precondition(workerRoles[0].isEnabled && workerRoles[1].isEnabled && !workerRoles[2].isEnabled)
+        precondition(workerRoles.map(\.title) == ["Change role"] && workerRoles[0].isEnabled)
+        precondition(workerRoles[0].frame.width >= 110)
         let coordinatorRow = controls(in: sidebar.view, as: AgentRowView.self).first {
             $0.accessibilityLabel() == "Claude, Claude · fixture-coordinator-model · Coordinator"
         }!
         let coordinatorRoles = controls(in: coordinatorRow.superview!, as: NSButton.self)
-        precondition(coordinatorRoles.map { $0.accessibilityValue() as? String } == [
-            "Inactive", "Configured role", "Global role outside teams",
-        ])
+        precondition(coordinatorRoles.map(\.title) == ["Change role"])
         workerRoles[0].performClick(nil)
         let roleSheet = owner.attachedSheet!
         precondition((roleSheet.initialFirstResponder as? NSTextField)?.stringValue == "Review")
@@ -336,7 +373,7 @@ struct SessionFixture {
             let item = pickers[0].menu!.items.first { $0.representedObject as? UUID == id }!
             NSApp.sendAction(item.action!, to: item.target, from: item)
         }
-        precondition(visibleTeamPickers().isEmpty)
+        precondition(visibleTeamPickers().map(\.title) == ["Source"])
         resize(820, height: 610, showsSidebar: false, showsInspector: false)
         precondition(!properties.isHiddenOrHasHiddenAncestor && visibleTeamPickers().map(\.title) == ["Source"])
         chooseCenterTeam(second.id, showing: "Source")
@@ -345,8 +382,8 @@ struct SessionFixture {
         chooseCenterTeam(team.id, showing: "Other · 1")
         precondition(workspace.selectedTeam?.id == team.id && workspace.selectedPane?.id == first)
         precondition(workspace.selectedTerminal === a && a.processID == pidA && a.sessionID == uuidA)
-        resize(1310, height: 610)
-        precondition(visibleTeamPickers().isEmpty)
+        resize(1484, height: 610)
+        precondition(visibleTeamPickers().map(\.title) == ["Source"])
         let currentRow = controls(in: sidebar.view, as: AgentRowView.self).first {
             $0.accessibilityLabel() == "Review, Codex · fixture-model · Worker"
         }!
@@ -512,7 +549,7 @@ struct SessionFixture {
                 $0.title == "Source" && !$0.isHiddenOrHasHiddenAncestor
             })
             try capture(surface.view, terminals: [a, b], to: directory.appendingPathComponent("workspace-narrow.png"))
-            resize(1310, height: 610)
+            resize(1484, height: 610)
         }
 
         workspace.setLayout(.horizontal)
@@ -523,6 +560,20 @@ struct SessionFixture {
         drag(divider, by: NSPoint(x: 45, y: 0), in: owner)
         layout(workspace)
         precondition(aHost.frame.width > beforeSplit + 40)
+        // The WebKit renderer handles ResizeObserver after AppKit has resized the host.
+        var resizedColumns = 0
+        var readingColumns = false
+        precondition(wait {
+            if resizedColumns > oldColumns { return true }
+            if !readingColumns {
+                readingColumns = true
+                a.view.evaluateJavaScript("terminal.cols") { result, _ in
+                    resizedColumns = result as? Int ?? 0
+                    readingColumns = false
+                }
+            }
+            return false
+        })
         precondition(expectPTYSize(a).columns > oldColumns)
         let horizontalWeight = workspace.selectedTeam!.layout.panes[0].horizontalWeight
 
@@ -584,7 +635,7 @@ struct SessionFixture {
         precondition(awaitText("owned-echo: attached-state", in: a))
         precondition(awaitText("owned-echo: detached-state", in: a))
 
-        let roleControl = controls(in: sidebar.view, as: NSButton.self).first { $0.title == "K" }!
+        let roleControl = controls(in: sidebar.view, as: NSButton.self).first { $0.title == "Change role" }!
         roleControl.performClick(nil)
         let editSheet = owner.attachedSheet!
         let roles = controls(in: editSheet.contentView!, as: NSPopUpButton.self).filter {
@@ -661,6 +712,16 @@ struct SessionFixture {
         precondition(soloTerminal.view.window === owner && !soloTerminal.view.isHiddenOrHasHiddenAncestor)
         precondition(awaitText("owned-fixture: \(soloPID)", in: soloTerminal))
         precondition(a.processID == pidA && b.processID == pidB)
+        let order = try command("codex#3", soloPID, "bridge.input",
+                                ["text": "sum 17 25", "submit": true])
+        precondition(order["return_sent"] as? Bool == true)
+        precondition(awaitText("owned-sum: 42", in: soloTerminal))
+        let result = try command("codex#3", soloPID, "bridge.read", ["tail": 65536])
+        precondition((result["text"] as? String)?.contains("owned-sum: 42") == true)
+        if let path = ProcessInfo.processInfo.environment["KIROS_WORKSPACE_CAPTURE"] {
+            try capture(surface.view, terminals: [soloTerminal],
+                        to: URL(fileURLWithPath: path).appendingPathComponent("solo-result.png"))
+        }
         print("Explicit Start opened the solo worker terminal in the same workspace")
 
         var closed = false

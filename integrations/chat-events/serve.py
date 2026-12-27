@@ -249,7 +249,14 @@ def make_sender(
 
 
 async def make_server(
-    config, principal, state, allowed_hosts, *, sender=None, external_sender=False
+    config,
+    principal,
+    state,
+    allowed_hosts,
+    *,
+    sender=None,
+    external_sender=False,
+    private_http=False,
 ):
     # The MCP-2 frontend needs the separate locked project in this directory.
     from mcp import types
@@ -261,7 +268,13 @@ async def make_server(
         model_config = ConfigDict(extra="allow")
 
     push, backend, journal, lifespan = make_sender(
-        config, principal, state, allowed_hosts, sender=sender, external_sender=external_sender
+        config,
+        principal,
+        state,
+        allowed_hosts,
+        sender=sender,
+        external_sender=external_sender,
+        persistent=private_http,
     )
     input_validators = SchemaValidatorCache()
 
@@ -424,7 +437,9 @@ async def make_server(
     server = Server(
         "KiraBridge Chat Events",
         version="0.0.2",
-        lifespan=lifespan,
+        # For launchd HTTP the outer process owns the backend lifecycle.
+        # Do not enter it a second time from the SDK.
+        **({} if private_http else {"lifespan": lifespan}),
         on_list_tools=listed,
         on_call_tool=called,
         instructions=PROXY_INSTRUCTIONS
@@ -690,15 +705,19 @@ async def main_async(args):
         raise RuntimeError("completion_event_sender_stopped")
     from mcp.server.stdio import stdio_server
 
-    server, _, _ = await make_server(
+    server, _, lifecycle = await make_server(
         config,
         args.principal,
         args.state,
         args.allow_callback_host,
         external_sender=args.external_sender,
+        private_http=args.http_unix_socket is not None,
     )
     if args.http_unix_socket is not None:
-        await serve_private_http(server, args.http_unix_socket)
+        # Wait before binding. No request can queue on the socket while
+        # macOS is waiting for the user to allow the bridge at login.
+        async with lifecycle(server):
+            await serve_private_http(server, args.http_unix_socket)
         return
     async with stdio_server() as (read, write):
         await server.run(read, write, server.create_initialization_options())

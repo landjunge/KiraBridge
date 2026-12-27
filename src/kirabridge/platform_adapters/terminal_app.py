@@ -113,6 +113,37 @@ async def _kiros_pids(pids):
     return await _interpreter_pids(pids, _KIROS_ARGS)
 
 
+def _gemini_launchers(rows):
+    """Gemini 0.37 pauses stdin and relaunches the same entry point via Node.
+
+    Only collapse the exact foreground wrapper pair. Independent CLI roots,
+    multiple children and differing arguments must remain ambiguous.
+    """
+    by_tty = {}
+    for pid, (_, _, _, tty, _) in rows.items():
+        by_tty.setdefault(tty, []).append(pid)
+    launchers = set()
+    for tty, ids in by_tty.items():
+        if len(ids) != 2 or not re.fullmatch(r"ttys[0-9]+", tty):
+            continue
+        for child in ids:
+            parent, group, front, _, args = rows[child]
+            if parent not in ids or parent == child or group != parent or front != parent:
+                continue
+            _, pgid, active, _, command = rows[parent]
+            if pgid != parent or active != parent or not command.startswith("node "):
+                continue
+            binary, _, argv = args.partition(" ")
+            if (
+                binary.startswith("/")
+                and binary.endswith("/node")
+                and argv == command[5:]
+                and _GEMINI_ARGS.fullmatch(command)
+            ):
+                launchers.add(parent)
+    return launchers
+
+
 async def _interpreter_pids(pids, pattern):
     """Match only the installed CLI entry point, never a project argument."""
     if not pids:
@@ -122,7 +153,7 @@ async def _interpreter_pids(pids, pattern):
         child = await asyncio.create_subprocess_exec(
             "/bin/ps",
             "-o",
-            "pid=,args=",
+            "pid=,ppid=,pgid=,tpgid=,tty=,args=" if pattern is _GEMINI_ARGS else "pid=,args=",
             "-p",
             ",".join(str(pid) for pid in sorted(pids)),
             stdout=asyncio.subprocess.PIPE,
@@ -139,12 +170,26 @@ async def _interpreter_pids(pids, pattern):
             except BridgeError:
                 pass
     found = set()
+    gemini_rows = {}
     # Arguments are matched only; they are never stored or logged.
     for line in output[:1048576].decode("utf-8", errors="replace").splitlines():
         pid, _, args = line.strip().partition(" ")
+        if pattern is _GEMINI_ARGS:
+            fields = line.split(None, 5)
+            if len(fields) != 6 or not all(v.isdigit() for v in fields[:3]):
+                continue
+            pid, parent, group, front, tty, args = fields
+            if int(pid) in pids and pattern.fullmatch(args):
+                gemini_rows[int(pid)] = (
+                    int(parent),
+                    int(group),
+                    int(front) if front.isdigit() else -1,
+                    tty,
+                    args,
+                )
         if pid.isdigit() and int(pid) in pids and pattern.fullmatch(args.strip()):
             found.add(int(pid))
-    return frozenset(found)
+    return frozenset(found - _gemini_launchers(gemini_rows))
 
 
 def _process_catalog_invalid(reason):
@@ -294,6 +339,12 @@ class TerminalAppTransport:
         if guard is not None:
             guard()
         await self.desktop.require_interactive()
+        if not mutation:
+            from kirabridge.platform_adapters.terminal_reader import reader_for
+
+            if pair := reader_for(self, source):
+                reader, command = pair
+                return await reader.observe(command)
         child = await asyncio.create_subprocess_exec(
             "/usr/bin/osascript",
             "-l",
@@ -483,33 +534,13 @@ class TerminalAppTransport:
         async with self._catalog_lock:
             return await self._native_catalog()
 
-    async def _native_catalog(self, target_tty=None):
-        # The process list is independent of the Terminal.app window/tab query below;
-        # run both concurrently instead of paying their latency one after the other.
-        ps_task = asyncio.create_task(
-            self._ps_catalog(target_tty) if target_tty is not None else self._ps_catalog()
-        )
-        try:
-            if target_tty is not None:
-                # A delayed process read must not leave us with an old window snapshot.
-                output, status = await ps_task
-                if status == 1 and not output:
-                    try:
-                        os.stat("/dev/" + target_tty)
-                    except FileNotFoundError:
-                        raise BridgeError(
-                            "session_selection_changed", "Selected terminal no longer exists"
-                        ) from None
-                    except OSError:
-                        pass  # Preserve process failure when absence is unproven.
-                if status != 0:
-                    raise _process_catalog_invalid("process_failed")
-            target = "/dev/" + target_tty if target_tty is not None else None
-            rows = await self.native(
-                "const targetTTY = "
-                + json.dumps(target)
-                + ";\n"
-                + r"""const app = Application("Terminal");
+    @staticmethod
+    def catalog_source(target):
+        return (
+            "const targetTTY = "
+            + json.dumps(target)
+            + ";\n"
+            + r"""const app = Application("Terminal");
     const windows = app.running() ? app.windows().map(w => {
      const tabs = w.tabs(), ttys = tabs.map(t => t.tty());
      // Only TTY uniqueness spans the desktop. Skip unrelated window metadata,
@@ -564,7 +595,31 @@ class TerminalAppTransport:
      }
     }
     JSON.stringify(rows);"""
-            )
+        )
+
+    async def _native_catalog(self, target_tty=None):
+        # The process list is independent of the Terminal.app window/tab query below;
+        # run both concurrently instead of paying their latency one after the other.
+        ps_task = asyncio.create_task(
+            self._ps_catalog(target_tty) if target_tty is not None else self._ps_catalog()
+        )
+        try:
+            if target_tty is not None:
+                # A delayed process read must not leave us with an old window snapshot.
+                output, status = await ps_task
+                if status == 1 and not output:
+                    try:
+                        os.stat("/dev/" + target_tty)
+                    except FileNotFoundError:
+                        raise BridgeError(
+                            "session_selection_changed", "Selected terminal no longer exists"
+                        ) from None
+                    except OSError:
+                        pass  # Preserve process failure when absence is unproven.
+                if status != 0:
+                    raise _process_catalog_invalid("process_failed")
+            target = "/dev/" + target_tty if target_tty is not None else None
+            rows = await self.native(self.catalog_source(target))
             if not isinstance(rows, list) or any(
                 not isinstance(row, dict)
                 or type(row.get("window_id")) is not int
@@ -749,10 +804,31 @@ class TerminalAppTransport:
     @staticmethod
     def native_keyboard_guard():
         return """
-    // Global keys and Paste can reach a search field or sheet inside Terminal.
-    const focused=se.processes.byName("Terminal").attributes.byName("AXFocusedUIElement");
-    if(focused.value().role()!=="AXTextArea")
-     throw Error("Selected terminal focus changed: keyboard target is not the terminal");
+    // System Events resolves AXFocusedUIElement by a positional object path.
+    // A repaint can invalidate it between value() and role(). Keep the AX
+    // element itself, and require its window to be the current key window.
+    {
+     ObjC.bindFunction("AXUIElementCreateApplication",["void *",["int"]]);
+     ObjC.bindFunction("CFEqual",["bool",["void *","void *"]]);
+     ObjC.bindFunction("AXUIElementCopyAttributeValue",["int",["void *","id","void **"]]);
+     const running=$.NSClassFromString("NSRunningApplication");
+     const apps=running.runningApplicationsWithBundleIdentifier(
+        "com.apple.Terminal");
+     if(Number(apps.count)!==1) throw Error("Selected terminal focus changed: ambiguous Terminal");
+     const owner=$.AXUIElementCreateApplication(apps.objectAtIndex(0).processIdentifier);
+     const attribute=(element,name)=>{
+      const out=Ref();
+      const code=$.AXUIElementCopyAttributeValue(element,$(name),out);
+      if(code!==0) throw Error("Selected terminal focus changed: "+name+" AX error "+code);
+      return out[0];
+     };
+     const value=(element,name)=>ObjC.unwrap(ObjC.castRefToObject(attribute(element,name)));
+     const field=attribute(owner,"AXFocusedUIElement");
+     if(value(field,"AXRole")!=="AXTextArea" || !value(owner,"AXFrontmost") ||
+        !$.CFEqual(attribute(owner,"AXFocusedWindow"),attribute(field,"AXWindow")) ||
+        !$.CFEqual(field,attribute(owner,"AXFocusedUIElement")))
+      throw Error("Selected terminal focus changed: keyboard target is not the terminal");
+    }
 """
 
     @staticmethod
@@ -777,15 +853,32 @@ class TerminalAppTransport:
     }}
 """
 
-    def native_focus(self, pane_id, *, include_surface=False):
+    def native_focus(self, pane_id, *, include_surface=False, activate_shell=False):
         window, tty = pane_id.split(":")[1:]
         attempts = int(TerminalAppTransport.FOCUS_ATTEMPTS)
         last_attempt = attempts - 1
+        # Shell dispatch proves a fresh post-activation prompt. Window creation
+        # must never restore a minimized anchor. Only reuse focus for existing targets.
+        activation = (
+            "tab.selected=true; app.activate(); w.frontmost=true; delay(0.15);"
+            if activate_shell
+            else f"""
+    const front=app.windows()[0];
+    const minimized=typeof w.miniaturized==="function" && w.miniaturized();
+    if(!front || front.id()!=={int(window)} ||
+       front.selectedTab().tty()!=={json.dumps("/dev/" + tty)} ||
+       !se.processes.byName("Terminal").frontmost() || minimized) {{
+     if(minimized) w.miniaturized=false;
+     tab.selected=true; app.activate(); w.frontmost=true; delay(0.15);
+    }}
+"""
+        )
         source = (
             self.native_target(pane_id)
             + f"""
-    const w=targetWindow; tab.selected=true; app.activate(); w.frontmost=true; delay(0.15);
+    const w=targetWindow;
     const se=Application("System Events");
+    {activation}
     // Activation/index alone can restore another key window on macOS. Resolve the
     // exact Window menu entry; duplicate/changing titles never select a substitute.
     const currentWindows=app.windows();
@@ -894,6 +987,8 @@ class TerminalAppTransport:
         # was supplied. Agent composers use their own composer checks.
         if verify_shell:
             await self.verify_shell_readiness(row, surface["screen"])
+            if expected_screen is not None and surface["screen"] != expected_screen:
+                raise BridgeError("visible_input_changed", "Shell changed while focusing")
         return await self.prove_existing_target(row, surface["surface"], principal=principal)
 
     async def verify_shell_readiness(self, row, screen=None):
@@ -957,6 +1052,15 @@ class TerminalAppTransport:
     def native_screen_guard(expected_screen, *, composer_only=False):
         if expected_screen is None:
             return ""
+        if composer_only == "kiros":
+            # The REPL owns only the final line. A previous TUI's modal
+            # text can still be in scrollback. Pin the entire observed tail
+            # rather than parsing those old controls as a live dialog.
+            from kirabridge.cli_adapters._legacy_readiness import composer_field
+
+            if composer_field("kiros", expected_screen) is None:
+                raise BridgeError("visible_target_unknown", "No current KirOS prompt")
+            composer_only = False
         if isinstance(composer_only, str):
             from kirabridge.cli_adapters.rendering import native_composer_guard
 
@@ -1176,6 +1280,7 @@ class TerminalAppTransport:
         shell_snapshot=None,
         agent_target=None,
         composer_only=False,
+        capture_echo=False,
         require_physical_visibility=False,
         principal="local",
         before_transport=None,
@@ -1262,12 +1367,15 @@ class TerminalAppTransport:
                     + """
         checkClipboard(); checkFocus();
         paste.actions.byName("AXPress").perform();
-        let echoed=false, clipped=false; const echoDeadline=Date.now()+4000;
+        let echoed=false, clipped=false, screen, columns;
+        const echoDeadline=Date.now()+4000;
         while(Date.now()<echoDeadline) {
-         delay(0.1); checkFocus();
-         if(observedPaste(beforePaste,"""
+         delay(0.025); checkFocus();
+         columns=Number(tab.numberOfColumns());
+         screen="""
                     + self.native_input_tail(65536)
-                    + """,Number(tab.numberOfColumns()))) { echoed=true; break; }
+                    + """;
+         if(observedPaste(beforePaste,screen,columns)) { echoed=true; break; }
         """
                     + (
                         "if(clippedTailCandidate("
@@ -1283,7 +1391,16 @@ class TerminalAppTransport:
         if(!echoed&&!clipped) throw Error("Paste not observed; no Return sent"
           +(typeof __pasteDiag!=='undefined'&&__pasteDiag
             ?"; diag="+JSON.stringify(__pasteDiag):""));
-        JSON.stringify({paste_event_sent:true,return_sent:false,clipped_candidate:clipped});""",
+        const receipt={paste_event_sent:true,return_sent:false,clipped_candidate:clipped};
+        """
+                    + (
+                        "checkFocus(); checkTargetIdentity();"
+                        "if(columns===Number(tab.numberOfColumns()) && Number.isInteger(columns)"
+                        " && columns>=20 && columns<=4096) receipt.echo={columns,screen};"
+                        if capture_echo and identity_guard
+                        else ""
+                    )
+                    + "JSON.stringify(receipt);",
                     mutation=True,
                 )
 
@@ -1550,8 +1667,11 @@ class TerminalAppTransport:
         return result
 
     async def read(self, pane_id):
+        return await self.native(self.read_source(pane_id))
+
+    def read_source(self, pane_id):
         tty = json.dumps("/dev/" + pane_id.rsplit(":", 1)[-1])
-        return await self.native(
+        return (
             self.native_target(pane_id)
             + f"""
     function checkReadTarget() {{
@@ -1812,7 +1932,7 @@ JSON.stringify(detach());
             )
             pane = f"terminal:{receipt['window_id']}:{Path(receipt['tty']).name}"
             target = self.native_target(pane)
-            focus = self.native_focus(pane)[len(target) :]
+            focus = self.native_focus(pane, activate_shell=True)[len(target) :]
             await self.native(
                 self.created_tab_guard(receipt)
                 + focus
@@ -1960,11 +2080,15 @@ JSON.stringify(detach());
         expected_cwd=None,
         require_physical_visibility=False,
         principal="local",
+        tab_receipt=None,
+        expected_screen=None,
     ):
         """Check process start time/UID/TTY and empty input in the same native dispatch."""
         if identity.split()[1] != Path(row["tty"]).name:
             raise BridgeError("visible_target_changed", "Selected process TTY changed")
         screen = await self.read(row["pane_id"])
+        if expected_screen is not None and screen != expected_screen:
+            raise BridgeError("visible_input_changed", "Shell changed since session.read")
         await self.verify_shell_readiness(row, screen)
         detailed = len(identity.split(None, 8)) == 9
         if expected_cwd is not None:
@@ -1995,12 +2119,20 @@ JSON.stringify(detach());
             if expected_cwd is not None
             else ""
         )
+        if tab_receipt is not None:
+            from .macos.terminal_tab import launch_guard
+
+            if not require_physical_visibility or not expected_cwd:
+                raise BridgeError(
+                    "visible_target_changed", "Tab needs physical and directory proof"
+                )
+            own_boundary = launch_guard(row, tab_receipt)
         if before_transport is not None and not require_physical_visibility:
             await before_transport()
         target = self.native_target(row["pane_id"])
-        focused = self.native_focus(row["pane_id"], include_surface=require_physical_visibility)[
-            len(target) :
-        ]
+        focused = self.native_focus(
+            row["pane_id"], include_surface=require_physical_visibility, activate_shell=True
+        )[len(target) :]
         if not require_physical_visibility:
             focused += "\ncheckFocus(); JSON.stringify(" + self.native_input_tail(65536) + ");"
         identity_check = (
@@ -2038,6 +2170,13 @@ JSON.stringify(detach());
             )
         else:
             screen = focused_result
+        if tab_receipt is not None and any(
+            surface_binding[k] != tab_receipt["physical_window"][k]
+            for k in ("cg_window_id", "owner_pid", "application_start", "tty", "terminal_window_id")
+        ):
+            raise BridgeError("visible_target_changed", "Created tab moved")
+        if expected_screen is not None and screen != expected_screen:
+            raise BridgeError("visible_input_changed", "Shell changed while focusing")
         # Tab selection may reflow history or change blank row padding. Accept
         # only the fresh history tail read AFTER that transition in the same
         # focus call. Compare it byte-for-byte later, without another selection
@@ -2183,7 +2322,9 @@ JSON.stringify(detach());
         if key not in {"enter", "escape"} and not queue_key and not dialog_key:
             raise BridgeError("invalid_arguments", "Unsupported bound terminal key")
         code = {"enter": 36, "escape": 53, "tab": 48, "right": 124, "up": 126, "down": 125}[key]
-        await self.native(
+        # Rebuild stale JXA references only while acquiring the keyboard target.
+        # The single key dispatch is outside the observation loop.
+        guards = (
             self.native_focus(pane_id)
             + self.native_write_inventory(pane_id)
             + self.native_identity_guard(identity_guard)
@@ -2192,13 +2333,40 @@ JSON.stringify(detach());
             + self.native_screen_guard(expected_screen, composer_only=composer_only)
             + "\ncheckFocus();"
             + self.native_keyboard_guard()
-            + "\ncheckFocus();\nse.keyCode("
-            + str(code)
-            + "); JSON.stringify({key_sent:true});",
+            + "\ncheckFocus();"
+        )
+        if composer_only == "claude" and key == "enter":
+            guards = (
+                "function acquireKeyboard() {\n"
+                + guards
+                + """
+                return se;
+                }
+                let se;
+                try { se=acquireKeyboard(); }
+                catch(e) {
+                    if(e.errorNumber!==-1728) throw e;
+                    delay(0.04);
+                    se=acquireKeyboard();
+                }
+                """
+            )
+        await self.native(
+            guards + "\nse.keyCode(" + str(code) + "); JSON.stringify({key_sent:true});",
             mutation=True,
         )
 
-    async def send(self, pane_id, text, *, submit, require_idle, identity_guard=None, row=None):
+    async def send(
+        self,
+        pane_id,
+        text,
+        *,
+        submit,
+        require_idle,
+        identity_guard=None,
+        row=None,
+        expected_screen=None,
+    ):
         if not submit:
             raise BridgeError("session_submit_required", "Terminal.app input submits a line")
         if not identity_guard:
@@ -2209,6 +2377,8 @@ JSON.stringify(detach());
         # input first, refuse unless it is an empty shell prompt, and freeze that exact
         # screen in the same native call so a change between check and send is refused.
         screen = await self.read(pane_id)
+        if expected_screen is not None and screen != expected_screen:
+            raise BridgeError("visible_input_changed", "Shell changed since session.read")
         await self.verify_shell_readiness(row if row is not None else {"pane_id": pane_id}, screen)
         await self.native(
             self.native_target(pane_id)

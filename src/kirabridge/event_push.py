@@ -168,10 +168,11 @@ async def wait_backend_ready(call, *, sleep=asyncio.sleep):
                     if (
                         result.get("isError")
                         or data.get("error")
-                        or not data.get("dispatcher_active")
+                        or not isinstance(data.get("dispatcher_active"), bool)
                     ):
                         raise EventError("backend_readiness_failed")
-                    return
+                    if data["dispatcher_active"]:
+                        return
                 if attempt < 5:
                     await sleep(min(0.5 * 2**attempt, 4))
     except TimeoutError:

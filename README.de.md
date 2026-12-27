@@ -20,6 +20,16 @@
   <a href="https://github.com/landjunge/KirOS/blob/main/README.de.md" title="KirOS"><img src="assets/readme/normalized/KirOS-small.svg" alt="KirOS" width="48" height="48"></a>
 </p>
 
+<!-- README-MEDIA:START -->
+## Einblicke
+
+Echte macOS-Aufnahmen vom 26. Dezember 2026. Ein Klick öffnet das Original in voller Größe. Die Bilder werden bei UI-Updates ersetzt.
+
+_Weitere Aufnahmen der aktuellen Oberfläche folgen._
+
+<!-- README-MEDIA:END -->
+
+
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/design/wordmarks/KiraBridge-dark.svg"><img src="assets/design/wordmarks/KiraBridge-light.svg" alt="KiraBridge" width="312"></picture></p>
 
 <!-- AUTO-DOWNLOADS:START -->
@@ -38,7 +48,7 @@
 
 **Intel-Mac:** Der DMG-Knopf installiert nur die Desktop-App. Für die App **und** den KiraBridge-Dienst brauchst du `KiraBridge-macos.tar.gz` aus dem Intel-Release. Folge dafür der Anleitung weiter unten.
 
-**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Dieser Quellstand trägt die Version **0.8.0rc96**, die noch nicht installiert ist. RC95 wurde als privates Intel-Mac-Paket über GitHub gebaut und am 24.12.2026 auf einem Intel-Mac installiert und geprüft; es ist nicht veröffentlicht. Die Downloads oben bleiben unverändert. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
+**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Der Quellstand **0.8.0rc100** ist ein privater Installationskandidat. RC96 wurde am 24.12.2026 auf einem Intel-Mac installiert. Die Downloads oben bleiben unverändert. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
 
 Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Die veröffentlichte Windows-x64-Vorabversion ist ein eigenständiges ZIP. Folge zur Einrichtung der verlinkten Windows-Anleitung. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
 
@@ -120,7 +130,23 @@ Bei einem sichtbaren Terminal muss der CLI-Prozess selbst das Thread-Protokoll s
 
 **RC95-Quellstand, noch nicht gebaut oder installiert:** App-Karten, Apple-Apps, Terminals und Tastatur haben eigene Ansichten mit Rückweg, in der Web-Konsole wie in der Mac-App. Diagnose und Protokoll gehören zum Status. Die Agenten-Eigenschaften zeigen eingerichtetes Modell, Sandbox, freigegebene Werkzeuge und die Rechte des zugeordneten KiraBridge-Zugangs. In den [App-Karten](docs/APP-CARDS.md) beschreibst du auf Deutsch oder Englisch, was du tun willst, prüfst die Angaben ohne Ausführung und startest dann die Aktion; MCP-Clients nutzen dafür `appcard.find`, `appcard.describe` und `appcard.preflight`. Karten für Apple Fotos brauchen zusätzlich App Atlas und App Adapters mit PhotoKit-Unterstützung sowie eine auf diesem Mac gebaute Hilfs-App; die Karte nennt, was fehlt, und fragt nie selbst nach der Fotos-Freigabe. Außerdem kann der vollständig sichtbare App-Zugriffsdialog von Claude Code [ausdrücklich gesteuert](docs/CLAUDE-APP-DIALOG.md) werden; KiraBridge stimmt nicht selbst zu, und die Abnahme an einem echten Dialog steht aus.
 
-**RC96, noch nicht installiert:** In der Mac-App führt das Menü **Werkzeuge** wieder direkt zu Arbeitsfläche, App-Karten, Apple-Apps, Terminals, Agentensitzungen, Tastatur, Diagnose und Protokoll; im Web heißt der Reiter **Agentensitzungen**. Eine Worker-Karte mit nachgewiesenem Prozess bleibt anklickbar, auch wenn ihr Bildschirmzustand nicht erkannt wird, und die Status-Kachel zählt Agentensitzungen im Terminal statt aktiver Profildienste. [Logic-Steuerung](docs/LOGIC-CONTROL.md): `track_number` und Spurname wählen die Zielspur ohne Maus, auch bei doppeltem Instrumentennamen; Pegel und Panorama werden schrittweise bewegt und zurückgelesen; der Mixer wird bei Bedarf geöffnet. Diese neuen Schreibwege sind mit synthetischen Spuren getestet, am echten Logic noch nicht abgenommen. Karten für [Logic-Projektdateien](docs/APP-CARDS.md) lesen Tempo, Tonart, Takt und Spurliste, ohne Logic zu bedienen. Die Kartensuche zerlegt Wörter wie „Dateigröße“ und findet Dateilänge und belegte Größe.
+**RC97** bündelt die Suche nach Werkzeugen und App-Aktionen. Der Suchtreffer nennt den Aufruf und die erforderlichen Eingaben oder verweist auf das genaue Schema. Eine App-Karte mit `not_probed` bestätigt noch keine Verfügbarkeit. Bei laufenden Aufträgen kann eine neue Fortschrittsmeldung das Warten vorzeitig beenden.
+
+**Seit RC96:** In der Mac-App führt das Menü **Werkzeuge** wieder direkt zu Arbeitsfläche, App-Karten, Apple-Apps, Terminals, Agentensitzungen, Tastatur, Diagnose und Protokoll; im Web heißt der Reiter **Agentensitzungen**. Eine Worker-Karte mit nachgewiesenem Prozess bleibt anklickbar, auch wenn ihr Bildschirmzustand nicht erkannt wird, und die Status-Kachel zählt Agentensitzungen im Terminal statt aktiver Profildienste. [Logic-Steuerung](docs/LOGIC-CONTROL.md): `track_number` und Spurname wählen die Zielspur ohne Maus, auch bei doppeltem Instrumentennamen; Pegel und Panorama werden schrittweise bewegt und zurückgelesen; der Mixer wird bei Bedarf geöffnet. Diese neuen Schreibwege sind mit synthetischen Spuren getestet, am echten Logic noch nicht abgenommen. Karten für [Logic-Projektdateien](docs/APP-CARDS.md) lesen Tempo, Tonart, Takt und Spurliste, ohne Logic zu bedienen. Die Kartensuche zerlegt Wörter wie „Dateigröße“ und findet Dateilänge und belegte Größe.
+
+In der Entwicklungsversion sucht `tool_search` nach erlaubten Aktionen und App-Funktionen. Probiere „Terminal Agent Prompt senden“, „Auftrag Rückmeldung Status“ oder „Fehler Ursache“. Prüfe die Verfügbarkeit einer App mit `appcard.describe`. Bei `read_query` mit `task.observe` liefert `return_on_event=true` schon den nächsten Fortschritt. Verwende dieselbe `task_id` und setze `events_after` auf den letzten Wert von `next_after`.
+
+Wenn die Verbindung nach der Mac-Anmeldung fehlt, prüfe im Entwicklungsstand mit `kirabridge doctor --live` die [Autostartfreigaben](docs/INSTALL-DE.md#status-und-rückweg). macOS kann für den nächsten Start eine Freigabe verlangen, auch wenn der Dienst gerade läuft.
+
+In der Entwicklungsversion findest du laufende Agenten in Terminal.app mit `session_catalog` und `session_read`. Übergib den Text mit `session_prompt` an die genaue Ansicht, Shell-PID und Agenten-PID. `prompt_delivery` zeigt am selben Auftrag getrennt an, ob der Text eingefügt, Enter gesendet und eine Antwort beobachtet wurde. Einen vorhandenen Entwurf kannst du weiter bearbeiten und den gemeinsamen Text mit `session_enter` bestätigen. Für Shell-Befehle gibt es `terminal_control`.
+
+**Atlas-Schablone für Chrome, Quellstand, noch nicht gebaut oder installiert:** Eine Erweiterung mit sichtbarem An/Aus-Schalter legt die Bedien-Schablone über Kleinanzeigen im normalen Chrome mit deiner bestehenden Anmeldung. Ausgeschaltet hat die KI keinen Zugriff, bei Anmeldung und Zahlung pausiert sie von selbst. Bedienkarten merken sich je Seite Elemente und Lage, keine Inhalte. Geprüft an einer erfundenen Übungsseite; auf der echten Seite bisher Verbindung, Bedienkarten und Ausfüllen, noch kein Veröffentlichen. Details: [Atlas-Schablone](docs/CHROME-OVERLAY.md).
+
+**Discord-Karten, in privaten Testfassungen abgenommen, nicht veröffentlicht:** Discord oder einen gemerkten Kanal in Chrome öffnen, eine Nachricht prüfen und in die Zwischenablage legen, den öffentlichen Dienststatus lesen. Discord verbietet Schablonen und automatisch bediente Konten; KiraBridge liest deshalb keine Nachrichten und sendet nichts, Einfügen und Senden macht der Mensch. Details: [Discord-Karten](docs/DISCORD.md).
+
+**eBay-Karten, Quellstand:** Bereich, Artikel oder gefilterte Suche öffnen, Texte bereitlegen, vor Auktionsende an das eigene Limit erinnern und ein automatisches Gebot an einer erfundenen Auktion üben. eBay untersagt KI-Bots; KiraBridge liest dort nichts, bietet und kauft nicht. Details: [eBay-Karten](docs/EBAY.md).
+
+**KiraBridge-Browser, Quellstand, noch nicht gebaut oder installiert:** Ein eigenes sichtbares Browserfenster mit Kennungen an den Bedienelementen, zuerst für Kleinanzeigen: Anzeigen entwerfen, Formular ausfüllen, eigene Anzeigen verwalten, Antworten entwerfen, Treffer aus Suchauftrags-Mails bewerten. Anmelden und jede Veröffentlichung bleiben ein Klick des Menschen im Browser. Geprüft an einer erfundenen Übungsseite; Formular und Verwaltung der echten Seite sind noch nicht abgenommen. Details: [KiraBridge-Browser](docs/BROWSER.md).
 
 Im Entwicklungsstand zeigen die Worker-Karten bei einer unterbrochenen Terminalabfrage den zuletzt bestätigten Zustand. Prüfe vor einer Übergabe, ob die Sitzung aktuell bestätigt ist. Für [Mac-App-Steuerungen](docs/MAC-APP-CONTROLS.md) sind die Voraussetzungen je App beschrieben. Bei der [Modellwahl](docs/MODEL-ROUTER.md) bleibt ein festes Modell ausgewählt. Ist es nicht verfügbar, erfolgt kein automatischer Wechsel. Die kostenlose Automatik berücksichtigt nur Modelle mit bestätigtem Nullpreis für Ein- und Ausgabe.
 
@@ -477,7 +503,7 @@ importieren, auflisten und ausführen: in der Mac-App unter **Werkzeuge → App-
 Auftrag `appcard.run`, mit den normalen KiraBridge-Rechten. App-Aktionen brauchen die
 separate Bibliothek KiraBridge App Adapters, Systemwerkzeuge den Ausführer aus App Atlas.
 Neue Kartenfassungen lassen sich aus einem gewählten Ordner übernehmen. In keinem veröffentlichten Release
-enthalten. Details: [App-Karten](docs/APP-CARDS.md).
+enthalten. Details: [App-Karten](docs/APP-CARDS.md). Jede App und jeder Treffer in der Liste beginnt mit dem Icon der installierten App; Systemwerkzeuge teilen sich ein Symbol, und fehlt ein Icon, steht dort ein Platzhalter mit dem Anfangsbuchstaben (noch nicht installiert).
 
 ## Downloads
 

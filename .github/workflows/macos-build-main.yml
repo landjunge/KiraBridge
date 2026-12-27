@@ -5,8 +5,6 @@ name: macOS package on main
 # in "macOS package acceptance" (manual). Release assets are untouched, so
 # prune-old-installers.yml is not affected.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

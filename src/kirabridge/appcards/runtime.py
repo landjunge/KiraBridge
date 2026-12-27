@@ -319,10 +319,18 @@ def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
                 except (OSError, ImportError, ValueError, KeyError):
                     continue
             host["path"]["adapter"] = paths_by_adapter
-    return app, {
-        action["id"]: status.rank(card, action, item["receipts"], host)
-        for action in card["actions"]
-    }
+    # Avoid hashing every unrelated receipt for every action and route.
+    # Preserve package order for last-run metrics. rank still verifies each candidate.
+    by_digest = {}
+    for position, receipt in enumerate(item["receipts"]):
+        if isinstance(receipt, dict) and isinstance(receipt.get("digest"), str):
+            by_digest.setdefault(receipt["digest"], []).append((position, receipt))
+    ranked_routes = {}
+    for action in card["actions"]:
+        digests = {schema.action_digest(card, action, r) for r in action["routes"]}
+        candidates = sorted(pair for digest in digests for pair in by_digest.get(digest, ()))
+        ranked_routes[action["id"]] = status.rank(card, action, [r for _, r in candidates], host)
+    return app, ranked_routes
 
 
 def find(card_id: str) -> dict:

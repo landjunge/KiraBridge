@@ -109,6 +109,20 @@ async def execute(
             explicit_edit=edit is not None,
         )
 
+        approved = approved or release()
+        follow_evidence = {}
+        if args.expected_agent_pid:
+            from kirabridge.prompt_receipt import prior_echo_absent, selection_digest
+
+            selection = bridge.sessions.current_selection()
+            if selection and selection[2]:
+                follow_evidence = {
+                    "selection_digest": selection_digest(selection[2]),
+                    "adapter": target,
+                    "prior_echo_absent": prior_echo_absent(target, current["text"], approved.text),
+                    "history_baseline": 1,
+                }
+
         def evidence(**details):
             return {
                 "evidence_type": "visible_literal_input",
@@ -121,13 +135,13 @@ async def execute(
                 "interrupt_sent": False,
                 "agent_confirmed": False,
                 "automatic_retry": False,
+                **follow_evidence,
                 **details,
             }
 
         async def paste_attempted():
             await (progress if navigation_dispatched else running)(evidence(phase="inserting"))
 
-        approved = approved or release()
         draft = bool(edit and edit.field)
         submit = args.submit and not draft
         before = (
@@ -200,6 +214,7 @@ async def execute(
             return {
                 **result,
                 **proof,
+                "prompt_binding": follow_evidence,
                 "pane_id": args.pane_id,
                 "expected_pid": args.expected_pid,
                 "input_handed_to_transport": True,
@@ -213,7 +228,14 @@ async def execute(
                 "execution_confirmed": False,
                 "scope": "verified full clipped input, one Return; no agent acknowledgement",
             }
-        if args.submit or draft:
+        # A PID-bound agent prompt requests an insertion receipt even without
+        # Return. Keep legacy unpinned paste-only calls free of geometry probes.
+        verify_insertion = (
+            args.submit
+            or draft
+            or (literal and edit is not None and args.expected_agent_pid is not None)
+        )
+        if verify_insertion:
             view = await bridge.visible_handoffs.check_target(principal, target, binding)
             # Claude Code only predicts a next prompt while it is idle.
             suggestion = (
@@ -274,22 +296,45 @@ async def execute(
                         cwd=before_cwd,
                         **verifier_options,
                     )
+            wrapped_kiros = False
             if edit is not None:
                 latest = await bridge.visible_handoffs.binding_readiness(
                     principal, target, binding, view
                 )
                 after = edit_state(target, view["text"], binding, latest)
-                if submit and (
-                    not after
-                    or after.working
+                # KirOS is a one-line REPL. Only this verified paste can prove
+                # that rows below its prompt belong to the same input. Keep
+                # arbitrary old transcript rows ineligible for standalone edits.
+                wrapped_kiros = (
+                    target == "kiros"
+                    and literal
+                    and verified
+                    and not draft
+                    and not after
+                    and state.get("ready")
+                    and latest.get("state") == "input_not_empty"
+                    and latest.get("protocol") is None
+                    and args.intent == "literal"
+                )
+                if (
+                    submit
+                    and not wrapped_kiros
                     and (
-                        args.require_idle
-                        or not bridge.config.visible_handoffs.allow_interim_messages
+                        not after
+                        or after.working
+                        and (
+                            args.require_idle
+                            or not bridge.config.visible_handoffs.allow_interim_messages
+                        )
+                        or args.intent == "interim"
+                        and not after.working
                     )
-                    or args.intent == "interim"
-                    and not after.working
                 ):
                     verified = False
+            if verified and edit is not None and after and after.field and follow_evidence:
+                from kirabridge.prompt_receipt import field_digest
+
+                follow_evidence["field_digest"] = field_digest(after.rows)
             verification = {
                 "verifier_version": verifier_version,
                 "reason": "exact_widget_mismatch"
@@ -317,7 +362,7 @@ async def execute(
                 )
             await progress(
                 evidence(
-                    phase="draft_preserved" if draft else "submitting",
+                    phase="submitting" if submit else "draft_preserved" if draft else "inserted",
                     paste_event_sent=True,
                     insertion_verified=True,
                     verification=verification,
@@ -331,21 +376,31 @@ async def execute(
                     args.pane_id,
                     args.expected_pid,
                     expected_screen=view["text"],
-                    **({"composer_only": target} if edit is not None else {}),
+                    # Pin the complete buffer tail for a verified REPL wrap.
+                    **({"composer_only": target} if edit is not None and not wrapped_kiros else {}),
                 )
                 result = {**result, "return_sent": True}
-                await progress(evidence(phase="sent", paste_event_sent=True, return_sent=True))
+                await progress(
+                    evidence(
+                        phase="sent",
+                        paste_event_sent=True,
+                        return_sent=True,
+                        insertion_verified=True,
+                        verification=verification,
+                    )
+                )
     bridge.tasks.input_policy.sent(principal, task["id"])
     return {
         **result,
         "pane_id": args.pane_id,
         "expected_pid": args.expected_pid,
         "input_handed_to_transport": True,
+        **({"prompt_binding": follow_evidence} if follow_evidence else {}),
         "submitted": submit,
         "draft_preserved": draft,
-        "requires_explicit_return": draft,
+        "requires_explicit_return": draft or (verify_insertion and not submit),
         "text_transferred": True,
-        "insertion_verified": bool(args.submit or draft),
+        "insertion_verified": verify_insertion,
         "acceptance_observed": False,
         "response_observed": False,
         "execution_confirmed": False,

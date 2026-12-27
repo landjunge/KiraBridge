@@ -13,12 +13,12 @@ function reportWorkspace(event){
 const $=id=>document.getElementById(id);
 function localized(de,en){return document.documentElement?.lang==="en"?en:de;}
 function renderVersion(data){
- const tag=$("footer-version"),release=data.release||{};
+ const tag=$("header-version"),release=data.release||{};
  const version=data.bridge?.runtime?.version||data.bridge?.version||release.version;
- if(!version){tag.hidden=true;return;}
+ if(nativeConsole||!version){tag.hidden=true;return;}
  const commit=release.source_commit?String(release.source_commit).slice(0,7):"";
- tag.textContent="v"+version+(commit?" · "+commit:"");
- tag.title=localized("Installierte Version ","Installed version ")+tag.textContent;
+ tag.textContent=String(version).replace(/^v?/,"v");
+ tag.title=localized("Installierte Version ","Installed version ")+tag.textContent+(commit?" · "+commit:"");
  tag.hidden=false;
 }
 let statusData=null,connections=null,sessions=[],activeView="overview",busy=false,agentCatalog=null,coordinatorSnapshot=null,coordinatorPrincipal=null,coordinatorTeamId=null,coordinatorBusy=false;
@@ -363,7 +363,7 @@ function agentStatus(agent){
  if(active===null)return ["warning",localized("Status nicht bestätigt","Status unconfirmed")];
  if(active)return agent.cli==="kiros"?
   ["neutral",localized("KirOS-Prozess beobachtet","KirOS process observed")]:
-  ["success",localized("Aktiv","Active")];
+  ["success",localized("Sitzung aktiv","Session active")];
  if(agent.installed)return ["neutral",localized("Installiert","Installed")];
  return ["neutral",localized("Nicht verfügbar","Unavailable")];
 }
@@ -424,6 +424,9 @@ function updateCard(card,agent){
  card.querySelector(".agent-state").dataset.state=tone;
  card.querySelector(".agent-state span:last-child").textContent=status;
  const play=card.querySelector(".play"), startReason=launchReason(agent);
+ const showTerminals=agent.cli!=="kiros"&&agentActivity(agent)===true;
+ play.hidden=showTerminals;
+ card.querySelector(".show-terminals").hidden=!showTerminals;
  play.disabled=Boolean(startReason);
  play.title=startReason||localized("Sichtbares Terminal öffnen","Open a visible terminal");
  card.querySelectorAll(".cli-controls select").forEach(select=>select.disabled=Boolean(startReason)||select.options.length<2);
@@ -431,18 +434,21 @@ function updateCard(card,agent){
  const mark=card.querySelector(".coordinator");
  mark.disabled=!role.type;
  mark.setAttribute("aria-pressed",String(Boolean(role.current)));
- mark.title=role.reason||localized("Als Koordinator wählen","Set as coordinator");
+ mark.hidden=soloWorkspace();
+ mark.textContent=role.current?localized("Aktueller Koordinator","Current coordinator"):
+  role.type==="role"?localized("Als Koordinator festlegen","Set as coordinator"):
+  localized("Koordination übergeben","Hand over coordination");
+ mark.title=role.reason||mark.textContent;
  mark.setAttribute("aria-label",mark.title);
  const member=propertyTeamStatus(coordinatorSnapshot)?null:binding.member;
  const worker=member?.active===true&&member.role==="worker"&&!role.current;
  const workerButton=card.querySelector(".worker-role");
  workerButton.dataset.active=String(worker);
- workerButton.title=worker?
-  localized("Worker im aktuellen Team · Eigenschaften öffnen","Worker in the current team · Open properties"):
-  binding.reason||localized("Worker-Rolle im aktuellen Team prüfen","Check the worker role in the current team");
- workerButton.setAttribute("aria-label",workerButton.title);
+ workerButton.textContent=worker?localized("Worker-Eigenschaften","Worker properties"):
+  localized("Eigenschaften","Properties");
+ workerButton.title=localized("Eigenschaften und Berechtigungen öffnen","Open properties and permissions");
  const cardReason=card.querySelector(".cli-action-status");
- cardReason.textContent=startReason;
+ cardReason.textContent=showTerminals?"":startReason;
  const details=card.querySelector(".agent-details-trigger");
  details.setAttribute("aria-controls","inline-agent-details");
  details.setAttribute("aria-expanded",String(propertiesOpen&&selectedAgent===agent.id));
@@ -511,17 +517,18 @@ function agentCard(agent,group){
   field.append(node("span",localized("Profil","Profile")),select);card.append(field);
  }
  const {controls,model,effort,permission}=agentLaunchControls(agent);
- if(controls.children.length&&!agent.retired)card.append(controls);
+ if(controls.children.length&&!agent.retired){
+  controls.prepend(node("strong",localized("Nächster Start","Next launch"),"small"));
+  card.append(controls);
+ }
  card.append(wakeOption(agent));
  const actions=node("div",undefined,"cli-card-actions");
  const play=node("button",localized("Starten","Start"),"play np-button");
- const worker=node("button","W","role-indicator worker-role np-button");
- const coordinator=node("button","K","role-indicator coordinator np-button");
- const housekeeper=node("button","H","role-indicator housekeeper-role np-button");
- for(const button of [play,worker,coordinator,housekeeper])button.type="button";
- housekeeper.disabled=true;
- housekeeper.title=localized("Hausmeister · globale Betreiberrolle","Housekeeper · global operator role");
- housekeeper.setAttribute("aria-label",housekeeper.title);
+ const terminals=node("button",localized("Terminal wählen","Select terminal"),"show-terminals np-button");
+ terminals.addEventListener("click",()=>showView("terminals"));
+ const worker=node("button",undefined,"role-indicator worker-role np-button");
+ const coordinator=node("button",undefined,"role-indicator coordinator np-button");
+ for(const button of [play,terminals,worker,coordinator])button.type="button";
  play.addEventListener("click",()=>startAgent(agent,{
   model:model.value,effort:effort.value,permission:permission.value,
  }));
@@ -530,7 +537,7 @@ function agentCard(agent,group){
   selectPropertyTab("permissions",true);
  });
  coordinator.addEventListener("click",()=>requestCoordinatorHandoff(agent));
- actions.append(play,worker,coordinator,housekeeper);
+ actions.append(play,terminals,worker,coordinator);
  card.append(node("p",undefined,"cli-action-status small"),actions);
  updateCard(card,agent);
  return card;
@@ -643,7 +650,11 @@ function describeTeamRole(role){
   reviewer:localized("Prüfung","Reviewer"),observer:localized("Beobachtung","Observer")};
  return labels[role];
 }
+function soloWorkspace(){
+ return nativeConsole&&workspaceTeam?.selected===false;
+}
 function propertyTeamStatus(team){
+ if(soloWorkspace())return localized("Einzelmodus · kein Team gewählt","Solo mode · no team selected");
  if(workspaceTeam?.selected&&!workspaceTeam.id)return localized(
   "Dieses KirOS-Team ist mit keinem KiraBridge-Team verknüpft.","This KirOS team is not linked to a KiraBridge team.");
  if(!workspaceTeam||teamLoad)return localized("Teamstatus wird geladen …","Loading team status …");
@@ -867,7 +878,7 @@ if(nativeConsole)window.kbSetWorkspaceTeam=(bridgeTeamID,hasSelectedTeam)=>{
  workspaceTeam={selected,id};
  teamLoad=null;coordinatorSnapshot=null;coordinatorPrincipal=null;coordinatorTeamId=null;
  coordinatorBusy=false;teamMembers={};teamProfilePrincipals=new Map();agentMessages=null;
- if(selected&&!id){renderCoordinatorSummary();updateAgentCardStatuses();}
+ if(soloWorkspace()||!id){renderCoordinatorSummary();updateAgentCardStatuses();}
  else loadCoordinator();
 };
 function renderCoordinatorSummary(){
@@ -887,9 +898,12 @@ function renderKirOSStatus(){
 function renderAgentCards(){
  renderKirOSStatus();
  const host=$("cli-cards"),status=$("cli-status");
+ $("cli-mode-note").textContent=localized(
+  "Einzelworker starten ohne Team. Der Hausmeister ist ein globaler Dienst und wird separat eingerichtet.",
+  "Individual workers can start without a team. The housekeeper is a global service configured separately.");
  const lastFocus=document.activeElement;
  const focusCard=lastFocus.closest?.(".cli-card")?.dataset.agentId;
- const focusKey=["play","coordinator","agent-details-trigger"].find(key=>lastFocus.classList?.contains(key));
+ const focusKey=["play","show-terminals","worker-role","coordinator","agent-details-trigger"].find(key=>lastFocus.classList?.contains(key));
  const focusField=lastFocus.matches?.(".cli-controls select")?lastFocus.dataset.choiceKey:null;
  const agents=agentCatalog?.agents||[], groups=agentCatalog?.cli_cards;
  host.replaceChildren(...(groups||[]).flatMap(group=>{
@@ -934,7 +948,7 @@ async function readCoordinator(scope){
 function loadCoordinator(){
  if(teamLoad)return teamLoad;
  const scope=workspaceTeam;
- if(!scope||(scope.selected&&!scope.id))return null;
+ if(!scope||soloWorkspace()||(scope.selected&&!scope.id))return null;
  const pending=readCoordinator(scope).catch(()=>null).then(value=>{
   if(scope!==workspaceTeam)return;
   coordinatorTeamId=value?.id||null;coordinatorSnapshot=value?.snapshot||null;
@@ -1975,6 +1989,46 @@ function bindAppCards(){
  const results=$("cards-results"),status=$("cards-status"),more=$("cards-more");
  const view=$("appcards");
  let data=null,rows=[],ticket=0,message="",delay=null;
+ let icons={},pictures=[],asked=false;
+ function glyph(kind,name){
+  const shape=(tag,values)=>{const n=document.createElementNS("http://www.w3.org/2000/svg",tag);
+   for(const [key,value] of Object.entries(values))n.setAttribute(key,value);return n;};
+  const svg=shape("svg",{viewBox:"0 0 32 32"});
+  svg.append(shape("rect",{x:1.5,y:1.5,width:29,height:29,rx:7}));
+  if(kind==="tool")svg.append(shape("path",{d:"M8 11l6 5-6 5M16 22h8"}));
+  else{const text=shape("text",{x:16,y:21.5});text.textContent=(name.match(/[\p{L}\p{N}]/u)||["?"])[0].toUpperCase();svg.append(text);}
+  return svg;
+ }
+ async function paint(slot){
+  const icon=icons[slot.dataset.card],kind=icon?.kind||"missing";
+  if(slot.dataset.shown===kind)return;
+  slot.dataset.shown=kind;
+  if(kind!=="app"){slot.replaceChildren(glyph(kind,slot.dataset.name));return;}
+  try{
+   // Drawn on a canvas: the console policy allows no data: or blob: images.
+   const bytes=Uint8Array.from(atob(icon.png),c=>c.charCodeAt(0));
+   const image=await createImageBitmap(new Blob([bytes],{type:"image/png"}));
+   const canvas=node("canvas");canvas.width=image.width;canvas.height=image.height;
+   canvas.getContext("2d").drawImage(image,0,0);
+   slot.replaceChildren(canvas);
+  }catch(_){slot.replaceChildren(glyph("missing",slot.dataset.name));}
+ }
+ function picture(cardId,name){
+  const slot=node("span",undefined,"cards-icon");
+  // The app name stands next to it, so the picture is decoration for screen readers.
+  slot.setAttribute("aria-hidden","true");
+  slot.dataset.card=cardId;slot.dataset.name=name;
+  pictures.push(slot);paint(slot);
+  return slot;
+ }
+ async function loadIcons(){
+  if(asked)return;
+  asked=true;
+  try{
+   icons=(await observe("/api/app-cards/icons",{cache:"no-store"})).icons||{};
+   pictures.forEach(paint);
+  }catch(_){asked=false;} // Placeholders stay; the next search tries again.
+ }
  const statusText=key=>({
   reported:localized("Belegt, unsigniert","Evidence, unsigned"),
   carried:localized("Übernommen, nicht neu geprüft","Carried over, not re-tested"),
@@ -2127,6 +2181,7 @@ function bindAppCards(){
   }catch(error){body.textContent=error.message;}
  }
  function render(){
+  pictures=[];
   more.hidden=!data||data.next_offset===null||data.next_offset===undefined;
   if(!data){status.textContent=message;results.replaceChildren();return;}
   const list=document.createDocumentFragment();
@@ -2134,12 +2189,14 @@ function bindAppCards(){
    for(const app of data.apps){
     const pick=node("button",app.app+" · "+app.actions+" "+localized("Aktionen","actions"),"np-button quiet cards-app");
     pick.type="button";
+    pick.prepend(picture(app.card_id,app.app));
     pick.addEventListener("click",()=>{apps.value=app.card_id;load();});
     list.append(pick);
    }
   }
   for(const row of rows){
    const item=node("details"),head=node("summary",row.title);
+   head.prepend(picture(row.card_id,row.app));
    head.append(node("span",row.app+" · "+effectText(row.effect),"small cards-context"),
     node("span",statusText(row.status),"apple-mark"));
    item.append(head);
@@ -2152,7 +2209,7 @@ function bindAppCards(){
   const found=data.results.length||rows.length?
    data.total+" "+localized("Treffer","matches")+(data.partial_match?" · "+
     localized("nur teilweise passend","partial matches only"):""):
-   (search.value.trim()||apps.value||effects.value)?localized("Nichts gefunden.","Nothing found."):
+   (search.value.trim()||apps.value||effects.value)?localized("Keine App-Aktion gefunden.","No app action found."):
    data.apps.length?data.total+" "+localized("Aktionen. Suche oder wähle eine App.",
     "actions. Search or pick an app."):localized("Noch keine Karte importiert.","No card imported yet.");
   status.textContent=message||found;
@@ -2167,8 +2224,48 @@ function bindAppCards(){
    .map(([value,text])=>{const o=node("option",text);o.value=value;return o;}));
   effects.value=effect;
  }
+ // Websites stand under headings, each once; the search goes through all of them.
+ const headings=[["Social Media","Social media"],["Kommunikation","Communication"],["Marktplätze","Marketplaces"],
+  ["Kreativ & Medien","Creative & media"],["KI & Entwicklung","AI & development"],["Weitere","More"]];
+ const websites=$("cards-websites");
+ let siteTicket=0;
+ async function loadWebsites(){
+  const own=++siteTicket,query=search.value.trim(),effect=effects.value;
+  if(apps.value){websites.hidden=true;return;}
+  let sites=[];
+  try{sites=(await observe("/api/website-cards?"+new URLSearchParams({query}),{cache:"no-store"})).websites||[];}
+  catch(_){/* An older service has no websites; the app cards stay usable. */}
+  if(own!==siteTicket)return;
+  const effectOf=item=>item.wirkung==="lesen"?"read":"write";
+  sites=sites.map(site=>({...site,funktionen:site.funktionen.filter(item=>!effect||effectOf(item)===effect)}))
+   .filter(site=>site.funktionen.length);
+  const heading=node("h3",localized("Websites","Websites"));heading.id="cards-websites-heading";
+  const list=[heading,node("p",localized("Ausgeführt wird über deinen Assistenten, zum Beispiel ChatGPT.",
+   "Your assistant, for example ChatGPT, runs these."),"small")];
+  for(const [de,en] of headings){
+   const here=sites.filter(site=>(headings.some(([key])=>key===site.rubrik)?site.rubrik:"Weitere")===de);
+   if(!here.length)continue;
+   list.push(node("h4",localized(de,en)));
+   for(const site of here){
+    const item=node("details"),head=node("summary",site.name),rows=node("ul");
+    head.append(node("span",site.funktionen.length+" "+(site.funktionen.length===1?localized("Funktion","function"):
+     localized("Funktionen","functions")),"small cards-context"));
+    for(const entry of site.funktionen){
+     const row=node("li",localized(entry.titel.de,entry.titel.en));
+     row.append(node("span",(entry.wirkung==="freigabe"?localized("erst nach deinem Klick","only after your click"):
+      effectOf(entry)==="read"?localized("liest","reads"):localized("bedient","operates"))+" · "+
+      ({chatgpt:localized("in ChatGPT abgenommen","accepted in ChatGPT"),live:localized("echt geprüft","tested for real"),
+       uebungsseite:localized("nur geübt","practice only")}[entry.geprueft]||localized("ungeprüft","not tested")),"small cards-context"));
+     rows.append(row);
+    }
+    item.open=Boolean(query);item.append(head,rows);list.push(item);
+   }
+  }
+  websites.replaceChildren(...list);websites.hidden=!sites.length;
+ }
  let known=[];
  async function load(append){
+  if(append!==true)loadWebsites();
   const own=++ticket,query={language:localized("de","en"),limit:"15",
    offset:append===true&&data?String(data.next_offset):"0",query:search.value.trim()};
   if(apps.value)query.app=apps.value;
@@ -2188,6 +2285,7 @@ function bindAppCards(){
     "Tool runner missing: system tools cannot run."));
    message=missing.join(" ");
    choices();render();
+   loadIcons();
   }catch(_){
    if(own!==ticket)return;
    message=localized("Karten nicht verfügbar. Bitte neu laden.","Cards unavailable. Try reloading.");
@@ -2210,7 +2308,7 @@ function bindAppCards(){
  }
  translate();
  window.addEventListener("kb-cards-open",()=>{root.open=true;if(!data)load();});
- reload.addEventListener("click",()=>load());
+ reload.addEventListener("click",()=>{asked=false;load();});
  more.addEventListener("click",()=>load(true));
  search.addEventListener("input",()=>{clearTimeout(delay);delay=setTimeout(load,250);});
  apps.addEventListener("change",()=>load());
@@ -2225,7 +2323,7 @@ function bindAppCards(){
    note=reply.imported?localized("Karte importiert.","Card imported."):
     localized("Karte war schon vorhanden.","Card was already stored.");
   }catch(error){note=error.message;}
-  file.value="";
+  file.value="";asked=false;
   await load();
   status.textContent=note;
  });

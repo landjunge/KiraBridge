@@ -375,3 +375,39 @@ def test_api_is_not_a_missing_executable(kind):
     section = doctor.agents_section(config, {"agents": [{"id": "profile"}]})
     assert statuses(section)[0] == ("info", "Profile")
     assert section["items"][0]["detail"] == "API konfiguriert"
+
+
+@pytest.mark.parametrize("reply", [b"[2,1]", b"bad", b"[true]", None])
+def test_macos_login_read_only_for_installed_agents(tmp_path, monkeypatch, reply):
+    login = doctor.macos_login
+    root = tmp_path / "Library/LaunchAgents"
+    root.mkdir(parents=True)
+    labels = ("com.kirabridge.bridge", "com.kirabridge.chat-events-http")
+    paths = [root / f"{label}.plist" for label in labels]
+    for path in paths:
+        path.touch()
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        assert argv[:4] == ["/usr/bin/osascript", "-l", "JavaScript", "-e"]
+        assert "statusForLegacyURL" in argv[4]
+        assert argv[5:] == list(map(str, paths))
+        assert kwargs["timeout"] == 2 and kwargs["check"]
+        if reply is None:
+            raise subprocess.TimeoutExpired(argv, 2)
+        return SimpleNamespace(stdout=reply)
+
+    monkeypatch.setattr(login.subprocess, "run", run)
+    monkeypatch.setattr(login.sys, "platform", "linux")
+    assert login.login_status(tmp_path) == {}
+    monkeypatch.setattr(login.sys, "platform", "darwin")
+    results = login.login_status(tmp_path)
+    assert len(calls) == 1
+    section = doctor.login_section(results)
+    if reply == b"[2,1]":
+        assert statuses(section) == [("warn", labels[0])]
+        assert "Anmeldeobjekte" in section["items"][0]["hint"]
+    else:
+        assert results == dict.fromkeys(labels, "unknown")
+        assert all(row["status"] == "warn" for row in section["items"])

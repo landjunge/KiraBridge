@@ -27,7 +27,9 @@ getrennt prüfen; die Versionsnummer allein identifiziert keinen Build.
 
 ## Paket von GitHub statt lokalem Bau
 
-Jeder Push auf `main` startet `.github/workflows/macos-build-main.yml`: ein
+Für ein freigegebenes Paket `KB_INTEL_PACKAGE_SHA` auf den geprüften vollständigen
+Commit von `main` setzen und `.github/workflows/macos-build-main.yml` auf `main`
+manuell starten. Der
 `macos-15-intel`-Runner baut den exakten Commit mit `scripts/build_release.py` und lädt
 `KiraBridge-macos-intel-<Commit-SHA>` hoch (14 Tage). Install-/Upgrade-/Rollback-Abnahme
 bleibt manuell (`macOS package acceptance`). Worker laden nur herunter, bauen nicht:

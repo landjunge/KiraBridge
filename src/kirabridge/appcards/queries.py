@@ -27,6 +27,11 @@ class AppCardFindInput(BaseModel):
     effect: Literal["read", "write", "destructive"] | None = None
     language: Literal["de", "en"] = "de"
     limit: int = Field(default=10, ge=1, le=search.PAGE)
+    catalog_only: bool = Field(
+        False,
+        strict=True,
+        description="Skip host probes. Availability remains unknown until describe or preflight.",
+    )
     offset: int = Field(default=0, ge=0, le=100_000)
 
 
@@ -60,6 +65,7 @@ def answer(operation: str, args, scope) -> dict:
             language=args.language,
             limit=args.limit,
             offset=args.offset,
+            catalog_only=args.catalog_only,
         )
     except schema.CardError as exc:
         raise BridgeError("not_found", str(exc)) from None

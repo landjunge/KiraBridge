@@ -278,6 +278,9 @@ while IFS= read -r line; do
             fi
         fi
         stty "$saved_terminal"
+    elif [ "$line" = "sum 17 25" ]; then
+        set -- $line
+        printf 'owned-sum: %s\\n' "$(($2 + $3))"
     elif [ "$line" = size ]; then
         printf 'owned-size: %s\\n' "$(stty size)"
     else

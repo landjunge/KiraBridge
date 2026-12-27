@@ -509,3 +509,30 @@ async def test_existing_tab_open_tracks_external_changes_without_fallback(
     assert opened.await_count == int(change not in {"closed", "pid"})
     native.open.assert_not_awaited()
     native.send_confirmed.assert_not_awaited()
+
+
+async def test_tab_argv_only_runs_in_confirmed_child(
+    tmp_path, native_session_platform, monkeypatch
+):
+    parent = dict(
+        row(window=111, pid=777), pane_id="terminal:111:ttys003", tty="/dev/ttys003", window_id=111
+    )
+    child = row(window_id=123)
+    manager, native, _ = manager_for_open(tmp_path, [parent])
+    native.available = True
+    native.catalog.side_effect = [[parent], [parent, child]]
+    receipt = {**child, "tab_of": parent["pane_id"], "separate_window": False}
+    opened = AsyncMock(return_value=receipt)
+    monkeypatch.setattr("kirabridge.platform_adapters.macos.terminal_tab.open_tab", opened)
+    args = SessionOpen(
+        cwd=str(tmp_path),
+        tab_of={"pane_id": parent["pane_id"], "expected_pid": 777},
+        argv=[sys.executable, "a b"],
+    )
+    result = await manager.open("chatgpt", args, task_id="tab-agent")
+    assert result["pane_id"] == child["pane_id"]
+    native.send_confirmed.assert_awaited_once()
+    call = native.send_confirmed.await_args
+    assert call.args[0] == child and call.args[1].endswith("'a b'")
+    assert call.kwargs["tab_receipt"] == receipt and call.kwargs["require_physical_visibility"]
+    native.open.assert_not_awaited()

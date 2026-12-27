@@ -1,0 +1,121 @@
+"""Render the production AppKit header/toolbar against two read-only app bundles."""
+
+import argparse
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("output", type=Path)
+    parser.add_argument("bundles", type=Path, nargs="+")
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    desktop = Path(__file__).resolve().parents[1] / "integrations/desktop"
+
+    def part(file, start, end):
+        source = (desktop / (file + ".swift")).read_text()
+        offset = source.index(start)
+        return source[offset : source.index(end, offset)]
+
+    # Only inject bundle access and inert actions. Keep sizing and toolbar delegates intact.
+    shell = part("FamilyShell", "enum FamilyHostProduct", "final class FamilySettingsController")
+    shell = shell.replace("Bundle.main.", "hostBundle.")
+    code = (
+        """
+import AppKit
+import CoreImage
+let hostBundle = Bundle(url: URL(fileURLWithPath: CommandLine.arguments[1]))!
+"""
+        + part("FamilySwitchLogic", "func familyProductBundleInstalled", "func familySwitchAdmits")
+        + part("FamilyCollectionBar", "enum FamilyWorkArea", "enum FamilyCollection:")
+        + part("FamilyCenter", "enum FamilyServiceStatus", "struct OverviewState")
+        + part(
+            "FamilyWindowNative", "final class FamilyNativePort", "    let registryPath"
+        ).replace(": FamilyWindowPort", "")
+        + "}\n"
+        + shell
+        + """
+final class Delegate: NSObject, NSToolbarDelegate {
+    weak var magnetButton: NSButton?
+    func syncMagnetButton() { magnetButton?.contentTintColor = Palette.green }
+    @objc func toggleMagnet() {}
+    @objc func toggleSidebar() {}
+    @objc func toggleInspector() {}
+    @objc func openConsolePermissions() {}
+    @objc func openConsoleSettings(_ sender: Any?) {}
+"""
+        + part(
+            "main", "    func toolbarDefaultItemIdentifiers", "    private func syncMagnetButton"
+        )
+        + """
+    func install(_ window: NSWindow) {
+"""
+        + part("main", "        let toolbar = NSToolbar(identifier:", "        if snapshot == nil")
+        + """
+    }
+}
+NSApplication.shared.setActivationPolicy(.prohibited)
+precondition(FamilyHostProduct.release(in: [:]) == nil)
+let fallback = ["KiraBridgeVersion":" ", "CFBundleShortVersionString":"1.2"]
+precondition(FamilyHostProduct.release(in: fallback) == "v1.2")
+let delegate = Delegate()
+let header = FamilyHeaderView(frame: .zero)
+let window = NSWindow(contentRect: NSRect(x:0,y:0,width:1440,height:100),
+                      styleMask: [.titled,.closable,.miniaturizable,.resizable],
+                      backing: .buffered, defer: false)
+window.isReleasedWhenClosed = false
+window.title = FamilyHostProduct.title
+window.contentView = header
+delegate.install(window)
+window.center()
+window.orderFrontRegardless()
+defer { window.close() }
+for width in [1440,820,1025] {
+    window.setContentSize(NSSize(width: width, height: 100))
+    window.center()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.45))
+    let magnet = delegate.magnetButton!
+    let delta = magnet.convert(magnet.bounds, to: nil).midX - window.frame.width/2
+    let label = header.versionLabel
+    let mark = header.wordmark.frame
+    print(window.title, width, label.stringValue, "delta", delta, mark, label.frame)
+    let proc = Process()
+    proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+    proc.arguments = ["-xo","-l",String(window.windowNumber),
+                      CommandLine.arguments[2] + "/" + window.title + "-" + String(width) + ".png"]
+    try proc.run()
+    proc.waitUntilExit()
+    precondition(proc.terminationStatus == 0 && !label.isHidden && !label.stringValue.isEmpty)
+    precondition(label.frame.minX == mark.minX && label.frame.minY == mark.maxY + 1)
+    precondition(label.frame.maxY <= header.products.nameRow.frame.minY)
+    precondition(abs(delta) <= 0.5)
+}
+"""
+    )
+    with tempfile.TemporaryDirectory() as work:
+        source = Path(work) / "main.swift"
+        source.write_text(code)
+        binary = Path(work) / "header"
+        files = ["FamilyComponents", "FamilyViewSupport", "FamilyWindowMagnet"]
+        subprocess.run(
+            [
+                "xcrun",
+                "swiftc",
+                "-swift-version",
+                "5",
+                "-whole-module-optimization",
+                source,
+                *(desktop / (f + ".swift") for f in files),
+                "-o",
+                binary,
+            ],
+            check=True,
+        )
+        for bundle in args.bundles:
+            subprocess.run([binary, bundle.resolve(), args.output.resolve()], check=True)
+
+
+if __name__ == "__main__":
+    main()

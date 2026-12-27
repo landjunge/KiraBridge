@@ -591,3 +591,14 @@ async def test_explicit_return_during_work_or_repeated_warning(key_visible, scre
     )
     assert result["return_sent"]
     assert transport["literal_calls"] == [("return", None)]
+
+
+async def test_hidden_draft_has_separate_tab_route_without_input(key_visible):
+    bridge, transport, row, observed = key_visible
+    await observed("› [Pasted Content 1187 chars]\n\n  GPT-6.1-Sol xhigh · ~\n")
+    view = await bridge.sessions.read_observed("chatgpt", row["pane_id"], 900)
+    assert view["input_readiness"]["preserve_draft_route"]["tab_of"] == {
+        "pane_id": row["pane_id"],
+        "expected_pid": 900,
+    }
+    assert not transport["literal_calls"]

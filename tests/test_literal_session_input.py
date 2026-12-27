@@ -319,6 +319,8 @@ async def test_collapsed_paste_with_hidden_shortcuts_sends_exactly_one_return(
             )
         ]
         submitting = next(item for item in observations if item.get("phase") == "submitting")
+        sent = next(item for item in observations if item.get("phase") == "sent")
+        assert sent["insertion_verified"] and sent["verification"] == submitting["verification"]
         assert submitting["insertion_verified"] is True
         assert submitting["return_sent"] is False
         assert submitting["verification"] == {

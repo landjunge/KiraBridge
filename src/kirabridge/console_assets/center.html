@@ -4,7 +4,10 @@
 <div class="kb-top-chrome">
 <header class="topbar kb-product-header">
   <div class="kb-brand-status">
-    <a class="kb-wordmark" href="/" aria-label="KiraBridge">Kira<span>Bridge</span></a>
+    <div class="kb-identity">
+      <a class="kb-wordmark" href="/" aria-label="KiraBridge">Kira<span>Bridge</span></a>
+      <span id="header-version" hidden></span>
+    </div>
     <div class="bridge-indicator" id="bridge-indicator" data-state="unknown" role="status" title="Dienststatus wird geprüft">
       <span class="dot" aria-hidden="true"></span><span id="bridge-status-text" class="sr-only">Dienststatus wird geprüft</span>
     </div>
@@ -48,6 +51,7 @@
   </section>
   <section class="family-section cli-section">
     <div class="section-heading"><h2 id="cli-heading" data-kb-text="cliAgents">Agenten-CLIs</h2><div class="section-tools"><span class="small coordinator-summary" id="coordinator-summary" role="status" data-kb-text="coordinatorUnknown">Koordinator ungeprüft</span><button type="button" id="agents-reload" class="quiet np-button" data-kb-text="reload">Neu laden</button></div></div>
+    <p id="cli-mode-note" class="small"></p>
     <div id="cli-cards" class="cli-cards" aria-busy="true"></div>
     <p id="cli-status" class="small" role="status" data-kb-text="checkingAgents">Agentenstatus wird geladen …</p>
   </section>
@@ -114,6 +118,7 @@
     <p class="small" role="status" id="cards-status"></p>
     <div id="cards-results"></div>
     <button class="np-button quiet" type="button" id="cards-more" hidden>Mehr anzeigen</button>
+    <div id="cards-websites" role="group" aria-labelledby="cards-websites-heading" hidden></div>
   </details>
 </section>
 
@@ -221,4 +226,4 @@
   <div class="section-heading"><h2 id="agent-details-heading" tabindex="-1" data-kb-text="agentDetails">Agentendetails</h2></div>
   <div class="agent-inspector" data-agent-inspector><p class="small" data-kb-text="selectAgentHint">Öffne die Details einer Agentenkarte.</p></div>
 </aside>
-</div><footer class="app-footer"><span id="footer-state" data-kb-text="checkingStatus">Wird geprüft …</span><div id="notice" class="notice np-notice" role="status" aria-live="polite"></div><span id="footer-version" class="version-tag" hidden></span></footer></main></body></html>
+</div><footer class="app-footer"><span id="footer-state" data-kb-text="checkingStatus">Wird geprüft …</span><div id="notice" class="notice np-notice" role="status" aria-live="polite"></div></footer></main></body></html>

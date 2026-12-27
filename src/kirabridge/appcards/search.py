@@ -10,6 +10,7 @@ import json
 import os
 import re
 import threading
+from functools import lru_cache
 
 from . import library, package, runtime, schema, words
 
@@ -69,7 +70,7 @@ def query_words(text: str) -> list[str]:
 
 def _stamp(path):
     found = os.stat(path)
-    return found.st_mtime_ns, found.st_size
+    return found.st_dev, found.st_ino, found.st_ctime_ns, found.st_mtime_ns, found.st_size
 
 
 def sync(root) -> list:
@@ -87,17 +88,23 @@ def sync(root) -> list:
     return kept[1]
 
 
+@lru_cache(maxsize=128)
+def _companion(path, stamp):
+    return json.loads(path.read_bytes())
+
+
 def companions(root) -> dict:
     """package digest -> (file stamp, data) of every readable companion file."""
     found = {}
     for folder in library.sources(root):
         for path in sorted((folder / "search").glob("*.json")):
             try:
-                if path.stat().st_size > MAX_COMPANION:
+                stamp = _stamp(path)
+                if stamp[-1] > MAX_COMPANION:
                     continue
-                data = json.loads(path.read_bytes())
+                data = _companion(path, stamp)
                 if data.get("format") == FORMAT:
-                    found[data["card"]["package_sha256"]] = ((str(path), *_stamp(path)), data)
+                    found[data["card"]["package_sha256"]] = ((str(path), *stamp), data)
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 continue
     return found
@@ -200,7 +207,7 @@ def index(root) -> list:
                     card = item["card"]
                     found = enrichment(card, data)
                     documents = [document(card, a, found.get(a["id"], {})) for a in card["actions"]]
-                    kept = _parsed[str(path)] = (stamp, side, item, documents)
+                    kept = _parsed[str(path)] = (stamp, side, item, Documents(documents))
                 result.append((kept[2], kept[3]))
             except (OSError, ValueError):
                 continue  # The catalog view reports damaged packages.
@@ -212,27 +219,43 @@ def expansions(token: str) -> set:
     return {word for group in words.SYNONYMS if token in group for word in group} - {token}
 
 
-def _hits(word: str, found: set) -> bool:
-    # German compounds: "datei" also finds "textdatei"; short words only at the start.
-    return any(w.startswith(word) or (len(word) >= 4 and word in w) for w in found)
+class Documents(list):
+    """Build token postings once per package revision. No user queries are cached."""
+
+    def __init__(self, docs):
+        super().__init__(docs)
+        self.postings = {}
+        for number, doc in enumerate(self):
+            for field, bag in doc["words"].items():
+                for word in bag:
+                    self.postings.setdefault(word, []).append((number, field))
+
+    def scores(self, terms):
+        totals = {}
+        for token, synonyms in terms:
+            best = {}
+            for word, hits in self.postings.items():
+                if word == token:
+                    factor = 1.5
+                elif token in word if len(token) >= 4 else word.startswith(token):
+                    factor = 1.0
+                elif word in synonyms:
+                    factor = 0.6
+                else:
+                    continue
+                for number, field in hits:
+                    candidate = (WEIGHTS[field] * factor, -FIELD_ORDER[field], field)
+                    if number not in best or candidate > best[number]:
+                        best[number] = candidate
+            for number, (value, _, field) in best.items():
+                total, count, why = totals.setdefault(number, (0.0, 0, set()))
+                why.add(field)
+                totals[number] = total + value, count + 1, why
+        for number, (total, count, why) in totals.items():
+            yield self[number], total, count, sorted(why)
 
 
-def score(doc: dict, query: list[str]) -> tuple[float, int, list]:
-    total, matched, why = 0.0, 0, set()
-    for token in query:
-        best, field = 0.0, None
-        for name, found in doc["words"].items():
-            value = 0.0
-            if _hits(token, found):
-                value = WEIGHTS[name] * (1.5 if token in found else 1.0)
-            elif expansions(token) & found:
-                value = WEIGHTS[name] * 0.6
-            if value > best:
-                best, field = value, name
-        if field:
-            total, matched = total + best, matched + 1
-            why.add(field)
-    return total, matched, sorted(why)
+FIELD_ORDER = {name: i for i, name in enumerate(WEIGHTS)}
 
 
 def status_of(ranked_routes: dict, action_id: str) -> str:
@@ -255,7 +278,9 @@ def available(app, action: dict) -> tuple[bool, str | None]:
     return True, None
 
 
-def find(root, query="", *, app=None, effect=None, language="de", limit=10, offset=0) -> dict:
+def find(
+    root, query="", *, app=None, effect=None, language="de", limit=10, offset=0, catalog_only=False
+) -> dict:
     cards = index(root)
     language = "en" if language == "en" else "de"
     wanted = query_words(query)
@@ -277,12 +302,13 @@ def find(root, query="", *, app=None, effect=None, language="de", limit=10, offs
     ]
     if not wanted and not chosen and not effect:
         return {"apps": apps, "total": sum(a["actions"] for a in apps), "results": []}
+    terms = [(token, expansions(token)) for token in wanted]
     scored = []
     for item, docs in cards:
-        for doc in docs:
+        candidates = docs.scores(terms) if terms else ((d, 0.0, 0, []) for d in docs)
+        for doc, total, matched, why in candidates:
             if effect and doc["action"].get("effect", "read") != effect:
                 continue
-            total, matched, why = score(doc, wanted)
             if not wanted or matched:
                 scored.append((matched, total, item, doc, why))
     # Actions that match every word come alone; only without any, partial matches are shown.
@@ -304,10 +330,14 @@ def find(root, query="", *, app=None, effect=None, language="de", limit=10, offs
     ranked, results = {}, []
     for _, total, item, doc, why in rows[offset : offset + limit]:
         card, action = item["card"], doc["action"]
-        if card["id"] not in ranked:
-            ranked[card["id"]] = runtime.ranked(item)
-        installed, routes = ranked[card["id"]]
-        usable, reason = available(installed, action)
+        if catalog_only:
+            usable, reason, status = None, None, "not_probed"
+        else:
+            if card["id"] not in ranked:
+                ranked[card["id"]] = runtime.ranked(item)
+            installed, routes = ranked[card["id"]]
+            usable, reason = available(installed, action)
+            status = status_of(routes, action["id"])
         results.append(
             {
                 "card_id": card["id"],
@@ -315,7 +345,7 @@ def find(root, query="", *, app=None, effect=None, language="de", limit=10, offs
                 "title": doc["title"][language],
                 "app": card["app"]["name"],
                 "effect": action.get("effect", "read"),
-                "status": status_of(routes, action["id"]),
+                "status": status,
                 "available": usable,
                 **({"unavailable_reason": reason} if reason else {}),
                 "parameters": sorted(action["params"]),

@@ -57,6 +57,7 @@ class ReadQuery(Input):
     cursor: str = Field(default="", max_length=4096)
     stream: Literal["stdout", "stderr"] | None = None
     wait_seconds: float = Field(default=0.0, ge=0, le=18, allow_inf_nan=False)
+    return_on_event: bool = Field(default=False, strict=True)
     events_after: int = Field(default=0, ge=0, le=2**63 - 1, strict=True)
     native_operation: str | None = Field(default=None, max_length=64)
     arguments: dict | None = None
@@ -104,7 +105,9 @@ class ReadQuery(Input):
             raise ValueError("Native selectors require native.read")
         if self.max_bytes > 65536:
             raise ValueError("Non-native reads are limited to 65536 bytes")
-        if (self.wait_seconds or self.events_after) and self.operation != "task.observe":
+        if (
+            self.wait_seconds or self.events_after or self.return_on_event
+        ) and self.operation != "task.observe":
             raise ValueError("task observation selectors require task.observe")
         if self.check_helpers and self.operation != "platform.status":
             raise ValueError("helper permission diagnostics require platform.status")
@@ -171,7 +174,12 @@ async def read_query_async(bridge, principal: str, query: ReadQuery) -> dict:
         from kirabridge.task_observation import observe_task
 
         return await observe_task(
-            bridge, principal, query.task_id, query.wait_seconds, query.events_after
+            bridge,
+            principal,
+            query.task_id,
+            query.wait_seconds,
+            query.events_after,
+            return_on_event=query.return_on_event,
         )
     if query.operation.startswith("appcard."):
         return await appcard_read(bridge, principal, query)

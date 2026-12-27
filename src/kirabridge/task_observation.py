@@ -35,13 +35,20 @@ def _task_state(bridge, principal, task_id):
     return row["state"]
 
 
-async def _wait_state(bridge, principal, task_id, state, deadline):
+async def _wait_state(bridge, principal, task_id, state, deadline, *, event_after=None):
     """Observe state without loading output; give freshly queued work one turn."""
     loop = asyncio.get_running_loop()
     started = loop.time()
     first_window = FIRST_POLL_SECONDS * FIRST_POLL_CHECKS
     tick = 1
     while state in ACTIVE_STATES and (remaining := deadline - loop.time()) > 0:
+        if (
+            event_after is not None
+            and bridge.store.db.execute(
+                "SELECT 1 FROM events WHERE task_id=? AND seq>? LIMIT 1", (task_id, event_after)
+            ).fetchone()
+        ):
+            return
         # Anchor ticks to the monotonic start: repeated short sleeps must not
         # shift the subsequent 50ms phase later. Skip elapsed ticks after an OS
         # scheduling stall instead of issuing catch-up reads or spinning.
@@ -100,7 +107,9 @@ async def observe_task_result(bridge, principal, task_id, wait_seconds=0):
     return _snapshot(bridge, principal, task_id)[0]
 
 
-async def observe_task(bridge, principal, task_id, wait_seconds=0, after=0):
+async def observe_task(
+    bridge, principal, task_id, wait_seconds=0, after=0, *, return_on_event=False
+):
     """Read one owned task and event page, optionally waiting on that same task.
 
     Approval-required and terminal states, including unknown outcomes, return
@@ -111,7 +120,9 @@ async def observe_task(bridge, principal, task_id, wait_seconds=0, after=0):
     state = _task_state(bridge, principal, task_id)
     loop = asyncio.get_running_loop()
     deadline = loop.time() + wait_seconds
-    await _wait_state(bridge, principal, task_id, state, deadline)
+    await _wait_state(
+        bridge, principal, task_id, state, deadline, event_after=after if return_on_event else None
+    )
     task, events, next_after, more = _snapshot(bridge, principal, task_id, after)
     state = task["state"]
     pending = state in ACTIVE_STATES

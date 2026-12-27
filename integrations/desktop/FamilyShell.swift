@@ -16,6 +16,16 @@ import WebKit
 
 enum FamilyHostProduct {
     static let isKirOS = Bundle.main.bundleIdentifier == "de.netzwerkpunkt.kiros"
+    // The full release retains RC identifiers hidden by the numeric bundle version.
+    static func release(in info: [String: Any]) -> String? {
+        for key in ["KiraBridgeVersion", "CFBundleShortVersionString", "CFBundleVersion"] {
+            guard let raw = info[key] as? String else { continue }
+            let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !value.isEmpty { return value.hasPrefix("v") ? value : "v" + value }
+        }
+        return nil
+    }
+    static let version = release(in: Bundle.main.infoDictionary ?? [:])
     static let id = isKirOS ? "kiros" : "kirabridge"
     static let title = isKirOS ? "KirOS" : "KiraBridge"
 }
@@ -129,8 +139,7 @@ final class ProductHeaderView: NSStackView {
         for index in buttons.indices {
             let installed = buttons[index].isInstalled
             // No collector runs in this app, so an installed product honestly reports "unknown".
-            let version = index == selfIndex
-                ? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String : nil
+            let version = index == selfIndex ? FamilyHostProduct.version : nil
             let text = ids[index] == "kiros" ? L(onOpenKirOS == nil ? "family.kirosPending" : "family.kirosOpen") : installed
                 ? Self.names[index] + " · " + L("family.unknown") + " · "
                     + (version.map { L("family.version", ["version": $0]) } ?? L("family.versionUnknown"))
@@ -263,6 +272,7 @@ final class FamilyWordmark: NSView {
 final class FamilyHeaderView: LayoutView {
     let products = ProductHeaderView()
     let wordmark = FamilyWordmark(frame: .zero)
+    let versionLabel = NSTextField(labelWithString: FamilyHostProduct.version ?? "")
     let detail = NSTextField(labelWithString: "")
     let statusDot = SurfaceView(frame: .zero)
     let restartButton = NSButton()
@@ -270,6 +280,12 @@ final class FamilyHeaderView: LayoutView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         color = Palette.background
+        versionLabel.font = .systemFont(ofSize: 11)
+        versionLabel.textColor = Palette.muted
+        versionLabel.lineBreakMode = .byTruncatingTail
+        versionLabel.isHidden = FamilyHostProduct.version == nil
+        versionLabel.toolTip = FamilyHostProduct.version
+        versionLabel.setAccessibilityIdentifier("family.product.version")
         detail.font = .systemFont(ofSize: 11)
         detail.textColor = Palette.muted
         detail.lineBreakMode = .byTruncatingTail
@@ -287,7 +303,7 @@ final class FamilyHeaderView: LayoutView {
         restartButton.action = #selector(restartService)
         statusDot.isHidden = FamilyHostProduct.isKirOS
         restartButton.isHidden = FamilyHostProduct.isKirOS
-        [wordmark, products, products.nameRow, statusDot, restartButton, detail].forEach { addSubview($0) }
+        [wordmark, versionLabel, products, products.nameRow, statusDot, restartButton, detail].forEach { addSubview($0) }
         localize()
         arrange = { [weak self] rect in
             guard let self else { return }
@@ -296,9 +312,13 @@ final class FamilyHeaderView: LayoutView {
             let height = self.wordmark.intrinsicContentSize.height
             let nameWidth = self.wordmark.intrinsicContentSize.width
             let productWidth = self.products.requiredWidth
-            self.wordmark.frame = NSRect(x: pad, y: (midY - height / 2).rounded(), width: nameWidth, height: height)
-            self.statusDot.frame = NSRect(x: self.wordmark.frame.maxX + pad, y: floor(midY - 2.5), width: 5, height: 5)
-            self.restartButton.frame = NSRect(x: self.statusDot.frame.maxX + 3, y: midY - 14, width: 26, height: 28)
+            // Keep the entire identity above the navigation row even at minimum width.
+            let markY = FamilyLayout.headerGap + floor((ProductHeaderView.targetSize - height) / 2)
+            self.wordmark.frame = NSRect(x: pad, y: markY, width: nameWidth, height: height)
+            self.versionLabel.frame = NSRect(x: pad, y: self.wordmark.frame.maxY + 1,
+                                             width: max(nameWidth, 136), height: 14)
+            self.statusDot.frame = NSRect(x: self.wordmark.frame.maxX + pad, y: floor(self.wordmark.frame.midY - 2.5), width: 5, height: 5)
+            self.restartButton.frame = NSRect(x: self.statusDot.frame.maxX + 3, y: self.wordmark.frame.midY - 14, width: 26, height: 28)
             self.products.frame = NSRect(x: max(self.restartButton.frame.maxX + FamilyLayout.headerGap,
                                                 (rect.width - productWidth) / 2),
                                          y: FamilyLayout.headerGap, width: productWidth, height: ProductHeaderView.targetSize)
@@ -585,7 +605,7 @@ final class FamilyContentController: NSViewController {
 
     func updateKirOSTeamMenu() {
         let visible = split.main.terminalVisible && productView == nil
-        kirosWorkspace?.showsTeamMenuInCenter = visible && (!split.sidebarVisible || kirosWorkspace?.isSolo == true)
+        kirosWorkspace?.showsTeamMenuInCenter = visible
     }
 
     func localizeWorkArea() { productTabs?.localize() }

@@ -282,3 +282,21 @@ def test_only_one_blank_cursor_row_or_one_extra_space_gains_verification(extra, 
     assert verified == insertion_observed(
         "codex", "› " + painted + "\n " + extra + FOOTER, PAYLOAD, BEFORE, columns=131
     )
+
+
+async def test_short_words_do_not_require_a_redundant_native_geometry_read():
+    from types import SimpleNamespace
+
+    from kirabridge.cli_adapters.rendering import check_codex_paste_geometry
+
+    columns = AsyncMock(return_value=20)
+    sessions = SimpleNamespace(
+        current_selection=lambda: ("codex", None, {1: "bound"}),
+        terminal_app=SimpleNamespace(input_columns=columns),
+    )
+    binding = SimpleNamespace(pane_id="terminal:123:ttys004")
+    await check_codex_paste_geometry(sessions, "codex", binding, LONG_LINE, {"text": BEFORE})
+    columns.assert_not_awaited()
+    with pytest.raises(BridgeError, match="unprovable"):
+        await check_codex_paste_geometry(sessions, "codex", binding, "a" * 16, {"text": BEFORE})
+    columns.assert_awaited_once()

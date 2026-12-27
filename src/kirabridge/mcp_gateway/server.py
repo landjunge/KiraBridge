@@ -111,6 +111,9 @@ def inline_task_timeout(operation: str) -> float:
         "handoff.start",
     }:
         return 1
+    if operation == "browser.card":
+        # A page needs a few seconds; answer with the result instead of "running".
+        return 18
     return 2
 
 
@@ -494,6 +497,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         full (default) preserves original MCP envelopes. Neither removes data fields.
         task.observe accepts existing task_id, wait_seconds<=18 and events_after:
         waits without execution/retry and returns task plus events in one response.
+        return_on_event=true wakes on new progress. Continue with events_after=next_after.
 
         query.operation: file.read (path, max_bytes<=65536, offset or tail,
         encoding=utf-8|base64, expected_identity). For complete/binary logs use
@@ -612,6 +616,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     ) -> dict[str, Any]:
         """List native owned Linux PTYs, Terminal.app tabs and supported tmux panes.
 
+        For Terminal.app prompts pass pane_id, expected_pid and agent_pid (as
+        expected_agent_pid) to session_prompt. Use session_read to inspect drafts.
         Use transport="kiros" for exact owned KirOS terminals and their current PIDs.
 
         Local owner only: workers=true with terminal_app returns card metadata only.
@@ -637,13 +643,22 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
     @server.tool(annotations=read)
     async def session_read(
-        pane_id: str, expected_pid: int, ctx: Context, since: str = ""
+        pane_id: str, expected_pid: int, ctx: Context, since: str = "", prompt_task_id: str = ""
     ) -> dict[str, Any]:
-        """Read one terminal without focusing it. Pass since=next_cursor for newer output only."""
+        """Read one terminal without focusing it. Pass since=next_cursor for newer output only.
+        For a verified CLI insertion pass prompt_task_id alone with pane_id and expected_pid.
+        A matching transcript entry is read evidence only. Never repeat uncertain input.
+        """
         try:
             arguments = {"pane_id": pane_id, "expected_pid": expected_pid}
             if since:
                 arguments["since"] = since
+            if prompt_task_id:
+                from kirabridge.prompt_receipt import follow_prompt
+
+                if since:
+                    raise BridgeError("invalid_arguments", "Prompt evidence needs a full read")
+                return await follow_prompt(bridge, identity(ctx), prompt_task_id, arguments)
             return await bridge.terminal_queries.execute(identity(ctx), "session.read", arguments)
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}}
@@ -1218,6 +1233,13 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             principal = identity(ctx)
             policy = bridge.security.principal(principal)
             setup_reads = verification_catalog(bridge, principal, include_schema=not overview)
+            if operations and "terminal.output" in operations:
+                raise BridgeError(
+                    "invalid_arguments",
+                    "terminal.output is a read_query operation. Use read_query with "
+                    'query={"operation":"terminal.output","task_id":"..."} and select '
+                    "terminal.visible alone for terminal_control.",
+                )
             if operations is not None and (
                 not 1 <= len(operations) <= 32
                 or len(set(operations)) != len(operations)
@@ -1393,6 +1415,65 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                     if observe_terminals
                     else snapshot(bridge, identity(ctx))
                 )
+        return result
+
+    @server.tool(annotations=read)
+    async def tool_search(
+        query: str, ctx: Context, limit: int = 5, language: Literal["de", "en"] = "de"
+    ) -> dict[str, Any]:
+        """Find permitted operations or app actions by German or English keywords.
+        Try Terminal Agent Prompt senden, Auftrag Rückmeldung Status, Finder Dateigröße.
+        Routes are templates. No execution, target probing or app availability check.
+        """
+        from kirabridge.mcp_gateway.tool_search import matches
+
+        if not query.strip() or len(query) > 200 or not 1 <= limit <= 10:
+            return {
+                "error": {
+                    "code": "invalid_arguments",
+                    "message": "Use 1–200 characters and limit 1–10",
+                }
+            }
+        catalog = await operation_catalog(ctx, overview=True)
+        if "error" in catalog:
+            return catalog
+        rows = catalog["operations"]
+        hits, complete = matches(
+            query,
+            rows,
+            bridge.security,
+            identity(ctx),
+            server,
+            bridge.macos.host_platform == "darwin",
+            limit,
+        )
+        result = {"results": hits, "discovery": catalog["discovery"]}
+        if not complete and rows.get("appcard.find", {}).get("permission_decision", {}).get(
+            "automatic"
+        ):
+            cards = await read_query(
+                {
+                    "operation": "appcard.find",
+                    "arguments": {
+                        "query": query,
+                        "limit": limit,
+                        "language": language,
+                        "catalog_only": True,
+                    },
+                },
+                ctx,
+            )
+            if "error" in cards:
+                return cards
+            data = cards.get("result", cards)
+            result["partial_match"] = data.get("partial_match", False)
+            app_hits = data["results"]
+            for card in app_hits:
+                if "appcard.describe" in rows:
+                    card["next_operation"] = "appcard.describe"
+            result["results"] = (
+                (hits + app_hits) if data.get("partial_match") and hits else (app_hits + hits)
+            )[:limit]
         return result
 
     def credential_session_for(ctx, actor, request):
@@ -2281,6 +2362,50 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         )
 
     @server.tool(annotations=write)
+    async def session_prompt(
+        task_id: str,
+        idempotency_key: str,
+        pane_id: str,
+        expected_pid: int,
+        expected_agent_pid: int,
+        text: str,
+        ctx: Context,
+        expected_cursor: str = "",
+        submit: bool = True,
+        intent: Literal["literal", "interim"] = "literal",
+        approval: str = "",
+        completion_target: str | None = None,
+    ) -> dict[str, Any]:
+        """Send a prompt once to the exact Terminal.app CLI agent, including Codex or Claude.
+
+        Find pane_id, expected_pid (shell) and agent_pid via session_catalog.
+        Pass agent_pid as expected_agent_pid. Pin a draft with session_read.next_cursor
+        as expected_cursor. Use intent=interim for a working agent. submit=false only
+        inserts literal text. A preserved draft needs review before session_enter.
+        Inspect prompt_delivery, submitted and insertion_verified.
+        Task completion is transport evidence.
+        Follow the same task_id with task_get and session_read for agent output.
+        Never resend an uncertain prompt. For shell commands use terminal_control.
+        """
+        request = TaskRequest(
+            task_id=task_id,
+            idempotency_key=idempotency_key,
+            operation="session.input",
+            arguments={
+                "pane_id": pane_id,
+                "expected_pid": expected_pid,
+                "expected_agent_pid": expected_agent_pid,
+                "expected_cursor": expected_cursor,
+                "text": text,
+                "submit": submit,
+                "intent": intent,
+            },
+        )
+        if approval:
+            return await task_submit(request, ctx, approval, completion_target)
+        return await task_request(request, ctx, completion_target)
+
+    @server.tool(annotations=write)
     async def session_enter(
         task_id: str,
         idempotency_key: str,
@@ -2328,9 +2453,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     ) -> dict[str, Any]:
         """Open an owned Linux PTY or native Terminal.app window, preserving existing sessions.
 
-        On macOS use tab_of={pane_id, expected_pid} for a new empty tab in the exact
-        existing window. Supply its inherited cwd, omit argv. Never retry an uncertain tab.
-        Optional argv runs a program in the new window. Read task_get for the resulting
+        On macOS use tab_of={pane_id, expected_pid} for a new tab in the exact
+        existing window. Supply its inherited cwd. Optional argv runs a permitted program
+        only in the confirmed new empty tab or window. Never repeat an uncertain launch.
+        Read task_get for the resulting
         pane_id and expected_pid; session_read reads output, session.input sends input.
         Reuse task_id and idempotency_key for retries of this same request.
         """
@@ -2372,7 +2498,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         On Linux, executes exact argv in a fresh short-lived owned PTY and closes it after
         completion/timeout. No existing shell or GUI is used. Explicit pane targets and
         privileged execution are unsupported. create_if_needed only controls macOS windows;
-        both values use a temporary PTY on Linux. Read terminal.output using the task_id.
+        both values use a temporary PTY on Linux. Use read_query
+        with query={"operation":"terminal.output","task_id":"..."} for output.
+        For a prompt to an existing CLI agent use session_prompt.
         Codex/Grok internal execution and ThreadDesk are separate access paths.
         """
         return await task_request(
@@ -2768,7 +2896,25 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         annotations=write,
         description=(
             "Execute any authorized catalog operation; no Events subscription required. "
-            "Poll task_get for evidence. Same idempotent task_request implementation."
+            "Poll task_get for evidence. Same idempotent task_request implementation. "
+            "Kleinanzeigen, Discord, eBay: operation browser.card, arguments {card, params}. "
+            "Start with {card:'karten', params:{suche:'the wish in the person's words'}}: it "
+            "answers the function, its steps in order and what each step takes. New ad: "
+            "entwurf.anlegen, entwurf.vorschau, anzeige.ausfuellen, anzeige.veroeffentlichen; "
+            "the person releases it by a click in the browser, then ask freigabe.stand. "
+            "browser.sehen lists the controls on the page with codes for browser.klicken and "
+            "browser.eintragen. schablone.stand tells "
+            "whether the overlay in the person's Chrome is on; switch it on only when the person "
+            "asks. ok=false says what to do; never repeat 'unbestaetigt'. "
+            "Discord: same operation, name Discord in suche. It opens Discord, lays a text ready "
+            "to paste and reads the service status. Asked to read, answer, react or manage there: "
+            "run card discord.grenzen first, then tell the person its reason and what it can do "
+            "instead; never read the screen for it. "
+            "eBay: same way, name eBay in suche. It opens pages and filtered searches, lays texts "
+            "ready, reminds before an auction ends (the person bids) and practises a last-second "
+            "bid on a made-up auction. The maximum bid and the auction's end come from the person, "
+            "ask when missing. Asked to read, bid, buy or list there: card ebay.grenzen first, "
+            "same rule."
         ),
     )
     server.add_tool(
@@ -3426,6 +3572,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         }
         if "session_input" in rows:
             rows["session_enter"] = rows["session_input"]
+            rows["session_prompt"] = rows["session_input"]
         native_host = bridge.macos.host_platform == "darwin"
         return [
             tool.model_copy(update={"meta": {**(tool.meta or {}), "kirabridge": metadata}})
