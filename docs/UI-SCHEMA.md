@@ -825,3 +825,22 @@ ist ein weiterer Integrationsschritt.
 ## RC101 desktop and observation updates
 
 The KiraBridge File menu opens work, data and backup directories from the installed paths contract. Settings uses the same data resolver. Invalid paths and failed opens show an error. When discovery fails, retain agent identities and mark observations unknown. A later successful foreground poll may refresh discovery once. Only confirmed observations enable launch decisions.
+
+### RC106 · Dienste, Einsatzort und Hausmeister
+
+Der gemeinsame Header trennt Mac und Debian mit Namen, Versionshinweis und
+eigenen Zuständen. Ohne Betreiberkonfiguration bleibt Debian unbekannt.
+Die private Betreiberverbindung liest ausschließlich Zustand und Profilübersicht.
+Eine grüne Leuchte belegt Erreichbarkeit. Sie sagt nichts über eine Jobfreigabe aus.
+
+KirOS speichert Mac oder Server im jeweiligen Mitglied. Alte Profile bleiben lokal.
+Serverprofile öffnen den Auftragsdialog und starten auch bei Fehlern kein lokales
+Terminal. Die Hausmeisterauswahl liegt außerhalb der Teams und speichert Ort,
+CLI und Modell als lokale Einstellung. Der Dialog zeigt die auf Debian fehlenden
+Profile und Rechte. Die Wahl erteilt keine globale Sitzungsberechtigung.
+
+Der geplante Google-Pilot umfasst 20 eingeladene Personen. Alle wählen eigene
+CLIs und Budgets. Jede CLI einschließlich Kindprozessen muss innerhalb des
+jeweiligen Benutzerraums bleiben. Auch umfassende Rechte im eigenen Bereich
+erlauben keinen Zugriff auf das Hostsystem oder fremde Bereiche. Bis diese
+Bindung nachgewiesen ist, bleibt der Serverauftrag für alle gesperrt.

@@ -117,6 +117,10 @@ done
     trace = tmp_path / "launcher-trace"
     interpreter.write_text(
         """#!/bin/sh
+if test "$*" = "-I -B -m kirabridge.family_link status"; then
+    echo '{"local":{"state":"offline","version":"1"},"server":{"state":"online","version":"2"}}'
+    exit 0
+fi
 test "$1 $2 $3 $4" = "-I -B -m kirabridge.kiros_workspace" || exit 126
 case "$5:$6" in
     prepare:kiros) printf 'prepare\n' >> "$KIROS_FIXTURE_TRACE"

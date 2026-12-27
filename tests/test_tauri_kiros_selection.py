@@ -35,7 +35,8 @@ precondition(store.url == active)
 precondition(FamilyConfiguration.registrationPath(home: home.path, familyHome: family.path) ==
              config.appendingPathComponent("family-windows.json").path)
 
-let member = KirOSMember(name: "Probe", cli: .codex, model: "local-fixture", role: .coordinator)
+var member = KirOSMember(name: "Probe", cli: .codex, model: "server-fixture", role: .coordinator)
+member.executionHost = .server
 let first = KirOSPane(memberID: member.id, horizontalWeight: 3, verticalWeight: 2)
 let second = KirOSPane(memberID: member.id, frame: .init(x: 0.1, y: 0.2, width: 0.3, height: 0.4))
 let layout = KirOSLayout(mode: .free, panes: [first, second], selectedPaneID: first.id)
@@ -53,6 +54,7 @@ expected.teams[0].layout.selectedPaneID = second.id
 precondition(pane == expected)
 let disk = try store.load()
 precondition(disk == expected)
+precondition(disk.teams[0].members[0].host == .server)
 let before = try Data(contentsOf: active)
 let repeated = try KirOSWorkspaceSelection.pane(team: team.id, id: second.id)
     .save(in: store, expected: pane)

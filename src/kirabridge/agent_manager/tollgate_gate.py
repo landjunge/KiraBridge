@@ -47,6 +47,10 @@ def _release_tollgate_fingerprint():
     return value if isinstance(value, str) and len(value) == 64 else None
 
 
+class TollGatePackageMismatch(ValueError):
+    """The configured package fingerprint differs from the installed package."""
+
+
 def load_pinned_tollgate(settings):
     """Import the TollGate package only when its source matches an approved fingerprint.
 
@@ -68,7 +72,7 @@ def load_pinned_tollgate(settings):
         raise ValueError("installed source package required")
     root = Path(next(iter(spec.submodule_search_locations))).resolve(strict=True)
     if package_fingerprint(root) != approved:
-        raise ValueError("installed source differs from approved package")
+        raise TollGatePackageMismatch("installed source differs from approved package")
     import tollgate
 
     return tollgate

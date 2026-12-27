@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from kirabridge.agent_manager.tollgate_gate import load_pinned_tollgate
+from kirabridge.agent_manager.tollgate_gate import TollGatePackageMismatch, load_pinned_tollgate
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 
@@ -285,7 +285,12 @@ class TollGateModelCatalogReader:
             return self._unavailable("catalog_unavailable", provider_id)
 
     async def _fetch(self, candidate_models, provider_id="openrouter", offset=0):
-        tollgate = self.loader(self.settings)
+        try:
+            tollgate = self.loader(self.settings)
+        except TollGatePackageMismatch:
+            raise BridgeError(
+                "tollgate_package_mismatch", "Verify the installed TollGate package binding"
+            ) from None
         catalog_mode = importlib.import_module("tollgate.mcp")
         if (
             Path(catalog_mode.__file__).resolve().parent != Path(tollgate.__file__).resolve().parent

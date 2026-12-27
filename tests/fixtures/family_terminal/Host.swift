@@ -75,6 +75,29 @@ owner.setContentSize(NSSize(width: 1440, height: 780))
 owner.layoutIfNeeded()
 content.view.layoutSubtreeIfNeeded()
 let header = content.header
+var resultLink: FamilyLinkSnapshot?
+header.startLinkPolling { done in
+    readFamilyLink(home: home) { result in
+        resultLink = result
+        done(result)
+    }
+}
+header.startLinkPolling { _ in fixtureFailure("duplicate header polling", line: #line) }
+let linkDeadline = Date().addingTimeInterval(5)
+while resultLink == nil && Date() < linkDeadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+let sampleLink = fixtureValue(resultLink)
+let service = header.identity.service
+fixtureCheck(service.statusDot.color == Palette.risk && service.serverDot.color == Palette.green)
+fixtureCheck(service.statusDot.toolTip?.hasSuffix(" · 1") == true && service.serverDot.toolTip?.hasSuffix(" · 2") == true)
+fixtureCheck(service.serverDot.toolTip == service.serverDot.accessibilityLabel())
+fixtureCheck(service.serverDot.layer?.animation(forKey: "serviceActivity")?.duration ==
+             (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : 1.6))
+header.setBridgeStatus(.maintenance)
+header.setLink(.init(local: sampleLink.server, server: sampleLink.local))
+fixtureCheck(service.statusDot.color == Palette.amber && service.serverDot.color == Palette.risk)
+fixtureCheck(service.serverDot.layer?.animation(forKey: "serviceActivity") == nil)
+header.setLink(nil)
+fixtureCheck(service.statusDot.color == Palette.amber && service.serverDot.color == Palette.muted)
 for bar in [header as SurfaceView, content.actionBar, content.statusBar,
             split.leftShowbox.tabs, split.rightShowbox.tabs] {
     fixtureCheck(bar.color == Palette.surface)
@@ -124,7 +147,11 @@ for width: CGFloat in [820, 980, 1440] {
     fixtureCheck(dot.size == NSSize(width: 14.5, height: 15))
     fixtureCheck(header.identity.service.frame.minY + dot.minY == header.identity.wordmark.frame.minY + 12)
     fixtureCheck(header.identity.service.frame.minX + dot.maxX == header.identity.wordmark.frame.maxX + 21)
-    fixtureCheck(header.identity.service.restartButton.frame.minX > dot.maxX)
+    fixtureCheck(service.serverDot.frame.size == dot.size && service.serverDot.frame.midY == dot.midY)
+    fixtureCheck(service.serverDot.frame.minX > dot.maxX && !service.macLabel.frame.intersects(service.serverLabel.frame))
+    fixtureCheck(service.macLabel.intrinsicContentSize.width <= service.macLabel.frame.width)
+    fixtureCheck(service.serverLabel.intrinsicContentSize.width <= service.serverLabel.frame.width)
+    fixtureCheck(header.identity.service.restartButton.frame.minX > service.serverDot.frame.maxX)
     fixtureCheck(header.identity.service.restartButton.frame.midY == dot.midY)
     fixtureCheck(header.identity.service.restartButton.frame.size == NSSize(width: 26, height: 28))
     fixtureCheck(!header.identity.frame.intersects(header.products.frame))
@@ -133,7 +160,7 @@ for width: CGFloat in [820, 980, 1440] {
         header.localize()
         for (status, key) in statusStates {
             header.setBridgeStatus(status)
-            fixtureCheck(header.identity.service.statusDot.accessibilityLabel() == L(key))
+            fixtureCheck(header.identity.service.statusDot.accessibilityLabel() == L("status.local") + " · " + L(key))
             let lamp = header.identity.service.statusDot
             fixtureCheck(lamp.frame == dot)
             let duration = lamp.layer?.animation(forKey: "serviceActivity")?.duration

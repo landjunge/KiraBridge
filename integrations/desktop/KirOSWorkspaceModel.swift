@@ -4,6 +4,10 @@ enum KirOSCLI: String, Codable, CaseIterable {
     case codex, claude, qwen, grok, kiros, opencode
 }
 
+enum KirOSExecutionHost: String, Codable {
+    case mac, server
+}
+
 enum KirOSRole: String, Codable, CaseIterable {
     case coordinator, worker
 }
@@ -17,6 +21,7 @@ struct KirOSModelPrice: Decodable {
     let input: String
     let output: String
     var cache_read: String? = nil
+    var cache_write: String? = nil
 }
 
 struct KirOSAccessReference: Codable, Hashable {
@@ -44,7 +49,10 @@ struct KirOSMember: Codable, Equatable, Identifiable {
     var cli: KirOSCLI
     var model: String?
     var role: KirOSRole
+    var executionHost: KirOSExecutionHost?
+    var host: KirOSExecutionHost { executionHost ?? .mac }
     var codexChatGPTLogin: Bool?
+    var claudeSubscription: Bool?
     var wakeKiraOnCompletion: Bool?
     fileprivate(set) var accessReference: KirOSAccessReference?
 
@@ -324,5 +332,41 @@ struct KirOSWorkspaceStore {
 
     private static func ioError() -> POSIXError {
         POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+}
+
+/// The member identity is stable across launches. A submission gets its own ID.
+struct KirOSJobRequest {
+    let arguments: [String]
+    let input: Data?
+    let taskID: String?
+
+    init?(member: KirOSMember, prompt: String? = nil) {
+        let target = [member.host.rawValue, member.id.uuidString.lowercased()]
+        guard let prompt else {
+            arguments = ["latest"] + target
+            input = nil
+            taskID = nil
+            return
+        }
+        guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              prompt.utf8.count <= 16_000, let model = member.model, !model.isEmpty else { return nil }
+        let id = "family-" + UUID().uuidString.lowercased()
+        arguments = ["submit"] + target + [member.cli.rawValue, model, id]
+        input = Data(prompt.utf8)
+        taskID = id
+    }
+}
+
+struct KirOSJobReceipt: Decodable {
+    let state: String
+    let task_id: String?
+    let result: String?
+    let error: String?
+
+    func permitsNewJob(waitingFor id: String?) -> Bool {
+        if let id, task_id != id { return false }
+        if state == "idle" { return id == nil && task_id == nil && error == nil }
+        return ["completed", "failed", "cancelled"].contains(state) && task_id?.isEmpty == false
     }
 }

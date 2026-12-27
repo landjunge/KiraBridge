@@ -123,6 +123,8 @@ enum FamilyLocalization {
         "family.invalidPackage": ("Das Paket konnte nicht geprüft oder entpackt werden.", "Could not verify or unpack the package."),
         "family.installFailed": ("Versionsprüfung oder Installation fehlgeschlagen.", "Release check or installation failed."),
         "family.notInstalled": ("nicht installiert", "not installed"),
+        "status.local": ("KiraBridge auf dem Mac", "KiraBridge on Mac"),
+        "status.server": ("KiraBridge auf dem Debian-Server", "KiraBridge on the Debian server"),
         "status.running": ("KiraBridge läuft", "KiraBridge running"),
         "status.inactive": ("KiraBridge nimmt keine Aufträge an", "KiraBridge is not accepting requests"),
         "status.loading": ("Dienststatus wird geladen …", "Checking service status …"),

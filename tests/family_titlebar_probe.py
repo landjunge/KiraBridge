@@ -225,7 +225,9 @@ for width in [1440,820,1025] {
     let magnet = toolbar.magnetButton!
     let delta = magnet.convert(magnet.bounds, to: nil).midX - window.frame.width/2
     precondition(header.identity.service.restartButton.isHidden == FamilyHostProduct.isKirOS)
-    precondition(header.identity.service.statusDot.isHidden == FamilyHostProduct.isKirOS)
+    precondition(!header.identity.service.statusDot.isHidden)
+    precondition(!header.identity.service.serverDot.isHidden)
+    precondition(header.identity.service.serverDot.toolTip?.contains("Debian") == true)
     precondition(!header.identity.frame.intersects(header.products.frame))
     let label = header.identity.versionLabel
     let mark = header.identity.wordmark.frame

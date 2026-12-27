@@ -276,12 +276,31 @@ func productHeaderResourceURL(_ name: String, extension ext: String?) -> URL? {
 
 // MARK: FamilyHeader.swift
 
+struct FamilyLinkSnapshot: Decodable {
+    struct Endpoint: Decodable {
+        let state: String
+        let version: String?
+        var status: FamilyServiceStatus {
+            switch state {
+            case "online": return .ready
+            case "offline": return .failed
+            default: return .unknown
+            }
+        }
+    }
+    let local: Endpoint
+    let server: Endpoint
+}
+
 /// The shared product header stays above the live split controllers.
 final class FamilyHeaderView: LayoutView {
     let products = ProductHeaderView()
     let navigation = FamilyProductNavigation()
     let identity: FamilyHeaderIdentity
     let detail = FamilyHeaderNotice(headerMessage: "")
+    private var link: FamilyLinkSnapshot?
+    private var linkTimer: Timer?
+    private var readingLink = false
     private var bridgeStatus: FamilyServiceStatus = .checking
     override init(frame: NSRect) {
         let font = NSFont.systemFont(ofSize: FamilyLayout.wordmarkSize, weight: .bold)
@@ -300,7 +319,7 @@ final class FamilyHeaderView: LayoutView {
             underlay = outline
         }
         identity = FamilyHeaderIdentity(title: text, outline: underlay, version: FamilyHostProduct.version,
-                                        secondaryColor: Palette.muted, showsStatus: !FamilyHostProduct.isKirOS)
+                                        secondaryColor: Palette.muted, showsStatus: true)
         super.init(frame: frame)
         color = Palette.surface
         if !FamilyHostProduct.isKirOS {
@@ -346,11 +365,43 @@ final class FamilyHeaderView: LayoutView {
         detail.present(text)
     }
 
+    deinit { linkTimer?.invalidate() }
+
+    func startLinkPolling(read: @escaping (@escaping (FamilyLinkSnapshot?) -> Void) -> Void) {
+        guard linkTimer == nil else { return }
+        let timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            guard let self, !self.readingLink else { return }
+            self.readingLink = true
+            read { [weak self] result in
+                self?.readingLink = false
+                self?.setLink(result)
+            }
+        }
+        timer.tolerance = 5
+        linkTimer = timer
+        timer.fire()
+    }
+
+    func setLink(_ result: FamilyLinkSnapshot?) {
+        link = result
+        setBridgeStatus(bridgeStatus == .checking ? .unknown : bridgeStatus)
+    }
+
     func setBridgeStatus(_ status: FamilyServiceStatus) {
         bridgeStatus = status
-        let (key, color) = status.presentation
-        let period: TimeInterval? = status == .ready ? 3.2 : (status == .working ? 1.7 : nil)
-        identity.service.setStatus(label: L(key), color: color, pulsePeriod: period)
+        // The live local console has richer activity, pause and maintenance states.
+        let local = (status == .checking || status == .unknown) ? link?.local.status ?? status : status
+        func description(_ key: String, _ state: FamilyServiceStatus, _ version: String?) -> String {
+            var text = L(key) + " · " + L(state.presentation.0)
+            if let version, !version.isEmpty { text += " · " + version }
+            return text
+        }
+        identity.service.setStatus(label: description("status.local", local, link?.local.version),
+                                   color: local.presentation.1,
+                                   pulsePeriod: local == .ready ? 3.2 : (local == .working ? 1.7 : nil))
+        let server = link?.server.status ?? .unknown
+        identity.service.setServerStatus(label: description("status.server", server, link?.server.version),
+                                         color: server.presentation.1, pulsePeriod: server == .ready ? 3.2 : nil)
     }
 
     private func restartService() {

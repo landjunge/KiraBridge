@@ -192,6 +192,8 @@ def _launch_access_profile(config, cli, team, member_id, model):
             "model_invalid", "The saved KirOS member could not be verified"
         ) from error
 
+    if member.get("executionHost", "mac") != "mac":
+        raise BridgeError("profile_unavailable", "This member cannot launch in a local terminal")
     lane = config.workflow_control.openrouter_workers.get(member_uuid)
     access = member.get("accessReference")
     if access is None and lane is None:
@@ -248,7 +250,38 @@ def _chatgpt_login(executable):
     )
 
 
-def _catalog_model_price(row, *, chatgpt=False):
+def _claude_subscription(executable):
+    """Observe the subscription through the CLI without returning account data."""
+    import getpass
+
+    env = {k: os.environ[k] for k in ("HOME", "LANG", "LC_ALL") if k in os.environ}
+    try:
+        # The native helper intentionally starts with a minimal environment.
+        env["USER"] = getpass.getuser()
+        status = subprocess.run(
+            [str(executable), "auth", "status", "--json"],
+            env=env,
+            cwd=Path.home(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=6,
+        )
+        if status.returncode or len(status.stdout) > 16384:
+            return False
+        data = json.loads(status.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired, KeyError):
+        return False
+    return (
+        isinstance(data, dict)
+        and data.get("loggedIn") is True
+        and data.get("authMethod") == "claude.ai"
+        and data.get("apiProvider") == "firstParty"
+        and not data.get("apiKeySource")
+        and data.get("subscriptionType") in ("pro", "max", "team", "enterprise")
+    )
+
+
+def _catalog_model_price(row, *, chatgpt=False, claude=False):
     from kirabridge.model_router.router import _usd_per_mtok
 
     prices = row.get("prices") or []
@@ -258,6 +291,17 @@ def _catalog_model_price(row, *, chatgpt=False):
     extras = {
         price["component"] for price in prices if price["component"] not in {"input", "output"}
     }
+    if claude and extras and extras <= {"cache_read", "cache_write"}:
+        # Reference only. Keep the highest verified tier for each component.
+        rates = {name: _usd_per_mtok(prices, name) for name in sorted(extras)}
+        if None in rates.values():
+            return None
+        return {
+            "free": False,
+            "input": str(inp),
+            "output": str(out),
+            **{name: str(amount) for name, amount in rates.items()},
+        }
     if chatgpt and extras == {"cache_read"}:
         cache = _usd_per_mtok(prices, "cache_read")
         if cache is None:
@@ -322,7 +366,7 @@ async def member_models(
     if cli == "opencode":
         opencode_route, separator, _ = (profile.model or "").partition("/")
         if not separator or opencode_route not in OPENCODE_CATALOG_PROVIDERS:
-            return result
+            return {**result, "reason": "opencode_provider_unsupported"}
         provider = OPENCODE_CATALOG_PROVIDERS[opencode_route]
     scoped = None
     access_binding = None
@@ -387,6 +431,12 @@ async def member_models(
         return result
     codex_models = _codex_native_models() if cli == "codex" else ()
     chatgpt = False
+    claude = False
+    if native_catalog and cli == "claude" and not live_picker:
+        _, exe = executable_for(cli, config, None)
+        claude = await asyncio.to_thread(_claude_subscription, exe)
+        if claude:
+            result["credential_status"] = "claude_subscription"
     if native_catalog and cli == "codex":
         if not codex_models:
             return result
@@ -450,6 +500,8 @@ async def member_models(
         ):
             result.pop("account_balance", None)
             return result
+        if catalog.get("reason") == "tollgate_package_mismatch":
+            return {**result, "reason": "tollgate_package_mismatch"}
         sync = catalog.get("sync") or {}
         current_revision = catalog.get("catalog_revision")
         if (
@@ -475,7 +527,7 @@ async def member_models(
                 or str(row.get("lifecycle") or "").lower() in _RETIRED
             ):
                 continue
-            price = _catalog_model_price(row, chatgpt=chatgpt)
+            price = _catalog_model_price(row, chatgpt=chatgpt, claude=claude)
             if price is None or (live_picker and not price["free"]):
                 continue
             if scoped is not None and (
@@ -862,11 +914,21 @@ async def prepare(
     member_id=None,
     owner="swift",
     chatgpt_login=False,
+    claude_subscription=False,
     call=daemon,
 ):
     if model is not None and not MODEL.fullmatch(model):
         raise BridgeError("model_invalid", "Invalid CLI model argument")
     profile, executable = executable_for(cli, config, bundled_kiros)
+    if claude_subscription:
+        if cli != "claude" or not model:
+            raise BridgeError("model_invalid", "Claude subscription model required")
+        choices = await member_models(cli, config, native_catalog=True)
+        if (
+            choices.get("credential_status") != "claude_subscription"
+            or model not in choices["models"]
+        ):
+            raise BridgeError("model_invalid", "Confirm the current Claude model and subscription")
     if chatgpt_login:
         if cli != "codex" or not model:
             raise BridgeError("model_invalid", "Codex ChatGPT model required")
@@ -1068,6 +1130,7 @@ def main(argv=None):
     start.add_argument("bundled_kiros")
     start.add_argument("--model")
     start.add_argument("--chatgpt-login", action="store_true")
+    start.add_argument("--claude-subscription", action="store_true")
     start.add_argument("--team-id")
     start.add_argument("--member-id")
     start.add_argument("--owner", default="swift", choices=("swift", "python"))
@@ -1125,6 +1188,7 @@ def main(argv=None):
                     member_id=args.member_id,
                     owner=args.owner,
                     chatgpt_login=args.chatgpt_login,
+                    claude_subscription=args.claude_subscription,
                 )
             )
         else:

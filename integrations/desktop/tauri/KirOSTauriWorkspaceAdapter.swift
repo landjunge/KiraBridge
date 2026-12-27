@@ -121,6 +121,14 @@ final class KirOSTauriWorkspaceAdapter: NSObject, NSPopoverDelegate {
                                                   bridgeTeamID: team.bridgeTeamID) == true
                 }, trackUnknownPreparation: true)
         }
+        controller.manageHousekeeper = { [weak controller] in controller?.presentHousekeeper() }
+        controller.serverJob = { [weak self] arguments, input, done in
+            guard let self, let generation = self.generation, self.permitsWork(generation),
+                  let authority = KirOSTauriLauncherCheck.productAuthority() else { done(nil); return }
+            FamilyInstalledKirOS(authority: authority).familyLink(arguments, input: input) { [weak self] frame in
+                done(self?.permitsWork(generation) == true ? frame : nil)
+            }
+        }
         controller.readTeamModels = { [weak self] query, done in
             guard let self, let generation = self.generation, self.permitsWork(generation),
                   let authority = KirOSTauriLauncherCheck.productAuthority() else { done(nil); return }

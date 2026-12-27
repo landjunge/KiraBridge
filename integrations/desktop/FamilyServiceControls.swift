@@ -3,6 +3,9 @@ import AppKit
 /// Presentation only. The host owns the restart confirmation and the service operation.
 final class FamilyServiceControls: NSView {
     let statusDot = StatusIndicator(frame: .zero)
+    let serverDot = StatusIndicator(frame: .zero)
+    let macLabel = NSTextField(labelWithString: "Mac")
+    let serverLabel = NSTextField(labelWithString: "Debian")
     let restartButton = NSButton()
     var onRestart: (() -> Void)? {
         didSet {
@@ -14,9 +17,21 @@ final class FamilyServiceControls: NSView {
 
     init(secondaryColor: NSColor, showsStatus: Bool) {
         super.init(frame: .zero)
-        statusDot.setAccessibilityElement(true)
-        statusDot.setAccessibilityRole(.staticText)
-        statusDot.wantsLayer = true
+        for dot in [statusDot, serverDot] {
+            dot.setAccessibilityElement(true)
+            dot.setAccessibilityRole(.staticText)
+            dot.wantsLayer = true
+            dot.isHidden = !showsStatus
+            addSubview(dot)
+        }
+        for label in [macLabel, serverLabel] {
+            label.font = .systemFont(ofSize: 10)
+            label.textColor = secondaryColor
+            label.alignment = .center
+            label.isHidden = !showsStatus
+            label.setAccessibilityElement(false)
+            addSubview(label)
+        }
         restartButton.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)
         restartButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
         restartButton.imagePosition = .imageOnly
@@ -24,23 +39,24 @@ final class FamilyServiceControls: NSView {
         restartButton.isBordered = false
         restartButton.target = self
         restartButton.action = #selector(restartService)
-        statusDot.isHidden = !showsStatus
         restartButton.isHidden = true
-        addSubview(statusDot)
         addSubview(restartButton)
     }
 
     required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
 
-    private var indicatorWidth: CGFloat { statusDot.isHidden ? 0 : 6.5 + 14.5 }
+    private var indicatorWidth: CGFloat { statusDot.isHidden ? 0 : 66 }
     override var intrinsicContentSize: NSSize {
-        NSSize(width: indicatorWidth + (restartButton.isHidden ? 0 : 1.5 + 26), height: 28)
+        NSSize(width: indicatorWidth + (restartButton.isHidden ? 0 : 1.5 + 26), height: 41)
     }
 
     override func layout() {
         super.layout()
-        statusDot.frame = NSRect(x: 6.5, y: bounds.midY - 7.5, width: 14.5, height: 15)
+        statusDot.frame = NSRect(x: 6.5, y: 6.5, width: 14.5, height: 15)
+        serverDot.frame = statusDot.frame.offsetBy(dx: 34, dy: 0)
+        macLabel.frame = NSRect(x: statusDot.frame.midX - 14, y: 28, width: 28, height: 13)
+        serverLabel.frame = NSRect(x: serverDot.frame.midX - 20, y: 28, width: 40, height: 13)
         restartButton.frame = NSRect(x: indicatorWidth + 1.5, y: 0, width: 26, height: 28)
     }
 
@@ -52,6 +68,16 @@ final class FamilyServiceControls: NSView {
     @objc private func restartService() { onRestart?() }
 
     func setStatus(label: String, color: NSColor, pulsePeriod: TimeInterval?) {
+        update(statusDot, caption: macLabel, label: label, color: color, pulsePeriod: pulsePeriod)
+    }
+
+    func setServerStatus(label: String, color: NSColor, pulsePeriod: TimeInterval?) {
+        update(serverDot, caption: serverLabel, label: label, color: color, pulsePeriod: pulsePeriod)
+    }
+
+    private func update(_ statusDot: StatusIndicator, caption: NSTextField, label: String,
+                        color: NSColor, pulsePeriod: TimeInterval?) {
+        caption.toolTip = label
         statusDot.color = color
         statusDot.toolTip = label
         statusDot.setAccessibilityLabel(label)

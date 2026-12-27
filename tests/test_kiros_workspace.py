@@ -496,3 +496,98 @@ async def test_exact_debian_launch_origin(launch_config, saved_member, fake_regi
             await pending
         assert calls == ["team_context"]
         assert not fake_registry.registered
+
+
+def test_claude_subscription_status_is_minimal_and_strict(monkeypatch):
+    def status(cmd, **kwargs):
+        assert cmd[1:] == ["auth", "status", "--json"]
+        assert kwargs["env"]["USER"]
+        assert "ANTHROPIC_API_KEY" not in kwargs["env"]
+        return Mock(returncode=0, stdout=json.dumps(info).encode())
+
+    info = dict(
+        loggedIn=True, authMethod="claude.ai", apiProvider="firstParty", subscriptionType="pro"
+    )
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "unused")
+    monkeypatch.setattr(workspace.subprocess, "run", status)
+    assert workspace._claude_subscription("/fixture/claude")
+    for field, value in [
+        ("loggedIn", False),
+        ("authMethod", "api_key"),
+        ("apiKeySource", "env"),
+        ("subscriptionType", None),
+    ]:
+        previous = info.get(field)
+        info[field] = value
+        assert not workspace._claude_subscription("/fixture/claude")
+        info[field] = previous
+
+
+async def test_claude_subscription_models_keep_cache_prices_and_recheck_login(
+    launch_config, monkeypatch
+):
+    config, _, _ = launch_config
+    model = "claude-sonnet-5-5"
+    monkeypatch.setattr(workspace, "_native_model_ids", lambda cli: (model,))
+    monkeypatch.setattr(workspace, "_claude_subscription", lambda exe: True)
+    prices = [
+        dict(component=k, amount=v, unit="1M_tokens", status="official", currency="USD")
+        for k, v in [
+            ("input", "2"),
+            ("output", "10"),
+            ("cache_read", "0.1"),
+            ("cache_write", "4"),
+            ("cache_write", "2.5"),
+        ]
+    ]
+    row = dict(model=model, provider="claude", capabilities=["text"], prices=prices)
+
+    class Reader:
+        async def read_provider(self, provider, ids):
+            return dict(status="available", models=[row], catalog_revision={"rev": 1})
+
+    assert workspace._catalog_model_price(row) is None
+    options = await workspace.member_models("claude", config, reader=Reader(), native_catalog=True)
+    assert options["models"] == [model] and options["credential_status"] == "claude_subscription"
+    assert options["pricing"][model]["cache_write"] == "4"
+    assert options["pricing"][model]["free"] is False
+    prices[-1]["status"] = "unknown"
+    assert workspace._catalog_model_price(row, claude=True) is None
+    monkeypatch.setattr(workspace, "_claude_subscription", lambda exe: False)
+    monkeypatch.setattr(
+        "kirabridge.agent_manager.tollgate_catalog.TollGateModelCatalogReader",
+        lambda settings: Reader(),
+    )
+    with pytest.raises(BridgeError) as error:
+        await workspace.prepare("claude", model, uuid4(), None, config, claude_subscription=True)
+    assert error.value.code == "model_invalid"
+
+
+@pytest.mark.parametrize("owner", ["swift", "python"])
+@pytest.mark.parametrize("host", ["server", "unexpected"])
+async def test_remote_member_never_prepares_a_local_cli(
+    launch_config, fake_registry, monkeypatch, owner, host
+):
+    config, _, work = launch_config
+    team, member = uuid4(), uuid4()
+    monkeypatch.setattr(
+        workspace, "_saved_model_access", lambda *_: {"id": str(member), "executionHost": host}
+    )
+
+    async def unexpected(*args):
+        pytest.fail("No identity or team request may be issued")
+
+    with pytest.raises(BridgeError) as error:
+        await workspace.prepare(
+            "codex",
+            None,
+            team,
+            "/unused/kiros",
+            config,
+            team_id="demo",
+            member_id=str(member),
+            owner=owner,
+            call=unexpected,
+        )
+    assert error.value.code == "profile_unavailable"
+    assert not work.exists() and not fake_registry.registered

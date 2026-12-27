@@ -29,7 +29,7 @@ final class FamilyHeaderIdentity: NSView {
         let mark = wordmark.intrinsicContentSize
         wordmark.frame = NSRect(origin: .zero, size: mark)
         versionLabel.frame = NSRect(x: 0, y: wordmark.frame.maxY + 1,
-                                    width: max(mark.width, 136), height: 14)
+                                    width: mark.width, height: 14)
         // Keep the indicator aligned with the lowercase letters of the 28 pt wordmark.
         service.frame = NSRect(origin: NSPoint(x: mark.width, y: 5.5), size: service.intrinsicContentSize)
     }

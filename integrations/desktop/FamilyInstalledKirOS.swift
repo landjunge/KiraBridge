@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import Foundation
 
@@ -71,7 +72,7 @@ struct FamilyInstalledKirOS {
                       allowsTerminalControl: @escaping () -> Bool = { false },
                       allowsWorkerInbox: @escaping () -> Bool = { false },
                       trackUnknownPreparation: Bool = false) -> FamilyTerminal? {
-        guard stillSelected(), let launch = resolve(), let interpreter = launch.interpreter else { return nil }
+        guard member.host == .mac, stillSelected(), let launch = resolve(), let interpreter = launch.interpreter else { return nil }
         var arguments = ["prepare", member.cli.rawValue, team.id.uuidString.lowercased(),
                          launch.executable.path,
                          "--member-id=" + member.id.uuidString.lowercased()]
@@ -81,6 +82,14 @@ struct FamilyInstalledKirOS {
         if member.cli == .codex && member.codexChatGPTLogin == true {
             arguments.append("--chatgpt-login")
             for key in ["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID"] {
+                launchEnvironment.removeValue(forKey: key)
+            }
+        }
+        if member.cli == .claude && member.claudeSubscription == true {
+            arguments.append("--claude-subscription")
+            for key in Array(launchEnvironment.keys) where
+                key.hasPrefix("ANTHROPIC_") || key.hasPrefix("CLAUDE_CODE_USE_") ||
+                ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"].contains(key) {
                 launchEnvironment.removeValue(forKey: key)
             }
         }
@@ -190,7 +199,33 @@ struct FamilyInstalledKirOS {
         }
     }
 
+    func familyLink(_ arguments: [String], input: Data?, completion: @escaping (Data?) -> Void) {
+        let environment = ProcessInfo.processInfo.environment.filter {
+            ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME", "SSH_AUTH_SOCK"].contains($0.key)
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let frame: Data?
+            if let launch = self.resolve(), let python = launch.interpreter,
+               let result = try? DesktopBootstrap.runCapture(executable: python,
+                   arguments: ["-I", "-B", "-m", "kirabridge.family_link"] + arguments,
+                   environment: environment, timeout: ["status", "latest"].contains(arguments.first ?? "") ? 15 : 35,
+                   maxStdoutBytes: 512 * 1024,
+                   maxStderrBytes: 4096, input: input), self.resolve() == launch {
+                frame = result.data
+            } else {
+                frame = nil
+            }
+            DispatchQueue.main.async { completion(frame) }
+        }
+    }
+
     func readTeamModels(_ query: KirOSTeamModelQuery, completion: @escaping (KirOSTeamModelOptions?) -> Void) {
+        if query.host == .server {
+            familyLink(["models", "server", query.cli.rawValue], input: nil) { data in
+                completion(data.flatMap { try? JSONDecoder().decode(KirOSTeamModelOptions.self, from: $0) })
+            }
+            return
+        }
         guard let launch = resolve(), let interpreter = launch.interpreter else { completion(nil); return }
         let environment = ProcessInfo.processInfo.environment.filter {
             ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME", "CODEX_HOME",
@@ -248,4 +283,135 @@ struct FamilyInstalledKirOS {
         }
     }
 
+}
+
+extension KirOSWorkspaceController {
+    func presentHousekeeper() {
+        guard let parent = view.window ?? editorParentWindow?(), let serverJob else { return }
+        HousekeeperPreferences(transport: serverJob).show(parent)
+    }
+}
+
+/// A single preference outside teams. No session or role is authorized by this dialog.
+private final class HousekeeperPreferences: NSObject {
+    private struct Profile: Codable, Equatable {
+        let host: KirOSExecutionHost
+        let cli: KirOSCLI
+        let model: String
+    }
+    private struct Catalog: Decodable {
+        let cli: String
+        let models: [String]
+        let status: String
+        let difference: String?
+        let missing_capabilities: [String]?
+        let reason: String?
+    }
+    private let storage = "KirOS.globalHousekeeper.v1"
+    private let alert = NSAlert()
+    private let site = NSPopUpButton()
+    private let cli = NSPopUpButton()
+    private let model = NSPopUpButton()
+    private let info = NSTextField(wrappingLabelWithString: "")
+    private let transport: KirOSJobTransport
+    private var revision = 0
+    private var saved: Profile?
+    private var host: KirOSExecutionHost { site.indexOfSelectedItem == 1 ? .server : .mac }
+
+    init(transport: @escaping KirOSJobTransport) {
+        self.transport = transport
+        super.init()
+        if let data = UserDefaults.standard.data(forKey: storage) {
+            saved = try? JSONDecoder().decode(Profile.self, from: data)
+        }
+    }
+
+    func show(_ parent: NSWindow) {
+        alert.messageText = workspaceText("Hausmeister", "Housekeeper")
+        alert.informativeText = workspaceText(
+            "Ein Profil für alle Teams. Die Freigabe einer Sitzung erfolgt separat in KiraBridge.",
+            "One profile for all teams. Session authorization is separate in KiraBridge.")
+        alert.addButton(withTitle: workspaceText("Speichern", "Save"))
+        alert.addButton(withTitle: workspaceText("Abbrechen", "Cancel"))
+        if saved != nil { alert.addButton(withTitle: workspaceText("Profil entfernen", "Remove profile")) }
+        site.addItems(withTitles: ["Mac", "Server · Debian"])
+        site.selectItem(at: saved?.host == .server ? 1 : 0)
+        cli.addItems(withTitles: KirOSCLI.allCases.map { $0.rawValue })
+        cli.selectItem(withTitle: saved?.cli.rawValue ?? "codex")
+        for field in [site, cli] {
+            field.target = self
+            field.action = #selector(reload)
+        }
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 410, height: 224))
+        let titles = [workspaceText("Einsatzort", "Location"), "CLI", workspaceText("KI-Modell", "Model")]
+        for (index, field) in [site, cli, model].enumerated() {
+            let label = NSTextField(labelWithString: titles[index])
+            let y = 192 - CGFloat(index) * 34
+            label.frame = NSRect(x: 0, y: y + 3, width: 98, height: 21)
+            field.frame = NSRect(x: 98, y: y, width: 312, height: 28)
+            field.setAccessibilityLabel(titles[index])
+            box.addSubview(label)
+            box.addSubview(field)
+        }
+        info.font = .systemFont(ofSize: 12)
+        info.frame = NSRect(x: 0, y: 0, width: 410, height: 115)
+        box.addSubview(info)
+        alert.accessoryView = box
+        reload()
+        alert.beginSheetModal(for: parent) { [self] answer in
+            revision += 1
+            if answer == .alertThirdButtonReturn {
+                UserDefaults.standard.removeObject(forKey: storage)
+            } else if answer == .alertFirstButtonReturn, alert.buttons[0].isEnabled,
+                      let name = cli.titleOfSelectedItem, let selected = KirOSCLI(rawValue: name),
+                      let choice = model.titleOfSelectedItem,
+                      let data = try? JSONEncoder().encode(Profile(host: host, cli: selected, model: choice)) {
+                UserDefaults.standard.set(data, forKey: storage)
+            }
+        }
+    }
+
+    @objc private func reload() {
+        revision += 1
+        let expected = revision
+        guard let name = cli.titleOfSelectedItem else { return }
+        model.removeAllItems()
+        model.isEnabled = false
+        alert.buttons[0].isEnabled = false
+        info.toolTip = nil
+        info.stringValue = workspaceText("Modelle werden geprüft …", "Checking models …")
+        transport(["models", host.rawValue, name], nil) { [weak self] data in
+            guard let self, self.revision == expected else { return }
+            guard let data, let catalog = try? JSONDecoder().decode(Catalog.self, from: data),
+                  catalog.cli == name else {
+                self.info.stringValue = workspaceText("Dienst nicht erreichbar.", "Service unavailable.")
+                return
+            }
+            var notes: [String] = []
+            if self.host == .server {
+                notes.append(workspaceText("Nur Profilwahl. Serveraufträge warten auf einen isolierten Benutzerraum.",
+                                           "Profile only. Server jobs require an isolated workspace."))
+                if let difference = catalog.difference { notes.append(difference) }
+                if let missing = catalog.missing_capabilities {
+                    notes.append("\(missing.count) " + workspaceText("abweichende Rechte (Details per Mauszeiger)", "different permissions (hover for details)"))
+                    self.info.toolTip = missing.joined(separator: ", ")
+                }
+            }
+            if catalog.status == "available", !catalog.models.isEmpty {
+                self.model.addItems(withTitles: catalog.models)
+                if let saved = self.saved, saved.host == self.host, saved.cli.rawValue == name {
+                    if catalog.models.contains(saved.model) {
+                        self.model.selectItem(withTitle: saved.model)
+                    } else {
+                        notes.append(workspaceText("Gespeichertes Modell fehlt.", "Saved model unavailable."))
+                    }
+                }
+                self.model.isEnabled = true
+                self.alert.buttons[0].isEnabled = true
+            } else {
+                notes.append(workspaceText("Kein freigegebenes Modell.", "No authorized model."))
+            }
+            self.info.stringValue = notes.joined(separator: "\n")
+        }
+    }
 }

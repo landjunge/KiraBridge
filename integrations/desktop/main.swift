@@ -5,6 +5,18 @@ import Darwin
 import Cocoa
 import WebKit
 
+func readFamilyLink(home: URL, completion: @escaping (FamilyLinkSnapshot?) -> Void) {
+    DispatchQueue.global(qos: .utility).async {
+        guard let release = FamilyInstalledKirOS.forActiveRelease(home: home) else {
+            DispatchQueue.main.async { completion(nil) }
+            return
+        }
+        release.familyLink(["status"], input: nil) { data in
+            completion(data.flatMap { try? JSONDecoder().decode(FamilyLinkSnapshot.self, from: $0) })
+        }
+    }
+}
+
 struct DesktopSnapshotFailure: Error {
     let message: String
 }
@@ -499,6 +511,11 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions
                 return terminal
             }
             if snapshot == nil {
+                workspace?.serverJob = { arguments, input, done in
+                    guard let installed = Self.installedKirOS() else { done(nil); return }
+                    installed.familyLink(arguments, input: input, completion: done)
+                }
+                workspace?.manageHousekeeper = { [weak workspace] in workspace?.presentHousekeeper() }
                 workspace?.readTeamModels = { query, done in
                     guard let installed = Self.installedKirOS() else { done(nil); return }
                     installed.readTeamModels(query, completion: done)
@@ -537,6 +554,11 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions
             self?.refreshInspector()
         }
         split.main.onBridge = { [weak content] in content?.header.setBridgeStatus($0) }
+        if snapshot == nil {
+            content.header.startLinkPolling { done in
+                readFamilyLink(home: FileManager.default.homeDirectoryForCurrentUser, completion: done)
+            }
+        }
         split.main.onDestination = { [weak self] in self?.openConsoleView($0) }
         split.main.onProtocol = { [weak self] in self?.openProtocol() }
         split.onPanelsChanged = { [weak self] in self?.syncPanels() }
