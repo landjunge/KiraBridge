@@ -27,7 +27,8 @@ independently; a version string alone does not identify a build.
 
 ## Package from GitHub instead of a local build
 
-Each push to `main` runs `.github/workflows/macos-build-main.yml`: one `macos-15-intel`
+For an approved package, set `KB_INTEL_PACKAGE_SHA` to the reviewed full SHA on
+`main` and dispatch `.github/workflows/macos-build-main.yml` on `main`. One `macos-15-intel`
 runner builds the exact commit with `scripts/build_release.py` and uploads
 `KiraBridge-macos-intel-<commit SHA>` (14 days). Install/upgrade/rollback acceptance
 stays manual (`macOS package acceptance`). Workers download, never build:

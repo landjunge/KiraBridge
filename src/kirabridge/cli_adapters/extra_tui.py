@@ -98,9 +98,7 @@ class ExtraTuiAdapter(UnsupportedAdapter):
                 self.name == "gemini"
                 and "No authentication method selected." in tail
                 and "Sign in with Google" in tail
-            ) or (
-                self.name == "copilot" and "Please use /login to sign in to use Copilot" in tail
-            ):
+            ) or (self.name == "copilot" and "Please use /login to sign in to use Copilot" in tail):
                 reason = "cli_sign_in_required"
             return {**super().observe(raw, binding), "reason": reason}
         busy = bool(_BUSY.search(raw.rstrip().split("\n\n")[-1]))
