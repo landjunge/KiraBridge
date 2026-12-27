@@ -75,6 +75,11 @@ owner.setContentSize(NSSize(width: 1440, height: 780))
 owner.layoutIfNeeded()
 content.view.layoutSubtreeIfNeeded()
 let header = content.header
+for bar in [header as SurfaceView, content.actionBar, content.statusBar,
+            split.leftShowbox.tabs, split.rightShowbox.tabs] {
+    fixtureCheck(bar.color == Palette.surface)
+}
+fixtureCheck(split.splitViewItems[0].behavior == split.splitViewItems[2].behavior)
 split.main.showWorkspaceDestination(.overview)
 fixtureCheck(split.main.toolsMenu.item(at: 0)?.title == L("workspace.tools"))
 split.main.showWorkspaceDestination(.appleApps)

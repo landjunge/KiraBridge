@@ -6,7 +6,7 @@
 <style>
 * { box-sizing:border-box }
 body { margin:0; min-width:820px; height:100vh; display:flex; flex-direction:column;
-  background:#121316; color:#f3f4f6; font:13px -apple-system,system-ui,sans-serif; --line:#36383f }
+  --surface:#1a1c20; background:var(--surface); color:#f3f4f6; font:13px -apple-system,system-ui,sans-serif; --line:#36383f }
 button { color:inherit; font:inherit; background:#25272d; border:1px solid #656c77; border-radius:6px; height:25px; cursor:pointer }
 button:hover:enabled { background:#393c45 }
 button:disabled { color:#92969f; cursor:default }
@@ -33,20 +33,20 @@ small { display:block; font-size:11px; letter-spacing:0; color:#aeb5c0; font-wei
 .icon { position:relative; overflow:hidden; width:36px; height:36px; border:2px solid var(--frame) }
 .icon img { position:absolute }
 nav button { width:110px; font-weight:550; font-size:12px }
-#functions { height:34px; border-block:1px solid var(--line); background:#1b1c20 }
+#functions { height:34px; border-block:1px solid var(--line); background:var(--surface) }
 #functions button { min-width:110px; font-size:12px }
 #toolbar,header,#functions { flex-shrink:0 }
 main { display:flex; min-height:0; flex:1 }
 aside, article { overflow:auto }
 .sidebar-bar { position:sticky; top:0; display:flex; align-items:center; gap:4px; padding:0 16px;
-  height:34px; background:#1b1c20; border-bottom:1px solid var(--line) }
+  height:34px; background:var(--surface); border-bottom:1px solid var(--line) }
 .sidebar-bar button { flex:1; font-size:12px }
 .panel { padding:16px }
 .showbox { border-top:2px solid var(--accent); background:#24262c; padding:16px; line-height:1.55 }
 .showbox small { color:var(--accent); margin:0 0 12px }
 .showbox h3 { margin:0 0 8px; font-size:17px }
-aside { flex:0 0 292px; background:#1a1b1f }
-article { flex:1; border-inline:1px solid var(--line); padding:12px 16px; background:#1a1c20 }
+aside { flex:0 0 292px; background:var(--surface) }
+article { flex:1; border-inline:1px solid var(--line); padding:12px 16px; background:var(--surface) }
 h1 { margin:0 0 20px; font-size:21px }
 h2 { margin:0 0 12px; color:#b8bfca; font-size:12px; font-weight:600 }
 .panel button { display:block; text-align:left; height:34px; width:100%; margin-bottom:4px; padding-inline:10px; border-color:transparent; background:transparent }

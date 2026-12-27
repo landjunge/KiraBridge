@@ -302,7 +302,7 @@ final class FamilyHeaderView: LayoutView {
         identity = FamilyHeaderIdentity(title: text, outline: underlay, version: FamilyHostProduct.version,
                                         secondaryColor: Palette.muted, showsStatus: !FamilyHostProduct.isKirOS)
         super.init(frame: frame)
-        color = Palette.background
+        color = Palette.surface
         if !FamilyHostProduct.isKirOS {
             identity.service.onRestart = { [weak self] in self?.restartService() }
         }
@@ -646,7 +646,7 @@ final class FamilyContentController: NSViewController {
 
     required init?(coder: NSCoder) { fatalError() }
     override func loadView() {
-        let root = LayoutView(); root.color = Palette.background; view = root
+        let root = LayoutView(); root.color = Palette.surface; view = root
         addChild(split)
         root.addSubview(header)
         root.addSubview(actionBar)
@@ -735,7 +735,8 @@ final class MainSplitController: NSSplitViewController {
     required init?(coder: NSCoder) { fatalError() }
     override func viewDidLoad() {
         super.viewDidLoad()
-        let s = NSSplitViewItem(sidebarWithViewController: leftShowbox)
+        // The sidebar initializer applies macOS vibrancy to just one tab bar.
+        let s = NSSplitViewItem(viewController: leftShowbox)
         s.minimumThickness = FamilyLayout.sidePanelWidth; s.maximumThickness = FamilyLayout.sidePanelWidth; s.canCollapse = true
         let m = NSSplitViewItem(viewController: main); m.minimumThickness = FamilyLayout.mainMin
         let i = NSSplitViewItem(viewController: rightShowbox)

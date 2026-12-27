@@ -229,6 +229,14 @@ remain inline so the user can still work in other panes. The host retains
 the existing web view, page selection, profile and terminal sessions across
 workspace and sidebar changes.
 
+### Shared window surface
+
+Use the same adaptive surface for the header, action and collection bars, both
+sidebar bars, main frame and footer (dark #1A1C20, light #FFFFFF). Both side
+columns use regular split view items. A macOS sidebar material on only one
+side changes the button fills and text contrast. Compare like selection and
+hover states on the left and right. Keep the system title bar native.
+
 ### Window status bar
 
 `FamilyStatusBar` reserves 26 points across the bottom of the native window,

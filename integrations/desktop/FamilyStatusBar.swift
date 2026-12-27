@@ -11,7 +11,7 @@ final class FamilyStatusBar: SurfaceView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        color = Palette.background
+        color = Palette.surface
         for field in [context, activity, sync] {
             field.font = .systemFont(ofSize: 11, weight: .medium)
             field.textColor = Palette.muted
