@@ -320,3 +320,20 @@ with their parameters. Titles are compared without regard to case, outer spaces 
 quotes and dashes. `content` and `body` are read as `text`, `search` as `query`, `title` or `name`
 as `note` where the action has no title of its own; a title beside a new note's text becomes its
 first line. Over MCP, `appcard.run` waits up to 15 s for its result.
+
+## RC109 – macOS catalog source pins
+
+Use App Atlas commit `78d75a3074e36151fff37618ba6ed3e3bd5913e8` (appatlas and
+dist/macos including SHA256SUMS and search), and App Adapters commit
+`e69efb13cb2d3a7f10fa4c05c0303e561fc8a751` (src/kirabridge_app_adapters).
+Keep the executable bits on the native helpers. The catalog is separate from the
+application installer. Import through the configured source folder and compare
+every installed package with SHA256SUMS. Check the loaded runner paths and
+receipt status before testing each action through MCP.
+
+The 74 macOS archives contain 1009 actions. Finder, Notes (legacy Apple events),
+Reminders and System Events still use kb-appcard/1. The other 70 use kb-appcard/2,
+including macos.com.apple.notes.text version 1. Its twelve operations complement
+the original twenty. The archive version is independent of the schema.
+The four Windows packages belong to their own catalog. Native evidence and MCP
+acceptance are separate.
