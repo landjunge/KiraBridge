@@ -10,7 +10,7 @@ The package is pinned to exact source commits (not mutable branches):
 
 | Dependency | Commit |
 |---|---|
-| ThreadDesk | `67e3c8f17546c212b8ef92a8295df893917479be` |
+| ThreadDesk | `3473639e38f52021b3e294c7af42673e43f8eda5` |
 | KirOS | `af5890075525392df757e5d4067cac62fd965278` |
 | TollGate | `67315dda5134027fb5ce1d2268ddbcbdd996a098` |
 
