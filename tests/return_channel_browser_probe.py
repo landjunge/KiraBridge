@@ -1,5 +1,6 @@
 """Run with python3 tests/return_channel_browser_probe.py. Synthetic data, no server or login."""
 
+import os
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -28,7 +29,7 @@ def exercise(browser, platform, shell):
                 data = request.post_data_json
                 actions.append(data)
                 if data["action"] == "connect":
-                    snapshot.update(state="pairing", pairing_id=PAIR, targets=TARGETS)
+                    snapshot.update(state="pairing", pairing_id=PAIR, targets=[])
                 elif data["action"] == "probe":
                     snapshot.update(state="awaiting_receipt", target=data["target"], targets=[])
                 elif data["action"] == "confirm":
@@ -57,16 +58,43 @@ def exercise(browser, platform, shell):
         panel = page.locator("#return-controls")
         status = page.locator("#return-status")
         connect = panel.get_by_role("button", name="Weckruf einrichten")
+        cards = page.locator("#voice-cards .voice-card")
+        expect(cards).to_have_count(3)
+        expect(cards.nth(0)).to_contain_text("ChatGPT · Browser")
+        expect(cards.nth(1)).to_contain_text("ChatGPT · Desktop-App")
+        web = cards.nth(0).locator("a")
+        expect(web).to_have_attribute("href", "https://chatgpt.com/")
+        if shell:
+            expect(cards.nth(1).locator("a")).to_have_attribute("href", "chatgpt://")
+            assert not web.get_attribute("target")
+        else:
+            expect(web).to_have_attribute("target", "_blank")
+            expect(cards.nth(1).locator("a")).to_have_count(0)
+        cards.nth(1).get_by_role("button", name="Rückkanal prüfen").click()
+        expect(page.locator("#return-guide")).to_be_visible()
+        assert not actions
         connect.click()
         prompt = panel.get_by_role("textbox", name="Nachricht für den Zielchat")
         expect(prompt).to_have_value(re.compile(r"kirabridge\.kira\.completion.*" + PAIR))
         expect(prompt).not_to_be_editable()
+        expect(panel).to_contain_text("events/subscribe")
+        if output := os.environ.get("KB_RETURN_PROBE_OUTPUT"):
+            page.locator("#overview-home .family-section").first.screenshot(
+                path=Path(output) / f"{platform}.png"
+            )
+        snapshot.update(
+            targets=TARGETS, target_kinds=dict(zip(TARGETS, ["probe", "wake"], strict=True))
+        )
+        check = page.locator("#return-check")
+        check.click()
+        expect(prompt).to_have_count(0)
         select = panel.locator("select")
         consent = panel.get_by_role("checkbox")
         send = panel.get_by_role("button", name="Empfangsprobe senden")
         expect(consent).to_be_disabled()
         expect(send).to_be_disabled()
         select.select_option(TARGETS[0])
+        expect(panel).to_contain_text("Kein Dauerabo")
         consent.check()
         select.select_option(TARGETS[1])
         expect(consent).not_to_be_checked()
@@ -86,13 +114,22 @@ def exercise(browser, platform, shell):
         confirm.click()
         expect(status).to_contain_text("Empfang für diesen Zielchat bestätigt")
         expect(panel).to_contain_text("Dauerabo aktiv")
-        snapshot.update(state="offline")
+        snapshot.update(state="offline", reason="sender_pulse_missing")
         page.reload()
         expect(status).to_contain_text("Verbindung unterbrochen")
+        expect(status).to_contain_text("chat-events")
         snapshot.update(state="connected", wake_capable=True)
         expect(status).to_contain_text("Empfang für diesen Zielchat bestätigt", timeout=10000)
         expect(status).to_contain_text(TARGETS[1][-10:])
-        panel.get_by_role("button", name="Lokale Kopplung lösen").click()
+        snapshot.update(state="probe_confirmed", wake_capable=False)
+        page.reload()
+        expect(status).to_contain_text("Kein Dauerabo")
+        forget = panel.get_by_role("button", name="Lokale Kopplung lösen")
+        forget.click()
+        panel.get_by_role("button", name="Abbrechen").click()
+        assert len(actions) == 4
+        forget.click()
+        panel.get_by_role("button", name="Lösen bestätigen").click()
         expect(connect).to_be_visible()
         binding = {"pairing_id": PAIR, "target": TARGETS[1]}
         assert actions == [

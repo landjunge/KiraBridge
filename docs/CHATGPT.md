@@ -2,6 +2,8 @@
 
 ## Deutsch: den tatsächlichen Anschluss prüfen
 
+[Rückkanal nach Installation oder Update prüfen und reparieren](CHATGPT-RETURN.md)
+
 Für den aktuellen Download gilt die [README](../README.de.md): veröffentlicht ist
 RC20 vom 30. Oktober 2026, ein Intel-Prerelease. Der installierte Dienst und ein
 lokaler Quellcheckout können andere Stände haben; `kirabridge status` zeigt den

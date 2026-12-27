@@ -28,7 +28,7 @@ let terminalTransportObservations={},terminalObserved=new Set(),terminalReadGene
 let serviceFingerprint="";
 let statusError=false,connectionsError=false,voiceFingerprint="",refreshPromise=null,connectionsLoad=null,agentLoad=null,agentError=false,teamMembers={};
 let teamProfilePrincipals=new Map();
-let agentInventoryLoading=false,teamLoad=null;
+let agentInventoryLoading=false,agentRecoveryPending=false,teamLoad=null;
 let workspaceTeam=nativeConsole?null:{selected:false,id:null};
 let doctorResult=null,doctorBusy=false,doctorError=false;
 let selectedAgent=null,detailsFingerprint="",propertiesOpen=false,propertyTab="summary",agentMessages=null;
@@ -69,7 +69,8 @@ async function api(path,options={}){
 }
 async function observe(path,options={}){
  const controller=new AbortController();
- const deadline=setTimeout(()=>controller.abort(),12000);
+ // Terminal inventory can take 29 s plus the local RPC and transport margin.
+ const deadline=setTimeout(()=>controller.abort(),path.split("?")[0]==="/api/cli"?35000:12000);
  try{return await api(path,{...options,signal:controller.signal});}
  finally{clearTimeout(deadline);}
 }
@@ -279,7 +280,8 @@ function renderMacOSPermissions(guidance){
  area.append(node("p",guidance.instructions||"macOS entscheidet über diese Freigaben."));
 }
 function connectionObservation(item){
- const checks=Array.isArray(connections?.checks)?connections.checks:[];
+ const checks=(Array.isArray(connections?.checks)?connections.checks:[])
+  .filter(check=>!item.device||check?.device===item.device);
  const voice=checks.find(check=>check?.principal===item.id&&check.mode==="voice");
  const text=checks.find(check=>check?.principal===item.id&&check.mode==="text");
  if(connectionsError)return ["warning",localized("Verbindung derzeit nicht überprüfbar","Connection cannot be checked right now")];
@@ -294,17 +296,22 @@ function renderConnections(){
  retry.hidden=!connectionsError;
  status.hidden=Boolean(connections)&&!connectionsError;
  status.textContent=connectionsError?localized("Sprachassistenten konnten nicht geprüft werden.","Voice assistants could not be checked."):localized("Verbindungen werden geprüft …","Checking connections …");
- if(!connections)return;
  const fingerprint=JSON.stringify([connections,connectionsError,document.documentElement.lang,[...approvingConnections]]);
  if(fingerprint===voiceFingerprint)return;
  voiceFingerprint=fingerprint;
- const providers=[{id:"chatgpt",name:"ChatGPT",url:connections.chatgpt_url},{id:"grok_app",name:names.grok_app,url:connections.grok_url}];
+ const providers=[
+  {id:"chatgpt",device:"browser",name:"ChatGPT · Browser",url:"https://chatgpt.com/"},
+  {id:"chatgpt",device:"desktop",name:localized("ChatGPT · Desktop-App","ChatGPT · Desktop app"),url:nativeConsole?"chatgpt://":null},
+  {id:"grok_app",name:names.grok_app,url:connections?.grok_url}
+ ];
  host.replaceChildren(...providers.map(item=>{
   const card=node("article",undefined,"voice-card np-card");
   card.append(node("h3",item.name,"provider-name"));
-  if(typeof item.url==="string"&&item.url.startsWith("https://")){
+  if(typeof item.url==="string"&&(item.device||item.url.startsWith("https://"))){
    const link=node("a",localized("Gespräch öffnen","Open conversation"),"provider-link np-button");
-   link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";
+   link.href=item.url;
+   if(item.device)link.dataset.chatgptLaunch=item.device;
+   if(!nativeConsole||!item.device){link.target="_blank";link.rel="noopener noreferrer";}
    link.setAttribute("aria-label",item.name+": "+link.textContent);
    card.append(link);
   }
@@ -313,7 +320,22 @@ function renderConnections(){
   state.dataset.state=tone;
   state.append(node("span",undefined,"dot np-status-dot"),node("span",label));
   card.append(state);
-  if(item.id==="grok_app"&&!connectionsError){
+  if(item.device){
+   const setup=node("button",localized("Rückkanal prüfen","Check return channel"),"np-button");
+   setup.type="button";
+   setup.setAttribute("aria-controls","return-help");
+   setup.addEventListener("click",()=>{
+    const help=$("return-help");
+    help.open=true;
+    help.querySelector("summary").focus();
+    help.scrollIntoView({block:"nearest"});
+    readChannel();
+   });
+   card.append(setup,node("span",item.device==="browser"
+    ?localized("Cloud-Chat mit MCP Events erforderlich","Requires a cloud chat with MCP Events")
+    :localized("ChatGPT-App öffnen und Work Cloud wählen","Open the ChatGPT app and select Work Cloud"),"small"));
+  }
+  if(item.id==="grok_app"&&connections&&!connectionsError){
    for(const pending of Array.isArray(connections.grok?.pending)?connections.grok.pending:[]){
     if(!pending?.id)continue;
     const approve=node("button",localized("Verbindung freigeben","Approve connection"),"np-button");
@@ -349,9 +371,11 @@ function compatibilityText(agent){
 function agentActivity(agent){
  if(!agent.configured||agent.retired)return false;
  if(agentError||statusError)return null;
- if(!statusData||agentCatalog?.observed_at>statusData.observed_at)return agent.state==="unconfigured"?null:agent.active===true;
- const service=statusData.services?.find(item=>item.id===agent.id);
- return typeof service?.active==="boolean"?service.active:null;
+ const observation=!statusData||agentCatalog?.observed_at>statusData.observed_at?agent:
+  statusData.services?.find(item=>item.id===agent.id);
+ if(typeof observation?.active!=="boolean")return null;
+ if(observation.state!==undefined&&observation.state!==(observation.active?"active":"inactive"))return null;
+ return observation.active;
 }
 function agentStatus(agent){
  if(agentError)return ["warning",localized("Zuvor beobachtet","Previously observed")];
@@ -835,6 +859,9 @@ function selectAgent(agent){
  if(propertiesOpen&&selectedAgent===agent.id)return;
  propertiesOpen=true;propertyTab="summary";agentMessages=null;
  reportWorkspace({type:"selection",id:agent.id});
+ if(agentCatalog?.cli_cards?.some(group=>group.cli===agent.cli&&group.profiles.includes(agent.id))){
+  selectedCLIProfiles.set(agent.cli,agent.id);
+ }
  selectedAgent=agent.id;updateAgentCardStatuses();
  $("inline-agent-heading").focus();
 }
@@ -895,7 +922,7 @@ function renderKirOSStatus(){
  if(statusNode)statusNode.textContent=status;
  window.dispatchEvent(new CustomEvent("np-kiros-catalog",{detail:status}));
 }
-function renderAgentCards(){
+function renderAgentCards(keepCards=false){
  renderKirOSStatus();
  const host=$("cli-cards"),status=$("cli-status");
  $("cli-mode-note").textContent=localized(
@@ -905,8 +932,9 @@ function renderAgentCards(){
  const focusCard=lastFocus.closest?.(".cli-card")?.dataset.agentId;
  const focusKey=["play","show-terminals","worker-role","coordinator","agent-details-trigger"].find(key=>lastFocus.classList?.contains(key));
  const focusField=lastFocus.matches?.(".cli-controls select")?lastFocus.dataset.choiceKey:null;
+ const focusProfile=lastFocus.matches?.(".cli-profile select");
  const agents=agentCatalog?.agents||[], groups=agentCatalog?.cli_cards;
- host.replaceChildren(...(groups||[]).flatMap(group=>{
+ if(!keepCards)host.replaceChildren(...(groups||[]).flatMap(group=>{
   const preferred=selectedCLIProfiles.get(group.cli);
   const id=group.profiles.includes(preferred)?preferred:group.fallback;
   const profile=agents.find(agent=>agent.id===id);
@@ -914,6 +942,7 @@ function renderAgentCards(){
   return [agentCard(profile,group)];
  }));
  const newFocusCard=[...host.children].find(card=>card.dataset.agentId===focusCard);
+ if(focusProfile)newFocusCard?.querySelector(".cli-profile select")?.focus({preventScroll:true});
  if(focusKey)newFocusCard?.querySelector("."+focusKey)?.focus({preventScroll:true});
  if(focusField)[...(newFocusCard?.querySelectorAll("select")||[])].find(select=>select.dataset.choiceKey===focusField)?.focus({preventScroll:true});
  status.textContent=agentError?(agentCatalog?
@@ -922,7 +951,8 @@ function renderAgentCards(){
   !agentCatalog?localized("Agentenstatus wird geladen …","Loading agent status …"):
   !agentCatalog.agents.length?localized("Keine lokalen CLIs gefunden.","No local CLIs found."):"";
  status.hidden=!status.textContent;
- renderAgentDetails();
+ if(keepCards&&agentCatalog)updateAgentCardStatuses();
+ else renderAgentDetails();
 }
 async function readCoordinator(scope){
  const data=await observe("/api/team",{cache:"no-store"});
@@ -962,22 +992,46 @@ function loadCoordinator(){
  renderCoordinatorSummary();updateAgentCardStatuses();
  return pending;
 }
-function loadAgentCards(fresh=false,checkStatus=false){
+function validAgentCatalog(value){
+ if(value?.cli_inventory_available!==true||!Array.isArray(value.agents)||!Array.isArray(value.cli_cards))return false;
+ const profiles=new Map(),groups=new Set();
+ for(const agent of value.agents){
+  if(typeof agent?.id!=="string"||!agent.id||profiles.has(agent.id))return false;
+  profiles.set(agent.id,agent.cli);
+ }
+ const covered=new Set();
+ for(const group of value.cli_cards){
+  if(typeof group?.cli!=="string"||!group.cli||groups.has(group.cli)||!Array.isArray(group.profiles))return false;
+  groups.add(group.cli);
+  if(profiles.get(group.fallback)!==group.cli)return false;
+  if(group.profiles.length&&!group.profiles.includes(group.fallback))return false;
+  for(const id of group.profiles.length?group.profiles:[group.fallback]){
+   if(profiles.get(id)!==group.cli||covered.has(id))return false;
+   covered.add(id);
+  }
+ }
+ return covered.size===profiles.size;
+}
+// One recovery read after a successful regular status poll. Never replay a launch.
+function recoverAgentCards(){
+ if(agentRecoveryPending&&!agentLoad&&!document.hidden&&activeView==="overview")return loadAgentCards(false,false,true);
+}
+function loadAgentCards(fresh=false,checkStatus=false,recovery=false){
  if(agentLoad)return agentLoad;
  const host=$("cli-cards"),reload=$("agents-reload");
  reload.setAttribute("aria-disabled","true");host.setAttribute("aria-busy","true");
- agentInventoryLoading=true;
+ agentInventoryLoading=true;agentRecoveryPending=false;
  const status=checkStatus||(fresh&&statusError)?refresh(true):null;
  const catalog=observe("/api/cli"+(fresh?"?fresh=1":""),{cache:"no-store"}).then(value=>{
-  agentError=value.cli_inventory_available!==true||!Array.isArray(value.agents);
-  if(agentError)return;
+  agentError=!validAgentCatalog(value);
+  if(agentError){agentRecoveryPending=!recovery;return;}
   agentCatalog=value;
   if(fresh)uncertainLaunches.clear();
- },()=>{agentError=true;}).finally(()=>{
+ },error=>{agentError=true;agentRecoveryPending=!recovery&&!error?.unauthorized;}).finally(()=>{
   agentInventoryLoading=false;host.setAttribute("aria-busy","false");
-  renderAgentCards();
+  renderAgentCards(agentError);
  });
- agentLoad=Promise.allSettled([catalog,loadCoordinator(),status]).finally(()=>{
+ agentLoad=Promise.allSettled([catalog,recovery?null:loadCoordinator(),status]).finally(()=>{
   agentLoad=null;reload.removeAttribute("aria-disabled");
  });
  updateAgentCardStatuses();
@@ -1062,16 +1116,32 @@ function renderChannel(data){
  const status={
   unsupported:localized("Nur auf macOS und Debian verfügbar.","Available on macOS and Debian only."),
   unavailable:localized("Kein zugänglicher Events-Anschluss.","No accessible events connector."),
-  offline:localized("Verbindung unterbrochen. KiraBridge prüft die Verbindung automatisch.","Connection interrupted. KiraBridge checks the connection automatically."),
+  offline:data.reason==="sender_pulse_missing"?
+   localized("Verbindung unterbrochen. Seit mindestens 20 Sekunden fehlt das Lebenszeichen des lokalen Senders. Prüfe den Dienst chat-events.",
+    "Connection interrupted. No local sender heartbeat for at least 20 seconds. Check the chat-events service."):
+   localized("Verbindung unterbrochen. KiraBridge prüft die Verbindung automatisch.","Connection interrupted. KiraBridge checks the connection automatically."),
   idle:localized("Noch nicht eingerichtet.","Not set up."),
   pairing:localized("Zielchat in ChatGPT freigeben.","Authorize the target chat in ChatGPT."),
   pending:localized("Empfangsprobe angefordert. Zustellung offen.","Probe requested. Delivery pending."),
   awaiting_receipt:localized("Warte auf die Empfangsquittung im Chat.","Waiting for the chat receipt."),
   awaiting_code:localized("Quittung eingegangen. Code aus dem Zielchat eingeben.","Receipt received. Enter the code from the target chat."),
   connected:localized("Empfang für diesen Zielchat bestätigt.","Receipt confirmed for this target chat."),
+  probe_confirmed:localized("Nur Empfangsprobe bestätigt. Kein Dauerabo.","Probe confirmed only. No persistent subscription."),
   expired:localized("Abo abgelaufen. Warte auf Erneuerung durch ChatGPT.","Subscription expired. Waiting for ChatGPT to renew it."),
   failed:localized("Empfang unbestätigt. Kein automatischer Neuversand.","Receipt unconfirmed. No automatic resend."),
   revoked:localized("Zielchat nicht mehr freigegeben.","Target chat access withdrawn.")
+ };
+ if(data.reason==="ambiguous_target")status.failed=localized("Mehrere Zielabos erkannt. Im Zielchat prüfen.","Multiple subscriptions detected. Check the target chat.");
+ if(data.reason==="wake_unavailable")status.offline=localized("Weckkanal nicht verfügbar. Sender und team.read prüfen.","Wake channel unavailable. Check sender and team.read.");
+ $("return-help").querySelector("summary").textContent=localized("Einrichtung und Reparatur","Setup and repair");
+ $("return-guide").textContent=localized(
+  "Browser und Desktop teilen eine Kopplung. Öffne denselben Cloud-Chat mit dem angezeigten KiraBridge-Anschluss. Prüfe in ChatGPT die Plugin-Freigabe und die Berechtigung für ereignisgesteuerte Aufgaben. Aktualisiere nach Änderungen die Werkzeuge. Fehlt events/subscribe, kann dieser Chat kein Abo anlegen. Bei abgelaufenem Abo bitte im Zielchat dasselbe Abo erneuern. Bei einer Unterbrechung wird die Verbindung automatisch geprüft. Lass die Kopplung bestehen.",
+  "Browser and desktop share one pairing. Open the same cloud chat with the indicated KiraBridge connector. Check plugin access and permission for event-triggered tasks in ChatGPT. Rescan tools after changes. Without events/subscribe the chat cannot subscribe. Renew an expired subscription in the same chat. Keep the pairing in place during automatic reconnection.");
+ $("return-check").textContent=localized("Verbindung erneut prüfen","Recheck connection");
+ $("return-check").onclick=async event=>{
+  const button=event.currentTarget;
+  button.disabled=true;
+  try{await readChannel();}finally{button.disabled=false;}
  };
  $("return-title").textContent=localized("ChatGPT-Rückkanal","ChatGPT return channel");
  $("return-status").textContent=[host,status[state]||localized("Status unbekannt.","Status unknown."),target?"…"+target.slice(-10):""].filter(Boolean).join(" · ");
@@ -1082,43 +1152,49 @@ function renderChannel(data){
   const b=node("button",label,"np-button");
   b.type="button";b.addEventListener("click",click);controls.append(b);return b;
  }
- if(state==="idle"){
+ const blocked=data.wake_available===false&&["idle","pairing"].includes(state);
+ if(blocked)controls.append(node("p",localized("Für den Weckruf fehlen Senderunterstützung oder team.read. Bestehende Kopplung behalten.","The sender or team.read does not support wake notifications. Keep your pairing.")));
+ if(state==="idle"&&!blocked){
   button(localized("Weckruf einrichten","Set up notifications"),()=>changeChannel({action:"connect"}));
  }
  if(state==="pairing"&&pairing_id){
-  const link=node("a",localized("ChatGPT öffnen","Open ChatGPT"));
-  link.href="https://chatgpt.com";link.target="_blank";link.rel="noopener noreferrer";
-  const tip=node("p");
-  tip.append(localized("1. ", "1. "),link,localized(" und den Chat wählen, der dich später benachrichtigen soll.", " and choose the chat that should notify you."));
-  const prompt=node("textarea",undefined,"np-input");
-  prompt.readOnly=true;
-  prompt.rows=5;
-  prompt.setAttribute("aria-label",localized("Nachricht für den Zielchat","Message for the target chat"));
-  prompt.value=localized(
-   `Richte den dauerhaften KiraBridge-Weckkanal für die Empfangsprobe und Antworten ausgewählter Agenten in diesem Chat ein. Nutze das verbundene KiraBridge-Plugin und abonniere das Ereignis kirabridge.kira.completion mit task_id ${pairing_id}. Zeige mir die letzten zehn Zeichen der Abo-ID. Wenn die Probe eintrifft, quittiere sie mit completion_chat_receipt anhand der tatsächlich gelieferten Werte und zeige mir den achtstelligen Prüfcode. Erneuere das Abo bei Bedarf. Starte keinen Auftrag und zeige keine Empfangstokens.`,
-   `Set up the persistent KiraBridge channel for a delivery test and selected agents’ replies in this chat. Use the connected KiraBridge plugin to subscribe to kirabridge.kira.completion with task_id ${pairing_id}. Show me the last ten characters of the subscription ID. When the test arrives, acknowledge it with completion_chat_receipt using the actual event values and show me the eight-digit verification code. Renew the subscription as needed. Do not start a task or show receipt tokens.`);
-  const copyStatus=node("p",undefined,"small");
-  copyStatus.setAttribute("role","status");
-  controls.append(tip,node("p",localized("2. Nachricht kopieren, in den Zielchat einfügen und absenden.","2. Copy the message, paste it into the target chat, and send it.")),prompt);
-  button(localized("Chat-Nachricht kopieren","Copy chat message"),async ()=>{
-   try{
-    await navigator.clipboard.writeText(prompt.value);
-    copyStatus.textContent=localized("Kopiert.","Copied.");
-   }catch(_){
-    prompt.focus();
-    prompt.select();
-    copyStatus.textContent=localized("Text markiert. Drücke ⌘C oder Strg+C.","Text selected. Press Command+C or Ctrl+C.");
-   }
-  });
-  controls.append(copyStatus);
-  if(!targets.length)controls.append(node("p",localized(
-   "Warte, bis KiraBridge das Abo hier anzeigt. Falls der Chat das Ereignis nicht findet, aktualisiere die Werkzeuge des vorhandenen KiraBridge-Plugins in den ChatGPT-Einstellungen.",
-   "Wait for the subscription to appear here. If the chat cannot find the event, refresh the tools of the existing KiraBridge plugin in ChatGPT settings."),"small"));
+  if(!targets.length&&!blocked){
+   const tip=node("p",localized("1. Öffne deinen Cloud-Zielchat mit KiraBridge","1. Open your cloud chat with KiraBridge")+" · "+host);
+   const prompt=node("textarea",undefined,"np-input");
+   prompt.readOnly=true;
+   prompt.rows=5;
+   prompt.setAttribute("aria-label",localized("Nachricht für den Zielchat","Message for the target chat"));
+   prompt.value=localized(
+    `Richte den dauerhaften KiraBridge-Weckkanal für die Empfangsprobe und Antworten ausgewählter Agenten in diesem Chat ein. Nutze nur den KiraBridge-Anschluss für ${host} und die Cloud-Funktion subscribe_to_events. Verwende ein passendes bestehendes Abo oder abonniere einmalig das Ereignis kirabridge.kira.completion mit task_id ${pairing_id}. Zeige mir die letzten zehn Zeichen der Abo-ID. Wenn die Probe eintrifft, quittiere sie mit completion_chat_receipt anhand der tatsächlich gelieferten Werte und zeige mir den achtstelligen Prüfcode. Erneuere das Abo bei Bedarf. Starte keinen Auftrag und zeige keine Empfangstokens.`,
+    `Set up the persistent KiraBridge channel for a delivery test and selected agents’ replies in this chat. Use only the ${host} KiraBridge connector and cloud function subscribe_to_events. Reuse an existing match or subscribe once to kirabridge.kira.completion with task_id ${pairing_id}. Show me the last ten characters of the subscription ID. When the test arrives, acknowledge it with completion_chat_receipt using the actual event values and show me the eight-digit verification code. Renew the subscription as needed. Do not start a task or show receipt tokens.`);
+   const copyStatus=node("p",undefined,"small");
+   copyStatus.setAttribute("role","status");
+   controls.append(tip,node("p",localized("2. Nachricht kopieren, in den Zielchat einfügen und absenden.","2. Copy the message, paste it into the target chat, and send it.")),prompt);
+   button(localized("Chat-Nachricht kopieren","Copy chat message"),async ()=>{
+    try{
+     await navigator.clipboard.writeText(prompt.value);
+     copyStatus.textContent=localized("Kopiert.","Copied.");
+    }catch(_){
+     prompt.focus();
+     prompt.select();
+     copyStatus.textContent=localized("Text markiert. Drücke ⌘C oder Strg+C.","Text selected. Press Command+C or Ctrl+C.");
+    }
+   });
+   controls.append(copyStatus);
+   controls.append(node("p",localized(
+    "Der lokale Sender läuft. Noch kein passendes Abo. Der Zielchat muss MCP Events abonnieren können (events/subscribe). Die Werkzeugliste allein genügt nicht.",
+    "The local sender is running. No matching subscription yet. The target chat must support MCP Events subscriptions (events/subscribe). The tool list alone is insufficient."),"small"));
+  }
   if(targets.length){
    const label=node("label",localized("3. Wähle die Endung, die dir der Chat zeigt.","3. Choose the suffix shown in the chat."));
    const select=node("select",undefined,"np-dropdown");
    select.append(new Option(localized("Bitte wählen","Choose a chat"),""));
-   for(const id of targets)select.append(new Option("…"+id.slice(-10),id));
+   const kind=id=>data.target_kinds?.[id];
+   for(const id of targets){
+    const option=new Option("…"+id.slice(-10)+" · "+(kind(id)==="probe"?localized("Nur Probe","Probe only"):localized("Dauerabo","Persistent")),id);
+    option.disabled=(blocked&&kind(id)!=="probe")||targets.some(other=>other!==id&&other.slice(-10)===id.slice(-10));
+    select.append(option);
+   }
    label.append(select);
    const agree=node("input");agree.type="checkbox";agree.disabled=true;
    const consent=node("label");
@@ -1126,7 +1202,12 @@ function renderChannel(data){
    controls.append(label,consent);
    const send=button(localized("Empfangsprobe senden","Send probe"),()=>changeChannel({action:"probe",pairing_id,target:select.value,consent:agree.checked}));
    send.disabled=true;
-   select.onchange=()=>{agree.checked=false;agree.disabled=!select.value;send.disabled=true;};
+   const wakeConsent=consent.lastChild.textContent;
+   select.onchange=()=>{
+    agree.checked=false;agree.disabled=!select.value;send.disabled=true;
+    consent.lastChild.textContent=kind(select.value)==="probe"
+     ?localized("Einmalig einen Prüfcode senden. Kein Dauerabo.","Send one verification code only. No persistent subscription."):wakeConsent;
+   };
    agree.onchange=()=>{send.disabled=!select.value||!agree.checked;};
   }
  }
@@ -1142,7 +1223,11 @@ function renderChannel(data){
  if(state==="connected")controls.append(node("p",data.wake_capable===true?localized(
   "Dauerabo aktiv. Ausgewählte Agenten antworten nach Abschluss ihres Auftrags in diesem Chat.",
   "KiraBridge recognizes this subscription automatically on reconnect. Selected agents reply to this chat on completion."):localized("Nur Empfangsprobe bestätigt. Weckkanal nicht verbunden.","Probe only. Wake channel disconnected."),"small"));
- if(pairing_id)button(localized("Lokale Kopplung lösen","Forget local pairing"),()=>changeChannel({action:"disconnect",pairing_id}));
+ if(pairing_id)button(localized("Lokale Kopplung lösen","Forget local pairing"),()=>{
+  controls.replaceChildren(node("p",localized("Kopplung lösen und zugehörige Zielabos stoppen? Aufgaben-Abos bleiben erhalten.","Forget pairing and stop associated chat subscriptions? Task subscriptions remain active.")));
+  button(localized("Abbrechen","Cancel"),()=>{channelFingerprint="";renderChannel(channelSnapshot);}).focus();
+  button(localized("Lösen bestätigen","Confirm disconnection"),()=>changeChannel({action:"disconnect",pairing_id}));
+ });
  controls.hidden=!controls.childElementCount;
 }
 function readChannel(){
@@ -1178,11 +1263,12 @@ function refresh(announce=false){
  if(activeView==="overview")readChannel();
  if(workersVisible())refreshConnections();
  refreshPromise=observe("/api/control/status").then(data=>{
-  renderStatus(data);updateAgentCardStatuses();
+  renderStatus(data);renderKirOSStatus();updateAgentCardStatuses();
+  if(!announce)recoverAgentCards();
   if(announce)notice($("bridge-status-text").textContent,Boolean(data.bridge?.error));
  },error=>{
   statusError=true;
-  renderServices();renderStatusTime();updateAgentCardStatuses();
+  renderServices();renderStatusTime();renderKirOSStatus();updateAgentCardStatuses();
   window.dispatchEvent(new Event("np-kirabridge-unreachable"));
   const label=error.unauthorized?localized("Nicht angemeldet","Signed out"):localized("Dienststatus nicht verfügbar","Service status unavailable");
   renderHeaderStatus("unknown",label);

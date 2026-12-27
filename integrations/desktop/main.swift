@@ -69,6 +69,57 @@ final class DesktopSnapshotWindow: NSWindow {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
+// MARK: Finder menu
+final class DesktopFolderMenu: NSObject {
+    private var opening = false
+
+    func install(in menu: NSMenu) {
+        let file = NSMenu(title: L("folder.file"))
+        let root = NSMenuItem(title: file.title, action: nil, keyEquivalent: "")
+        root.submenu = file
+        menu.addItem(root)
+        for kind in DesktopFolder.allCases {
+            let item = file.addItem(withTitle: L("folder." + kind.rawValue),
+                                    action: #selector(openFolder(_:)), keyEquivalent: "")
+            item.representedObject = kind.rawValue
+            item.target = self
+        }
+    }
+
+    @objc private func openFolder(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String,
+              let kind = DesktopFolder(rawValue: key) else { return }
+        open(kind) { opened in
+            guard !opened else { return }
+            let alert = NSAlert()
+            alert.messageText = sender.title
+            alert.informativeText = L("folder.unavailable")
+            alert.runModal()
+        }
+    }
+
+    func open(_ kind: DesktopFolder, completion: @escaping (Bool) -> Void) {
+        guard !opening else { completion(false); return }
+        opening = true
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let launcher = home.appendingPathComponent(".local/bin/kirabridge")
+        let environment = ProcessInfo.processInfo.environment
+        DispatchQueue.global().async {
+            let receipt = try? DesktopBootstrap.run(executable: launcher, arguments: ["paths"],
+                                                    environment: environment, timeout: 25)
+            DispatchQueue.main.async {
+                self.opening = false
+                guard let receipt, let folder = DesktopDataFolder.resolve(receipt, kind: kind) else {
+                    completion(false)
+                    return
+                }
+                completion(NSWorkspace.shared.open(folder))
+            }
+        }
+    }
+}
+
+// MARK: Application delegate
 final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     /// The full release version (for example 0.8.0rc41); the bundle short version is numeric only.
     private static func aboutPanelOptions(
@@ -150,6 +201,63 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     })();
     """
 
+    // Keep the handler out of the page's JS world. Only a genuine click (including
+    // keyboard activation) on one of the visible overview links sends a fixed ID.
+    private static let chatGPTWorld = WKContentWorld.world(name: "KiraBridgeChatGPT")
+    private static let chatGPTScript = """
+    (() => {
+      if (location.origin !== "http://127.0.0.1:8766" || location.pathname !== "/" ||
+          new URLSearchParams(location.search).get("shell") !== "native") return;
+      document.addEventListener("click", event => {
+        const link = event.target.closest?.("a[data-chatgpt-launch]");
+        if (!link) return;
+        event.preventDefault();
+        if (!event.isTrusted || event.button !== 0 || document.hidden ||
+            !link.closest("#overview:not([hidden]) > #overview-home:not([hidden])") ||
+            !link.getClientRects().length || link.hasAttribute("target")) return;
+        const id = link.dataset.chatgptLaunch;
+        const href = link.getAttribute("href");
+        if ((id === "browser" && href === "https://chatgpt.com/") ||
+            (id === "desktop" && href === "chatgpt://")) {
+          window.webkit.messageHandlers.chatGPTLaunch.postMessage({id});
+        }
+      }, true);
+    })();
+    """
+
+    private func openChatGPT(_ id: String) {
+        let workspace = NSWorkspace.shared
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        config.createsNewApplicationInstance = false
+        let failure: () -> Void = { [weak self] in
+            self?.familyContent?.header.showDetail(id == "desktop"
+                ? workspaceText("ChatGPT-App nicht verfügbar.", "ChatGPT app unavailable.")
+                : workspaceText("Browser nicht verfügbar.", "Browser unavailable."))
+        }
+        switch id {
+        case "desktop":
+            // The installed ChatGPT and Codex can share a bundle ID. Never
+            // dispatch the synthetic chatgpt:// signal via Launch Services.
+            let app = URL(fileURLWithPath: "/Applications/ChatGPT.app", isDirectory: true)
+            guard app.resolvingSymlinksInPath().path == app.path,
+                  let bundle = Bundle(url: app), bundle.bundleIdentifier == "com.openai.codex",
+                  bundle.executableURL?.lastPathComponent == "ChatGPT" else { failure(); return }
+            workspace.openApplication(at: app, configuration: config) { application, error in
+                if error != nil || application == nil { DispatchQueue.main.async { failure() } }
+            }
+        case "browser":
+            // Resolve the default HTTPS browser independently of universal links.
+            guard let probe = URL(string: "https://example.invalid/"),
+                  let browser = workspace.urlForApplication(toOpen: probe),
+                  let site = URL(string: "https://chatgpt.com/") else { failure(); return }
+            workspace.open([site], withApplicationAt: browser, configuration: config) { application, error in
+                if error != nil || application == nil { DispatchQueue.main.async { failure() } }
+            }
+        default: break
+        }
+    }
+
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage) {
         // Only the exact main console view, its main frame and the fixed console
@@ -164,6 +272,15 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
               message.frameInfo.securityOrigin.host == "127.0.0.1",
               message.frameInfo.securityOrigin.port == 8766,
               let body = message.body as? [String: Any] else { return }
+        if message.name == "chatGPTLaunch" {
+            guard message.world == Self.chatGPTWorld, snapshot == nil, !FamilyHostProduct.isKirOS,
+                  view.url?.path == "/", !view.isHiddenOrHasHiddenAncestor,
+                  let window = view.window, window.isVisible, !window.isMiniaturized,
+                  mainSplit?.main.page == .workspace, workspaceDestination.viewID == "overview",
+                  body.count == 1, let id = body["id"] as? String else { return }
+            openChatGPT(id)
+            return
+        }
         if message.name == "workspace", view.url?.path == "/" {
             receiveWorkspace(body)
             return
@@ -289,6 +406,8 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    private let folderMenu = DesktopFolderMenu()
+
     private func updateApplicationMenu() {
         let menu = NSMenu()
         let item = NSMenuItem()
@@ -302,6 +421,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         applicationMenu.addItem(withTitle: L(FamilyHostProduct.isKirOS ? "kiros.quit" : "app.quit"),
                                 action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.submenu = applicationMenu
+        if !FamilyHostProduct.isKirOS { folderMenu.install(in: menu) }
         NSApp.mainMenu = menu
     }
 
@@ -748,7 +868,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         controller.onTheme = { [weak self] theme in self?.setFamilyTheme(theme) }
         controller.onOpenDataFolder = { [weak self] completion in
             guard let self else { completion(false); return }
-            self.openResolvedDataFolder(completion: completion)
+            self.folderMenu.open(.data, completion: completion)
         }
         if let mainSplit, !mainSplit.view.isHidden {
             controller.onResetPanels = { [weak mainSplit] in
@@ -763,23 +883,6 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         settingsPopover.behavior = .transient
         settingsPopover.contentViewController = controller
         settingsPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
-    }
-
-    private func openResolvedDataFolder(completion: @escaping (Bool) -> Void) {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let launcher = home.appendingPathComponent(".local/bin/kirabridge")
-        let environment = ProcessInfo.processInfo.environment
-        DispatchQueue.global().async {
-            let receipt = try? DesktopBootstrap.run(executable: launcher, arguments: ["paths"],
-                                                    environment: environment, timeout: 10)
-            DispatchQueue.main.async {
-                guard let receipt, let folder = DesktopDataFolder.resolve(receipt) else {
-                    completion(false)
-                    return
-                }
-                completion(NSWorkspace.shared.open(folder))
-            }
-        }
     }
 
     private var activeThreadDeskFamily: ThreadDeskFamilyView? {
@@ -939,6 +1042,12 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         // Only the main console window bridges the catalog-ID family switch.
         configuration.userContentController.add(self, name: "familySwitch")
         configuration.userContentController.add(self, name: "workspace")
+        if snapshot == nil {
+            configuration.userContentController.add(self, contentWorld: Self.chatGPTWorld, name: "chatGPTLaunch")
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: Self.chatGPTScript, injectionTime: .atDocumentStart,
+                             forMainFrameOnly: true, in: Self.chatGPTWorld))
+        }
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.familyBridgeScript, injectionTime: .atDocumentStart,
                          forMainFrameOnly: true))
@@ -1157,6 +1266,13 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        // These launch targets are handled solely by the isolated overview listener.
+        if let url = navigationAction.request.url,
+           url.scheme?.lowercased() == "chatgpt" ||
+           ["https://chatgpt.com", "https://chatgpt.com/"].contains(url.absoluteString) {
+            decisionHandler(.cancel)
+            return
+        }
         switch navigationPolicy.decision(for: navigationAction.request.url,
                                          activated: navigationAction.navigationType == .linkActivated) {
         case .external:

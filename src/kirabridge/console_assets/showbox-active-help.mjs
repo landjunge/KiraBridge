@@ -79,6 +79,21 @@ export function attachActiveHelpReference(header, slot, onModeChange) {
     if (matches.length === 1) registry.set(matches[0], entry);
   }
   const byID = new Map([...registry.values()].map(entry => [entry.id, entry]));
+  // The return channel is in the overview, outside the header hit targets.
+  byID.set("kirabridge.return-channel", {
+    de: {
+      title: "ChatGPT-Rückkanal", purpose: "Browser und Desktop teilen eine Kopplung pro Anschluss.",
+      steps: ["Öffne Übersicht → ChatGPT → Rückkanal prüfen.", "Vergleiche das Zielabo, erlaube eine Probe und bestätige den achtstelligen Code aus dem Chat."],
+      result: "Die Übersicht unterscheidet Empfangsprobe und aktives Dauerabo.",
+      warning: "Fehlt die Abo-Funktion, prüfe Cloud-Modus und Plugin-Rechte. Bestehende Kopplung behalten.",
+    },
+    en: {
+      title: "ChatGPT return channel", purpose: "Browser and desktop share one pairing per connector.",
+      steps: ["Open Overview → ChatGPT → Check return channel.", "Match the subscription, allow one probe and confirm the eight-digit code from the chat."],
+      result: "Overview distinguishes a confirmed probe from an active persistent subscription.",
+      warning: "If subscriptions are unavailable, check cloud mode and plugin permissions. Keep the existing pairing.",
+    },
+  });
   const statusTarget = [...registry.keys()].find(node => node.id === "bridge-indicator");
   const originalTabIndex = statusTarget?.getAttribute("tabindex") ?? null;
   const toggle = create("button");

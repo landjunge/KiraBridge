@@ -35,6 +35,11 @@ enum FamilyLocalization {
     static let changed = Notification.Name("KiraBridgeFamilyLocalizationChanged")
     static private(set) var language = "de"
     private static let table: [String: (String, String)] = [
+        "folder.file": ("Datei", "File"),
+        "folder.work": ("Arbeitsordner öffnen", "Open work folder"),
+        "folder.data": ("Datenordner öffnen", "Open data folder"),
+        "folder.backups": ("Sicherungsordner öffnen", "Open backups folder"),
+        "folder.unavailable": ("Der Ordner konnte nicht im Finder geöffnet werden.", "Could not open the folder in Finder."),
         "app.about": ("Über KiraBridge", "About KiraBridge"),
         "app.quit": ("KiraBridge beenden", "Quit KiraBridge"),
         "kiros.about": ("Über KirOS", "About KirOS"),

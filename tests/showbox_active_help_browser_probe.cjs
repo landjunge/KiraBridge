@@ -105,6 +105,8 @@ async function run() {
     await rights.dispatchEvent("pointerover", { pointerType: "touch", bubbles: true });
     await verify("", "", "Aktivhilfe");
     const picker = pane.getByRole("combobox");
+    await picker.selectOption("kirabridge.return-channel");
+    await verify("kirabridge.return-channel", "selection", "ChatGPT-Rückkanal");
     await picker.selectOption("kirabridge.header.service-status");
     await verify("kirabridge.header.service-status", "selection", "Dienststatus");
     await picker.selectOption("");
