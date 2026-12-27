@@ -10,10 +10,12 @@ Entwicklungsstand für Logic Pro 12.2 auf Intel, deutsche Oberfläche. Keine Ins
 |---|---|---|
 | play, stop | keine | Wiedergabeschalter |
 | cycle, mute, solo | value als Boolean | jeweiliger Schalter |
-| select_track | track_number und track | Nummer und Name der gewählten Spur, ohne Maus |
+| select_track | track_number und track | Auswahl über die Spurspalte (AXSelectedChildren), Rücklesen von Nummer und Name, ohne Maus |
 | volume, pan | value als ganze Zahl 0–173 bzw. 0–128 | Rohwert im Spurkopf, keine dB; schrittweise, jeder Schritt zurückgelesen |
 | insert | category, effect, format_name als exakte Menütexte | bisherige Kette plus Effekt |
 | load_patch | patch als exakter Bibliotheksname | neuer Spurname und geänderte Kette |
+
+Logic 12.2 nimmt den Druck auf „Hat Fokus“ einer nicht gewählten Spur an, wechselt aber nicht. select_track, previous_track und next_track setzen deshalb die Auswahl an der Spurspalte; dafür muss der native Helfer diesen Code enthalten. Stumme und soloierte Spuren tragen in der Beschriftung einen Zusatz wie „, stumm“ und werden mitgezählt.
 
 `track_number` zusammen mit `track` bindet die Zielspur, auch wenn ein Name doppelt vorkommt; ohne Nummer bleibt ein doppelter Name mehrdeutig. Logic übernimmt bei Pegel und Panorama keinen geschriebenen Zielwert, sondern nur einzelne Schritte (beobachtet: Ziel 55, gelesen 63). Deshalb läuft ein Aufruf höchstens etwa 20 Sekunden; ein weiter Weg wird mit neuer request_id fortgesetzt. insert, load_patch und bypass öffnen den Mixer selbst.
 

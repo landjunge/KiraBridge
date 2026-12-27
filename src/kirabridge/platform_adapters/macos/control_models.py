@@ -130,7 +130,16 @@ class AccessibilityActionInput(AccessibilityElementInput):
 
 
 class AccessibilitySetInput(AccessibilityElementInput):
-    attribute: Literal["value", "focused", "selected", "expanded", "minimized", "position", "size"]
+    attribute: Literal[
+        "value",
+        "focused",
+        "selected",
+        "selected_children",
+        "expanded",
+        "minimized",
+        "position",
+        "size",
+    ]
     value: str | bool | int | float | list[float]
 
     @model_validator(mode="after")
@@ -138,6 +147,9 @@ class AccessibilitySetInput(AccessibilityElementInput):
         if self.attribute in {"focused", "selected", "expanded", "minimized"}:
             if type(self.value) is not bool:
                 raise ValueError("This accessibility attribute requires a boolean")
+        elif self.attribute == "selected_children":
+            if not isinstance(self.value, str) or not 0 < len(self.value) <= 256:
+                raise ValueError("Selection requires the element_token of one child")
         elif self.attribute in {"position", "size"}:
             if not isinstance(self.value, list) or len(self.value) != 2:
                 raise ValueError("Geometry requires exactly two coordinates")

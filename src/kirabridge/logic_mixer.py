@@ -14,7 +14,7 @@ def _one(nodes):
     return nodes[0]
 
 
-async def _headers(ui):
+async def _rail(ui):
     # The track rail is inside two nested split groups. Ignore the timeline and
     # region backgrounds, which can carry the same track description.
     groups = await ui.children(ui.window)
@@ -35,11 +35,24 @@ async def _headers(ui):
         level = following
     if len(rails) != 1:
         raise ValueError(f"Expected one Logic track-header rail; found {len(rails)}")
-    return await ui.children(rails[0])
+    return rails[0]
+
+
+async def _headers(ui):
+    return await ui.children(await _rail(ui))
+
+
+# A muted or soloed track carries a suffix: 'Spur 10 „Name“, stumm'.
+_HEADER = re.compile(r'(?:Spur|Track) (\d+) [„“"](.+)[“”"](?:, [^„“”"]*)?')
+
+
+def _name(header):
+    match = _HEADER.fullmatch(_label(header))
+    return match and match.group(2)
 
 
 def _identity(header):
-    match = re.fullmatch(r'(?:Spur|Track) (\d+) [„“"](.+)[“”"]', _label(header))
+    match = _HEADER.fullmatch(_label(header))
     if not match or header.get("description_truncated"):
         raise ValueError("Unreadable selected Logic track")
     number, name = match.groups()
@@ -70,31 +83,17 @@ async def selected(ui, headers=None):
         if number != ui.number or (ui.track and name != ui.track):
             raise ValueError(f"Selected track is {number} {name!r}, not the requested track")
     elif ui.track:
-        if (
-            name != ui.track
-            or sum(_label(h).endswith((f"„{name}“", f"“{name}”", f'"{name}"')) for h in headers)
-            != 1
-        ):
+        if name != ui.track or sum(_name(h) == name for h in headers) != 1:
             raise ValueError("Selected track changed or name is ambiguous; provide track_number")
     return number, name, selected
 
 
-def _focus_button(controls):
-    return [
-        c
-        for c in controls
-        if c["role"] == "AXRadioButton"
-        and _label(c) in ("Hat Fokus", "Has Focus", "Has focus")
-        and c.get("enabled") is not False
-        and "AXPress" in c.get("actions", ())
-    ]
-
-
 async def select_track(ui, number):
-    """Focus exactly one track by number and name through Accessibility, never the pointer."""
+    """Select exactly one track by number and name through Accessibility, never the pointer."""
     if not ui.track:
         raise ValueError("An exact track name is required")
-    headers = await _headers(ui)
+    rail = await _rail(ui)
+    headers = await ui.children(rail)
     prefixes = (f"Spur {number} ", f"Track {number} ")
     candidates = [h for h in headers if _label(h).startswith(prefixes)]
     if len(candidates) != 1:
@@ -107,10 +106,8 @@ async def select_track(ui, number):
         current, current_name, _ = await selected(ui, headers)
         before = {"track": current_name, "number": current}
         if before != expected:
-            radio = _focus_button(await ui.children(candidates[0]))
-            if len(radio) != 1:
-                raise ValueError(f"Track {number} offers no Accessibility focus control")
-            await ui.press(radio[0])
+            # Logic ignores AXPress on "Hat Fokus" of an unselected track.
+            await ui.select_child(rail, candidates[0])
         after = before
         for _ in range(5):
             await ui.check()
@@ -125,7 +122,8 @@ async def select_track(ui, number):
 
 
 async def select_neighbor(ui, offset):
-    headers = await _headers(ui)
+    rail = await _rail(ui)
+    headers = await ui.children(rail)
     number, name, _ = await selected(ui, headers)
     candidate = _one(
         [
@@ -135,15 +133,7 @@ async def select_neighbor(ui, offset):
         ]
     )
     target_number, target_name = _identity(candidate)
-    controls = await ui.children(candidate)
-    radio = _focus_button(controls)
-    if len(radio) == 1:
-        await ui.press(radio[0])
-    else:
-        name_field = _one(
-            [c for c in controls if c["role"] == "AXTextField" and _label(c) == target_name]
-        )
-        await ui.click(name_field)
+    await ui.select_child(rail, candidate)
     before = {"track": name, "number": number}
     expected = {"track": target_name, "number": target_number}
     after = before

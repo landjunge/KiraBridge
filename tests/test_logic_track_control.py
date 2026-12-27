@@ -13,7 +13,7 @@ class Synthetic(Logic):
         super().__init__(None, self.press_step, "Test.logicx - Spuren", name, "t1", number)
         self.tracks, self.focus, self.stuck = tracks, 1, False
         self.values = {"pan": 64, "volume": 173}
-        self.actions = []
+        self.actions, self.muted = [], set()
 
     async def check(self):
         pass
@@ -28,7 +28,8 @@ class Synthetic(Logic):
             return [
                 {
                     "role": "AXLayoutItem",
-                    "description": f"Spur {index} „{name}“",
+                    "description": f"Spur {index} „{name}“"
+                    + (", stumm" if index in self.muted else ""),
                     "selected": index == self.focus,
                     "element_token": f"track{index}",
                 }
@@ -48,8 +49,12 @@ class Synthetic(Logic):
         ]
 
     async def press(self, node, action="press"):
-        self.actions.append(node["element_token"])
-        self.focus = int(node["element_token"].removeprefix("focus"))
+        self.actions.append(node["element_token"])  # ignored by Logic on an unselected track
+
+    async def select_child(self, parent, child):
+        assert parent["element_token"] == "rail"
+        self.actions.append(child["element_token"])
+        self.focus = int(child["element_token"].removeprefix("track"))
 
     async def inspect(self, node, **extra):
         token = node["element_token"]
@@ -84,7 +89,7 @@ async def test_number_and_name_focus_one_of_two_equal_tracks(ui_window):
     ui = ui_window(3, "Taiko Drums")
     result = await logic_mixer.select_track(ui, 3)
     assert result["verified"] and result["after"] == {"track": "Taiko Drums", "number": 3}
-    assert ui.actions == ["focus3"]
+    assert ui.actions == ["track3"]
     assert (await logic_mixer.selected(ui))[:2] == (3, "Taiko Drums")
 
 
@@ -114,3 +119,24 @@ async def test_a_step_without_progress_stops_and_reports_the_value(ui_window):
     ui.stuck = True
     assert await ui.step_to({"element_token": "pan"}, 55) == 64
     assert ui.actions == ["decrement"]
+
+
+async def test_muted_header_keeps_its_number_and_name():
+    assert logic_mixer._identity({"description": "Spur 10 „Studio Trumpet 1“, stumm"}) == (
+        10,
+        "Studio Trumpet 1",
+    )
+
+
+async def test_muted_twin_still_makes_the_name_ambiguous(ui_window):
+    ui = ui_window(None, "Taiko Drums", tracks=("Taiko Drums", "Taiko Drums"))
+    ui.muted = {2}
+    with pytest.raises(ValueError, match="provide track_number"):
+        await logic_mixer.selected(ui)
+
+
+async def test_neighbour_is_selected_through_the_track_rail(ui_window):
+    ui = ui_window(None, "Studio Grand")
+    result = await logic_mixer.select_neighbor(ui, 1)
+    assert result["verified"] and result["after"] == {"track": "Taiko Drums", "number": 2}
+    assert ui.actions == ["track2"]
