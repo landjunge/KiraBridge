@@ -112,13 +112,22 @@ if !FamilyHostProduct.isKirOS {
     precondition(icons.count == 6)
     let empty = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     header.products.refreshInstallations(applications: empty)
-    let gray = icons.map { $0.image }
+    let artwork = icons.map { $0.image }
+    func border(_ icon: FamilyInstallIcon) -> CALayer {
+        icon.layer!.sublayers!.first { $0.name == "installationStatus" }!
+    }
+    precondition(icons.allSatisfy { !border($0).isHidden && border($0).animationKeys() == nil })
+    icons[0].show(.update, reduceMotion: true)
+    precondition(!border(icons[0]).isHidden && border(icons[0]).animation(forKey: "updatePulse") == nil)
+    icons[0].show(.update, reduceMotion: false)
+    precondition(border(icons[0]).animation(forKey: "updatePulse") != nil)
     precondition(icons.allSatisfy { $0.toolTip?.contains(L("family.notInstalled")) == true })
     header.products.refreshInstallations()
     for (index, icon) in icons.enumerated() {
         let app = URL(fileURLWithPath: "/Applications/" + ProductHeaderView.names[index] + ".app")
         let present = familyProductBundleInstalled(app, expectedID: FamilyNativePort.bundles[icon.identifier!.rawValue]!)
-        precondition((icon.image !== gray[index]) == present)
+        precondition(icon.image === artwork[index] && border(icon).isHidden == present)
+        precondition(border(icon).animation(forKey: "updatePulse") == nil)
         let handler = icon.checkRelease
         precondition(handler != nil)
         var requests = 0
@@ -152,6 +161,11 @@ for width in [1440,820,1025] {
                 familyProductBundleInstalled(URL(fileURLWithPath: "/Applications/ThreadDesk.app"),
                                              expectedID: FamilyNativePort.bundles["threaddesk"]!)
             precondition(icon.toolTip?.contains(L("family.updateAvailable")) == isUpdate)
+            let border = icon.layer!.sublayers!.first { $0.name == "installationStatus" }!
+            precondition(border.frame.size == NSSize(width: 32, height: 30))
+            let pulse = border.animation(forKey: "updatePulse") as? CABasicAnimation
+            precondition((pulse != nil) == (isUpdate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
+            precondition(pulse == nil || pulse?.keyPath == "borderColor")
         }
     }
     if width == 820, simulateUpdate, !FamilyHostProduct.isKirOS,
@@ -185,6 +199,17 @@ for width in [1440,820,1025] {
     try proc.run()
     proc.waitUntilExit()
     precondition(proc.terminationStatus == 0 && !label.isHidden && !label.stringValue.isEmpty)
+    if simulateUpdate, !FamilyHostProduct.isKirOS,
+       let icon = header.products.arrangedSubviews[1] as? FamilyInstallIcon,
+       icon.toolTip?.contains(L("family.updateAvailable")) == true {
+        let screenshot = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: proc.arguments!.last!)))!
+        let scale = CGFloat(screenshot.pixelsWide) / window.frame.width
+        let center = icon.convert(NSPoint(x: icon.bounds.midX, y: icon.bounds.midY), to: nil)
+        let x = Int(center.x * scale)
+        let y = screenshot.pixelsHigh - Int((center.y + 14.5) * scale)
+        let pixel = screenshot.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+        precondition(pixel.redComponent > 0.85 && pixel.blueComponent < 0.5)
+    }
     precondition(label.frame.minX == mark.minX && label.frame.minY == mark.maxY + 1)
     precondition(header.identity.frame.maxY <= header.products.nameRow.frame.minY)
     precondition(abs(delta) <= 0.5)

@@ -48,8 +48,7 @@ final class ProductHeaderView: NSStackView {
     var onDetail: ((String) -> Void)?
 
 
-    private var indicators: [NSImageView] = []
-    private var artwork: [(color: NSImage?, gray: NSImage?, orange: NSImage?)] = []
+    private var indicators: [FamilyInstallIcon] = []
     private var installedIDs = Set<String>()
     private var releases: [String: FamilyIconInstaller.Package] = [:]
     private var nextCheck: [String: Date] = [:]
@@ -119,22 +118,14 @@ final class ProductHeaderView: NSStackView {
                 indicator.imageScaling = .scaleNone
                 indicator.setAccessibilityLabel(Self.names[index])
                 let isKirOS = ids[index] == "kiros"
-                func framed(_ image: NSImage?, gray: Bool, update: Bool = false) -> NSImage? {
+                func framed(_ image: NSImage?) -> NSImage? {
                     guard let image, !crop.isEmpty else { return nil }
                     // Manifest coordinates start at the top. Keep both variants at source resolution.
                     let source = NSRect(x: crop.minX, y: 256 - crop.maxY, width: crop.width, height: crop.height)
                     return NSImage(size: NSSize(width: 32, height: 30), flipped: false) { rect in
                         image.draw(in: rect, from: source, operation: .sourceOver, fraction: 1)
-                        if update {
-                            // Multiply the grayscale drawing so white letters become orange.
-                            NSColor(srgbRed: 1, green: 0.53, blue: 0, alpha: 1).setFill()
-                            rect.fill(using: .multiply)
-                        }
-                        if isKirOS || update {
-                            // Match the other five frames at 1.5 pt, including on Retina displays.
-                            let green = NSColor(srgbRed: 80/255, green: 225/255, blue: 143/255, alpha: 1)
-                            let normal = gray ? NSColor(white: 0.77, alpha: 1) : green
-                            (update ? NSColor(srgbRed: 1, green: 0.53, blue: 0, alpha: 1) : normal).setStroke()
+                        if isKirOS {
+                            NSColor(srgbRed: 80/255, green: 225/255, blue: 143/255, alpha: 1).setStroke()
                             let border = NSBezierPath(rect: rect.insetBy(dx: 0.75, dy: 0.75))
                             border.lineWidth = 1.5
                             border.stroke()
@@ -142,9 +133,7 @@ final class ProductHeaderView: NSStackView {
                         return true
                     }
                 }
-                let gray = original.flatMap(Self.grayscale)
-                artwork.append((framed(original, gray: false), framed(gray, gray: true),
-                                framed(gray, gray: true, update: true)))
+                indicator.image = framed(original)
                 indicators.append(indicator)
                 item = indicator
             }
@@ -278,8 +267,8 @@ final class ProductHeaderView: NSStackView {
                       local < package.version else { return nil }
                 return package.tag
             }
-            let image = update != nil ? artwork[index].orange : (installed ? artwork[index].color : artwork[index].gray)
-            if indicator.image !== image { indicator.image = image }
+            indicator.show(update != nil ? .update : (installed ? .installed : .missing),
+                           reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             let description = update.map { L("family.updateAvailable") + " " + $0 + " · " + L("family.doubleClickUpdate") }
                 ?? (L(installed ? "family.installed" : "family.notInstalled") + " · " + L("family.doubleClickInstall"))
             let text = Self.names[index] + " · " + description

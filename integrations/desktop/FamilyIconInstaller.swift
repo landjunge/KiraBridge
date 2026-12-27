@@ -4,6 +4,58 @@ import CryptoKit
 /// Only a deliberate double-click (or the explicit accessibility action) checks GitHub.
 final class FamilyInstallIcon: NSImageView {
     var checkRelease: (() -> Void)?
+
+    enum State { case missing, installed, update }
+    private let statusFrame = CALayer()
+    private static let orange = NSColor(srgbRed: 1, green: 0.53, blue: 0.04, alpha: 1).cgColor
+
+    override func layout() {
+        super.layout()
+        positionBorder()
+    }
+
+    private func positionBorder() {
+        guard let size = image?.size else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        statusFrame.frame = CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
+                                   width: size.width, height: size.height)
+        CATransaction.commit()
+    }
+
+    func show(_ state: State, reduceMotion: Bool) {
+        if statusFrame.superlayer == nil {
+            wantsLayer = true
+            statusFrame.name = "installationStatus"
+            statusFrame.zPosition = 1
+            statusFrame.borderWidth = 1.5
+            layer?.addSublayer(statusFrame)
+            needsLayout = true
+        }
+        // Keep the original artwork underneath a fully opaque border. Only
+        // the border color animates, so the letters never dim or move.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        positionBorder()
+        statusFrame.isHidden = state == .installed
+        statusFrame.borderColor = state == .update ? Self.orange : NSColor(white: 0.58, alpha: 1).cgColor
+        let key = "updatePulse"
+        guard state == .update, !reduceMotion else {
+            statusFrame.removeAnimation(forKey: key)
+            return
+        }
+        guard statusFrame.animation(forKey: key) == nil else { return }
+        let pulse = CABasicAnimation(keyPath: "borderColor")
+        pulse.fromValue = Self.orange
+        pulse.toValue = NSColor(srgbRed: 1, green: 0.72, blue: 0.33, alpha: 1).cgColor
+        pulse.duration = 1.6
+        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        statusFrame.add(pulse, forKey: key)
+    }
+
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 { checkRelease?() }
     }
