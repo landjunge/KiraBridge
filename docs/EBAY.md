@@ -1,7 +1,9 @@
 # eBay-Karten
 
-KiraBridge hilft bei eBay, ohne eBay zu bedienen. Stand 27.12.2026: Quellcode mit Tests, in ChatGPT
-noch nicht abgenommen.
+KiraBridge hilft bei eBay, ohne eBay zu bedienen. Stand: in ChatGPT abgenommen am
+27.12.2026 mit der privaten Testfassung 0.8.0rc101; nicht veröffentlicht. Die Erinnerung lief dabei
+mit einer erfundenen Artikelnummer. Ein Kaufauftrag wurde nicht live gestellt, die Absage ist nur in
+Tests belegt. Nenne im Auftrag „KiraBridge“: ohne das Wort rief ChatGPT bei der Suche keine Karte auf.
 
 ## Warum keine Bedien-Schablone und kein echtes Gebot
 
