@@ -96,6 +96,7 @@ def build(destination=None, *, kiros_destination=None):
         root / "integrations/desktop/DesktopConsoleBootstrap.swift",
         root / "integrations/desktop/FamilyShell.swift",
         root / "integrations/desktop/FamilyHeaderIdentity.swift",
+        root / "integrations/desktop/FamilyIconInstaller.swift",
         root / "integrations/desktop/FamilyViewSupport.swift",
         root / "integrations/desktop/ProtocolExport.swift",
         root / "integrations/desktop/FamilyCollectionBar.swift",

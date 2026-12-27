@@ -30,34 +30,6 @@ enum FamilyHostProduct {
     static let title = isKirOS ? "KirOS" : "KiraBridge"
 }
 
-// Only the KiraBridge host uses passive indicators. The standalone KirOS
-// host retains its existing navigation controls.
-private enum HeaderServices {
-    static let paths = [
-        "/Applications/ThreadDesk.app/Contents/Resources/bin/ThreadDeskServer": "threaddesk",
-        "/Applications/4AllPass.app/Contents/MacOS/fourallpass-core": "4allpass",
-        "/Applications/TollGate.app/Contents/MacOS/TollGateHost": "tollgate",
-    ]
-
-    // Match current-user executables only. Never read arguments or launch a probe.
-    static func running() -> Set<String> {
-        let bytes = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), nil, 0)
-        guard bytes > 0 else { return [] }
-        var pids = [pid_t](repeating: 0, count: Int(bytes) / MemoryLayout<pid_t>.stride + 32)
-        let count = pids.withUnsafeMutableBytes {
-            proc_listpids(UInt32(PROC_UID_ONLY), getuid(), $0.baseAddress, Int32($0.count))
-        }
-        guard count > 0 else { return [] }
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        var products = Set<String>()
-        for pid in pids.prefix(Int(count) / MemoryLayout<pid_t>.stride) where pid > 0 {
-            if proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0,
-               let product = paths[String(cString: buffer)] { products.insert(product) }
-        }
-        return products
-    }
-}
-
 final class ProductHeaderView: NSStackView {
     static let names = ["KiraBridge", "ThreadDesk", "4AllPass", "TollGate", "Agent Authority", "KirOS"]
     private let ids = ["kirabridge", "threaddesk", "4allpass", "tollgate", "agent-authority", "kiros"]
@@ -79,9 +51,8 @@ final class ProductHeaderView: NSStackView {
     private var indicators: [NSImageView] = []
     private var artwork: [(color: NSImage?, gray: NSImage?)] = []
     private var installedIDs = Set<String>()
-    private var runningIDs = Set<String>()
     private var statusTimer: Timer?
-    private var sampling = false
+    private var checkingRelease = false
     private static let context = CIContext()
 
     static func grayscale(_ image: NSImage) -> NSImage? {
@@ -138,7 +109,9 @@ final class ProductHeaderView: NSStackView {
                 buttons.append(button)
                 item = button
             } else {
-                let indicator = NSImageView()
+                let indicator = FamilyInstallIcon()
+                indicator.checkRelease = { [weak self] in self?.checkRelease(at: index) }
+                indicator.setAccessibilityRole(.button)
                 indicator.imageScaling = .scaleNone
                 indicator.setAccessibilityLabel(Self.names[index])
                 let isKirOS = ids[index] == "kiros"
@@ -190,41 +163,76 @@ final class ProductHeaderView: NSStackView {
         super.viewDidMoveToWindow()
         statusTimer?.invalidate()
         guard window != nil, !indicators.isEmpty else { return }
-        sampleStatus()
-        statusTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            self?.sampleStatus()
+        statusTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            self?.refreshInstallations()
         }
     }
 
-    private func sampleStatus() {
-        guard !sampling else { return }
-        sampling = true
-        DispatchQueue.global(qos: .utility).async {
-            let services = HeaderServices.running()
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.sampling = false
-                let apps = Set(NSWorkspace.shared.runningApplications.compactMap {
-                    $0.isTerminated ? nil : $0.bundleIdentifier
-                })
-                self.updateIndicators(apps: apps, services: services)
+    private func checkRelease(at index: Int) {
+        guard !checkingRelease, let repository = FamilyIconInstaller.repositories[ids[index]],
+              let bundleID = FamilyNativePort.bundles[ids[index]] else { return }
+        let name = Self.names[index]
+        let installer = FamilyIconInstaller(repository: repository, name: name, bundleID: bundleID)
+        checkingRelease = true
+        onDetail?(name + " · " + L("family.checkRelease"))
+        Task { @MainActor in
+            defer {
+                checkingRelease = false
+                refreshInstallations()
+                onDetail?("")
+            }
+            do {
+                let package = try await installer.latest()
+                guard window != nil else { return }
+                if let installed = try installer.version(at: installer.destination), installed >= package.version {
+                    notice(name, L("family.currentRelease") + " (" + package.tag + ")")
+                    return
+                }
+                guard confirmInstall(installer, package: package) else { return }
+                onDetail?(name + " · " + L("family.installing"))
+                let backup = try await installer.install(package)
+                refreshInstallations()
+                let suffix = backup.map { "\n" + L("family.previous") + " " + $0.path } ?? ""
+                notice(name + " " + package.tag, L("family.installedOK") + suffix)
+            } catch FamilyIconInstaller.Failure.network {
+                notice(name, L("family.githubUnavailable"))
+            } catch FamilyIconInstaller.Failure.unavailable {
+                notice(name, L("family.noRelease"))
+            } catch FamilyIconInstaller.Failure.conflict {
+                notice(name, L("family.installConflict"))
+            } catch FamilyIconInstaller.Failure.invalid {
+                notice(name, L("family.invalidPackage"))
+            } catch {
+                notice(name, L("family.installFailed") + "\n" + error.localizedDescription)
             }
         }
     }
 
-    func updateIndicators(apps: Set<String>, services: Set<String>) {
-        runningIDs = services.union(ids.filter { id in
-            FamilyNativePort.bundles[id].map(apps.contains) == true
-        })
-        renderIndicators()
+    func confirmInstall(_ installer: FamilyIconInstaller, package: FamilyIconInstaller.Package) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = installer.name + " " + package.tag + " · " + L("family.installQuestion")
+        alert.informativeText = "GitHub · landjunge/" + installer.repository + "\n" + installer.destination.path
+            + "\n\n" + L("family.installScope")
+        alert.addButton(withTitle: L("restart.cancel"))
+        alert.addButton(withTitle: L("family.install"))
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    private func notice(_ name: String, _ message: String) {
+        let alert = NSAlert()
+        alert.messageText = name
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
     private func renderIndicators() {
         for (index, indicator) in indicators.enumerated() {
-            let running = runningIDs.contains(ids[index])
-            let image = running ? artwork[index].color : artwork[index].gray
+            let installed = installedIDs.contains(ids[index])
+            let image = installed ? artwork[index].color : artwork[index].gray
             if indicator.image !== image { indicator.image = image }
-            let text = Self.names[index] + " · " + L(running ? "state.active" : "state.inactive")
+            let text = Self.names[index] + " · " + L(installed ? "family.installed" : "family.notInstalled")
+                + " · " + L("family.doubleClickInstall")
             if indicator.toolTip != text {
                 indicator.toolTip = text
                 indicator.setAccessibilityHelp(text)
@@ -237,11 +245,10 @@ final class ProductHeaderView: NSStackView {
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 
-    func refreshInstallations() {
-        let applications = URL(fileURLWithPath: "/Applications")
+    func refreshInstallations(applications: URL = URL(fileURLWithPath: "/Applications")) {
         for index in ids.indices {
-            guard ids[index] != "kiros" else { continue }
-            let installed = index == selfIndex || (FamilyNativePort.bundles[ids[index]].map { expectedID in
+            if !buttons.isEmpty && ids[index] == "kiros" { continue }
+            let installed = (!buttons.isEmpty && index == selfIndex) || (FamilyNativePort.bundles[ids[index]].map { expectedID in
                 familyProductBundleInstalled(applications.appendingPathComponent(Self.names[index] + ".app"),
                                              expectedID: expectedID)
             } ?? false)

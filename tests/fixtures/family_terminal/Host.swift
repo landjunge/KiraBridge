@@ -62,12 +62,11 @@ let statusStates: [(FamilyServiceStatus, String)] = [
 ]
 let icons = header.products.arrangedSubviews.compactMap { $0 as? NSImageView }
 precondition(icons.count == 6 && icons.allSatisfy { $0.action == nil && $0.target == nil && !$0.acceptsFirstResponder })
-header.products.updateIndicators(apps: ["de.netzwerkpunkt.kiros"], services: ["threaddesk"])
 for (index, icon) in icons.enumerated() {
-    precondition(icon.toolTip?.contains(L([1, 5].contains(index) ? "state.active" : "state.inactive")) == true)
+    let path = URL(fileURLWithPath: "/Applications/" + ProductHeaderView.names[index] + ".app")
+    let installed = familyProductBundleInstalled(path, expectedID: FamilyNativePort.bundles[icon.identifier!.rawValue]!)
+    precondition(icon.toolTip?.contains(L(installed ? "family.installed" : "family.notInstalled")) == true)
 }
-header.products.updateIndicators(apps: [], services: [])
-precondition(icons.allSatisfy { $0.toolTip?.contains(L("state.inactive")) == true })
 let names = header.products.nameRow.arrangedSubviews.compactMap { $0 as? CompactActionButton }
 precondition(names.map(\.title) == ProductHeaderView.names)
 precondition(names.first?.selectedBorder != nil)

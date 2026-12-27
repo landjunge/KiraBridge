@@ -77,6 +77,54 @@ sample.onRestart = nil
 precondition(sample.restartButton.isHidden)
 let delegate = Delegate()
 let header = FamilyHeaderView(frame: .zero)
+if !FamilyHostProduct.isKirOS {
+    // Check release selection and real modal return codes without calling a download or installer.
+    let installer = FamilyIconInstaller(repository: "ThreadDesk", name: "ThreadDesk",
+                                        bundleID: FamilyNativePort.bundles["threaddesk"]!)
+    func release(_ tag: String, draft: Bool = false) -> FamilyIconInstaller.Release {
+        #if arch(arm64)
+        let file = "ThreadDesk-AppleSilicon.zip"
+        #else
+        let file = "ThreadDesk-Intel.zip"
+        #endif
+        let url = URL(string: "https://github.com/landjunge/ThreadDesk/releases/download/" + tag + "/" + file)!
+        let asset = FamilyIconInstaller.Asset(name: file, digest: "sha256:" + String(repeating: "a", count: 64),
+                                               size: 1024, browser_download_url: url)
+        return .init(tag_name: tag, draft: draft, published_at: "2026-01-01", assets: [asset])
+    }
+    let package = try installer.select([release("v0.2.0"), release("v0.3.0", draft: true), release("v0.2.0rc9")])
+    precondition(package.tag == "v0.2.0")
+    precondition(FamilyIconInstaller.Version("0.8.0rc103")! > FamilyIconInstaller.Version("0.8.0rc84")!)
+    for response in [NSApplication.ModalResponse.alertFirstButtonReturn, .alertSecondButtonReturn] {
+        let timer = Timer(timeInterval: 0.1, repeats: false) { _ in NSApp.stopModal(withCode: response) }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        let confirmed = header.products.confirmInstall(installer, package: package)
+        precondition(confirmed == (response == .alertSecondButtonReturn))
+    }
+    let icons = header.products.arrangedSubviews.compactMap { $0 as? FamilyInstallIcon }
+    precondition(icons.count == 6)
+    let empty = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    header.products.refreshInstallations(applications: empty)
+    let gray = icons.map { $0.image }
+    precondition(icons.allSatisfy { $0.toolTip?.contains(L("family.notInstalled")) == true })
+    header.products.refreshInstallations()
+    for (index, icon) in icons.enumerated() {
+        let app = URL(fileURLWithPath: "/Applications/" + ProductHeaderView.names[index] + ".app")
+        let present = familyProductBundleInstalled(app, expectedID: FamilyNativePort.bundles[icon.identifier!.rawValue]!)
+        precondition((icon.image !== gray[index]) == present)
+        let handler = icon.checkRelease
+        precondition(handler != nil)
+        var requests = 0
+        icon.checkRelease = { requests += 1 }
+        for count in 1...3 {
+            let event = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: 0, context: nil, eventNumber: count, clickCount: count, pressure: 1)!
+            icon.mouseDown(with: event)
+            precondition(requests == (count == 1 ? 0 : 1))
+        }
+        icon.checkRelease = handler
+    }
+}
 let window = NSWindow(contentRect: NSRect(x:0,y:0,width:1440,height:100),
                       styleMask: [.titled,.closable,.miniaturizable,.resizable],
                       backing: .buffered, defer: false)
@@ -116,7 +164,7 @@ for width in [1440,820,1025] {
         source = Path(work) / "main.swift"
         source.write_text(code)
         binary = Path(work) / "header"
-        files = ["FamilyHeaderIdentity", "FamilyComponents", "FamilyViewSupport", "FamilyWindowMagnet"]
+        files = ["FamilyIconInstaller", "FamilyHeaderIdentity", "FamilyComponents", "FamilyViewSupport", "FamilyWindowMagnet"]
         subprocess.run(
             [
                 "xcrun",
