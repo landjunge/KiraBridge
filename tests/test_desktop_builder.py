@@ -52,9 +52,11 @@ def test_family_window_keeps_build4_layout_with_magnet_and_version_under_wordmar
     center = (desktop / "FamilyCenter.swift").read_text()
     assert "[.team, .terminals, .permissions]" in center
     assert "showsTeamMenuInCenter = visible\n" in shell
-    assert "self.wordmark.frame.maxY + 1" in shell
+    identity = (desktop / "FamilyHeaderIdentity.swift").read_text()
+    assert "wordmark.frame.maxY + 1" in identity
+    assert "FamilyHeaderIdentity(title:" in shell
     assert "FamilyHostProduct.version" in shell
-    # Icon and name buttons share one action: ThreadDesk opens in the Family window.
+    # The ThreadDesk name button opens its work area in the Family window.
     assert "onFocusProduct" not in app + shell
     assert 'if appId == "threaddesk", showThreadDeskFamily() { return }' in app
 
@@ -174,6 +176,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             "main.swift",
             "DesktopConsoleBootstrap.swift",
             "FamilyShell.swift",
+            "FamilyHeaderIdentity.swift",
             "FamilyViewSupport.swift",
             "ProtocolExport.swift",
             "FamilyCollectionBar.swift",

@@ -60,6 +60,21 @@ NSApplication.shared.setActivationPolicy(.prohibited)
 precondition(FamilyHostProduct.release(in: [:]) == nil)
 let fallback = ["KiraBridgeVersion":" ", "CFBundleShortVersionString":"1.2"]
 precondition(FamilyHostProduct.release(in: fallback) == "v1.2")
+// Exercise another host without a release string or any real service.
+let sample = FamilyHeaderIdentity(title: NSAttributedString(string: "Example"),
+                                  version: nil, secondaryColor: .gray, showsStatus: true)
+precondition(sample.wordmark.accessibilityLabel() == "Example")
+precondition(sample.versionLabel.isHidden && sample.restartButton.isHidden)
+sample.setStatus(label: "Ready", color: .green, pulsing: false)
+precondition(sample.statusDot.accessibilityLabel() == "Ready" && sample.statusDot.color == .green)
+var restarts = 0
+sample.onRestart = { restarts += 1 }
+sample.setRestartTitle("Reload")
+precondition(!sample.restartButton.isHidden && sample.restartButton.accessibilityLabel() == "Reload")
+sample.restartButton.performClick(nil)
+precondition(restarts == 1)
+sample.onRestart = nil
+precondition(sample.restartButton.isHidden)
 let delegate = Delegate()
 let header = FamilyHeaderView(frame: .zero)
 let window = NSWindow(contentRect: NSRect(x:0,y:0,width:1440,height:100),
@@ -78,8 +93,11 @@ for width in [1440,820,1025] {
     RunLoop.main.run(until: Date().addingTimeInterval(0.45))
     let magnet = delegate.magnetButton!
     let delta = magnet.convert(magnet.bounds, to: nil).midX - window.frame.width/2
-    let label = header.versionLabel
-    let mark = header.wordmark.frame
+    precondition(header.identity.restartButton.isHidden == FamilyHostProduct.isKirOS)
+    precondition(header.identity.statusDot.isHidden == FamilyHostProduct.isKirOS)
+    precondition(!header.identity.frame.intersects(header.products.frame))
+    let label = header.identity.versionLabel
+    let mark = header.identity.wordmark.frame
     print(window.title, width, label.stringValue, "delta", delta, mark, label.frame)
     let proc = Process()
     proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
@@ -89,7 +107,7 @@ for width in [1440,820,1025] {
     proc.waitUntilExit()
     precondition(proc.terminationStatus == 0 && !label.isHidden && !label.stringValue.isEmpty)
     precondition(label.frame.minX == mark.minX && label.frame.minY == mark.maxY + 1)
-    precondition(label.frame.maxY <= header.products.nameRow.frame.minY)
+    precondition(header.identity.frame.maxY <= header.products.nameRow.frame.minY)
     precondition(abs(delta) <= 0.5)
 }
 """
@@ -98,7 +116,7 @@ for width in [1440,820,1025] {
         source = Path(work) / "main.swift"
         source.write_text(code)
         binary = Path(work) / "header"
-        files = ["FamilyComponents", "FamilyViewSupport", "FamilyWindowMagnet"]
+        files = ["FamilyHeaderIdentity", "FamilyComponents", "FamilyViewSupport", "FamilyWindowMagnet"]
         subprocess.run(
             [
                 "xcrun",

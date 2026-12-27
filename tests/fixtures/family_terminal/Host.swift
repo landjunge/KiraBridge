@@ -90,23 +90,23 @@ for width: CGFloat in [820, 980, 1440] {
     precondition(header.products.frame.minY == row.frame.minY - header.products.frame.maxY)
     precondition(names.allSatisfy { abs($0.frame.width - names[0].frame.width) <= 1
         && $0.frame.height == FamilyLayout.fieldHeight })
-    precondition(abs(header.wordmark.frame.midY - header.products.frame.midY) <= 1)
-    precondition(header.wordmark.frame.maxY < row.frame.minY)
-    let dot = header.statusDot.frame
+    precondition(abs(header.identity.frame.minY + header.identity.wordmark.frame.midY - header.products.frame.midY) <= 1)
+    precondition(header.identity.frame.maxY <= row.frame.minY)
+    let dot = header.identity.statusDot.frame
     precondition(dot.size == NSSize(width: 14.5, height: 15))
-    precondition(dot.minY == header.wordmark.frame.minY + 12)
-    precondition(dot.maxX == header.wordmark.frame.maxX + FamilyLayout.pad + 5)
-    precondition(header.restartButton.frame.minX > dot.maxX)
-    precondition(header.restartButton.frame.midY == dot.midY)
-    precondition(header.restartButton.frame.size == NSSize(width: 26, height: 28))
-    precondition(!header.restartButton.frame.intersects(header.products.frame))
+    precondition(dot.minY == header.identity.wordmark.frame.minY + 12)
+    precondition(dot.maxX == header.identity.wordmark.frame.maxX + 21)
+    precondition(header.identity.restartButton.frame.minX > dot.maxX)
+    precondition(header.identity.restartButton.frame.midY == dot.midY)
+    precondition(header.identity.restartButton.frame.size == NSSize(width: 26, height: 28))
+    precondition(!header.identity.frame.intersects(header.products.frame))
     for language in ["de", "en"] {
         FamilyLocalization.choose(language)
         header.localize()
         for (status, key) in statusStates {
             header.setBridgeStatus(status)
-            precondition(header.statusDot.accessibilityLabel() == L(key))
-            precondition(header.statusDot.frame == dot)
+            precondition(header.identity.statusDot.accessibilityLabel() == L(key))
+            precondition(header.identity.statusDot.frame == dot)
         }
     }
     precondition(FamilyServiceStatus(snapshot: ["bridge": ["dispatcher_active": true], "busy": ["tasks": 1]]) == .working)

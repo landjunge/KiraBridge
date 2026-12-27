@@ -361,89 +361,41 @@ func productHeaderResourceURL(_ name: String, extension ext: String?) -> URL? {
 
 // MARK: FamilyHeader.swift
 
-final class FamilyWordmark: NSView {
-    private let title: NSAttributedString
-
+/// The shared product header stays above the live split controllers.
+final class FamilyHeaderView: LayoutView {
+    let products = ProductHeaderView()
+    let identity: FamilyHeaderIdentity
+    let detail = NSTextField(labelWithString: "")
+    private var bridgeStatus: FamilyServiceStatus = .checking
     override init(frame: NSRect) {
         let font = NSFont.systemFont(ofSize: FamilyLayout.wordmarkSize, weight: .bold)
         let text = NSMutableAttributedString(string: FamilyHostProduct.isKirOS ? "Kir" : "Kira", attributes: [
             .foregroundColor: Palette.wordmark, .font: font])
         text.append(NSAttributedString(string: FamilyHostProduct.isKirOS ? "OS" : "Bridge", attributes: [
             .foregroundColor: FamilyHostProduct.isKirOS ? Palette.kirosBrand : Palette.brand, .font: font]))
-        title = text
-        super.init(frame: frame)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(title.string)
-    }
-
-    required init?(coder: NSCoder) { nil }
-    override var isFlipped: Bool { true }
-    override var intrinsicContentSize: NSSize {
-        let size = title.size()
-        return NSSize(width: ceil(size.width), height: ceil(size.height))
-    }
-
-    override func draw(_ dirtyRect: NSRect) { title.draw(at: .zero) }
-}
-
-/// The shared product header stays above the live split controllers.
-final class FamilyHeaderView: LayoutView {
-    let products = ProductHeaderView()
-    let wordmark = FamilyWordmark(frame: .zero)
-    let versionLabel = NSTextField(labelWithString: FamilyHostProduct.version ?? "")
-    let detail = NSTextField(labelWithString: "")
-    let statusDot = SurfaceView(frame: .zero)
-    let restartButton = NSButton()
-    private var bridgeStatus: FamilyServiceStatus = .checking
-    override init(frame: NSRect) {
+        identity = FamilyHeaderIdentity(title: text, version: FamilyHostProduct.version,
+                                        secondaryColor: Palette.muted, showsStatus: !FamilyHostProduct.isKirOS)
         super.init(frame: frame)
         color = Palette.background
-        versionLabel.font = .systemFont(ofSize: 11)
-        versionLabel.textColor = Palette.muted
-        versionLabel.lineBreakMode = .byTruncatingTail
-        versionLabel.isHidden = FamilyHostProduct.version == nil
-        versionLabel.toolTip = FamilyHostProduct.version
-        versionLabel.setAccessibilityIdentifier("family.product.version")
+        if !FamilyHostProduct.isKirOS {
+            identity.onRestart = { [weak self] in self?.restartService() }
+        }
         detail.font = .systemFont(ofSize: 11)
         detail.textColor = Palette.muted
         detail.lineBreakMode = .byTruncatingTail
         detail.alignment = .right
         products.onDetail = { [weak self] text in self?.showDetail(text) }
-        statusDot.setAccessibilityElement(true)
-        statusDot.setAccessibilityRole(.staticText)
-        statusDot.wantsLayer = true
-        restartButton.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)
-        restartButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
-        restartButton.imagePosition = .imageOnly
-        restartButton.contentTintColor = Palette.muted
-        restartButton.isBordered = false
-        restartButton.target = self
-        restartButton.action = #selector(restartService)
-        statusDot.isHidden = FamilyHostProduct.isKirOS
-        restartButton.isHidden = FamilyHostProduct.isKirOS
-        [wordmark, versionLabel, products, products.nameRow, statusDot, restartButton, detail].forEach { addSubview($0) }
+        [identity, products, products.nameRow, detail].forEach { addSubview($0) }
         localize()
         arrange = { [weak self] rect in
             guard let self else { return }
             let pad = FamilyLayout.pad
             let midY = rect.midY
-            let height = self.wordmark.intrinsicContentSize.height
-            let nameWidth = self.wordmark.intrinsicContentSize.width
             let productWidth = self.products.requiredWidth
-            // Keep the entire identity above the navigation row even at minimum width.
-            let markY = FamilyLayout.headerGap + floor((ProductHeaderView.targetSize - height) / 2)
-            self.wordmark.frame = NSRect(x: pad, y: markY, width: nameWidth, height: height)
-            self.versionLabel.frame = NSRect(x: pad, y: self.wordmark.frame.maxY + 1,
-                                             width: max(nameWidth, 136), height: 14)
-            // Visible bounds of the final “e” in the 28 pt bold wordmark (29 × 30 Retina pixels).
-            // Preserve the right edge so the restart control stays in place.
-            let indicatorEnd = self.wordmark.frame.maxX + pad + 5
-            self.statusDot.frame = NSRect(x: indicatorEnd - 14.5, y: markY + 12, width: 14.5, height: 15)
-            // Match the visible gap on both sides of the indicator, including symbol padding.
-            self.restartButton.frame = NSRect(x: self.statusDot.frame.maxX + 1.5,
-                                              y: self.statusDot.frame.midY - 14, width: 26, height: 28)
-            self.products.frame = NSRect(x: max(self.restartButton.frame.maxX + FamilyLayout.headerGap,
+            let markHeight = self.identity.wordmark.intrinsicContentSize.height
+            let markY = FamilyLayout.headerGap + floor((ProductHeaderView.targetSize - markHeight) / 2)
+            self.identity.frame = NSRect(origin: NSPoint(x: pad, y: markY), size: self.identity.intrinsicContentSize)
+            self.products.frame = NSRect(x: max(self.identity.frame.maxX + FamilyLayout.headerGap,
                                                 (rect.width - productWidth) / 2),
                                          y: FamilyLayout.headerGap, width: productWidth, height: ProductHeaderView.targetSize)
             let namesWidth = max(0, min(rect.width - 2 * pad,
@@ -460,8 +412,7 @@ final class FamilyHeaderView: LayoutView {
 
     func localize() {
         products.localize()
-        restartButton.toolTip = L("restart.title")
-        restartButton.setAccessibilityLabel(L("restart.title"))
+        identity.setRestartTitle(L("restart.title"))
         setBridgeStatus(bridgeStatus)
     }
 
@@ -477,24 +428,10 @@ final class FamilyHeaderView: LayoutView {
     func setBridgeStatus(_ status: FamilyServiceStatus) {
         bridgeStatus = status
         let (key, color) = status.presentation
-        statusDot.color = color
-        statusDot.toolTip = L(key)
-        statusDot.setAccessibilityLabel(L(key))
-        let pulseKey = "serviceActivity"
-        if status != .working || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            statusDot.layer?.removeAnimation(forKey: pulseKey)
-        } else if statusDot.layer?.animation(forKey: pulseKey) == nil {
-            let pulse = CABasicAnimation(keyPath: "opacity")
-            pulse.fromValue = 1
-            pulse.toValue = 0.45
-            pulse.duration = 0.85
-            pulse.autoreverses = true
-            pulse.repeatCount = .infinity
-            statusDot.layer?.add(pulse, forKey: pulseKey)
-        }
+        identity.setStatus(label: L(key), color: color, pulsing: status == .working)
     }
 
-    @objc private func restartService() {
+    private func restartService() {
         let alert = NSAlert()
         alert.messageText = L("restart.title")
         alert.informativeText = L("restart.question")
