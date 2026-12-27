@@ -69,7 +69,16 @@ def sender_pulse(push):
         and not pair.get("revoked")
         and (restart or old.get("reconnecting"))
     )
-    save(push.db, PULSE, {"source": source, "at": now, "reconnecting": restore})
+    save(
+        push.db,
+        PULSE,
+        {
+            "source": source,
+            "at": now,
+            "reconnecting": restore,
+            "wake_available": push.authorize_work is not None,
+        },
+    )
     push._pulse_at = now
     if restore and now >= getattr(push, "_check_after", 0):
         return pair
@@ -103,7 +112,15 @@ async def reconnect(push, pair):
             and current["state"] == "active"
             and current["expires"] > time.time()
         ):
-            save(push.db, PULSE, {"source": pair["source"], "at": time.time()})
+            save(
+                push.db,
+                PULSE,
+                {
+                    "source": pair["source"],
+                    "at": time.time(),
+                    "wake_available": push.authorize_work is not None,
+                },
+            )
             push._check_after = 0
 
 
@@ -114,6 +131,22 @@ def pairing_matches(push, task, sub):
         and pair.get("id") == task
         and pair.get("target", sub) == sub
         and not pair.get("revoked")
+    )
+
+
+def can_subscribe(push, task, sub):
+    """Check before verification and again under BEGIN IMMEDIATE across sender frontends."""
+    if not pairing_matches(push, task, sub):
+        return False
+    if setting(push.db, PAIR).get("target") == sub:
+        return True  # Preserve an explicitly selected binding and its renewals.
+    return (
+        push.db.execute(
+            "SELECT 1 FROM subscriptions WHERE principal='chatgpt' AND task_id=? "
+            "AND target IN ('probe:'||id,'kira:'||id) AND id<>? AND state='active' AND expires>?",
+            (task, sub, time.time()),
+        ).fetchone()
+        is None
     )
 
 
@@ -187,26 +220,38 @@ def probe(db, pair, target):
     )
 
 
-def snapshot(db, host, online):
+def snapshot(db, host, online, *, team_read=True):
     pair = setting(db, PAIR)
     task, target = pair.get("id", ""), pair.get("target", "")
     result = {"platform": host, "pairing_id": task, "target": target, "targets": []}
+    pulse = setting(db, PULSE)
+    result["wake_available"] = online and team_read and pulse.get("wake_available", True)
     if not online:
-        return dict(result, state="offline")
+        return dict(result, state="offline", reason="sender_pulse_missing")
     if not task:
         return dict(result, state="idle")
     rows = db.execute(
-        "SELECT id,state,expires FROM subscriptions WHERE principal='chatgpt' AND task_id=? "
+        "SELECT id,state,expires,target FROM subscriptions WHERE principal='chatgpt' AND task_id=? "
         "AND target IN ('probe:'||id,'kira:'||id) AND verified>0 ORDER BY id",
         (task,),
     ).fetchall()
-    active = [r["id"] for r in rows if r["state"] == "active" and r["expires"] > time.time()]
+    now = time.time()
+    active = {
+        r["id"]: "wake" if r["target"].startswith("kira:") else "probe"
+        for r in rows
+        if r["state"] == "active" and r["expires"] > now
+    }
     if not target:
-        return dict(result, state="pairing", targets=active)
+        return dict(result, state="pairing", targets=list(active), target_kinds=active)
     if pair.get("revoked") or not any(r["id"] == target and r["state"] == "active" for r in rows):
         return dict(result, state="revoked")
     if target not in active:
         return dict(result, state="expired")
+    wake = active[target] == "wake"
+    if wake != bool(pair.get("wake_capable")) or (wake and not pair.get("origin_hash")):
+        return dict(result, state="failed", reason="target_mismatch")
+    if wake and list(active.values()).count("wake") > 1:
+        return dict(result, state="failed", reason="ambiguous_target")
     row = db.execute(
         "SELECT state,assistant_receipt FROM deliveries WHERE event_id=? AND subscription_id=? "
         "AND notice_id=?",
@@ -218,11 +263,17 @@ def snapshot(db, host, online):
         state = "pending"
     elif not row["assistant_receipt"]:
         state = "awaiting_receipt"
-    else:
-        state = "connected" if pair.get("confirmed_at") else "awaiting_code"
-    if state == "connected" and setting(db, PULSE).get("reconnecting"):
+    elif not pair.get("confirmed_at"):
+        state = "awaiting_code"
+    elif wake and not result["wake_available"]:
+        result["reason"] = "wake_unavailable"
         state = "offline"
-    return dict(result, state=state, wake_capable=bool(pair.get("wake_capable")))
+    elif pulse.get("reconnecting"):
+        result["reason"] = "callback_revalidation_pending"
+        state = "offline"
+    else:
+        state = "connected" if wake else "probe_confirmed"
+    return dict(result, state=state, wake_capable=wake)
 
 
 def change(db, status, data):
@@ -254,6 +305,7 @@ def change(db, status, data):
         action == "probe"
         and status["state"] == "pairing"
         and target in status["targets"]
+        and (status["target_kinds"][target] == "probe" or status["wake_available"])
         and data.get("consent") is True
     ):
         probe(db, pair, target)
@@ -311,10 +363,10 @@ def control(config, data=None):
             if setting(db, PAIR).get("source", pulse["source"]) != pulse["source"]:
                 return unavailable
             online = 0 <= time.time() - pulse["at"] < 20
-            status = snapshot(db, host, online)
+            status = snapshot(db, host, online, team_read="team.read" in principal.capabilities)
             if data is not None:
                 change(db, status, data)
-                status = snapshot(db, host, online)
+                status = snapshot(db, host, online, team_read="team.read" in principal.capabilities)
                 db.commit()
             return status
     except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):

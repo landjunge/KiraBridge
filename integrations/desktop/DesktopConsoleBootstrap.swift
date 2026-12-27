@@ -146,20 +146,43 @@ enum DesktopBootstrap {
     }
 }
 
+enum DesktopFolder: String, CaseIterable {
+    case work, data, backups
+}
+
 struct DesktopDataFolder: Decodable {
     let contract: String
     let data: String
+    let work: String?
+    let backups: String?
 
-    static func resolve(_ receipt: Data) -> URL? {
+    static func resolve(_ receipt: Data, kind: DesktopFolder = .data,
+                        home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL? {
         guard let report = try? JSONDecoder().decode(Self.self, from: receipt),
-              report.contract == "directory-architecture-v1",
-              report.data.hasPrefix("/"), report.data.utf8.count <= 4096,
-              !report.data.utf8.contains(0) else { return nil }
-        let url = URL(fileURLWithPath: report.data, isDirectory: true).standardizedFileURL
-        guard url.path != "/", url.resolvingSymlinksInPath().path == url.path,
-              let values = try? url.resourceValues(forKeys: [.isDirectoryKey]),
+              report.contract == "directory-architecture-v1" else { return nil }
+        let path: String?
+        switch kind {
+        case .work: path = report.work
+        case .data: path = report.data
+        case .backups: path = report.backups
+        }
+        guard let path, path.hasPrefix("/"), path.utf8.count <= 4096,
+              !path.utf8.contains(0), !path.split(separator: "/").contains("..") else { return nil }
+        let url = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+        let actual = url.resolvingSymlinksInPath()
+        guard actual.path != "/",
+              let values = try? actual.resourceValues(forKeys: [.isDirectoryKey]),
               values.isDirectory == true else { return nil }
-        return url
+        if actual.path == url.path { return actual }
+        // Only accept the documented LocalData migration, never arbitrary symlinks.
+        guard kind != .work else { return nil }
+        let suffix = kind == .backups ? "/backups" : ""
+        let alias = home.appendingPathComponent(".local/share/kirabridge" + suffix)
+        let canonical = home.appendingPathComponent("KiraBridge/LocalData/runtime" + suffix)
+        guard url.path == alias.path, actual.path == canonical.path,
+              let info = try? FileManager.default.attributesOfItem(atPath: actual.path),
+              info[.ownerAccountID] as? UInt32 == getuid() else { return nil }
+        return actual
     }
 }
 

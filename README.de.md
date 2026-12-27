@@ -69,6 +69,8 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 
 [ChatGPT verbinden](docs/CHATGPT.md) ist ein eigener Schritt nach der Installation. Der Download und die Installation verbinden dein Konto noch nicht.
 
+**Entwicklungsstand nach RC101** · Unter Übersicht → ChatGPT → Rückkanal prüfen teilen Browser und Desktop eine [Einrichtung mit Reparaturhilfe](docs/CHATGPT-RETURN.md). Erst die Quittung und der Code im gewählten Chat bestätigen den Empfang. Die [Prüfung der Korrekturen](docs/ui/rc101-followup/README.md) umfasst auch Agentenstatus, tmux, Terminalfarben und die drei Finder-Ordner unter Datei. Die Änderungen sind noch in keinem Download enthalten.
+
 <!-- family-discovery-v1 -->
 ## Die KiraBridge Family
 

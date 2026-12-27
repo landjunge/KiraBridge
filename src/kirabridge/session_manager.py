@@ -50,11 +50,19 @@ def _catalog_timestamp() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
-def launch_command(principal, launched_agent, argv):
-    """Exact shell line for an owned launch; owner-launched known CLIs get their
-    adapter's process-local environment as POSIX assignment prefixes only."""
+def launch_command(principal, launched_agent, argv, *, selected_profile=False):
+    """Build the Terminal.app command without changing the existing login shell."""
     line = shlex.join(argv)
-    if principal != RECEIVER_OWNER or not launched_agent:
+    # Check the target terminal, not the bridge's environment. Keep the executable
+    # and arguments out of the shell script and exec in place for PID attribution.
+    if PROCESS_ALIASES.get(launched_agent, launched_agent) in {"codex", "claude"}:
+        child = (
+            '[ -t 0 ] && [ -t 1 ] && [ "${TERM-}" = xterm-256color ] && '
+            '[ "${NO_COLOR-}" = 1 ] && [ "${COLORTERM-x}" = "" ] && unset NO_COLOR; '
+            'exec "$@"'
+        )
+        line = shlex.join(["/bin/sh", "-c", child, "kirabridge", *argv])
+    if principal != RECEIVER_OWNER or not launched_agent or selected_profile:
         return line
     from kirabridge.cli_adapters import adapter_for
 
@@ -2200,7 +2208,10 @@ class SessionManager:
                             await self.terminal_app.send_confirmed(
                                 selected,
                                 launch_command(
-                                    principal, None if selected_profile else launched_agent, argv
+                                    principal,
+                                    launched_agent,
+                                    argv,
+                                    selected_profile=bool(selected_profile),
                                 ),
                                 identity,
                                 expected_cwd=cwd,

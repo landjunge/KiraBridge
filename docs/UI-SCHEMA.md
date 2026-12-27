@@ -39,6 +39,8 @@ confirmation and uses the existing restart path in each host.
 
 ## ChatGPT return channel
 
+Browser and desktop cards filter speech and text checks by device. Both open the same setup and repair panel. The optional Showbox help picker links the user to this path. A verified subscription hides the setup prompt. A probe-only receipt never enables wake. An interrupted sender preserves the pairing. See [setup](CHATGPT-RETURN.md) and [RC101 evidence](ui/rc101-followup/README.md).
+
 The authenticated overview in the embedded Mac console and standalone browser
 places the return channel below the voice cards. Its controls wrap at narrow widths.
 The platform label identifies the sender. Sign-in and subscription renewal belong
@@ -676,3 +678,7 @@ geeignetem Python. Der Test verwendet die echte Console-Kopfzeile mit
 synthetischem Fixture-Zustand und blockiert externe Browser-Anfragen.
 Die Referenz ist als Browserpfad geprüft. Die native Desktop-Bridge
 ist ein weiterer Integrationsschritt.
+
+## RC101 desktop and observation updates
+
+The KiraBridge File menu opens work, data and backup directories from the installed paths contract. Settings uses the same data resolver. Invalid paths and failed opens show an error. When discovery fails, retain agent identities and mark observations unknown. A later successful foreground poll may refresh discovery once. Only confirmed observations enable launch decisions.

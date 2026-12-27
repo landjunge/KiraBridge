@@ -17,7 +17,8 @@ class LocalDaemonClient:
         self.config = config
 
     async def call(self, tool, arguments=None, principal="local", timeout=8):
-        if tool in {"session_catalog", "session_read"}:
+        # Discovery awaits the same terminal query as the session tools.
+        if tool in {"session_catalog", "session_read", "agent_inventory"}:
             from kirabridge.terminal_queries import TERMINAL_QUERY_SECONDS
 
             timeout = max(timeout, TERMINAL_QUERY_SECONDS + 2)

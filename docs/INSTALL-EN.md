@@ -40,6 +40,8 @@ The installer does not connect a ChatGPT account automatically. Only if that
 connection is missing, run `~/.local/bin/kirabridge chatgpt setup --language en`
 in your local Terminal and follow the [connection guide](CHATGPT.md).
 
+After installation or updates, open Overview → ChatGPT → Check return channel. Browser and desktop share one pairing. See [setup and repair](CHATGPT-RETURN.md) (German).
+
 To download and verify the same archive with GitHub CLI, set
 `release_tag` to the exact tag of your chosen Intel release. Replace the
 placeholder on the first line before running the commands.
