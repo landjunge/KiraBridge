@@ -65,7 +65,7 @@ class KeyboardControlInput(Input):
 
 
 CONTROL_INPUTS = {"keyboard.control": KeyboardControlInput}
-_FOCUS_OBSERVATION_TIMEOUT = 1.0
+_FOCUS_OBSERVATION_TIMEOUT = 3.0
 _FOCUS_OBSERVATION_INTERVAL = 0.05
 _APPLICATION_IDENTITY_FIELDS = ("pid", "started_at", "bundle_id", "app_path", "executable")
 

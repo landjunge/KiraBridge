@@ -26,6 +26,8 @@ from kirabridge.bridge_core.models import BridgeError
 _TOKEN = re.compile(r"^[0-9a-f]{48}$")
 _TTY = re.compile(r"^/dev/ttys[0-9]+$")
 _MAX_REPORT = 2048
+# First publication includes shell startup. A live challenge must stay fresh.
+_INITIAL_READY_TIMEOUT = 10.0
 _PROBE_TIMEOUT = 1.0
 _TITLE_PREFIX = "KiraBridge_ZLE_"
 
@@ -352,7 +354,7 @@ class ZLEReadiness:
             session.expected_pid, session.pane_id, session.tty = pid, row["pane_id"], tty
             session.tty_dev, session.tty_inode = dev, inode
             session.start_time = _start_token(identity)
-            await asyncio.wait_for(session.ready.wait(), timeout=_PROBE_TIMEOUT)
+            await asyncio.wait_for(session.ready.wait(), timeout=_INITIAL_READY_TIMEOUT)
         except TimeoutError:
             await self.close_session(session.generation)
             raise BridgeError("zle_not_ready", "Zsh ZLE did not publish an initial state") from None

@@ -475,6 +475,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     async def read_query(query: dict[str, Any], ctx: Context) -> dict[str, Any]:
         """Direct authorized read without tasks or Events subscriptions.
 
+        For file.read, process.output and session.read use max_bytes<=65536
+        (default 32768). For larger files page by offset and expected_identity.
+        Use an individual read for waits longer than the shared 12s batch deadline.
         Native JSON reads use {operation:"native.read", native_operation, arguments,
         max_bytes<=524288}. Exact supported operations: apps.list, apps.inspect,
         windows.list, windows.inspect, accessibility.status, accessibility.inspect,
@@ -568,8 +571,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         Each call is {tool,arguments}. Exact allowed names and all argument schemas
         are validated before the first read. Normal tool authorization remains
         fresh per call. No writes, nested batches, retries or atomic snapshots.
-        Allowed: bridge_health, clipboard_info, operation_catalog, task_get,
-        task_events, task_diagnose, task_list, policy_inspect, bridge_readiness,
+        Allowed: bridge_health, bridge_epoch, queue_catalog, clipboard_info, operation_catalog,
+        task_get, task_events, task_diagnose, task_list, policy_inspect, bridge_readiness,
         agent_inventory, macos_status, live_logs, session_catalog, session_read,
         whiteboard_read, whiteboard_search, read_query (one non-batch query),
         plus Logic composition, status, editor, audio, knowledge, Library, plug-in controls
@@ -1310,9 +1313,12 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             # Host platform is a process-lifetime fact. Do not reconstruct the
             # full native capability snapshot for every operation in this request.
             native_host = bridge.macos.host_platform == "darwin"
+            from kirabridge.discovery import route_limits
+
             selected_rows = {
                 name: {
                     **OPERATIONS[name].describe(),
+                    **route_limits(name, bridge.desktop_input.timeout),
                     "execution_budget_seconds": TERMINAL_QUERY_SECONDS
                     if name in {"session.catalog", "session.read"}
                     else None,
@@ -1425,7 +1431,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         Try Terminal Agent Prompt senden, Auftrag Rückmeldung Status, Finder Dateigröße.
         Routes are templates. No execution, target probing or app availability check.
         """
-        from kirabridge.mcp_gateway.search_intent import card_app
+        from kirabridge.mcp_gateway.search_intent import card_app, midi_ports_query
         from kirabridge.mcp_gateway.tool_search import matches
 
         if not query.strip() or len(query) > 200 or not 1 <= limit <= 10:
@@ -1452,6 +1458,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             language=language,
         )
         result = {"results": hits, "discovery": catalog["discovery"]}
+        if not hits and midi_ports_query(query):
+            result["unavailable"] = {"reason": "not_permitted_or_unavailable"}
         if not complete and rows.get("appcard.find", {}).get("permission_decision", {}).get(
             "automatic"
         ):
@@ -1647,6 +1655,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         For session.input to a Terminal.app CLI use pane_id, expected_pid, text, optionally
         expected_agent_pid and expected_cursor from session_read.next_cursor. A draft needs
         separate consent and session_enter after reading the combined text.
+        To edit a visible idle single-line CLI draft use key=left/backspace/delete,
+        submit=false and both bindings, without text. A sent key does not prove a
+        character changed. To close the last idle Terminal window use session.close
+        with confirm_last_window=true, separate from confirm_tab_close.
         For an active Codex turn use intent="interim", require_idle=false and the exact
         expected_agent_pid. A running launch wrapper does not require another window.
         Cached clients without keyboard_sequence can submit operation=keyboard.sequence

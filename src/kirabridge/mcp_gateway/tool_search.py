@@ -4,7 +4,7 @@ from kirabridge.appcards.search import tokens
 from kirabridge.appcards.words import FILLERS
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.browser.finding import selection
-from kirabridge.mcp_gateway.search_intent import card_app, focused
+from kirabridge.mcp_gateway.search_intent import card_app, desktop_operation, focused
 
 ALIASES = {
     "tool_search": "werkzeug werkzeuge suchen finden tools search",
@@ -60,10 +60,18 @@ def matches(
     can_read = allowed("task.read")
     if card_app(query):
         return [], False
-    specific = focused(query, rows, allowed, server, dynamic=dynamic, language=language)
-    if specific is not None:
-        return specific[:limit], True
-    if can_read:
+    target = (
+        desktop_operation(wanted) if native_host and query.strip().lower() not in rows else None
+    )
+    if target:
+        if target not in rows:
+            return [], True
+        options = {target: rows[target]}
+    else:
+        specific = focused(query, rows, allowed, server, dynamic=dynamic, language=language)
+        if specific is not None:
+            return specific[:limit], True
+    if can_read and not target:
         for tool in ("task_get", "task_events", "task_list", "task_diagnose"):
             options[tool] = {"effect": "read", "route": {"tool": tool}}
         for name in ("task.observe", "terminal.output"):
@@ -106,7 +114,21 @@ def matches(
         if not generic:
             names.update(tokens(tool))
         hits = wanted & (names | set(tokens(aliases)))
-        exact = query.strip().lower() == name or (not generic and query.strip().lower() == tool)
+        if name == target:
+            hits = wanted
+        exact = (
+            name == target
+            or query.strip().lower() == name
+            or (not generic and query.strip().lower() == tool)
+        )
+        if (
+            native_host
+            and not exact
+            and name.startswith(
+                ("windows.app.", "windows.console.", "windows.keyboard.", "windows.window.")
+            )
+        ):
+            continue
         if not hits or (not exact and len(hits) * 2 < len(wanted)):
             continue
         if row.get("effect") != "read" and not exact and hits != wanted:
@@ -151,6 +173,8 @@ def matches(
     # Prefer exact tool names, then complete matches, before considering partials.
     if found and found[0][0][0]:
         return [entry for key, entry in found[:limit] if key[0]], True
+    if target:
+        return [], True
     complete = [entry for key, entry in found if key[1] == len(wanted)]
     if complete:
         return complete[:limit], True

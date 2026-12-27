@@ -236,3 +236,23 @@ async def test_stale_target_and_read_timeout_have_same_code_on_both_routes(
         final = await bridge.tasks.wait("local", "timeout", 2)
         assert final["state"] == "failed" and final["error"]["code"] == error.value.code
         assert cancelled == [True, True] and bridge.terminal_queries.active == 0
+
+
+async def test_short_contention_waits_for_read_slot(bridge, terminal_reads, monkeypatch):
+    queries = bridge.terminal_queries
+    queries.slots = 1
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def held(principal, *, transport=None):
+        entered.set()
+        await release.wait()
+        return {"sessions": []}
+
+    monkeypatch.setattr(bridge.sessions, "catalog", held)
+    first = asyncio.create_task(queries.execute("local", "session.catalog", {}))
+    await entered.wait()
+    second = asyncio.create_task(queries.execute("local", "session.catalog", {}))
+    await asyncio.sleep(0)
+    release.set()
+    assert await asyncio.gather(first, second) == [{"sessions": []}] * 2
+    assert queries.active == 0

@@ -5,6 +5,52 @@ import re
 from kirabridge.appcards.search import tokens
 
 
+def desktop_operation(words):
+    """Resolve short, complete desktop requests without inferring any action arguments."""
+    for verbs, name in (
+        ({"oeffne", "oeffnen", "starten", "open", "launch"}, "apps.launch"),
+        ({"beenden", "beende", "schliessen", "schliesse", "close", "quit"}, "apps.quit"),
+    ):
+        if len(words & verbs) == 1:
+            subject = words - verbs
+            if subject == {"agent", "authority"} or (
+                len(subject) == 1
+                and subject
+                & {
+                    "app",
+                    "application",
+                    "programm",
+                    "kiros",
+                    "kirabridge",
+                    "threaddesk",
+                    "tollgate",
+                }
+            ):
+                return name
+            if name == "apps.quit" and subject in ({"terminal"}, {"terminal", "tab"}, {"tab"}):
+                return "session.close"
+    for name, phrases in (
+        ("capture.display", ("bildschirmfoto", "screenshot", "bildschirm aufnehmen")),
+        ("mouse.move", ("maus bewegen", "move mouse")),
+        ("keyboard.control", ("tastatur druecken", "taste druecken", "press key")),
+        ("keyboard.inspect", ("tastatur", "keyboard")),
+        ("windows.focus", ("fenster fokussieren", "focus window")),
+        ("clipboard.read", ("zwischenablage lesen", "read clipboard")),
+        ("clipboard.info", ("zwischenablage", "clipboard")),
+    ):
+        if any(words == set(phrase.split()) for phrase in phrases):
+            return name
+    return None
+
+
+def midi_ports_query(query):
+    return " ".join(tokens(query)) in {
+        "midi ports",
+        "midi anschluesse",
+        "midi anschluesse anzeigen",
+    }
+
+
 def card_app(query):
     words = set(tokens(query))
     if "4allpass" in words and words & {"karte", "karten", "card", "cards", "appkarte", "appcard"}:
@@ -44,6 +90,24 @@ def focused(query, rows, allowed, server, *, dynamic, language):
     def automatic(name):
         return rows.get(name, {}).get("permission_decision", {}).get("automatic") is True
 
+    phrase = " ".join(tokens(query))
+    if midi_ports_query(query):
+        return (
+            direct("midi_ports", {}, "MIDI-Ports" if de else "MIDI ports")
+            if allowed("midi.ports")
+            else []
+        )
+    if phrase in {"logic status", "logic pro status"}:
+        if not all(
+            automatic(name) for name in ("apps.list", "accessibility.inspect", "windows.list")
+        ):
+            return []
+        return direct("logic_status", {}, "Logic Pro · Status")
+    if phrase in {"etc status", "bridge epoch", "queue catalog"}:
+        if not allowed("task.read" if phrase == "queue catalog" else "bridge.health"):
+            return []
+        return direct(phrase.replace(" ", "_"), {}, phrase.title())
+
     if "threaddesk" in words:
         if "threaddesk.read" not in rows:
             return []
@@ -53,6 +117,7 @@ def focused(query, rows, allowed, server, *, dynamic, language):
             "suche",
             "finde",
             "suchen",
+            "durchsuchen",
             "finden",
             "find",
             "search",
@@ -160,6 +225,7 @@ def focused(query, rows, allowed, server, *, dynamic, language):
             "status",
             "busy",
             "taetig",
+            "anzeigen",
         }
         and not words & {"senden", "send", "prompt", "eingeben"}
     ):

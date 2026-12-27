@@ -169,8 +169,14 @@ class ImageInput(Input):
 
 
 class WriteInput(PathInput):
-    text: str = Field(max_length=1048576)
+    text: str = Field(max_length=1048576, description="At most 1048576 UTF-8 bytes")
     overwrite: bool = False
+
+    @model_validator(mode="after")
+    def check_utf8_size(self):
+        if len(self.text.encode("utf-8")) > 1048576:
+            raise ValueError("File text exceeds 1048576 UTF-8 bytes")
+        return self
 
 
 class MoveInput(PathInput):

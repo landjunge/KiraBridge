@@ -90,6 +90,11 @@ async def test_catalog_overview_resolves_routes_without_schemas_or_terminal_read
         assert result["operations"]["terminal.visible"]["route"] == {"tool": "terminal_control"}
         assert result["operations"]["platform.status"]["availability"] == {"state": "not_probed"}
 
+        limits = result["operations"]["file.read"]["read_query_limits"]
+        assert limits == full["operations"]["file.read"]["read_query_limits"]
+        assert limits["max_bytes"] == 65536 and limits["default_max_bytes"] == 32768
+        assert limits["batch_shared_seconds"] == 12
+        assert result["operations"]["terminal.visible"]["phase_seconds"]["native_admission"] == 240
         route = result["operations"]["file.read"]["route"]
         assert route == {"tool": "read_query", "arguments": {"query": {"operation": "file.read"}}}
         file = Path(policy.roots[0]) / "discovery.txt"

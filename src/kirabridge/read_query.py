@@ -23,6 +23,10 @@ def read_error(error: BridgeError) -> dict:
     return {"error": payload}
 
 
+DIRECT_MAX_BYTES = 65536
+NATIVE_MAX_BYTES = 524288
+
+
 class ReadQuery(Input):
     operation: Literal[
         "file.read",
@@ -41,7 +45,7 @@ class ReadQuery(Input):
     ]
     path: str | None = Field(default=None, max_length=4096)
     task_id: str | None = Field(default=None, max_length=128)
-    max_bytes: int = Field(default=32768, ge=1, le=524288)
+    max_bytes: int = Field(default=32768, ge=1, le=NATIVE_MAX_BYTES)
     offset: int = Field(default=0, ge=0, le=2**63 - 1, strict=True)
     tail: bool = False
     encoding: Literal["utf-8", "base64"] = "utf-8"
@@ -64,6 +68,15 @@ class ReadQuery(Input):
     challenge: str | None = Field(
         default=None, strict=True, pattern=r"^[a-f0-9]{32}\.[a-f0-9]{32}$"
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_native_template(cls, data):
+        # Older catalog templates omit the empty object. Target selectors
+        # and explicit nulls still pass through the original validator.
+        if isinstance(data, dict) and data.get("operation") == "native.read":
+            return {"arguments": {}, **data}
+        return data
 
     @model_validator(mode="after")
     def selector(self):
@@ -103,7 +116,7 @@ class ReadQuery(Input):
             return self
         if self.native_operation is not None or self.arguments is not None:
             raise ValueError("Native selectors require native.read")
-        if self.max_bytes > 65536:
+        if self.max_bytes > DIRECT_MAX_BYTES:
             raise ValueError("Non-native reads are limited to 65536 bytes")
         if (
             self.wait_seconds or self.events_after or self.return_on_event

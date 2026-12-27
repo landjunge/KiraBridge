@@ -473,3 +473,54 @@ async def test_unreserved_edit_rechecks_field_without_redundant_preflight(key_vi
         ),
     )
     assert result["insertion_verified"] and not result["submitted"]
+
+
+@pytest.mark.parametrize("key", ["left", "backspace", "delete"])
+@pytest.mark.parametrize("cli", ["codex", "claude"])
+async def test_draft_key_once_without_submit(key_visible, monkeypatch, key, cli):  # noqa: F811
+    bridge, transport, row, observed = key_visible
+    configure(bridge, row, cli)
+    screen = widget(cli, "Entwurf") if cli == "claude" else "› Entwurf\n\n  GPT-6 high · ~"
+    args = await observed(screen)
+    args.update(key=key, submit=False)
+    calls = []
+
+    async def press(pane, value, **guards):
+        assert guards["identity_guard"][901].endswith("/bin/" + cli)
+        assert guards["composer_only"] == cli and guards["expected_screen"] == screen
+        calls.append(value)
+
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_key", press)
+    result = await send(bridge, args)
+    assert calls == [key] and result["navigation_key_sent"]
+    assert not result["submitted"] and not result["return_sent"] and not result["automatic_retry"]
+
+
+@pytest.mark.parametrize(
+    "case", ["changed", "dialog", "working", "empty", "wrong_pid", "slash", "hidden"]
+)
+async def test_refuse_unproven_draft_edit(key_visible, monkeypatch, case):  # noqa: F811
+    bridge, transport, row, observed = key_visible
+    configure(bridge, row, "claude")
+    field = {"empty": "", "slash": "/help", "hidden": "[Pasted Content 21 chars]"}.get(
+        case, "Entwurf"
+    )
+    screen = widget("claude", field)
+    if case == "dialog":
+        screen += "\nApproval required"
+    if case == "working":
+        screen = "✻ Thinking… (2s · esc to interrupt)\n" + screen
+    args = await observed(screen)
+    args.update(key="delete", submit=False)
+    if case == "changed":
+        transport["text"] = widget("claude", "Anderer Text")
+    if case == "wrong_pid":
+        args["expected_agent_pid"] = 999
+
+    async def fail(*args, **kwargs):
+        pytest.fail("No input may be sent")
+
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_key", fail)
+    monkeypatch.setattr(bridge.sessions.terminal_app, "press_return", fail)
+    with pytest.raises(BridgeError):
+        await send(bridge, args)

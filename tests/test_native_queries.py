@@ -324,3 +324,31 @@ async def test_cached_native_read_and_both_batches_through_real_http(http_bridge
         assert denied["error"]["code"] == "approval_required"
     assert len(fixture.calls) == 3
     no_tasks(bridge)
+
+
+@pytest.mark.parametrize("operation", ["apps.list", "windows.list", "accessibility.status"])
+async def test_catalog_native_templates_work_verbatim_and_cached(bridge, operation):
+    from kirabridge.discovery import operation_overview
+
+    fixture = native(bridge)
+    row = {
+        "capability": "fixture",
+        "effect": "read",
+        "permission_decision": {
+            "automatic": True,
+            "authorized": True,
+            "approval_required": False,
+            "reason": "fixture",
+        },
+    }
+    template = operation_overview({operation: row})[operation]["route"]["arguments"]["query"]
+    assert template["arguments"] == {}
+    for _ in range(2):
+        result = await read_query_async(bridge, "local", ReadQuery.model_validate(template))
+        assert result["result"] == fixture.result
+        template.pop("arguments", None)
+    with pytest.raises(ValidationError):
+        ReadQuery.model_validate({**template, "arguments": None})
+    with pytest.raises(ValidationError):
+        ReadQuery.model_validate({**template, "native_operation": "apps.inspect"})
+    no_tasks(bridge)

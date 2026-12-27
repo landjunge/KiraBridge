@@ -81,6 +81,15 @@ operation, root, permission, capability, or enabled-state changes are admitted.
 Missing, stale, disabled, malformed, unsafe or concurrently changed registries
 are not auto-enabled or rebound. A crash between writes fails closed.
 
+On Macs using the legacy `~/.config/kirabridge` directory link, the installer
+accepts that specific owner-controlled link only when it points directly to
+the private canonical directory containing the active configuration. It binds
+the link and directory identities at snapshot time and verifies them again
+before replacing the registry at its canonical path. Changing the link, even
+to a new link with the same destination, invalidates the plan. Registry files
+themselves cannot be links. This exception is local to the installer and leaves
+file operation permissions unchanged.
+
 If the registry was already out of date, the previous policy cannot be
 proven from its hash alone. The owner must explicitly review and re-register:
 run `kirabridge --config /absolute/operator/config.toml --principal local family registration`

@@ -308,3 +308,30 @@ async def test_failed_create_and_bind_remove_private_socket_and_zdotdir(monkeypa
         )
     assert not os.path.exists(token["zdotdir"])
     assert token["generation"] not in channel.sessions
+
+
+async def test_slow_initial_publication_does_not_extend_challenge(monkeypatch, tmp_path):
+    from unittest.mock import AsyncMock
+
+    import kirabridge.platform_adapters.macos.zle_readiness as module
+
+    identity = f"{os.getuid()} ttys001 Sat Dec 12 12:00:00 2026 1 zsh"
+    terminal = AsyncMock()
+    terminal.process_identity.return_value = identity
+    channel = ZLEReadiness(terminal)
+    monkeypatch.setattr(module, "_tty_identity", lambda _: (1, 2))
+    session = module._ShellSession("gen", "nonce", tmp_path, tmp_path / "sock", "tag")
+    channel.sessions["gen"] = session
+    row = dict(
+        controlled_shell=True, expected_pid=345, pane_id="terminal:1:ttys001", tty="/dev/ttys001"
+    )
+    bind = asyncio.create_task(channel.bind({"generation": "gen"}, row))
+    await asyncio.sleep(0)
+    loop = asyncio.get_running_loop()
+    clock = loop.time
+    monkeypatch.setattr(loop, "time", lambda: clock() + 2)
+    await asyncio.sleep(0.01)
+    session.latest = dict(pid=345, tty=row["tty"], start=session.start_time, context="start")
+    session.ready.set()
+    await bind
+    assert module._PROBE_TIMEOUT == 1.0

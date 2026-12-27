@@ -44,6 +44,8 @@ class DesktopInput:
         try:
             async with deadline:
                 async with self.lock:
+                    # Contention must not consume the time needed to verify an effect.
+                    deadline.reschedule(asyncio.get_running_loop().time() + self.timeout)
                     yield turn
         except TimeoutError:
             if not deadline.expired():

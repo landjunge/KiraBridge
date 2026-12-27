@@ -58,6 +58,46 @@ def epoch(bridge, principal):
     }
 
 
+def route_limits(name, desktop_timeout):
+    """Keep single reads, shared batches and execution phases distinct."""
+    from kirabridge.desktop_input import DESKTOP_EFFECT_OPERATIONS
+    from kirabridge.native_queries import NATIVE_READ_OPERATIONS, NATIVE_READ_SECONDS
+    from kirabridge.read_queries import BATCH_BYTE_LIMIT, BATCH_PAGE_LIMIT, READ_BATCH_SECONDS
+    from kirabridge.read_query import DIRECT_MAX_BYTES, NATIVE_MAX_BYTES, ReadQuery
+
+    info = {}
+    if (
+        name in {"file.read", "session.read", "process.output", "file.list", "session.catalog"}
+        or name in NATIVE_READ_OPERATIONS
+    ):
+        limits = {"batch_shared_seconds": READ_BATCH_SECONDS}
+        if name == "file.list":
+            limits.update(
+                default_limit=ReadQuery.model_fields["limit"].default,
+                batch_max_limit=BATCH_PAGE_LIMIT,
+            )
+        elif name != "session.catalog":
+            limits.update(
+                default_max_bytes=ReadQuery.model_fields["max_bytes"].default,
+                max_bytes=NATIVE_MAX_BYTES if name in NATIVE_READ_OPERATIONS else DIRECT_MAX_BYTES,
+                batch_shared_bytes=BATCH_BYTE_LIMIT,
+            )
+        if name in NATIVE_READ_OPERATIONS:
+            limits["single_seconds"] = NATIVE_READ_SECONDS
+        info["read_query_limits"] = limits
+    if name in DESKTOP_EFFECT_OPERATIONS:
+        info["phase_seconds"] = {"lock_wait": desktop_timeout, "desktop_turn": desktop_timeout}
+    elif name in {"terminal.visible", "session.input"}:
+        from kirabridge.task_manager.direct import NativeAdmission
+
+        info["phase_seconds"] = {"native_admission": NativeAdmission.timeout}
+    elif name == "appcard.run":
+        from kirabridge.appcards.execute import TIMEOUT
+
+        info["phase_seconds"] = {"card_execution": TIMEOUT}
+    return info
+
+
 def operation_overview(rows):
     """Project current permitted operation rows without advertising runtime readiness."""
     from kirabridge.native_queries import NATIVE_READ_OPERATIONS
@@ -74,7 +114,9 @@ def operation_overview(rows):
         elif permission["automatic"] and name in NATIVE_READ_OPERATIONS:
             route = {
                 "tool": "read_query",
-                "arguments": {"query": {"operation": "native.read", "native_operation": name}},
+                "arguments": {
+                    "query": {"operation": "native.read", "native_operation": name, "arguments": {}}
+                },
             }
         elif name == "terminal.visible":
             route = {"tool": "terminal_control"}
@@ -99,6 +141,11 @@ def operation_overview(rows):
             },
             "availability": availability,
             "route": route,
+            **{
+                k: row[k]
+                for k in ("phase_seconds", "read_query_limits", "execution_budget_seconds")
+                if row.get(k) is not None
+            },
         }
     return overview
 

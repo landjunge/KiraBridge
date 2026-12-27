@@ -10,6 +10,8 @@ from kirabridge.read_query import ReadQuery, read_error, read_query_async
 
 MAX_RESULT_BYTES = 2 * 1024 * 1024
 READ_BATCH_SECONDS = 12.0
+BATCH_PAGE_LIMIT = 100
+BATCH_BYTE_LIMIT = 262144
 
 
 class ReadQueries(Input):
@@ -17,9 +19,9 @@ class ReadQueries(Input):
 
     @model_validator(mode="after")
     def bound_payload(self):
-        if sum(q.max_bytes for q in self.queries) > 262144:
+        if sum(q.max_bytes for q in self.queries) > BATCH_BYTE_LIMIT:
             raise ValueError("Combined read budgets exceed 256 KiB")
-        if any(q.operation == "file.list" and q.limit > 100 for q in self.queries):
+        if any(q.operation == "file.list" and q.limit > BATCH_PAGE_LIMIT for q in self.queries):
             raise ValueError("Batch directory pages are limited to 100 entries")
         return self
 
@@ -51,6 +53,8 @@ async def read_queries(bridge, principal, request):
                 "read_only": True,
                 "complete": False,
                 "next_index": index + 1,
+                "timed_out_index": index,
+                "individual_tool": "read_query",
             }
         size += len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
         if size > MAX_RESULT_BYTES:
