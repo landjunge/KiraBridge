@@ -285,9 +285,19 @@ final class FamilyHeaderView: LayoutView {
         let font = NSFont.systemFont(ofSize: FamilyLayout.wordmarkSize, weight: .bold)
         let text = NSMutableAttributedString(string: FamilyHostProduct.isKirOS ? "Kir" : "Kira", attributes: [
             .foregroundColor: Palette.wordmark, .font: font])
+        let suffixStart = text.length
         text.append(NSAttributedString(string: FamilyHostProduct.isKirOS ? "OS" : "Bridge", attributes: [
             .foregroundColor: FamilyHostProduct.isKirOS ? Palette.kirosBrand : Palette.brand, .font: font]))
-        identity = FamilyHeaderIdentity(title: text, version: FamilyHostProduct.version,
+        var underlay: NSAttributedString?
+        if !FamilyHostProduct.isKirOS {
+            // Paint the stroke behind the fill to hide overlapping font contours.
+            let outline = NSMutableAttributedString(attributedString: text)
+            outline.addAttribute(.foregroundColor, value: NSColor.clear, range: NSRange(location: 0, length: suffixStart))
+            outline.addAttributes([.strokeColor: NSColor.white, .strokeWidth: 5.0],
+                                  range: NSRange(location: suffixStart, length: text.length - suffixStart))
+            underlay = outline
+        }
+        identity = FamilyHeaderIdentity(title: text, outline: underlay, version: FamilyHostProduct.version,
                                         secondaryColor: Palette.muted, showsStatus: !FamilyHostProduct.isKirOS)
         super.init(frame: frame)
         color = Palette.background

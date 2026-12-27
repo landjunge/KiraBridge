@@ -22,6 +22,7 @@ button:focus-visible { outline:2px solid white; outline-offset:1px }
 header { height:100px; position:relative }
 #identity { position:absolute; top:16px; left:16px; font-size:28px; letter-spacing:-1px; font-weight:750 }
 #identity span { color:var(--accent) }
+#identity .bridge { -webkit-text-stroke:1.4px white; paint-order:stroke fill }
 small { display:block; font-size:11px; letter-spacing:0; color:#aeb5c0; font-weight:500; margin-top:2px }
 #icons { height:67px; padding-top:7px; gap:12px }
 .icon { position:relative; overflow:hidden; width:36px; height:36px; border:2px solid var(--frame) }
@@ -86,7 +87,7 @@ const products = [
 ];
 const workspaces = {
   KiraBridge: {
-    title:'Kira<span>Bridge</span>', sidebar:'Agenten', inspector:'Details',
+    title:'Kira<span class="bridge">Bridge</span>', sidebar:'Agenten', inspector:'Details',
     showbox:{
       left:['Agenten auswählen','Wechsle zu Agenten und wähle aus, wessen Arbeitsbereich du sehen möchtest.'],
       right:['Posteingang prüfen','Öffne den Posteingang in der Funktionsleiste, um Rückmeldungen zu lesen.']

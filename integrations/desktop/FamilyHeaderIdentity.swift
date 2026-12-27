@@ -6,8 +6,8 @@ final class FamilyHeaderIdentity: NSView {
     let versionLabel: FamilyVersionLabel
     let service: FamilyServiceControls
 
-    init(title: NSAttributedString, version: String?, secondaryColor: NSColor, showsStatus: Bool) {
-        wordmark = FamilyWordmark(title: title)
+    init(title: NSAttributedString, outline: NSAttributedString? = nil, version: String?, secondaryColor: NSColor, showsStatus: Bool) {
+        wordmark = FamilyWordmark(title: title, outline: outline)
         versionLabel = FamilyVersionLabel(version: version, secondaryColor: secondaryColor)
         service = FamilyServiceControls(secondaryColor: secondaryColor, showsStatus: showsStatus)
         super.init(frame: .zero)
@@ -38,7 +38,10 @@ final class FamilyHeaderIdentity: NSView {
 final class FamilyWordmark: NSView {
     private let title: NSAttributedString
 
-    init(title: NSAttributedString) {
+    private let outline: NSAttributedString?
+
+    init(title: NSAttributedString, outline: NSAttributedString? = nil) {
+        self.outline = outline
         self.title = NSAttributedString(attributedString: title)
         super.init(frame: .zero)
         setAccessibilityElement(true)
@@ -53,5 +56,8 @@ final class FamilyWordmark: NSView {
         return NSSize(width: ceil(size.width), height: ceil(size.height))
     }
 
-    override func draw(_ dirtyRect: NSRect) { title.draw(at: .zero) }
+    override func draw(_ dirtyRect: NSRect) {
+        outline?.draw(at: .zero)
+        title.draw(at: .zero)
+    }
 }
