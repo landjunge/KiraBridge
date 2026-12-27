@@ -1,0 +1,89 @@
+{
+ "name": "Alibaba",
+ "hosts": [
+  "www.alibaba.com",
+  "german.alibaba.com",
+  "alibaba.com"
+ ],
+ "behalten": [
+  "SearchText"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://german.alibaba.com/"
+  ],
+  "bestellungen": [
+   "Bestellungen",
+   "https://biz.alibaba.com/order/list.htm"
+  ],
+  "nachrichten": [
+   "Nachrichten",
+   "https://message.alibaba.com/"
+  ],
+  "warenkorb": [
+   "Einkaufsliste",
+   "https://carp.alibaba.com/purchaseList"
+  ]
+ },
+ "woerter": {
+  "einkaufswagen": "warenkorb",
+  "postfach": "nachrichten",
+  "einkaufsliste": "warenkorb",
+  "kaufe": "bestellungen"
+ },
+ "suche": {
+  "link": "https://www.alibaba.com/trade/search",
+  "wort": "SearchText",
+  "immer": {
+   "tab": "all"
+  }
+ },
+ "texte": {
+  "anfrage": {
+   "beachten": "Bei Lieferanten auf Englisch: genaue Bezeichnung, Menge, Zielland, Lieferbedingung und gewünschte Zertifikate. Verbindlich bestellt nur der Mensch."
+  },
+  "nachricht": {
+   "prueft": [
+    "telefon",
+    "email"
+   ],
+   "grund": "Kontaktdaten nur weitergeben, wenn der Mensch das ausdrücklich will."
+  }
+ },
+ "bedingungen": {
+  "zustaende": {},
+  "garantie": "nicht belegt; mit dem Lieferanten vereinbaren",
+  "rueckgabe": "nicht belegt; Alibaba wirbt mit Bestellschutz über Trade Assurance",
+  "versand": "mit dem Lieferanten vereinbaren. Seit 1.7.2026 kommen bei Sendungen bis 150 € aus Ländern außerhalb der EU 3 € Zoll je Warenkategorie dazu, neben der Einfuhrumsatzsteuer",
+  "verkaeufer": "Großhandelsplatz: Hersteller und Händler, meist mit Mindestmenge",
+  "achten": [
+   "Preise gelten oft erst ab einer Mindestmenge; für ein einzelnes Ersatzteil ist AliExpress meist passender",
+   "Nur über Trade Assurance zahlen, nie außerhalb der Plattform",
+   "Muster, Versand, Zoll und Steuer zum Stückpreis rechnen"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://german.alibaba.com/",
+   "https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Zoll/wegfall-der-150-euro-zollfreigrenze.html"
+  ]
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Preise, Treffer, Bestand, Bestellungen oder Nachrichten auslesen",
+   "in den Warenkorb legen, kaufen, bezahlen, reklamieren, zurückgeben, Nachrichten senden",
+   "Lieferanten anfragen oder verhandeln"
+  ],
+  "grund": "Alibaba sperrt Suche und Trefferlisten in der robots.txt für Programme; die Nutzungsbedingungen waren für die Prüfung nicht lesbar.",
+  "kostet": [
+   "Seit 1.7.2026 kommen bei Sendungen bis 150 € aus Ländern außerhalb der EU 3 € Zoll je Warenkategorie dazu, neben der Einfuhrumsatzsteuer",
+   "Muster, Versand und Mindestmenge je Lieferant"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://german.alibaba.com/robots.txt",
+   "https://www.bundesfinanzministerium.de/Content/DE/Standardartikel/Themen/Zoll/wegfall-der-150-euro-zollfreigrenze.html"
+  ],
+  "stattdessen": "Rubrik oder Suche öffnen, Zustände und Garantie erklären, Nachricht bereitlegen. Kopiert der Mensch Angebote in den Chat, lassen sie sich dort vergleichen."
+ }
+}

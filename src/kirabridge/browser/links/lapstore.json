@@ -1,0 +1,138 @@
+{
+ "name": "LapStore",
+ "hosts": [
+  "www.lapstore.de",
+  "lapstore.de"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://www.lapstore.de/"
+  ],
+  "notebooks": [
+   "Notebooks",
+   "https://www.lapstore.de/f.php/shop/lapstore/f/1495/lang/de/kw/Notebooks/"
+  ],
+  "apple": [
+   "Apple-Notebooks",
+   "https://www.lapstore.de/f.php/shop/lapstore/f/840/lang/de/kw/Apple/"
+  ],
+  "lenovo": [
+   "Lenovo-Notebooks",
+   "https://www.lapstore.de/f.php/shop/lapstore/f/949/lang/de/kw/Lenovo/"
+  ],
+  "pcs": [
+   "PCs",
+   "https://www.lapstore.de/f.php/shop/lapstore/f/1433/lang/de/kw/PCs/"
+  ],
+  "monitore": [
+   "Monitore",
+   "https://www.lapstore.de/f.php/shop/lapstore/f/107/lang/de/kw/Monitore/"
+  ],
+  "tablets": [
+   "Apple-Tablets",
+   "https://www.lapstore.de/f.php/shop/lapstore/f/885/lang/de/kw/Apple-Tablets/"
+  ],
+  "ersatzteile": [
+   "Notebook-Ersatzteile",
+   "https://www.lapstore.de/f.php/shop/lapstore/f/138/lang/de/kw/Ersatzteile/"
+  ],
+  "netzteile": [
+   "Netzteile",
+   "https://www.lapstore.de/f.php/shop/lapstore/f/113/lang/de/kw/Netzteile/"
+  ],
+  "akkus": [
+   "Akkus",
+   "https://www.lapstore.de/f.php/shop/lapstore/f/153/lang/de/kw/Akkus/"
+  ],
+  "zubehor": [
+   "Zubehör",
+   "https://www.lapstore.de/f.php/shop/lapstore/f/1500/lang/de/kw/Zubehoer/"
+  ],
+  "zustande": [
+   "Gerätezustände",
+   "https://www.lapstore.de/doc.php/shop/lapstore/lang/de/i/condition_code/"
+  ],
+  "versandkosten": [
+   "Versandkosten",
+   "https://www.lapstore.de/doc.php/shop/lapstore/lang/de/i/versandkosten/"
+  ],
+  "verkaufen": [
+   "Trade-in",
+   "https://www.lapstore.de/trade-in/"
+  ],
+  "warenkorb": [
+   "Warenkorb",
+   "https://www.lapstore.de/basket.php?shop=lapstore&lang=de"
+  ],
+  "hilfe": [
+   "Kontakt",
+   "https://www.lapstore.de/doc.php/shop/lapstore/lang/de/i/kontakt/"
+  ]
+ },
+ "woerter": {
+  "laptops": "notebooks",
+  "macbooks": "apple",
+  "thinkpads": "lenovo",
+  "thinkpad": "lenovo",
+  "computer": "pcs",
+  "ladegerate": "netzteile",
+  "ankauf": "verkaufen",
+  "kontakt": "hilfe"
+ },
+ "suche": {
+  "link": "https://www.google.com/search",
+  "wort": "q",
+  "davor": "site:lapstore.de",
+  "ueber": "Google",
+  "filter": {}
+ },
+ "texte": {
+  "nachricht": {
+   "prueft": [
+    "telefon",
+    "email"
+   ],
+   "grund": "Kontaktdaten nur weitergeben, wenn der Mensch das ausdrücklich will."
+  }
+ },
+ "bedingungen": {
+  "zustaende": {
+   "Neugerät": "neu",
+   "Gold": "gebraucht, wie neu, Akku ab 80 %",
+   "Silber": "gebraucht, sehr gut, Akku ab 80 %",
+   "Bronze": "gebraucht, gut, Akku ab 70 %",
+   "StoreDeal": "kleine Fehler, in der Beschreibung genannt, Akku ab 50 %"
+  },
+  "garantie": "15 Monate LapStore-Garantie bei Gold, Silber und Bronze; bei StoreDeal nicht genannt",
+  "rueckgabe": "14 Tage, Rücksendung trägt LapStore",
+  "versand": "in Deutschland Notebooks und Tablets 0 €, Monitore und PCs 9,95 €, Komplettsysteme 15,95 €, Sonstiges 4,90 €",
+  "verkaeufer": "Händler mit eigenem Angebot",
+  "achten": [
+   "Bei Ersatzteilen die genaue Teilenummer vergleichen (Lenovo: FRU)"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.lapstore.de/doc.php/shop/lapstore/lang/de/i/condition_code/",
+   "https://www.lapstore.de/doc.php/shop/lapstore/lang/de/i/versandkosten/",
+   "https://www.lapstore.de/doc.php/shop/lapstore/lang/de/i/widerrufsbelehrung/"
+  ]
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Preise, Treffer, Bestand, Bestellungen oder Nachrichten auslesen",
+   "in den Warenkorb legen, kaufen, bezahlen, reklamieren, zurückgeben, Nachrichten senden",
+   "Direkt bei LapStore suchen: eine Suchadresse ist nicht belegt, die Suche läuft über Google"
+  ],
+  "grund": "Die AGB nennen weder Bots noch KI. Eine Erlaubnis zum Auslesen ist das nicht; bis zur Klärung liest KiraBridge dort nichts.",
+  "kostet": [
+   "Versand in Deutschland 0 bis 15,95 € je nach Ware"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.lapstore.de/doc.php/shop/lapstore/lang/de/i/agbs/",
+   "https://www.lapstore.de/doc.php/shop/lapstore/lang/de/i/versandkosten/"
+  ],
+  "stattdessen": "Rubrik oder Suche öffnen, Zustände und Garantie erklären, Nachricht bereitlegen. Kopiert der Mensch Angebote in den Chat, lassen sie sich dort vergleichen."
+ }
+}

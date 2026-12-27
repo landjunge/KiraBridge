@@ -1,0 +1,144 @@
+{
+ "name": "Amazon",
+ "hosts": [
+  "www.amazon.de",
+  "amazon.de"
+ ],
+ "behalten": [
+  "node",
+  "k",
+  "i"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://www.amazon.de/"
+  ],
+  "retourenkauf": [
+   "Amazon Retourenkauf",
+   "https://www.amazon.de/b?node=8872699031"
+  ],
+  "bestellungen": [
+   "Bestellungen",
+   "https://www.amazon.de/gp/css/order-history"
+  ],
+  "warenkorb": [
+   "Warenkorb",
+   "https://www.amazon.de/gp/cart/view.html"
+  ],
+  "wunschliste": [
+   "Wunschzettel",
+   "https://www.amazon.de/hz/wishlist/ls"
+  ],
+  "nachrichten": [
+   "Mitteilungen",
+   "https://www.amazon.de/gp/message"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://www.amazon.de/gp/help/customer/display.html"
+  ],
+  "zustande": [
+   "Zustände beim Retourenkauf",
+   "https://www.amazon.de/gp/help/customer/display.html?nodeId=202074290"
+  ],
+  "renewed": [
+   "Hilfe zu Amazon Renewed",
+   "https://www.amazon.de/gp/help/customer/display.html?nodeId=GRAS7M4E8YJCLWH7"
+  ]
+ },
+ "woerter": {
+  "b-ware": "retourenkauf",
+  "warehouse": "retourenkauf",
+  "warehouse deals": "retourenkauf",
+  "rucklaufer": "retourenkauf",
+  "einkaufswagen": "warenkorb",
+  "wunschzettel": "wunschliste",
+  "kaufe": "bestellungen",
+  "generaluberholt": "renewed",
+  "refurbished": "renewed"
+ },
+ "suche": {
+  "link": "https://www.amazon.de/s",
+  "wort": "k",
+  "filter": {
+   "bereich": {
+    "werte": {
+     "retourenkauf": {
+      "i": "warehouse-deals"
+     },
+     "b-ware": {
+      "i": "warehouse-deals"
+     }
+    }
+   },
+   "hoechstens": {
+    "betrag": "high-price",
+    "text": "höchster Preis in Euro"
+   },
+   "mindestens": {
+    "betrag": "low-price",
+    "text": "kleinster Preis in Euro"
+   },
+   "sortierung": {
+    "werte": {
+     "preis": {
+      "s": "price-asc-rank"
+     },
+     "neu": {
+      "s": "date-desc-rank"
+     }
+    }
+   }
+  }
+ },
+ "texte": {
+  "nachricht": {
+   "prueft": [
+    "telefon",
+    "email"
+   ],
+   "grund": "Kontaktdaten nur weitergeben, wenn der Mensch das ausdrücklich will."
+  }
+ },
+ "bedingungen": {
+  "zustaende": {
+   "Wie neu": "geöffnet, kaum benutzt, voll funktionsfähig, Originalzubehör vollständig; Verpackung kann beschädigt sein",
+   "Sehr gut": "voll funktionsfähig, kleine Spuren aus normaler Entfernung kaum zu sehen",
+   "Gut": "voll funktionsfähig, sichtbare Spuren",
+   "Akzeptabel": "Hauptfunktion erfüllt, deutliche Spuren wie Dellen"
+  },
+  "garantie": "gesetzliche Gewährleistung; ob eine Herstellergarantie gilt, am Angebot prüfen",
+  "rueckgabe": "30 Tage laut Amazon",
+  "versand": "steht am Angebot",
+  "verkaeufer": "Retourenkauf verkauft Amazon selbst; daneben gibt es Marktplatz-Händler",
+  "achten": [
+   "Fehlendes Zubehör und Mängel stehen im Zustandstext des einzelnen Artikels",
+   "Umtausch in den gleichen Zustand gibt es nicht, jeder Artikel ist ein Einzelstück",
+   "Mit dem aktuellen Neupreis bei Amazon vergleichen, nicht mit der durchgestrichenen Angabe",
+   "Generalüberholt heißt bei Amazon Renewed und ist etwas anderes als Retourenkauf"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.aboutamazon.de/news/nachhaltigkeit/was-ist-amazon-retourenkauf",
+   "https://www.amazon.de/gp/help/customer/display.html?nodeId=202074290"
+  ]
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Preise, Treffer, Bestand, Bestellungen oder Nachrichten auslesen",
+   "in den Warenkorb legen, kaufen, bezahlen, reklamieren, zurückgeben, Nachrichten senden",
+   "Bieten von Preisalarmen oder automatisches Beobachten"
+  ],
+  "grund": "Amazon schließt KI-Programme in der robots.txt aus und wies Abrufe zur Prüfung ab; die Nutzungsbedingungen waren nicht lesbar.",
+  "kostet": [
+   "Versand ohne Prime je nach Bestellwert; Preise zeigt Amazon"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.amazon.de/robots.txt",
+   "https://www.aboutamazon.de/news/nachhaltigkeit/was-ist-amazon-retourenkauf"
+  ],
+  "stattdessen": "Rubrik oder Suche öffnen, Zustände und Garantie erklären, Nachricht bereitlegen. Kopiert der Mensch Angebote in den Chat, lassen sie sich dort vergleichen."
+ }
+}

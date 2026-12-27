@@ -2898,7 +2898,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "Execute any authorized catalog operation; no Events subscription required. "
             "Poll task_get for evidence. Same idempotent task_request implementation. "
             "Kleinanzeigen, Discord, eBay, Quoka, Reverb, Suno, OpenRouter, YouTube, Telegram, "
-            "Facebook, TikTok, Instagram, GitHub, Reddit, LinkedIn: operation browser.card, "
+            "Facebook, TikTok, Instagram, GitHub, Reddit, LinkedIn, AliExpress, Alibaba, Amazon, "
+            "Refurbed, Back Market, Rebuy, LapStore, buyZOXS: operation browser.card, "
             "arguments {card, params}. "
             "Start with {card:'karten', params:{suche:'the wish in the person's words'}}: it "
             "answers the function, its steps in order and what each step takes. New ad: "
@@ -2920,11 +2921,12 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "Quoka: same way. It opens pages and searches and checks an ad's text against Quoka's "
             "rules before laying it ready; tell the person what 'beanstandet' names. Asked to "
             "read, publish, renew, delete, send or pay there: card quoka.grenzen first. "
-            "The websites from Reverb to LinkedIn: same way, name the website in suche. They open "
+            "The websites from Reverb to buyZOXS: same way, name the website in suche. They open "
             "pages, searches or a prepared draft and lay checked texts ready; the person sends, "
             "publishes, generates and pays. Read directly: openrouter.modelle, openrouter.kosten, "
             "github.lesen, and .stand of github, reddit, linkedin. Anything else to read or do "
-            "there: card <website>.grenzen first."
+            "there: card <website>.grenzen first. Shops: .bedingungen explains condition grades, "
+            "warranty and returns; keep shop and private prices apart."
         ),
     )
     server.add_tool(

@@ -13,6 +13,7 @@ abgenommen.
 | `<website>.text` | Text auf Länge, Hashtags, Kontaktdaten oder Schlüssel prüfen und in die Zwischenablage legen |
 | `<website>.entwurf` | Formular der Website mit vorbereitetem Text öffnen; absenden macht der Mensch |
 | `<website>.grenzen` | Was nicht geht und warum, was Geld kostet, Quellen, Ersatz |
+| `<website>.bedingungen` | Nur Läden: Zustandsstufen, Garantie, Rückgabe, Versand, wer verkauft, worauf achten |
 | `<website>.stand` | Dienststatus von der offiziellen Statusseite |
 
 | Website | Kennung | Karten außer öffnen, Text und Grenzen |
@@ -28,6 +29,14 @@ abgenommen.
 | GitHub | `github` | Suche, neues Issue vorbereiten, Status; `github.lesen` |
 | Reddit | `reddit` | Suche mit Community, Zeit und Sortierung, Beitrag vorbereiten, Status |
 | LinkedIn | `linkedin` | Suche nach Art, Status |
+| AliExpress | `aliexpress` | Suche mit Preis, Bedingungen |
+| Alibaba | `alibaba` | Suche, Bedingungen |
+| Amazon mit Retourenkauf | `amazon` | Suche mit Retourenkauf (B-Ware), Preis, Sortierung; Bedingungen |
+| Refurbed | `refurbed` | Suche über Google, Bedingungen |
+| Back Market | `backmarket` | Suche, Bedingungen |
+| Rebuy | `rebuy` | Suche, Bedingungen |
+| LapStore | `lapstore` | Suche über Google, Ersatzteil-Rubriken, Bedingungen |
+| buyZOXS | `buyzoxs` | Suche über Google, Bedingungen |
 
 Selbst gelesen wird nur, was die Anbieter für Programme veröffentlichen, ohne Schlüssel und ohne
 Anmeldung: OpenRouters Modellliste, öffentliche GitHub-Repositories (60 Abfragen je Stunde) und die
@@ -52,3 +61,9 @@ neue Website braucht diese Datei, ein Profil im App Atlas und dessen Export in `
   aus Presseberichten.
 - Die Bedingungen von Reverb, Instagram und Reddit waren nicht abrufbar.
 - Ob Reddit den Text im vorbereiteten Beitrag übernimmt, ist unsicher; der Titel ist belegt.
+- Bei Refurbed, LapStore und buyZOXS ist keine Suchadresse belegt; dort sucht Google auf der Website.
+  Preisfilter gibt es deshalb nur bei AliExpress, Amazon und Reverb.
+- Nicht belegt sind die Zustandsstufen von Back Market und buyZOXS und deren Bedeutung bei Rebuy. Die
+  Karten sagen das. Angaben zu Garantie und Versand gelten für den genannten Stand.
+- Die Bedingungen von AliExpress, Alibaba, Amazon und Rebuy waren nicht lesbar; buyZOXS weist
+  Programme ab. KiraBridge liest dort keine Preise, ein Preisvergleich ist damit nicht möglich.

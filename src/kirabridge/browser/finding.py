@@ -23,6 +23,11 @@ EMPTY = frozenset(
     "the a an my me i you it is are was be to of for on in at and or with this that these those "
     "please can could would do does did any some new now have has not no".split()
 )
+# Names of websites that are often written in two words. Taken apart, "back" would name one.
+SPLIT = re.compile(
+    r"\b(?:back[ -]market|ali[ -]express|lap[ -]store|buy[ -]zoxs|open[ -]router|you[ -]tube|"
+    r"tik[ -]tok|git[ -]hub)"
+)
 
 
 @cache
@@ -38,7 +43,8 @@ def functions(folder: Path = FOLDER) -> list[dict]:
 
 
 def words(text: str) -> list[str]:
-    return [w for w in re.findall(r"[a-z0-9]+", fold(text)) if w not in EMPTY]
+    text = SPLIT.sub(lambda name: re.sub(r"\W", "", name[0]), fold(text))
+    return [w for w in re.findall(r"[a-z0-9]+", text) if w not in EMPTY]
 
 
 def alike(a: str, b: str) -> float:

@@ -11,6 +11,7 @@ from kirabridge.browser import cards, finding, linked
 from kirabridge.browser.store import fold
 
 NAMES = sorted(linked.SITES)
+SHOPS = [n for n in NAMES if "bedingungen" in linked.SITES[n]]
 FUNCTIONS = Path(linked.__file__).parent / "sites"
 
 
@@ -35,6 +36,8 @@ def test_all_agreed_websites_are_there():
     assert set(NAMES) == {
         *("reverb", "suno", "openrouter", "youtube", "telegram", "facebook", "tiktok"),
         *("instagram", "github", "reddit", "linkedin"),
+        *("aliexpress", "alibaba", "amazon", "refurbed", "backmarket", "rebuy"),
+        *("lapstore", "buyzoxs"),
     }
 
 
@@ -102,7 +105,12 @@ def test_the_limits_name_reason_costs_sources_and_a_way_out(desk, name):
 def test_a_search_carries_the_words_and_known_filters_only(desk, name):
     search = linked.SITES[name]["suche"]
     answer = ask(desk, f"{name}.suchen", suche="Rock & Roll  50%")
-    assert query(answer["link"])[search["wort"]] == "Rock & Roll 50%"
+    if search.get("im_pfad"):
+        assert urlsplit(answer["link"]).path.endswith("-Rock-Roll-50.html")
+        assert not ask(desk, f"{name}.suchen", suche="/../")["ok"]
+    else:
+        wanted = f"{search.get('davor', '')} Rock & Roll 50%".strip()
+        assert query(answer["link"])[search["wort"]] == wanted
     for filter_, rule in search.get("filter", {}).items():
         for value, meant in rule.get("werte", {}).items():
             link = ask(desk, f"{name}.suchen", suche="x", **{filter_: value.upper()})["link"]
@@ -135,6 +143,27 @@ def test_a_search_carries_the_words_and_known_filters_only(desk, name):
             {"suche": "band", "community": "r/synths", "zeit": "Jahr"},
             "https://www.reddit.com/r/synths/search/?restrict_sr=1&q=band&t=year",
         ),
+        (
+            "aliexpress.suchen",
+            {"suche": "Display MacBook A2338", "hoechstens": 200},
+            "https://www.aliexpress.com/w/wholesale-Display-MacBook-A2338.html?maxPrice=200",
+        ),
+        (
+            "amazon.suchen",
+            {"suche": "Monitor", "bereich": "B-Ware", "hoechstens": "150", "sortierung": "Preis"},
+            "https://www.amazon.de/s?k=Monitor&i=warehouse-deals&high-price=150&s=price-asc-rank",
+        ),
+        (
+            "backmarket.suchen",
+            {"suche": "MacBook Pro"},
+            "https://www.backmarket.de/de-de/search?q=MacBook+Pro",
+        ),
+        (
+            "lapstore.suchen",
+            {"suche": "T14"},
+            "https://www.google.com/search?q=site%3Alapstore.de+T14",
+        ),
+        ("amazon.oeffnen", {"ort": "B-Ware"}, "https://www.amazon.de/b?node=8872699031"),
         ("telegram.oeffnen", {"ort": "Chat", "name": "@durov"}, "https://t.me/durov"),
         ("youtube.oeffnen", {"ort": "kanal", "name": "@abc"}, "https://www.youtube.com/@abc"),
         (
@@ -188,6 +217,19 @@ def test_what_is_unclear_or_secret_opens_nothing(desk, card, given):
     assert not desk.opened
 
 
+@pytest.mark.parametrize("name", SHOPS)
+def test_a_shop_tells_conditions_warranty_and_who_sells(desk, name):
+    answer = ask(desk, f"{name}.bedingungen")
+    for part in ("garantie", "rueckgabe", "versand", "verkaeufer", "achten", "quellen", "stand"):
+        assert answer[part], part
+    assert "zustaende" in answer and not desk.opened
+
+
+def test_a_name_in_two_words_means_the_website_and_its_parts_do_not():
+    assert finding.find("Open Back Market")[0]["id"] == "backmarket.oeffnen"
+    assert all(f["website"] == "ebay" for f in finding.find("Go back to my eBay watch list"))
+
+
 def test_contact_data_secrets_and_too_many_hashtags_are_named(desk):
     def named(card, text, **more):
         return " ".join(ask(desk, card, text=text, **more)["beanstandet"])
@@ -223,6 +265,14 @@ def test_every_function_leads_to_cards_that_exist(name):
         ("Wie viele Follower habe ich bei Instagram?", "instagram.grenzen"),
         ("Merge den Pull Request auf GitHub", "github.grenzen"),
         ("Ist Reddit gerade gestört?", "reddit.stand"),
+        ("Such auf AliExpress ein Display für MacBook A2338", "aliexpress.suchen"),
+        ("Gibt es bei Alibaba eine Mindestmenge?", "alibaba.bedingungen"),
+        ("Such bei Amazon B-Ware Sony Kopfhörer bis 200", "amazon.suchen"),
+        ("Wie lange ist die Garantie bei Refurbed?", "refurbed.bedingungen"),
+        ("Beobachte den Preis bei Back Market", "backmarket.grenzen"),
+        ("Such bei Rebuy ein gebrauchtes MacBook Air", "rebuy.suchen"),
+        ("Was bedeutet StoreDeal bei LapStore?", "lapstore.bedingungen"),
+        ("Kauf das Handy bei buyZOXS", "buyzoxs.grenzen"),
         ("Such auf LinkedIn Jobs als Tontechniker in Hamburg", "linkedin.suchen"),
     ],
 )

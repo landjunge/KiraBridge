@@ -3,7 +3,7 @@ text is checked and laid ready, and the limits are told. Nothing there is read o
 
 Each website is one file in ``links/``. This module makes its cards from it: ``<key>.oeffnen``,
 ``.suchen``, ``.text``, ``.grenzen`` and, where the website offers it, ``.entwurf`` and
-``.stand``."""
+``.stand``, and for shops ``.bedingungen``."""
 
 import asyncio
 import json
@@ -145,6 +145,11 @@ def add_search(key: str, site: dict) -> None:
         if not 1 <= len(wanted) <= 200:
             raise Refused("angaben_falsch", "Der Suchtext hat 1 bis 200 Zeichen.")
         base, query = search["link"], dict(search.get("immer", {}))
+        if search.get("im_pfad"):  # the words are part of the address
+            wanted = " ".join(re.findall(r"\w+", wanted))
+            if not wanted:
+                raise Refused("angaben_falsch", "Der Suchtext braucht Buchstaben oder Ziffern.")
+            base = base.format(quote(wanted.replace(" ", "-")))
         place = str(given.pop(inside["angabe"], "") if inside else "").strip()
         if place:
             for prefix in inside.get("ohne", ()):
@@ -156,9 +161,17 @@ def add_search(key: str, site: dict) -> None:
         text = (
             f"{inside['davor'].format(place)} {wanted}" if place and "davor" in inside else wanted
         )
-        query |= {search["wort"]: text} | filtered(filters, given)
+        if "davor" in search:
+            text = f"{search['davor']} {text}"
+        query |= ({search["wort"]: text} if "wort" in search else {}) | filtered(filters, given)
         base = query.pop("_link", base)  # some websites keep each kind of hit at its own address
-        answer = await hand_over(desk, site, "Suche", f"{base}?{urlencode(query)}")
+        link = f"{base}?{urlencode(query)}" if query else base
+        answer = await hand_over(desk, site, "Suche", link)
+        if "ueber" in search:
+            answer["hinweis"] = (
+                f"{search['ueber']} zeigt in Chrome Seiten von {site['name']}. Preis und "
+                "Verfügbarkeit gelten erst auf der Seite selbst."
+            )
         return {**answer, "gesucht": wanted, "treffer": "Liest KiraBridge nicht aus."}
 
     card(
@@ -269,6 +282,16 @@ def add_limits(key: str, site: dict) -> None:
     card(f"{key}.grenzen", f"Was bei {site['name']} nicht geht, was Geld kostet und warum")(run)
 
 
+def add_terms(key: str, site: dict) -> None:
+    async def run(desk):
+        return dict(site["bedingungen"])
+
+    card(
+        f"{key}.bedingungen",
+        f"Zustandsstufen, Garantie, Rückgabe, Versand und Verkäufer bei {site['name']}",
+    )(run)
+
+
 def add_state(key: str, site: dict) -> None:
     async def run(desk):
         address = site["status"].rstrip("/") + "/api/v2/summary.json"
@@ -288,5 +311,7 @@ for _key, _site in SITES.items():
     if "entwurf" in _site:
         add_draft(_key, _site)
     add_limits(_key, _site)
+    if "bedingungen" in _site:
+        add_terms(_key, _site)
     if "status" in _site:
         add_state(_key, _site)
