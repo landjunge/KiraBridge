@@ -495,9 +495,12 @@ class Store:
         ).fetchone()[0]
 
     def operator_agent_running(self):
-        return self.db.execute(
-            "SELECT 1 FROM tasks WHERE state='running' AND operation='agent.execute' LIMIT 1"
-        ).fetchone() is not None
+        return (
+            self.db.execute(
+                "SELECT 1 FROM tasks WHERE state='running' AND operation='agent.execute' LIMIT 1"
+            ).fetchone()
+            is not None
+        )
 
     def operator_work_count(self):
         return self.db.execute(

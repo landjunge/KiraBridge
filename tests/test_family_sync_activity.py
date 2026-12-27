@@ -25,7 +25,9 @@ precondition(products.values.allSatisfy { $0 == end.addingTimeInterval(-1) })
 print(products.keys.sorted().joined(separator: ","))
 """)
     binary = tmp_path / "sync-test"
-    subprocess.run(["xcrun", "swiftc", source, desktop / "FamilySyncActivity.swift", "-o", binary], check=True)
+    subprocess.run(
+        ["xcrun", "swiftc", source, desktop / "FamilySyncActivity.swift", "-o", binary], check=True
+    )
     status = tmp_path / ".threaddesk/server-sync-private/test.status.json"
     database = tmp_path / ".tollgate/User/provider.db"
     status.parent.mkdir(parents=True)
@@ -34,9 +36,13 @@ print(products.keys.sorted().joined(separator: ","))
     def markers(state, seconds, failures=0, **extra):
         stamp = 1800000000 - seconds
         status.write_text(json.dumps(dict(state=state, config_id="fixture", **extra)))
-        value = datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc).isoformat(timespec="microseconds")
+        value = datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc).isoformat(
+            timespec="microseconds"
+        )
         db = sqlite3.connect(database)
-        db.execute("CREATE TABLE IF NOT EXISTS sync_state(id PRIMARY KEY,last_ok_at,consecutive_failures)")
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS sync_state(id PRIMARY KEY,last_ok_at,consecutive_failures)"
+        )
         db.execute("INSERT OR REPLACE INTO sync_state VALUES (1,?,?)", (value, failures))
         db.commit()
         db.close()

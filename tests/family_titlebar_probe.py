@@ -8,8 +8,12 @@ from pathlib import Path
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--simulate-sync", action="store_true", help="Show a ThreadDesk sync and a host update")
-    parser.add_argument("--simulate-update", action="store_true", help="Show an update for an installed ThreadDesk")
+    parser.add_argument(
+        "--simulate-sync", action="store_true", help="Show a ThreadDesk sync and a host update"
+    )
+    parser.add_argument(
+        "--simulate-update", action="store_true", help="Show an update for an installed ThreadDesk"
+    )
     parser.add_argument("output", type=Path)
     parser.add_argument("bundles", type=Path, nargs="+")
     args = parser.parse_args()
@@ -57,11 +61,13 @@ let sample = FamilyHeaderIdentity(title: NSAttributedString(string: "Example"),
 precondition(sample.wordmark.accessibilityLabel() == "Example")
 precondition(sample.versionLabel.isHidden && sample.service.restartButton.isHidden)
 sample.service.setStatus(label: "Ready", color: .green, pulsePeriod: 3.2)
-precondition(sample.service.statusDot.accessibilityLabel() == "Ready" && sample.service.statusDot.color == .green)
+precondition(sample.service.statusDot.accessibilityLabel() == "Ready" &&
+    sample.service.statusDot.color == .green)
 var restarts = 0
 sample.service.onRestart = { restarts += 1 }
 sample.service.setRestartTitle("Reload")
-precondition(!sample.service.restartButton.isHidden && sample.service.restartButton.accessibilityLabel() == "Reload")
+precondition(!sample.service.restartButton.isHidden &&
+    sample.service.restartButton.accessibilityLabel() == "Reload")
 sample.service.restartButton.performClick(nil)
 precondition(restarts == 1)
 sample.service.onRestart = nil
@@ -80,16 +86,21 @@ do {
         #else
         let file = "ThreadDesk-Intel.zip"
         #endif
-        let url = URL(string: "https://github.com/landjunge/ThreadDesk/releases/download/" + tag + "/" + file)!
-        let asset = FamilyIconInstaller.Asset(name: file, digest: "sha256:" + String(repeating: "a", count: 64),
+        let url = URL(string: "https://github.com/landjunge/ThreadDesk/releases/download/" +
+            tag + "/" + file)!
+        let asset = FamilyIconInstaller.Asset(name: file,
+            digest: "sha256:" + String(repeating: "a", count: 64),
                                                size: 1024, browser_download_url: url)
         return .init(tag_name: tag, draft: draft, published_at: "2026-01-01", assets: [asset])
     }
-    let package = try installer.select([release("v0.2.0"), release("v0.3.0", draft: true), release("v0.2.0rc9")])
+    let package = try installer.select([release("v0.2.0"),
+        release("v0.3.0", draft: true), release("v0.2.0rc9")])
     precondition(package.tag == "v0.2.0")
-    precondition(FamilyIconInstaller.Version("0.8.0rc103")! > FamilyIconInstaller.Version("0.8.0rc84")!)
+    precondition(FamilyIconInstaller.Version("0.8.0rc103")! >
+        FamilyIconInstaller.Version("0.8.0rc84")!)
     for response in [NSApplication.ModalResponse.alertFirstButtonReturn, .alertSecondButtonReturn] {
-        let timer = Timer(timeInterval: 0.1, repeats: false) { _ in NSApp.stopModal(withCode: response) }
+        let timer = Timer(timeInterval: 0.1, repeats: false) { _ in
+            NSApp.stopModal(withCode: response) }
         RunLoop.main.add(timer, forMode: .modalPanel)
         let confirmed = header.products.confirmInstall(installer, package: package, updating: true)
         precondition(confirmed == (response == .alertSecondButtonReturn))
@@ -113,14 +124,16 @@ do {
     }
     precondition(icons.allSatisfy { !border($0).isHidden && border($0).animationKeys() == nil })
     icons[0].show(.update, reduceMotion: true)
-    precondition(!border(icons[0]).isHidden && border(icons[0]).animation(forKey: "updatePulse") == nil)
+    precondition(!border(icons[0]).isHidden &&
+        border(icons[0]).animation(forKey: "updatePulse") == nil)
     icons[0].show(.update, reduceMotion: false)
     precondition(border(icons[0]).animation(forKey: "updatePulse") != nil)
     precondition(icons.allSatisfy { $0.toolTip?.contains(L("family.notInstalled")) == true })
     header.products.refreshInstallations()
     for (index, icon) in icons.enumerated() {
         let app = URL(fileURLWithPath: "/Applications/" + ProductHeaderView.names[index] + ".app")
-        let present = familyProductBundleInstalled(app, expectedID: FamilyNativePort.bundles[icon.identifier!.rawValue]!)
+        let present = familyProductBundleInstalled(app,
+            expectedID: FamilyNativePort.bundles[icon.identifier!.rawValue]!)
         precondition(icon.image === artwork[index] && border(icon).isHidden == present)
         precondition(border(icon).animation(forKey: "updatePulse") == nil)
         let handler = icon.checkRelease
@@ -129,7 +142,8 @@ do {
         icon.checkRelease = { requests += 1 }
         for count in 1...3 {
             let event = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [],
-                timestamp: 0, windowNumber: 0, context: nil, eventNumber: count, clickCount: count, pressure: 1)!
+                timestamp: 0, windowNumber: 0, context: nil,
+                    eventNumber: count, clickCount: count, pressure: 1)!
             icon.mouseDown(with: event)
             precondition(requests == (count == 1 ? 0 : 1))
         }
@@ -147,7 +161,8 @@ toolbar.install(window)
 toolbar.updateMagnet(true)
 let identifiers = window.toolbar!.items.map { $0.itemIdentifier.rawValue }
 precondition(identifiers.contains("toolbar.permissions") == !FamilyHostProduct.isKirOS)
-toolbar.updatePanels(sidebar: (true, true), inspector: (false, true), terminal: FamilyHostProduct.isKirOS)
+toolbar.updatePanels(sidebar: (true, true), inspector: (false, true),
+    terminal: FamilyHostProduct.isKirOS)
 for item in window.toolbar!.items where item.itemIdentifier.rawValue.hasPrefix("toolbar.") {
     if let button = item.view as? NSButton {
         button.performClick(nil)
@@ -155,13 +170,15 @@ for item in window.toolbar!.items where item.itemIdentifier.rawValue.hasPrefix("
         precondition(NSApp.sendAction(item.action!, to: item.target, from: item))
     }
 }
-precondition(delegate.actions == (FamilyHostProduct.isKirOS ? ["magnet"] : ["magnet", "permissions"])
+precondition(delegate.actions == (
+    FamilyHostProduct.isKirOS ? ["magnet"] : ["magnet", "permissions"])
     + ["settings", "sidebar", "inspector"])
 toolbar.updateMagnet(true)
 var destinations: [String] = []
 header.navigation.onOpen = { destinations.append($0) }
 header.navigation.onOpenKirOS = { destinations.append("kiros"); return true }
-for button in header.navigation.arrangedSubviews.compactMap({$0 as? NSButton}) { button.performClick(nil) }
+for button in header.navigation.arrangedSubviews.compactMap({$0 as? NSButton}) {
+    button.performClick(nil) }
 precondition(destinations == FamilyProducts.ids)
 
 window.center()
@@ -180,9 +197,11 @@ for width in [1440,820,1025] {
             precondition(icon.toolTip?.contains(L("family.updateAvailable")) == isUpdate)
             let border = icon.layer!.sublayers!.first { $0.name == "installationStatus" }!
             precondition(border.frame.size == NSSize(width: 36, height: 36))
-            precondition(border.borderWidth == 2 && border.frame.midX == icon.bounds.midX && border.frame.midY == icon.bounds.midY)
+            precondition(border.borderWidth == 2 &&
+                border.frame.midX == icon.bounds.midX && border.frame.midY == icon.bounds.midY)
             let pulse = border.animation(forKey: "updatePulse") as? CABasicAnimation
-            precondition((pulse != nil) == (isUpdate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
+            precondition((pulse != nil) == (isUpdate &&
+                !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
             precondition(pulse == nil || pulse?.keyPath == "borderColor")
         }
     }
@@ -190,7 +209,8 @@ for width in [1440,820,1025] {
        let icon = header.products.arrangedSubviews[1] as? FamilyInstallIcon,
        icon.toolTip?.contains(L("family.updateAvailable")) == true {
         let event = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [],
-            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 2, clickCount: 2, pressure: 1)!
+            timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 2, clickCount: 2, pressure: 1)!
         var cancelled = false
         let cancel = Timer(timeInterval: 0.1, repeats: false) { _ in
             precondition(NSApp.modalWindow != nil)
@@ -242,7 +262,8 @@ for width in [1440,820,1025] {
     if simulateUpdate,
        let icon = header.products.arrangedSubviews[1] as? FamilyInstallIcon,
        icon.toolTip?.contains(L("family.updateAvailable")) == true {
-        let screenshot = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: proc.arguments!.last!)))!
+        let screenshot = NSBitmapImageRep(data:
+            try Data(contentsOf: URL(fileURLWithPath: proc.arguments!.last!)))!
         let scale = CGFloat(screenshot.pixelsWide) / window.frame.width
         let center = icon.convert(NSPoint(x: icon.bounds.midX, y: icon.bounds.midY), to: nil)
         let x = Int(center.x * scale)
@@ -260,7 +281,20 @@ for width in [1440,820,1025] {
         source = Path(work) / "main.swift"
         source.write_text(code)
         binary = Path(work) / "header"
-        files = ["FamilyProductStatus", "FamilyHeaderNotice", "FamilyServiceControls", "FamilyProductNavigation", "FamilyWindowToolbar", "FamilyVersionLabel", "FamilySyncActivity", "FamilyIconInstaller", "FamilyHeaderIdentity", "FamilyComponents", "FamilyViewSupport", "FamilyWindowMagnet"]
+        files = [
+            "FamilyProductStatus",
+            "FamilyHeaderNotice",
+            "FamilyServiceControls",
+            "FamilyProductNavigation",
+            "FamilyWindowToolbar",
+            "FamilyVersionLabel",
+            "FamilySyncActivity",
+            "FamilyIconInstaller",
+            "FamilyHeaderIdentity",
+            "FamilyComponents",
+            "FamilyViewSupport",
+            "FamilyWindowMagnet",
+        ]
         subprocess.run(
             [
                 "xcrun",

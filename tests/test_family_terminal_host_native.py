@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 
-
 pytestmark = pytest.mark.skipif(
     sys.platform != "darwin" or not shutil.which("xcrun"), reason="macOS WebKit fixture"
 )
