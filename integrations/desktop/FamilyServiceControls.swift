@@ -51,18 +51,23 @@ final class FamilyServiceControls: NSView {
 
     @objc private func restartService() { onRestart?() }
 
-    func setStatus(label: String, color: NSColor, pulsing: Bool) {
+    func setStatus(label: String, color: NSColor, pulsePeriod: TimeInterval?) {
         statusDot.color = color
         statusDot.toolTip = label
         statusDot.setAccessibilityLabel(label)
         let pulseKey = "serviceActivity"
-        if !pulsing || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        guard let period = pulsePeriod, !statusDot.isHidden,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             statusDot.layer?.removeAnimation(forKey: pulseKey)
-        } else if statusDot.layer?.animation(forKey: pulseKey) == nil {
+            return
+        }
+        // Keep the phase across identical service snapshots.
+        if statusDot.layer?.animation(forKey: pulseKey)?.duration != period / 2 {
             let pulse = CABasicAnimation(keyPath: "opacity")
             pulse.fromValue = 1
             pulse.toValue = 0.45
-            pulse.duration = 0.85
+            pulse.duration = period / 2
+            pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             pulse.autoreverses = true
             pulse.repeatCount = .infinity
             statusDot.layer?.add(pulse, forKey: pulseKey)
@@ -73,7 +78,7 @@ final class FamilyServiceControls: NSView {
         var color = NSColor.clear { didSet { needsDisplay = true } }
         override func draw(_ dirtyRect: NSRect) {
             color.setFill()
-            bounds.fill()
+            NSBezierPath(ovalIn: bounds).fill()
         }
     }
 }

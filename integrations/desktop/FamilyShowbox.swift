@@ -126,6 +126,9 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
     let tabs = FamilySidebarBar(frame: .zero)
     private var remembered: [String: (visible: Bool, selected: Bool)] = [:]
     private var web: WKWebView?
+    private var waitingForLayout = false
+    private var retriedEmptyPage = false
+    private lazy var retry = compactButton("", target: self, action: #selector(retryPanel))
     private(set) var appName: String
     private(set) var showboxSelected: Bool
     private(set) var tabsVisible: Bool
@@ -179,6 +182,14 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
         let area = NSRect(x: 0, y: row, width: bounds.width, height: max(0, bounds.height - row))
         content.view.frame = area
         web?.frame = area
+        if retry.superview != nil {
+            retry.frame = NSRect(x: 16, y: area.midY - 13, width: max(0, area.width - 32), height: 26)
+        }
+        // The player measures its host during module initialization.
+        if waitingForLayout, !area.isEmpty, let url = pendingURL, let web {
+            waitingForLayout = false
+            web.load(URLRequest(url: url))
+        }
     }
 
     private func updateButtons() {
@@ -192,6 +203,7 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
         guard isViewLoaded else { return }
         updateButtons()
         web?.setAccessibilityLabel(L(side.tabKey))
+        localizeRetry()
         updateAppearance()
     }
 
@@ -262,11 +274,58 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
         page.setAccessibilityLabel(L(side.tabKey))
         web = page
         container.addSubview(page)
-        if let url, !Self.suppressLoading { page.load(URLRequest(url: url)) }
+        waitingForLayout = !Self.suppressLoading
+        retriedEmptyPage = false
+    }
+
+    private func localizeRetry() {
+        retry.title = "Showbox · " + L("app.retry")
+        retry.toolTip = retry.title
+    }
+
+    @objc private func retryPanel() {
+        unloadPlayer()
+        refresh()
+    }
+
+    private func showRetry(_ page: WKWebView) {
+        guard page === web, retry.superview == nil else { return }
+        localizeRetry()
+        container.addSubview(retry)
+        container.needsLayout = true
+    }
+
+    func webView(_ page: WKWebView, didFinish navigation: WKNavigation!) {
+        guard page === web, FamilyShowbox.isPanelURL(page.url) else { return }
+        page.evaluateJavaScript("typeof window.updateFamilyShowbox === 'function' && !!document.querySelector('[data-family-showbox-document] > *')") { [weak self, weak page] result, _ in
+            guard let self, let page, page === self.web, !page.isLoading else { return }
+            if result as? Bool == true {
+                self.retry.removeFromSuperview()
+            } else if !self.retriedEmptyPage, let url = self.pendingURL {
+                self.retriedEmptyPage = true
+                page.load(URLRequest(url: url))
+            } else {
+                self.showRetry(page)
+            }
+        }
+    }
+
+    func webView(_ page: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { showRetry(page) }
+    }
+
+    func webView(_ page: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { showRetry(page) }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ page: WKWebView) {
+        showRetry(page)
     }
 
     private func unloadPlayer() {
         guard let page = web else { return }
+        waitingForLayout = false
+        retry.removeFromSuperview()
         page.stopLoading()
         page.navigationDelegate = nil
         page.uiDelegate = nil

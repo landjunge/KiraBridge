@@ -349,7 +349,8 @@ final class FamilyHeaderView: LayoutView {
     func setBridgeStatus(_ status: FamilyServiceStatus) {
         bridgeStatus = status
         let (key, color) = status.presentation
-        identity.service.setStatus(label: L(key), color: color, pulsing: status == .working)
+        let period: TimeInterval? = status == .ready ? 3.2 : (status == .working ? 1.7 : nil)
+        identity.service.setStatus(label: L(key), color: color, pulsePeriod: period)
     }
 
     private func restartService() {

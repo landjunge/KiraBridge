@@ -124,7 +124,12 @@ for width: CGFloat in [820, 980, 1440] {
         for (status, key) in statusStates {
             header.setBridgeStatus(status)
             fixtureCheck(header.identity.service.statusDot.accessibilityLabel() == L(key))
-            fixtureCheck(header.identity.service.statusDot.frame == dot)
+            let lamp = header.identity.service.statusDot
+            fixtureCheck(lamp.frame == dot)
+            let duration = lamp.layer?.animation(forKey: "serviceActivity")?.duration
+            let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            let expected: TimeInterval? = status == .ready ? 1.6 : (status == .working ? 0.85 : nil)
+            fixtureCheck(duration == (reduced || lamp.isHidden ? nil : expected))
         }
     }
     fixtureCheck(FamilyServiceStatus(snapshot: ["bridge": ["dispatcher_active": true], "busy": ["tasks": 1]]) == .working)

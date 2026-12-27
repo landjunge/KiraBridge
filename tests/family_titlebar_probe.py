@@ -56,7 +56,7 @@ let sample = FamilyHeaderIdentity(title: NSAttributedString(string: "Example"),
                                   version: nil, secondaryColor: .gray, showsStatus: true)
 precondition(sample.wordmark.accessibilityLabel() == "Example")
 precondition(sample.versionLabel.isHidden && sample.service.restartButton.isHidden)
-sample.service.setStatus(label: "Ready", color: .green, pulsing: false)
+sample.service.setStatus(label: "Ready", color: .green, pulsePeriod: 3.2)
 precondition(sample.service.statusDot.accessibilityLabel() == "Ready" && sample.service.statusDot.color == .green)
 var restarts = 0
 sample.service.onRestart = { restarts += 1 }

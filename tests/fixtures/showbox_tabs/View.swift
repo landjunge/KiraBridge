@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 
 private func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
@@ -51,6 +52,15 @@ struct TestShowboxTabs {
         check(box.tabs.regular.title == "Agenten" && box.tabs.showbox.title == "Showbox", "Bridge labels")
         check(box.tabs.regular.frame.width == 128 && box.tabs.showbox.frame.width == 128, "equal button sizes")
         check(box.tabs.showbox.selectedBorder == Palette.brand, "Bridge accent")
+        guard let page = box.view.subviews.compactMap({ $0 as? WKWebView }).first else { fail("missing player") }
+        box.webViewWebContentProcessDidTerminate(page)
+        box.view.layoutSubtreeIfNeeded()
+        guard let retry = box.view.subviews.compactMap({ $0 as? NSButton }).first else { fail("missing retry") }
+        check(retry.frame.width > 0 && retry.title.contains("Showbox"), "visible retry")
+        retry.performClick(nil)
+        check(box.playerLoaded && retry.superview == nil && page.superview == nil, "retry replaces failed player")
+        box.webViewWebContentProcessDidTerminate(page)
+        check(retry.superview == nil, "ignore stale failure")
         box.tabs.regular.performClick(nil)
         check(box.tabsVisible && !box.showboxSelected && !box.playerLoaded, "default state")
         check(!regular.view.isHidden && regular.view.frame.minY == FamilyLayout.tabBarHeight, "content below tab row: \(regular.view.frame)")

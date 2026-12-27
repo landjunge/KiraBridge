@@ -119,7 +119,12 @@ final class CompactActionButton: NSButton {
         }
         (selectedBorder ?? (isEnabled ? Self.outline : Self.outline.withAlphaComponent(0.45))).setStroke()
         bezel.stroke()
-        super.draw(dirtyRect)
+        if image != nil, imagePosition == .imageLeading, !title.isEmpty, let cell {
+            let inset = min(8, max(0, (bounds.width - cell.cellSize.width) / 2))
+            cell.drawInterior(withFrame: bounds.insetBy(dx: inset, dy: 0), in: self)
+        } else {
+            super.draw(dirtyRect)
+        }
         if isEnabled && window?.firstResponder === self {
             Self.focus.setStroke()
             let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 4, yRadius: 4)

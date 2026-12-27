@@ -44,8 +44,9 @@ console keeps the full status response. A running dispatcher does not imply work
 
 The accessible service indicator measures 14.5 × 15 points on Mac and 5 × 5 CSS
 pixels on the web. It is gray while the state is unknown, yellow during maintenance
-or paused admission, and red when the service reports an error. Solid green
-indicates readiness and pulsing green indicates work in progress, using the
+or paused admission, and red when the service reports an error. The circular Mac lamp pulses
+green every 3.2 seconds when ready. The web indicator stays solid when ready.
+During work the Mac pulse accelerates to a 1.7-second cycle, using the
 existing task, message and team-work counts. Reduced-motion mode uses a solid
 indicator. The status has a tooltip and accessible text. The native restart arrow is centered on the indicator in its 26 × 28-point button.
 Restart keeps its existing confirmation and uses the existing restart path in each host.
@@ -112,6 +113,11 @@ Existing side-only settings remain read-only defaults. With no saved choice,
 the first visit still shows the introduction. Collapsing the sidebar preserves
 the selection. Changing workspace restores its choice and unloads the previous
 player before loading a new one.
+
+Wait for a nonempty sidebar layout before loading the player. If the document
+finishes without mounting its controls, reload the panel once. A persistent
+empty page, navigation failure or terminated WebKit process offers a local
+retry in that sidebar. Compact buttons inset leading symbols by up to 8 points.
 
 The player is the `/showbox-panel`
 page on the `localhost` panel origin (query `app` = `kirabridge`, or `kiros` while
