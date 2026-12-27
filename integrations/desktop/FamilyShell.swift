@@ -67,15 +67,21 @@ final class ProductHeaderView: NSStackView {
             indicator.setAccessibilityRole(.button)
             indicator.imageScaling = .scaleNone
             indicator.setAccessibilityLabel(Self.names[index])
-            let isKirOS = ids[index] == "kiros"
+            let frameColor: NSColor?
+            switch ids[index] {
+            case "kiros": frameColor = NSColor(srgbRed: 80/255, green: 225/255, blue: 143/255, alpha: 1)
+            // Cover the pale outer pixels in the raster without changing the AA lettering.
+            case "agent-authority": frameColor = NSColor(srgbRed: 59/255, green: 120/255, blue: 252/255, alpha: 1)
+            default: frameColor = nil
+            }
             func framed(_ image: NSImage?) -> NSImage? {
                 guard let image, !crop.isEmpty else { return nil }
                 // Manifest coordinates start at the top. Keep both variants at source resolution.
                 let source = NSRect(x: crop.minX, y: 256 - crop.maxY, width: crop.width, height: crop.height)
                 return NSImage(size: NSSize(width: 32, height: 30), flipped: false) { rect in
                     image.draw(in: rect, from: source, operation: .sourceOver, fraction: 1)
-                    if isKirOS {
-                        NSColor(srgbRed: 80/255, green: 225/255, blue: 143/255, alpha: 1).setStroke()
+                    if let frameColor {
+                        frameColor.setStroke()
                         let border = NSBezierPath(rect: rect.insetBy(dx: 0.75, dy: 0.75))
                         border.lineWidth = 1.5
                         border.stroke()

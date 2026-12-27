@@ -26,7 +26,9 @@ small { display:block; font-size:11px; letter-spacing:0; color:#aeb5c0; font-wei
 #icons { height:67px; padding-top:7px; gap:16px }
 .icon { position:relative; overflow:hidden; width:32px; height:30px }
 .icon img { position:absolute }
-.icon.kiros::after { content:""; position:absolute; inset:0; box-shadow:inset 0 0 0 1.5px #50e18f }
+.icon.kiros { --frame:#50e18f }
+.icon.agent-authority { --frame:#3b78fc }
+.icon.kiros::after, .icon.agent-authority::after { content:""; position:absolute; inset:0; box-shadow:inset 0 0 0 1.5px var(--frame) }
 nav button { width:110px; font-weight:550; font-size:12px }
 #functions { height:34px; border-block:1px solid var(--line); background:#1b1c20 }
 #functions button { min-width:110px; font-size:12px }
