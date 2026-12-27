@@ -26,8 +26,37 @@ kein Ergebnis.
 - Jede Antwort nennt, was aussortiert wurde und warum, und je Marktplatz den Stand. Eine Störung wird
   nicht als „keine Angebote“ gemeldet.
 - `marktradar=ja` ergänzt je Angebot eine Zeile für den Import (`ingest`) von MarketRadar oder die
-  fehlenden Angaben. Bei Notebooks fehlt meist das Baujahr. MarketRadar ist noch nicht angeschlossen;
-  `preisvergleich` vergleicht nur die Angebote derselben Antwort und ist kein Marktwert.
+  fehlenden Angaben. Bei Notebooks fehlt meist das Baujahr. Die Erfassungszeit bleibt bei einem
+  wiederverwendeten Seitenabruf unverändert. `preisvergleich` vergleicht nur diese Suchantwort.
+
+### Privater MarketRadar-Kanal (Quellstand)
+
+Standardmäßig ist nichts verbunden. Ein ausdrücklich eingerichteter Kanal für genau den
+berechtigten KiraBridge-Principal übergibt bereits gelesene **öffentliche LapStore-Angebote**
+und bekommt die Bewertung sowie den bestätigten Importstatus zurück. Andere Quellen, Suchmails,
+Zugangsdaten und private Benutzerinformationen werden nicht übertragen. Für einen eingerichteten
+Principal wird der Kanal bei `angebote.suchen` automatisch benutzt; `marktradar=nein` schaltet ihn
+für diesen Aufruf ab. Es werden keine neuen externen Abfragen gestartet und keine Käufe ausgeführt.
+
+Der MarketRadar-Dienst muss separat im privaten Benutzerkontext auf einem ausdrücklich gewählten
+Loopback-Port laufen. Der lokale Eigentümer legt im KiraBridge-Browser-Datenordner
+(`kirabridge.paths.data_dir() / "browser"`) zwei Dateien mit Modus 0600 an:
+
+- `marketradar.json`: `{"enabled":true,"principal":"chatgpt","port":48329}`, wobei der Principal
+  genau dem authentifizierten KiraBridge-Profil entsprechen muss. Für den lokalen CLI-Aufruf ist
+  der Principal `local`.
+- `marketradar.token`: derselbe 64-stellige zufällige Hex-Schlüssel wie beim MarketRadar-Dienst.
+  Beide Dateien bleiben im Benutzer-Datenordner und gehören weder in Git noch in Chat-Nachrichten.
+
+Nur Unix-Dateien mit geprüftem Eigentümer und ohne fremde Zugriffsrechte werden unterstützt. Der
+Client verbindet sich ausschließlich mit 127.0.0.1; beliebige Ziele, Weiterleitungen und Proxys
+werden nicht benutzt. Ein späterer Debian-Einsatz muss in derselben privaten Umgebung oder über
+bereits abgesicherte private Weiterleitung eingerichtet und abgenommen werden, nicht öffentlich.
+Der Kanal authentifiziert Anfrage und Rückgabe per HMAC; bei Ausfall wird nicht automatisch
+wiederholt. `market_radar.state` zeigt importiert, nicht importierbar oder unbestätigt, unabhängig
+von den weiterhin gelieferten Suchtreffern. Ein bestätigter Import belegt nur Angebotspreise;
+Kamera, Akku, Grundfunktionen und fehlende Vergleichsverkäufe bleiben ausdrücklich offen.
+Die Live-Verbindung ist in diesem Quellstand noch nicht installiert oder abgenommen.
 
 ## Karten
 

@@ -149,13 +149,45 @@ async def call(
     seconds: float = 120,
     options: tuple = (),
     where: str = "",
+    principal: str | None = None,
 ) -> dict:
     """One card through the running service; starts it when there is none."""
     home = home or folder()
     from .cards import without_browser
 
     if without_browser(card):
-        return await alone(card, params, home, seconds)
+        if card != "angebote.suchen" or principal is None:
+            return await alone(card, params, home, seconds)
+        from . import marketradar
+
+        supplied = params or {}
+        opt = str(supplied.get("marktradar", "")).strip().casefold()
+        if opt not in ("", "ja"):
+            return await alone(card, params, home, seconds)
+        connection, unavailable = marketradar.configuration(home, principal)
+        if connection:
+            params = {**supplied, "marktradar": "ja"}
+        result = await alone(card, params, home, seconds)
+        if result.get("ok") is not True:
+            return result
+        result["market_radar"] = (
+            await marketradar.complete(result, connection) if connection else {"state": unavailable}
+        )
+        status = result["market_radar"]["state"]
+        if status == "imported":
+            result["bewertung"] = (
+                "MarketRadar hat die strukturierten LapStore-Angebote bewertet und den "
+                "Import quittiert. Unbekannte Funktionen und fehlende Verkaufsbelege bleiben "
+                "offen. preisvergleich vergleicht weiterhin nur diese Suchantwort."
+            )
+        elif status == "no_importable_rows":
+            result["bewertung"] = "MarketRadar erreichbar, aber keine importierbare Angebotszeile. "
+        else:
+            result["bewertung"] = (
+                "MarketRadar-Verbindung oder Import nicht bestätigt. Nur die Angebote dieser "
+                "Antwort vergleichen; kein Marktwert und kein vollständiger Suchtreffer ableitbar."
+            )
+        return result
     where = where or ("chrome" if starter(home).exists() else "eigen")
     at = line.address(home, where)
     request = {"karte": card, "angaben": params or {}, "ordner": roots}

@@ -2962,7 +2962,10 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "real offers with total price, condition, faults, seller, open details and link, and "
             "says per marketplace whether it may be read. Name only those offers and the "
             "unsupported marketplaces; never fill the gap with another connector unless the "
-            "person asks."
+            "person asks. When configured, market_radar gives a confirmed private price import "
+            "and listing-level assessment. Only its signed imported receipt confirms ingestion; "
+            "unknown camera, battery and functions remain open. No market value without "
+            "sale evidence."
         ),
     )
     server.add_tool(
