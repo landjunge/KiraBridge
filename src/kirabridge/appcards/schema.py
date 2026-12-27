@@ -24,6 +24,31 @@ ROUTES = {
 # Library adapter operations a card may name: (effect, required, optional parameters).
 # Anything else is rejected; asking for a permission is never a card action.
 ADAPTER_OPS = {
+    # Notes by name; App Atlas reads every change back. Appending rewrites the whole note.
+    "macos.notes": {
+        "folders": ("read", (), ()),
+        "list": ("read", (), ()),
+        "find": ("read", ("query",), ()),
+        "read": ("read", ("note",), ()),
+        "create": ("write", ("text",), ()),
+        "create_in": ("write", ("folder", "text"), ()),
+        "append": ("destructive", ("note", "text"), ("formatting",)),
+        "edit": ("destructive", ("note", "old", "new"), ("formatting",)),
+        "replace": ("destructive", ("note", "text"), ()),
+        "rename": ("destructive", ("note", "title"), ("formatting",)),
+        "move": ("write", ("note", "folder"), ()),
+        "delete": ("destructive", ("note",), ()),
+    },
+    # Safari tabs; App Atlas reads every change back.
+    "macos.safari": {
+        "tabs": ("read", (), ()),
+        "find": ("read", ("query",), ()),
+        "read": ("read", ("tab",), ()),
+        "open": ("write", ("url",), ()),
+        "navigate": ("write", ("tab", "url"), ()),
+        "select": ("write", ("tab",), ()),
+        "close": ("destructive", ("tab",), ()),
+    },
     "macos.photos": {
         "status": ("read", (), ()),
         "album_assets": ("read", ("album",), ("limit",)),

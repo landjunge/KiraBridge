@@ -114,6 +114,9 @@ def inline_task_timeout(operation: str) -> float:
     if operation == "browser.card":
         # A page needs a few seconds; answer with the result instead of "running".
         return 18
+    if operation == "appcard.run":
+        # One app action, no dialog: answer with its result instead of "running".
+        return 15
     return 2
 
 
@@ -522,7 +525,20 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         {operation:"appcard.find", arguments:{query:"notiz text lesen"}} returns
         card_id/action_id; appcard.describe explains parameters and how objects are
         named; appcard.preflight checks values without running. Then run the action
-        with action_request operation appcard.run.
+        with action_request operation appcard.run. Or run directly with
+        {app:"Notizen", intent:"...", params:{}}: app object ids may be replaced by
+        names, and left out where the app's default is meant. verification
+        "not_confirmed": the change may have happened; look, do not repeat.
+        Notes by title, no find/describe needed, app "Notizen", intent + params:
+        "list notes" {}; "search notes" {query}; "read note" {note}; "create note"
+        {text} or {folder,text}, the first line is the title; "append to note"
+        {note,text}; "edit note" {note,old,new} changes one passage; "replace note
+        text" {note,text}; "rename note" {note,title};
+        "move note" {note,folder}; "delete note" {note}; "list folders" {}.
+        note = title or id; a change needs the whole title. Reuse the id a reply gives:
+        it is exact and fastest. Error formatting_at_risk: ask the user first.
+        Search with the telling words, not a sentence; typos are fine. It returns all
+        hits in titles and texts (notes, then more); similar only resembles the query.
         platform.status accepts check_helpers=true for explicit no-prompt helper
         diagnostics. These transient observations never authorize later workers.
         """
@@ -2977,7 +2993,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "person asks. When configured, market_radar gives a confirmed private price import "
             "and listing-level assessment. Only its signed imported receipt confirms ingestion; "
             "unknown camera, battery and functions remain open. No market value without "
-            "sale evidence."
+            "sale evidence. "
+            "Notes: operation appcard.run, arguments {app:'Notizen', intent, params}; "
+            "intents and params are listed in read_query."
         ),
     )
     server.add_tool(

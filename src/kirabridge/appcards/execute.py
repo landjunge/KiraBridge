@@ -12,27 +12,53 @@ import tempfile
 import time
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    StrictStr,
+    model_validator,
+)
 
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.filesystem_manager import PathScope
 
-from . import runtime, schema
+from . import finder, optimal, runtime, schema
 
 TIMEOUT = 20
 # Finder objects are files and folders. Anything but a path would escape the root check.
 PATH_APPS = ("com.apple.finder",)
 TYPES = {"integer": int, "boolean": bool}
-RUNNABLE = ("apple_event", "cli", "adapter")
+# Card statuses that rest on a passing receipt for the code installed here.
+PROVEN = ("tested_once", "reported", "native_verified", "approved")
 
 
 class AppCardRunInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    card_id: str = Field(min_length=1, max_length=128)
-    action_id: str = Field(min_length=1, max_length=128)
+    card_id: str | None = Field(default=None, min_length=1, max_length=128)
+    action_id: str | None = Field(default=None, min_length=1, max_length=128)
+    app: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="Instead of card_id and action_id: app name or bundle id, with intent",
+    )
+    intent: str | None = Field(default=None, min_length=1, max_length=200)
     params: dict[str, StrictBool | StrictInt | StrictStr] = Field(
         default_factory=dict, max_length=16
     )
+
+    @model_validator(mode="after")
+    def one_way_to_name_the_action(self):
+        given = (self.card_id, self.action_id, self.app, self.intent)
+        if tuple(v is not None for v in given) not in (
+            (True, True, False, False),
+            (False, False, True, True),
+        ):
+            raise ValueError("Give card_id and action_id, or app and intent")
+        return self
 
 
 def check_path(value: str, scope: PathScope) -> None:
@@ -50,13 +76,27 @@ def check_path(value: str, scope: PathScope) -> None:
             raise BridgeError("path_denied", "Symlinks are not followed")
 
 
-def check_params(card: dict, action: dict, values: dict, scope: PathScope) -> None:
-    if set(values) != set(action["params"]):
+def allowed_path(value: str, scope: PathScope) -> bool:
+    try:
+        check_path(value, scope)
+    except (BridgeError, OSError):
+        return False
+    return True
+
+
+def check_params(
+    card: dict, action: dict, values: dict, scope: PathScope, optional: list | tuple = ()
+) -> None:
+    if set(values) - set(action["params"]) or set(action["params"]) - set(values) - set(optional):
         raise BridgeError(
-            "invalid_arguments", f"Parameters required: {', '.join(sorted(action['params']))}"
+            "invalid_arguments",
+            f"Parameters required: {', '.join(sorted(set(action['params']) - set(optional)))}"
+            + (f"; optional: {', '.join(sorted(optional))}" if optional else ""),
         )
     tool = any(r["kind"] == "cli" for r in action["routes"])
     for name, spec in action["params"].items():
+        if name not in values:
+            continue
         value, kind = values[name], TYPES.get(spec["type"], str)
         if type(value) is not kind or (spec["type"] == "choice" and value not in spec["choices"]):
             raise BridgeError("invalid_arguments", f"{name}: expected {spec['type']}")
@@ -136,25 +176,40 @@ def missing_files(reader, project: str, scope: PathScope) -> dict:
 
 def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
     """Resolve card, app, route and executing code. Nothing is run here."""
+    card_id, action_id = args.card_id, args.action_id
+    if card_id is None:
+        args = args.model_copy(update={"params": optimal.spelled(args.app, args.params)})
+        card_id, action_id = optimal.identify(args.app, args.intent, args.params)
     try:
-        item = runtime.find(args.card_id)
+        item = runtime.find(card_id)
         card = item["card"]
-        action = next((a for a in card["actions"] if a["id"] == args.action_id), None)
+        action = next((a for a in card["actions"] if a["id"] == action_id), None)
         if action is None:
             raise BridgeError("not_found", "Card has no such action")
-        check_params(card, action, args.params, scope)
+        if action["routes"][0].get("adapter") in runtime.SCRIPTED:
+            args = args.model_copy(update={"params": optimal.placed(action, args.params)})
+        pathway = runtime.atlas_pathway()
         app, routes = runtime.ranked(item)
+        chosen, route = runtime.run_route(action, routes)
+        # Which targets may be left out depends on the route that will run.
+        optional = optimal.may_omit(pathway, action, route)
+        if card["app"]["id"] in PATH_APPS:
+            # A file is never a default; a bare name is looked up inside the caller's folders.
+            optional = []
+            params = finder.by_name(action, args.params, scope, lambda p: allowed_path(p, scope))
+            args = args.model_copy(update={"params": params})
+        check_params(card, action, args.params, scope, optional)
     except schema.CardError as exc:
         raise BridgeError("not_found", str(exc)) from None
     if app is None:
         raise BridgeError("app_unavailable", "The card's app is not installed on this computer")
-    kinds = {r["id"]: r["kind"] for r in action["routes"]}
-    order = [r["route"] for r in routes.get(action["id"], [])] or list(kinds)
-    chosen = next((i for i in order if kinds[i] in RUNNABLE), None)
     if chosen is None:
         raise BridgeError("unsupported_route", "No route of this action has a reviewed runner")
-    route = next(r for r in action["routes"] if r["id"] == chosen)
     plan = {
+        "card_id": card_id,
+        "action_id": action_id,
+        "action": action,
+        "open": [name for name in optional if name not in args.params],
         "kind": route["kind"],
         # The status of the route that will run, which need not be the best ranked one.
         "status": next(
@@ -165,7 +220,7 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         "targets": {
             name: args.params[name]
             for name, spec in action["params"].items()
-            if spec["type"] in ("input_file", "output_file", "app_object")
+            if spec["type"] in ("input_file", "output_file", "app_object") and name in args.params
         },
     }
     if route["kind"] == "cli":
@@ -189,6 +244,8 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         if route["adapter"] == "macos.logic":
             check_logic_project(plan["values"]["project"], scope)
             return {**plan, "reader": module, "scope": scope}
+        if route["adapter"] in runtime.SCRIPTED:
+            return {**plan, "script": module, "app_name": runtime.SCRIPTED[route["adapter"]][1]}
         return {**plan, "photokit": module, "helper": helper}
     modules = runtime.adapter_modules()
     if modules is None:
@@ -210,33 +267,44 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
             raise BridgeError("app_unavailable", "Installed application's identity does not match")
         # AppAtlas' app robot supplies typed values (unlike the CLI text runner).
         # In particular False and 1 must not become the strings "False" and "1".
-        values = args.params
-        try:
-            runner.check_values(card, route, values)
-            step = translator.translate(card["app"]["id"], route, values)
-        except (KeyError, ValueError, shared.AdapterError, translator.Blocked):
-            raise BridgeError(
-                "unsupported_route", "The tested Atlas translator rejected this action"
-            ) from None
+
+        def translate(selected, values):
+            try:
+                runner.check_values(card, selected, values)
+                return translator.translate(card["app"]["id"], selected, values)
+            except (KeyError, ValueError, shared.AdapterError, translator.Blocked):
+                raise BridgeError(
+                    "unsupported_route", "The tested Atlas translator rejected this action"
+                ) from None
     else:
-        translate = apple_events.from_atlas_route
+        legacy = apple_events.from_atlas_route
         extra = (
             {"bundle_id": card["app"]["id"]}
-            if "bundle_id" in inspect.signature(translate).parameters
+            if "bundle_id" in inspect.signature(legacy).parameters
             else {}
         )
-        try:
-            step = translate(route, args.params, **extra)
-        except (KeyError, ValueError, shared.AdapterError):
-            raise BridgeError(
-                "unsupported_route", "The installed adapters cannot translate this action"
-            ) from None
+
+        def translate(selected, values):
+            try:
+                return legacy(selected, values, **extra)
+            except (KeyError, ValueError, shared.AdapterError):
+                raise BridgeError(
+                    "unsupported_route", "The installed adapters cannot translate this action"
+                ) from None
+
     return {
         **plan,
         "card": card,
         "shared": shared,
         "adapter": adapter,
-        "steps": [("launch", {}), step],
+        "route": route,
+        "pathway": pathway,
+        "timeout": TIMEOUT,
+        "values": dict(args.params),
+        "translate": translate,
+        "check": lambda values: check_params(card, action, values, scope),
+        # With a target still open there is nothing to translate before the app was asked.
+        "steps": [] if plan["open"] else [("launch", {}), translate(route, args.params)],
     }
 
 
@@ -274,10 +342,62 @@ def run_logic(plan: dict) -> dict:
     return {"success": True, "value": reply.get("value")}
 
 
+# What a caller can do after a scripted adapter refused.
+NOTHING_CHANGED = {
+    "ambiguous_target": "Several match: call again with an id from choices.",
+    "title_not_exact": "A change needs the whole title or an id: take one from choices.",
+    "target_missing": "Nothing has this title: take one from choices if there are any, "
+    "or search for a word.",
+    "folder_missing": "There is no such folder: take one from choices or list the folders.",
+    "note_locked": "The note is locked.",
+    "note_has_attachments": "The note has attachments that rewriting it could lose.",
+    "formatting_at_risk": "The note has a list, link or underlining. Writing it loses link "
+    "addresses, numbering and checklist ticks: ask the user, then repeat with "
+    "formatting='may_change', or put the text in a new note.",
+    "passage_missing": "The note does not hold this passage: copy it from the text here.",
+    "passage_ambiguous": "The passage occurs several times: send a longer, unique one.",
+    "passage_not_in_one_piece": "The passage spans lines or differently styled words: "
+    "edit one line or word at a time.",
+    "notes_busy": "Notes changed while it was read: repeat the same call.",
+    "first_line_not_text": "The first line is a list or table and cannot be renamed.",
+    "automation_not_allowed": "macOS has not allowed KiraBridge to control this app; "
+    "the owner can allow it under Privacy & Security, Automation.",
+}
+
+
+def run_scripted(plan: dict) -> dict:
+    """One Notes or Safari operation: the adapter resolves the target, acts once and reads back."""
+    script, app = plan["script"], plan["app_name"]
+    try:
+        reply = script.run(plan["route"], plan["values"])
+    except script.Uncertain:
+        raise UncertainExecution("appcard_outcome_unknown", f"Check {app}; do not repeat") from None
+    except (script.Blocked, KeyError) as exc:
+        return {"success": False, "error": str(exc).split(":")[0], "outcome": "rejected"}
+    if not reply["accepted"]:
+        # Several targets match: the caller picks one of them; nothing was changed.
+        choices = {"choices": reply["choices"], "step": 3} if reply.get("choices") else {}
+        choices.update({k: reply[k] for k in ("text", "count") if k in reply})
+        said = NOTHING_CHANGED.get(reply.get("error"))
+        return {
+            "success": False,
+            "error": reply.get("error"),
+            "outcome": "rejected",
+            **({"message": f"Nothing changed. {said}"} if said else {}),
+            **choices,
+        }
+    checked = {"verification": reply["verification"]} if reply.get("verification") else {}
+    if checked.get("verification") == "not_confirmed":
+        checked["blocker"] = f"{app} zeigt das Ergebnis nicht. Nicht wiederholen, erst nachsehen."
+    return {"success": True, "value": reply.get("value"), **checked}
+
+
 def run_adapter(plan: dict) -> dict:
     """One library adapter operation through the tested Atlas module. Never retried."""
     if plan["route"].get("adapter") == "macos.logic":
         return run_logic(plan)
+    if plan["route"].get("adapter") in runtime.SCRIPTED:
+        return run_scripted(plan)
     photokit = plan["photokit"]
     try:
         reply = photokit.run(plan["route"], plan["values"], helper=plan["helper"])
@@ -312,7 +432,30 @@ def dispatch(plan: dict) -> dict:
         if reply.status != "ok":
             # Adapter detail may quote document content, so only its code leaves here.
             return {"success": False, "error": reply.error, "outcome": reply.status}
-    return {"success": True, "value": (reply.data or {}).get("value")}
+    data = reply.data or {}
+    ref = {"ref": data["ref"]} if data.get("ref") else {}
+    return {"success": True, "value": data.get("value"), **ref}
+
+
+def run_apple(plan: dict) -> dict:
+    """Resolve the targets, run the card's step once, then look at what it changed."""
+    if plan["pathway"] is None:
+        return dispatch(plan)
+    refused = optimal.resolve_targets(plan)
+    if refused is not None:
+        return refused
+    plan["before"] = plan["pathway"].stamps(plan["action"], plan["values"])
+    result = dispatch(plan)
+    if result["success"]:
+        result.update(optimal.confirm(plan, result))
+        plan["targets"].update(
+            {
+                n: v
+                for n, v in plan["values"].items()
+                if plan["action"]["params"][n]["type"] == "app_object"
+            }
+        )
+    return result
 
 
 def describe_path(value: str) -> dict:
@@ -355,9 +498,10 @@ def preflight(args: AppCardRunInput, scope: PathScope) -> dict:
     }
     if plan is None:
         return result
-    action = next(
-        a for a in runtime.find(args.card_id)["card"]["actions"] if a["id"] == args.action_id
-    )
+    action = plan["action"]
+    result.update(card_id=plan["card_id"], action_id=plan["action_id"])
+    if plan["open"]:
+        result["resolved_at_run"] = plan["open"]
     targets = []
     for name, value in plan["targets"].items():
         kind = action["params"][name]["type"]
@@ -373,6 +517,7 @@ def preflight(args: AppCardRunInput, scope: PathScope) -> dict:
         **result,
         "card_version": plan["version"],
         "card_status": plan["status"],
+        "route_proven": plan["status"] in PROVEN,
         "route": {"id": plan["route_id"], "kind": plan["kind"]},
         "effect": action.get("effect", "read"),
         "on_existing": action.get("on_existing"),
@@ -380,29 +525,92 @@ def preflight(args: AppCardRunInput, scope: PathScope) -> dict:
     }
 
 
+def output_files(plan: dict) -> dict:
+    """What is at every path the action is to write: (inode, size, modified), or None."""
+    found = {}
+    for name, spec in plan.get("action", {}).get("params", {}).items():
+        if spec["type"] == "output_file" and name in plan["targets"]:
+            try:
+                state = os.stat(plan["targets"][name], follow_symlinks=False)
+            except OSError:
+                found[name] = None
+            else:
+                found[name] = (state.st_ino, state.st_size, state.st_mtime_ns)
+    return found
+
+
+def written_files(plan: dict, before: dict) -> str | None:
+    """Every file the action was to write is there, not empty, and differs from before."""
+    after = output_files(plan)
+    if not after:
+        return None
+    for name, state in after.items():
+        if state is None or state == before.get(name):
+            return "not_confirmed"
+        if describe_path(plan["targets"][name]).get("bytes") == 0:
+            return "not_confirmed"
+    return "output_file"
+
+
+CALLER_CAN_FIX = frozenset(
+    {
+        "invalid_arguments",
+        "not_found",
+        "ambiguous_action",
+        "ambiguous_target",
+        "target_missing",
+        "target_path_required",
+    }
+)
+
+
 async def execute_appcard(args, scope, running):
-    plan = await asyncio.to_thread(prepare, args, scope)
+    try:
+        plan = await asyncio.to_thread(prepare, args, scope)
+    except BridgeError as exc:
+        if exc.code not in CALLER_CAN_FIX:
+            raise
+        # A task keeps only an error code; the caller needs to know what to send instead.
+        await running({"evidence_type": "appcard_rejected", "automatic_retry": False})
+        offered = await asyncio.to_thread(optimal.offered, args.app) if args.app else {}
+        return {
+            "success": False,
+            "error": exc.code,
+            "message": str(exc),
+            "outcome": "rejected",
+            **({"offered": offered} if offered else {}),
+        }
     await running(
         {
             "evidence_type": f"appcard_{ {'cli': 'tool'}.get(plan['kind'], plan['kind']) }",
-            "card": args.card_id,
-            "action": args.action_id,
+            "card": plan["card_id"],
+            "action": plan["action_id"],
             "automatic_retry": False,
         }
     )
+    before = await asyncio.to_thread(output_files, plan)
     begun = time.monotonic()
     runners = {"cli": run_tool, "adapter": run_adapter}
-    result = await asyncio.to_thread(runners.get(plan["kind"], dispatch), plan)
+    result = await asyncio.to_thread(runners.get(plan["kind"], run_apple), plan)
+    checked = result.pop("verification", None)
+    if checked is None and result.get("success"):
+        checked = await asyncio.to_thread(written_files, plan, before)
+        if checked == "not_confirmed":
+            result["blocker"] = (
+                "Die Ausgabedatei fehlt, ist leer oder unverändert. "
+                "Nicht wiederholen, erst nachsehen."
+            )
     return {
         **result,
-        "card_id": args.card_id,
-        "action_id": args.action_id,
+        "card_id": plan["card_id"],
+        "action_id": plan["action_id"],
         "card_status": plan["status"],
+        "route_proven": plan["status"] in PROVEN,
         "card_version": plan["version"],
         "route": {"id": plan["route_id"], "kind": plan["kind"]},
         "targets": plan["targets"],
         "duration_ms": round((time.monotonic() - begun) * 1000),
-        # Success is what the app or program answered. No result on disk or in the app
-        # was checked afterwards.
-        "verification": "reply_only" if result.get("success") else "none",
+        # "reply_only": nothing but what the app or program answered. Any other value names
+        # the separate check that was made after a change.
+        "verification": (checked or "reply_only") if result.get("success") else "none",
     }

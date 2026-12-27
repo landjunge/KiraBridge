@@ -84,6 +84,31 @@ def atlas_apple_translation():
         return None
 
 
+RUNNABLE = ("apple_event", "cli", "adapter")
+
+
+def run_route(action: dict, routes: dict) -> tuple[str | None, dict]:
+    """(id of the route that would run, that route). Without a runnable one the id is None.
+
+    ``routes`` is what ``ranked`` returned: best status first, so a proven route is taken
+    whenever a runnable one exists.
+    """
+    kinds = {r["id"]: r["kind"] for r in action["routes"]}
+    order = [r["route"] for r in routes.get(action["id"], [])] or list(kinds)
+    chosen = next((i for i in order if kinds[i] in RUNNABLE), None)
+    return chosen, next(r for r in action["routes"] if r["id"] == (chosen or order[0]))
+
+
+def atlas_pathway():
+    """App Atlas' rules for resolving a target and confirming a change, or None."""
+    if atlas_modules() is None:
+        return None
+    try:
+        return importlib.import_module(f"{ATLAS}.pathway")
+    except ImportError:
+        return None
+
+
 @lru_cache(maxsize=4)
 def _helper_state(installer, helper: Path, _window: int) -> str:
     """The signature check starts codesign; a listing asks once every few seconds."""
@@ -127,6 +152,20 @@ def logic_reader():
         return None
 
 
+# Adapters that find the target, act once and read back in one call: (module, app).
+SCRIPTED = {"macos.notes": ("notes_adapter", "Notes"), "macos.safari": ("safari_adapter", "Safari")}
+
+
+def scripted(name: str):
+    """App Atlas' module of one scripted adapter, or None when this Atlas has none."""
+    if atlas_modules() is None:
+        return None
+    try:
+        return importlib.import_module(f"{ATLAS}.{SCRIPTED[name][0]}")
+    except ImportError:
+        return None
+
+
 def adapter_runner(name: str) -> tuple[str | None, object, Path | None]:
     """(why not, module that runs the route, helper app) of one library adapter."""
     if name == "macos.photos":
@@ -136,6 +175,11 @@ def adapter_runner(name: str) -> tuple[str | None, object, Path | None]:
             return "tool_runner_missing", None, None
         reader = logic_reader()
         return (None, reader, None) if reader else ("logic_runner_missing", None, None)
+    if name in SCRIPTED:
+        if atlas_modules() is None:
+            return "tool_runner_missing", None, None
+        module = scripted(name)
+        return (None, module, None) if module else ("adapter_runner_missing", None, None)
     return "adapter_unknown", None, None
 
 
@@ -156,6 +200,13 @@ def adapter_route_fingerprints() -> dict:
             found["macos.logic"] = reader.fingerprint()
         except OSError:
             pass
+    for name in SCRIPTED:
+        module = scripted(name)
+        if module is not None:
+            try:
+                found[name] = module.fingerprint()
+            except OSError:
+                pass
     return found
 
 
@@ -225,10 +276,35 @@ def language() -> str | None:
         return None
 
 
+_bundles: dict[str, str] = {}
+
+
+def _read_bundle(bundle: str, app_id: str) -> dict | None:
+    """None when the folder is gone, damaged or now holds another app."""
+    try:
+        info = plistlib.loads((Path(bundle) / "Contents/Info.plist").read_bytes())
+        if info.get("CFBundleIdentifier", app_id) != app_id:
+            return None
+        return {
+            "bundle": bundle,
+            "version": info["CFBundleShortVersionString"],
+            "build": info["CFBundleVersion"],
+        }
+    except (OSError, KeyError, ValueError):
+        return None
+
+
 def installed(app_id: str) -> dict | None:
-    """Bundle, version and build of an installed macOS app, read without launching it."""
+    """Bundle, version and build of an installed macOS app, read without launching it.
+
+    Asking Spotlight costs a process per call, so the bundle found once is read again
+    directly. Version and build always come from the file, so an update shows at once.
+    """
     if sys.platform != "darwin":
         return None
+    known = _bundles.get(app_id)
+    if known and (found := _read_bundle(known, app_id)):
+        return found
     # app_id passed schema.ident, so it cannot break out of the query string.
     found = subprocess.run(
         ["/usr/bin/mdfind", f"kMDItemCFBundleIdentifier == '{app_id}'"],
@@ -239,15 +315,9 @@ def installed(app_id: str) -> dict | None:
     ).stdout.splitlines()
     # The system copy wins over stray duplicates of the same bundle.
     for bundle in sorted(found, key=lambda p: (not p.startswith("/System/"), len(p), p)):
-        try:
-            info = plistlib.loads((Path(bundle) / "Contents/Info.plist").read_bytes())
-            return {
-                "bundle": bundle,
-                "version": info["CFBundleShortVersionString"],
-                "build": info["CFBundleVersion"],
-            }
-        except (OSError, KeyError, ValueError):
-            continue
+        if app := _read_bundle(bundle, app_id):
+            _bundles[app_id] = bundle
+            return app
     return None
 
 
@@ -334,11 +404,15 @@ def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
 
 
 def find(card_id: str) -> dict:
-    library.sync(store())
-    for item in library.cards(store(), host_platform()):
-        if "card" in item and item["card"]["id"] == card_id:
-            return item
-    raise schema.CardError("card not installed")
+    """One card, without unpacking the others. Sources are only read again after a change."""
+    from . import search  # search builds on this module
+
+    with search._lock:
+        search.sync(store())
+    item = library.card(store(), host_platform(), card_id)
+    if item is None:
+        raise schema.CardError("card not installed")
+    return item
 
 
 def catalog() -> dict:

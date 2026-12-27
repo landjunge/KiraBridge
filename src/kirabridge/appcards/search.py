@@ -12,7 +12,7 @@ import re
 import threading
 from functools import lru_cache
 
-from . import library, package, runtime, schema, words
+from . import library, optimal, package, runtime, schema, words
 
 FORMAT = "kb-cardsearch/1"
 MAX_COMPANION = 1_000_000
@@ -333,7 +333,8 @@ def find(
     rows.sort(
         key=lambda r: (
             -r[0],
-            -r[1],
+            # An action that takes names works without looking anything up first.
+            -r[1] - (8 if r[3]["action"]["routes"][0].get("adapter") in runtime.SCRIPTED else 0),
             r[3]["action"].get("effect", "read") != "read",
             len(r[3]["words"]["title"]),
             r[2]["card"]["id"],
@@ -376,11 +377,10 @@ def find(
     }
 
 
-def addressing(card: dict, action: dict) -> dict:
+def addressing(card: dict, action: dict, route: dict) -> dict:
     """How each app object is named, read off the tested translator, never guessed.
     Plain texts that name a container (a calendar) are recognised the same way.
     """
-    route = action["routes"][0]
     names = [n for n, s in action["params"].items() if s["type"] in ("app_object", "text")]
     if not names or route["kind"] != "apple_event":
         return {}
@@ -429,11 +429,12 @@ def addressing(card: dict, action: dict) -> dict:
     return result
 
 
-def parameters(card: dict, action: dict, entry: dict, language: str) -> list:
+def parameters(card: dict, action: dict, entry: dict, language: str, route: dict) -> list:
     extra = {
         p.get("name"): p for p in entry.get("params", []) if isinstance(p, dict) and p.get("name")
     }
-    targets = addressing(card, action)
+    targets = addressing(card, action, route)
+    omitted = optimal.may_omit(runtime.atlas_pathway(), action, route)
     german = language == "de"
     result = []
     for name, spec in action["params"].items():
@@ -441,7 +442,12 @@ def parameters(card: dict, action: dict, entry: dict, language: str) -> list:
         label = texts(side.get("label")).get(language)
         if not label:
             label = words.PARAMETERS.get(name, (name, name))[0 if german else 1]
-        row = {"name": name, "label": label, "type": spec["type"], "required": True}
+        row = {
+            "name": name,
+            "label": label,
+            "type": spec["type"],
+            "required": name not in omitted or card["app"]["id"] in PATH_APPS,
+        }
         for key in ("choices", "min", "max", "unit", "kind"):
             if key in spec:
                 row[key] = spec[key]
@@ -482,7 +488,8 @@ def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
     language = "en" if language == "en" else "de"
     app, routes = runtime.ranked(item)
     usable, reason = available(app, action)
-    route = action["routes"][0]
+    # Targets and omissions are those of the route that would run.
+    route = runtime.run_route(action, routes)[1]
     permissions = entry.get("requires", {})
     permissions = permissions.get("permissions") if isinstance(permissions, dict) else None
     if not isinstance(permissions, list):
@@ -499,7 +506,7 @@ def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
         "app_version": app and f"{app['version']} ({app['build']})",
         "effect": action.get("effect", "read"),
         "on_existing": action.get("on_existing"),
-        "parameters": parameters(card, action, entry, language),
+        "parameters": parameters(card, action, entry, language, route),
         # Only examples App Atlas ties to a test plan; nothing is made up here.
         "examples": [e["params"] for e in examples[:3] if isinstance(e, dict) and "params" in e],
         "result": {"kind": result.get("kind"), "value_type": result.get("value_type")},

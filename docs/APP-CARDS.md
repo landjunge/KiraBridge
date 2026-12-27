@@ -86,7 +86,31 @@ ohne Einzelfreigabe). Die Konsole nutzt dieselben Antworten.
   aus der Karte.
 
 `appcard.run` meldet zusätzlich Aktion, ausgeführte Route, deren Status, Ziele, Dauer und
-`verification: reply_only`: Die Rückmeldung der App wird nicht nachgeprüft.
+`verification`. `route_proven: false` heißt: Für diese Route passt hier kein Beleg. Geprüfte
+Routen haben Vorrang; gibt es keine ausführbare geprüfte, läuft die Aktion trotzdem.
+
+### Optimalweg (mit App Atlas `pathway`)
+
+1. Statt `card_id` und `action_id` genügen `app` (Name oder Bundle-ID) und `intent`
+   (Aktions-ID oder Wörter). Passen mehrere Funktionen gleich gut, kommt `ambiguous_action`
+   mit der Auswahl.
+2. App-Objekte dürfen als Name statt Kennung angegeben werden. Beim Anlegen (Zielbehälter) und
+   beim Lesen dürfen sie fehlen: dann gilt der Standard der App, sonst das einzige Objekt.
+   Ändern und Löschen verlangen immer ein genanntes Ziel. Sonst `ambiguous_target` oder
+   `target_required`, und nichts wird ausgeführt.
+3. Nach einer Änderung folgt ein getrennter Lesezugriff auf demselben Weg wie die Änderung:
+   `readback`, `exists`, `absent` oder `output_file`. `exists` braucht eine tatsächliche Antwort
+   der App, `output_file` eine nicht leere Datei, die vorher fehlte oder anders war.
+   `not_confirmed` heißt: nachsehen, nicht wiederholen.
+4. `reply_only`: Lesen, oder die Karte bietet keinen Rückleseweg.
+
+**Finder:** Beim Lesen genügt der Dateiname ohne Pfad; gesucht wird per Spotlight in den
+freigegebenen Ordnern. Mehrere Treffer kommen als `ambiguous_target` mit Pfaden zurück, keiner
+als `target_missing`. Ändern und Löschen verlangen den absoluten Pfad, weil Spotlight nicht
+alles erfasst.
+
+Ohne installiertes `appatlas.pathway` gelten nur `card_id`/`action_id` mit allen Parametern, und
+das Ergebnis bleibt `reply_only` (Ausnahme `output_file`).
 
 ### Bekannte Lücken (Stand RC95-Entwurf)
 
@@ -262,3 +286,37 @@ Beispiel für die Eingabe von `read_query` im Finder, ohne Zugriff auf eine Date
 ```
 
 Der Katalogeintrag allein belegt weder die Installation einer App noch eine erfolgreiche Ausführung.
+## Safari tabs
+
+The card `macos.com.apple.safari.tabs` (App Atlas adapter `macos.safari`) lists, finds, opens,
+points, reads, selects and closes tabs. `tab` is `front`, a reference from an earlier reply,
+a URL, a title or a part of either; several matches change nothing and are returned as
+`choices`. Only `http` and `https` addresses are opened. macOS asks once to allow KiraBridge
+to automate Safari. Replies contain titles, addresses and page text of the user's tabs; this
+may include private windows.
+
+## Notes
+
+The card `macos.com.apple.notes.text` (App Atlas adapter `macos.notes`) lists folders and
+lists the newest notes and finds, reads, creates, appends to, edits (one passage), replaces, renames, moves and deletes
+notes. `note` is the
+title or the id; reading also takes a part of the title. A change needs the whole title or the
+id, otherwise it returns `title_not_exact` with `choices`; several matches change nothing and
+come back as `choices` too. A folder is named by name, `account/name` or id. A new note goes to
+the default folder unless one is named. Appending, replacing and renaming rewrite the note and
+therefore need the right for destructive actions: Notes hands out a note's body
+without link addresses, numbering and checklist ticks, so appending, editing and renaming refuse a
+note with a list, link or underlining (`formatting_at_risk`) unless `formatting` is `may_change`.
+Locked notes are refused, and so are notes with attachments. Search returns every note that
+holds the words in its title or text, titles first, each with `where` and the `passage`; past 25 the
+rest follows in `more` (100). Typos and other word forms are listed under `similar`, or are the hits
+when nothing holds the words as written. A change still needs the
+whole title or the id. Deleted notes stay in
+"Recently Deleted" of Notes.
+
+A rejected `appcard.run` that the caller can fix (wrong parameters, unknown action, unknown
+target) returns `error`, `message` and, by app and intent, `offered`: the actions that take names
+with their parameters. Titles are compared without regard to case, outer spaces or typographic
+quotes and dashes. `content` and `body` are read as `text`, `search` as `query`, `title` or `name`
+as `note` where the action has no title of its own; a title beside a new note's text becomes its
+first line. Over MCP, `appcard.run` waits up to 15 s for its result.
