@@ -171,6 +171,14 @@ def document(card: dict, action: dict, entry: dict) -> dict:
         for phrase in phrases
         if isinstance(phrase, str)
     ]
+    # Keep the vocabulary on the specific route. A keyword search is not a
+    # synonym for reading, changing or deleting an arbitrary note.
+    if route.get("adapter") == "macos.notes":
+        intents.append("Notizen Notiz")
+        if route["operation"] == "find":
+            intents.append("Stichwort Stichwörter Suchbegriff nach durchsuchen suchen finden")
+        elif route["operation"] == "edit":
+            intents.append("bearbeiten ändern")
     thing = [route.get("class", ""), route.get("property", ""), route.get("tool", "")]
     thing += words.THINGS.get(route.get("class"), ())
     thing += words.PROPERTIES.get(route.get("property"), ())
@@ -297,6 +305,8 @@ def find(
     if read_property:
         del wanted["ermitteln"]
     chosen = fold(app) if app else ""
+    if chosen in {"notizen", "apple notizen", "apple notes"}:
+        chosen = "com.apple.notes"
     cards = [
         (item, docs)
         for item, docs in cards
@@ -333,6 +343,9 @@ def find(
     rows.sort(
         key=lambda r: (
             -r[0],
+            # Without a title request prefer a passage edit over a rename.
+            set(wanted) in ({"notiz", "aendern"}, {"notizen", "aendern"})
+            and r[3]["action"]["routes"][0].get("operation") == "rename",
             # An action that takes names works without looking anything up first.
             -r[1] - (8 if r[3]["action"]["routes"][0].get("adapter") in runtime.SCRIPTED else 0),
             r[3]["action"].get("effect", "read") != "read",
