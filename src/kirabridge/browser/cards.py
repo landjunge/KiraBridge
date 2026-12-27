@@ -39,7 +39,7 @@ def card(name: str, title: str, effect: str = "lesen", /, **params: str):
 
 def without_browser(name: str) -> bool:
     """These need neither a page nor Chrome's extension, so they work while both are off."""
-    return name == "karten" or name.startswith(("discord.", "ebay."))
+    return name == "karten" or name.startswith(("discord.", "ebay.", "quoka."))
 
 
 def described(name: str) -> dict:
@@ -1468,4 +1468,4 @@ async def watch(desk, other: Path | None = None) -> None:
         await asyncio.sleep(WATCH)
 
 
-from . import discord, ebay, surface_cards  # noqa: E402, F401 - register their cards here
+from . import discord, ebay, quoka, surface_cards  # noqa: E402, F401 - register their cards here
