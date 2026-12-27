@@ -39,24 +39,13 @@ let hostBundle = Bundle(url: URL(fileURLWithPath: CommandLine.arguments[1]))!
         + "}\n"
         + shell
         + """
-final class Delegate: NSObject, NSToolbarDelegate {
-    weak var magnetButton: NSButton?
-    func syncMagnetButton() { magnetButton?.contentTintColor = Palette.green }
-    @objc func toggleMagnet() {}
-    @objc func toggleSidebar() {}
-    @objc func toggleInspector() {}
-    @objc func openConsolePermissions() {}
-    @objc func openConsoleSettings(_ sender: Any?) {}
-"""
-        + part(
-            "main", "    func toolbarDefaultItemIdentifiers", "    private func syncMagnetButton"
-        )
-        + """
-    func install(_ window: NSWindow) {
-"""
-        + part("main", "        let toolbar = NSToolbar(identifier:", "        if snapshot == nil")
-        + """
-    }
+final class Delegate: NSObject, FamilyToolbarActions {
+    var actions: [String] = []
+    func toggleMagnet() { actions.append("magnet") }
+    func toggleSidebar() { actions.append("sidebar") }
+    func toggleInspector() { actions.append("inspector") }
+    func openConsolePermissions() { actions.append("permissions") }
+    func openConsoleSettings(_ sender: NSButton) { actions.append("settings") }
 }
 NSApplication.shared.setActivationPolicy(.prohibited)
 precondition(FamilyHostProduct.release(in: [:]) == nil)
@@ -66,22 +55,22 @@ precondition(FamilyHostProduct.release(in: fallback) == "v1.2")
 let sample = FamilyHeaderIdentity(title: NSAttributedString(string: "Example"),
                                   version: nil, secondaryColor: .gray, showsStatus: true)
 precondition(sample.wordmark.accessibilityLabel() == "Example")
-precondition(sample.versionLabel.isHidden && sample.restartButton.isHidden)
-sample.setStatus(label: "Ready", color: .green, pulsing: false)
-precondition(sample.statusDot.accessibilityLabel() == "Ready" && sample.statusDot.color == .green)
+precondition(sample.versionLabel.isHidden && sample.service.restartButton.isHidden)
+sample.service.setStatus(label: "Ready", color: .green, pulsing: false)
+precondition(sample.service.statusDot.accessibilityLabel() == "Ready" && sample.service.statusDot.color == .green)
 var restarts = 0
-sample.onRestart = { restarts += 1 }
-sample.setRestartTitle("Reload")
-precondition(!sample.restartButton.isHidden && sample.restartButton.accessibilityLabel() == "Reload")
-sample.restartButton.performClick(nil)
+sample.service.onRestart = { restarts += 1 }
+sample.service.setRestartTitle("Reload")
+precondition(!sample.service.restartButton.isHidden && sample.service.restartButton.accessibilityLabel() == "Reload")
+sample.service.restartButton.performClick(nil)
 precondition(restarts == 1)
-sample.onRestart = nil
-precondition(sample.restartButton.isHidden)
+sample.service.onRestart = nil
+precondition(sample.service.restartButton.isHidden)
 let simulateSync = CommandLine.arguments.contains("--simulate-sync")
 let simulateUpdate = CommandLine.arguments.contains("--simulate-update")
 let delegate = Delegate()
 let header = FamilyHeaderView(frame: .zero)
-if !FamilyHostProduct.isKirOS {
+do {
     // Check release selection and real modal return codes without calling a download or installer.
     let installer = FamilyIconInstaller(repository: "ThreadDesk", name: "ThreadDesk",
                                         bundleID: FamilyNativePort.bundles["threaddesk"]!)
@@ -106,10 +95,12 @@ if !FamilyHostProduct.isKirOS {
         precondition(confirmed == (response == .alertSecondButtonReturn))
     }
     let newer = try installer.select([release("v999.0.0")])
-    header.products.releaseLookup = { product in
-        if simulateSync && product.repository == "KiraBridge" { return newer }
-        if simulateUpdate && product.repository == "ThreadDesk" { return newer }
-        throw FamilyIconInstaller.Failure.network
+    MainActor.assumeIsolated {
+        header.products.status.releaseLookup = { product in
+            if simulateSync && product.repository == FamilyHostProduct.title { return newer }
+            if simulateUpdate && product.repository == "ThreadDesk" { return newer }
+            throw FamilyIconInstaller.Failure.network
+        }
     }
     let icons = header.products.arrangedSubviews.compactMap { $0 as? FamilyInstallIcon }
     precondition(icons.count == 6)
@@ -150,7 +141,28 @@ let window = NSWindow(contentRect: NSRect(x:0,y:0,width:1440,height:100),
 window.isReleasedWhenClosed = false
 window.title = FamilyHostProduct.title
 window.contentView = header
-delegate.install(window)
+let toolbar = FamilyWindowToolbar(target: delegate, showsPermissions: !FamilyHostProduct.isKirOS)
+toolbar.install(window)
+toolbar.updateMagnet(true)
+let identifiers = window.toolbar!.items.map { $0.itemIdentifier.rawValue }
+precondition(identifiers.contains("toolbar.permissions") == !FamilyHostProduct.isKirOS)
+toolbar.updatePanels(sidebar: (true, true), inspector: (false, true), terminal: FamilyHostProduct.isKirOS)
+for item in window.toolbar!.items where item.itemIdentifier.rawValue.hasPrefix("toolbar.") {
+    if let button = item.view as? NSButton {
+        button.performClick(nil)
+    } else {
+        precondition(NSApp.sendAction(item.action!, to: item.target, from: item))
+    }
+}
+precondition(delegate.actions == (FamilyHostProduct.isKirOS ? ["magnet"] : ["magnet", "permissions"])
+    + ["settings", "sidebar", "inspector"])
+toolbar.updateMagnet(true)
+var destinations: [String] = []
+header.navigation.onOpen = { destinations.append($0) }
+header.navigation.onOpenKirOS = { destinations.append("kiros"); return true }
+for button in header.navigation.arrangedSubviews.compactMap({$0 as? NSButton}) { button.performClick(nil) }
+precondition(destinations == FamilyProducts.ids)
+
 window.center()
 window.orderFrontRegardless()
 defer { window.close() }
@@ -158,9 +170,9 @@ for width in [1440,820,1025] {
     window.setContentSize(NSSize(width: width, height: 100))
     window.center()
     RunLoop.main.run(until: Date().addingTimeInterval(0.45))
-    if !FamilyHostProduct.isKirOS {
+    do {
         for icon in header.products.arrangedSubviews {
-            let isUpdate = (simulateSync && icon.identifier?.rawValue == "kirabridge") ||
+            let isUpdate = (simulateSync && icon.identifier?.rawValue == FamilyHostProduct.id) ||
                 simulateUpdate && icon.identifier?.rawValue == "threaddesk" &&
                 familyProductBundleInstalled(URL(fileURLWithPath: "/Applications/ThreadDesk.app"),
                                              expectedID: FamilyNativePort.bundles["threaddesk"]!)
@@ -172,7 +184,7 @@ for width in [1440,820,1025] {
             precondition(pulse == nil || pulse?.keyPath == "borderColor")
         }
     }
-    if width == 820, simulateUpdate, !FamilyHostProduct.isKirOS,
+    if width == 820, simulateUpdate,
        let icon = header.products.arrangedSubviews[1] as? FamilyInstallIcon,
        icon.toolTip?.contains(L("family.updateAvailable")) == true {
         let event = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [],
@@ -188,7 +200,7 @@ for width in [1440,820,1025] {
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         precondition(cancelled && icon.toolTip?.contains(L("family.updateAvailable")) == true)
     }
-    if !FamilyHostProduct.isKirOS {
+    do {
         precondition((header.identity.versionLabel.textColor == .systemOrange) == simulateSync)
         precondition(header.identity.versionLabel.stringValue == FamilyHostProduct.version)
         if simulateSync {
@@ -196,10 +208,22 @@ for width in [1440,820,1025] {
             RunLoop.main.run(until: Date().addingTimeInterval(0.36))
         }
     }
-    let magnet = delegate.magnetButton!
+    precondition(abs(header.products.frame.midX - header.bounds.midX) < 0.5)
+    precondition(abs(header.navigation.frame.midX - header.bounds.midX) < 0.5)
+    precondition(header.navigation.arrangedSubviews.count == 6)
+    let selected = header.navigation.arrangedSubviews.compactMap { $0 as? CompactActionButton }
+        .filter { $0.selectedBorder != nil }.map { $0.title }
+    precondition(selected == [FamilyHostProduct.title])
+    let previousFrame = header.products.frame
+    header.showDetail("Test")
+    header.layoutSubtreeIfNeeded()
+    precondition(header.detail.toolTip == "Test" && header.products.frame == previousFrame)
+    header.showDetail("")
+    precondition(header.detail.toolTip == nil)
+    let magnet = toolbar.magnetButton!
     let delta = magnet.convert(magnet.bounds, to: nil).midX - window.frame.width/2
-    precondition(header.identity.restartButton.isHidden == FamilyHostProduct.isKirOS)
-    precondition(header.identity.statusDot.isHidden == FamilyHostProduct.isKirOS)
+    precondition(header.identity.service.restartButton.isHidden == FamilyHostProduct.isKirOS)
+    precondition(header.identity.service.statusDot.isHidden == FamilyHostProduct.isKirOS)
     precondition(!header.identity.frame.intersects(header.products.frame))
     let label = header.identity.versionLabel
     let mark = header.identity.wordmark.frame
@@ -211,7 +235,7 @@ for width in [1440,820,1025] {
     try proc.run()
     proc.waitUntilExit()
     precondition(proc.terminationStatus == 0 && !label.isHidden && !label.stringValue.isEmpty)
-    if simulateUpdate, !FamilyHostProduct.isKirOS,
+    if simulateUpdate,
        let icon = header.products.arrangedSubviews[1] as? FamilyInstallIcon,
        icon.toolTip?.contains(L("family.updateAvailable")) == true {
         let screenshot = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath: proc.arguments!.last!)))!
@@ -223,7 +247,7 @@ for width in [1440,820,1025] {
         precondition(pixel.redComponent > 0.85 && pixel.blueComponent < 0.5)
     }
     precondition(label.frame.minX == mark.minX && label.frame.minY == mark.maxY + 1)
-    precondition(header.identity.frame.maxY <= header.products.nameRow.frame.minY)
+    precondition(header.identity.frame.maxY <= header.navigation.frame.minY)
     precondition(abs(delta) <= 0.5)
 }
 """
@@ -232,7 +256,7 @@ for width in [1440,820,1025] {
         source = Path(work) / "main.swift"
         source.write_text(code)
         binary = Path(work) / "header"
-        files = ["FamilyVersionLabel", "FamilySyncActivity", "FamilyIconInstaller", "FamilyHeaderIdentity", "FamilyComponents", "FamilyViewSupport", "FamilyWindowMagnet"]
+        files = ["FamilyProductStatus", "FamilyHeaderNotice", "FamilyServiceControls", "FamilyProductNavigation", "FamilyWindowToolbar", "FamilyVersionLabel", "FamilySyncActivity", "FamilyIconInstaller", "FamilyHeaderIdentity", "FamilyComponents", "FamilyViewSupport", "FamilyWindowMagnet"]
         subprocess.run(
             [
                 "xcrun",

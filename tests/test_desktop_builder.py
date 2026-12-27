@@ -42,13 +42,15 @@ def test_family_window_keeps_build4_layout_with_magnet_and_version_under_wordmar
     # KiraBridge leads the Magnet group on open instead of adopting a smaller peer frame.
     assert "hasPeers: FamilyHostProduct.isKirOS\n" in window
     assert window.index("startupSize(") < window.index("FamilyWindowMagnet(window:")
+    toolbar = (desktop / "FamilyWindowToolbar.swift").read_text()
+    assert "familyToolbar.install(window)" in window
     # Center only the magnet. Keep both sidebar controls together.
-    assert 'toolbar.centeredItemIdentifier = .init("toolbar.magnet")' in window
-    assert "window.titleVisibility = .hidden" in window
-    magnet_item = app.split('case "toolbar.magnet":', 1)[1].split("case ", 1)[0]
+    assert 'toolbar.centeredItemIdentifier = .init("toolbar.magnet")' in toolbar
+    assert "window.titleVisibility = .hidden" in toolbar
+    magnet_item = toolbar.split('case "toolbar.magnet":', 1)[1].split("case ", 1)[0]
     assert "item.view = button" in magnet_item
     assert "toolbar.version" not in app and "releaseTitle(" not in app
-    assert '.init("toolbar.sidebar"), .init("toolbar.inspector")' in app
+    assert '.init("toolbar.sidebar"), .init("toolbar.inspector")' in toolbar
     center = (desktop / "FamilyCenter.swift").read_text()
     assert "[.team, .terminals, .permissions]" in center
     assert "showsTeamMenuInCenter = visible\n" in shell
@@ -177,6 +179,11 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             "DesktopConsoleBootstrap.swift",
             "FamilyShell.swift",
             "FamilyHeaderIdentity.swift",
+            "FamilyHeaderNotice.swift",
+            "FamilyProductStatus.swift",
+            "FamilyServiceControls.swift",
+            "FamilyProductNavigation.swift",
+            "FamilyWindowToolbar.swift",
             "FamilyVersionLabel.swift",
             "FamilySyncActivity.swift",
             "FamilyIconInstaller.swift",

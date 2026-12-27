@@ -48,7 +48,9 @@ let workspace = KirOSWorkspaceController(store: store) { member, team, _ in
     return candidate
 }
 let content = FamilyContentController(split: split, kirosWorkspace: workspace)
-content.header.products.releaseLookup = { _ in throw FamilyIconInstaller.Failure.network }
+MainActor.assumeIsolated {
+    content.header.products.status.releaseLookup = { _ in throw FamilyIconInstaller.Failure.network }
+}
 let owner = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 780),
                      styleMask: [.titled, .resizable], backing: .buffered, defer: false)
 owner.contentViewController = content
@@ -68,23 +70,22 @@ for (index, icon) in icons.enumerated() {
     let installed = familyProductBundleInstalled(path, expectedID: FamilyNativePort.bundles[icon.identifier!.rawValue]!)
     precondition(icon.toolTip?.contains(L(installed ? "family.installed" : "family.notInstalled")) == true)
 }
-let names = header.products.nameRow.arrangedSubviews.compactMap { $0 as? CompactActionButton }
+let names = header.navigation.arrangedSubviews.compactMap { $0 as? CompactActionButton }
 precondition(names.map(\.title) == ProductHeaderView.names)
 precondition(names.first?.selectedBorder != nil)
-let activeKirOSHeader = ProductHeaderView(activeProductID: "kiros")
+let activeKirOSHeader = FamilyProductNavigation(activeProductID: "kiros")
 var routedProducts: [String] = []
 var pendingDetails: [String] = []
 activeKirOSHeader.onOpen = { routedProducts.append($0) }
 activeKirOSHeader.onOpenKirOS = nil
 activeKirOSHeader.onDetail = { pendingDetails.append($0) }
 activeKirOSHeader.arrangedSubviews.compactMap { $0 as? NSButton }.last!.performClick(nil)
-activeKirOSHeader.nameRow.arrangedSubviews.compactMap { $0 as? NSButton }.last!.performClick(nil)
-precondition(routedProducts == ["kiros", "kiros"] && pendingDetails.isEmpty)
+precondition(routedProducts == ["kiros"] && pendingDetails.isEmpty)
 for width: CGFloat in [820, 980, 1440] {
     owner.setContentSize(NSSize(width: width, height: 780))
     owner.layoutIfNeeded()
     content.view.layoutSubtreeIfNeeded()
-    let row = header.products.nameRow
+    let row = header.navigation
     precondition(abs(header.products.frame.midX - header.bounds.midX) < 0.5)
     precondition(abs(row.frame.midX - header.bounds.midX) < 0.5)
     precondition(header.products.frame.minY == row.frame.minY - header.products.frame.maxY)
@@ -92,21 +93,21 @@ for width: CGFloat in [820, 980, 1440] {
         && $0.frame.height == FamilyLayout.fieldHeight })
     precondition(abs(header.identity.frame.minY + header.identity.wordmark.frame.midY - header.products.frame.midY) <= 1)
     precondition(header.identity.frame.maxY <= row.frame.minY)
-    let dot = header.identity.statusDot.frame
+    let dot = header.identity.service.statusDot.frame
     precondition(dot.size == NSSize(width: 14.5, height: 15))
-    precondition(dot.minY == header.identity.wordmark.frame.minY + 12)
-    precondition(dot.maxX == header.identity.wordmark.frame.maxX + 21)
-    precondition(header.identity.restartButton.frame.minX > dot.maxX)
-    precondition(header.identity.restartButton.frame.midY == dot.midY)
-    precondition(header.identity.restartButton.frame.size == NSSize(width: 26, height: 28))
+    precondition(header.identity.service.frame.minY + dot.minY == header.identity.wordmark.frame.minY + 12)
+    precondition(header.identity.service.frame.minX + dot.maxX == header.identity.wordmark.frame.maxX + 21)
+    precondition(header.identity.service.restartButton.frame.minX > dot.maxX)
+    precondition(header.identity.service.restartButton.frame.midY == dot.midY)
+    precondition(header.identity.service.restartButton.frame.size == NSSize(width: 26, height: 28))
     precondition(!header.identity.frame.intersects(header.products.frame))
     for language in ["de", "en"] {
         FamilyLocalization.choose(language)
         header.localize()
         for (status, key) in statusStates {
             header.setBridgeStatus(status)
-            precondition(header.identity.statusDot.accessibilityLabel() == L(key))
-            precondition(header.identity.statusDot.frame == dot)
+            precondition(header.identity.service.statusDot.accessibilityLabel() == L(key))
+            precondition(header.identity.service.statusDot.frame == dot)
         }
     }
     precondition(FamilyServiceStatus(snapshot: ["bridge": ["dispatcher_active": true], "busy": ["tasks": 1]]) == .working)
@@ -174,7 +175,7 @@ let restoredTD = showCollections(.threaddesk)
 precondition(restoredTD.collections == [.k1, .k3] && restoredTD.selected == .k3)
 names.first!.performClick(nil)
 precondition(productView.superview == nil && owner.frame.size == startSize)
-precondition(!header.products.nameRow.isHiddenOrHasHiddenAncestor && names[0].selectedBorder != nil)
+precondition(!header.navigation.isHiddenOrHasHiddenAncestor && names[0].selectedBorder != nil)
 
 let sizing = MainSplitController(webView: WKWebView(frame: .zero, configuration: configuration),
                                  preferences: preferences)

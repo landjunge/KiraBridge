@@ -4,6 +4,19 @@ This document records the current source contract for the macOS app and the stan
 
 ## Layout and ownership
 
+KiraBridge and KirOS build the same AppKit header from the desktop sources.
+`FamilyProductStatus` supplies the installation and release state for the six icons,
+the host version and the name buttons. `FamilyProductNavigation` owns the six
+navigation targets. Its selection follows the visible workspace independently of
+the host's version. `FamilyHeaderNotice` displays and announces short messages
+without changing the width of the icon row.
+
+`FamilyServiceControls` presents the status and optional restart action inside
+`FamilyHeaderIdentity`. KiraBridge supplies its service state and confirmation
+handler. KirOS omits both controls. `FamilyWindowToolbar` uses the window's
+own actions for the magnet, settings, sidebar and inspector. Only KiraBridge
+provides a permissions button. Window placement remains with `FamilyWindowMagnet`.
+
 The native header reads authenticated `GET /api/control/status?view=header` on refresh.
 It checks the dispatcher independently of the process inventory and counts all pending
 approvals. Failed checks remain visible until a later observation succeeds. The browser
@@ -12,7 +25,7 @@ console keeps the full status response. A running dispatcher does not imply work
 | Surface | Structure and owner |
 | --- | --- |
 | Mac archive setup | Finder opens `KiraBridge.command` in Terminal. The German or English prompt defaults to cancel. Explicit consent starts the existing visible desktop installer once. |
-| Family header | The 100-point AppKit header centers six 44 × 44-point product icons and a row of six equal-width name buttons. In KiraBridge the icons are 32 × 30-point images inside those slots. The artwork stays in its original colors. A gray border indicates a missing app. Installed apps in /Applications retain their brand border. An orange border signals a newer compatible GitHub release and gently pulses every 3.2 seconds unless Reduce Motion is on. A successful ThreadDesk server sync or TollGate catalog sync briefly overlays the product border in green for 1.2 seconds. With Reduce Motion it stays solid for that interval. KiraBridge checks fresh local completion markers every three seconds while visible. Check release metadata on opening the header and hourly. Double-click an icon with an orange border to confirm the update. Single clicks do nothing. Double-click checks published GitHub releases (including release candidates) and offers a compatible newer desktop app. Only explicit confirmation downloads and installs the package. Verify the GitHub SHA-256 digest, bundle identifier, version, architecture and code signature before replacement. Keep the previous app for recovery and never start or quit a product. Only the name buttons navigate. The name buttons use a gray surface, 12-point text, and a 25-point height. A thin product-colored border marks the active workspace. The separate AppKit component `FamilyHeaderIdentity` groups the 28-point wordmark, version, status indicator and optional restart button. The host supplies the styled name, version, localized status and restart action. Confirmation and service control stay in the host. |
+| Family header | The 100-point AppKit header centers six 44 × 44-point product icons and a row of six equal-width name buttons. In both KiraBridge and KirOS the icons are 32 × 30-point images inside those slots. The artwork stays in its original colors. A gray border indicates a missing app. Installed apps in /Applications retain their brand border. An orange border signals a newer compatible GitHub release and gently pulses every 3.2 seconds unless Reduce Motion is on. A successful ThreadDesk server sync or TollGate catalog sync briefly overlays the product border in green for 1.2 seconds. With Reduce Motion it stays solid for that interval. Each host checks fresh local completion markers every three seconds while visible. Check release metadata on opening the header and hourly. Double-click an icon with an orange border to confirm the update. Single clicks do nothing. Double-click checks published GitHub releases (including release candidates) and offers a compatible newer desktop app. Only explicit confirmation downloads and installs the package. Verify the GitHub SHA-256 digest, bundle identifier, version, architecture and code signature before replacement. Keep the previous app for recovery and never start or quit a product. Only the name buttons navigate. The name buttons use a gray surface, 12-point text, and a 25-point height. A thin product-colored border marks the active workspace. The separate AppKit component `FamilyHeaderIdentity` groups the 28-point wordmark, version, status indicator and optional restart button. The host supplies the styled name, version, localized status and restart action. Confirmation and service control stay in the host. |
 | Title bar and settings | The toolbar centers the Magnet button alone. The shared KiraBridge and KirOS header places the full bundle release directly below the wordmark in 11-point type. The independent `FamilyVersionLabel` keeps the running version visible. It turns orange only for an available host update, using the same release check as the host icon. The standalone console uses the running service version in the same position. Build identifiers remain available in About. Both sidebar toggles sit together on the right beside settings and the optional permissions control. The gear opens a native popover over the active view. Language and appearance apply to the native window and authenticated embedded console without switching products or closing sessions. **Open KiraBridge data folder** uses the local directory resolver and opens the returned existing folder in Finder. **Reset sidebars** restores sidebar visibility for the current KiraBridge or KirOS workspace. The action is absent in product views. The standalone browser console retains its own settings. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens App cards, Apple apps, Terminals, or Keyboard; Status has buttons for Diagnostics and the Activity log, and agent sessions open from its team card. Returning from Status or Inbox restores the previous Workspace destination. |
 | ThreadDesk in AppKit | Entry rows and link targets use a 3 × 14-point stripe derived from object kind and ID. Tinted rows indent the label 10 points, other rows 5 points. The selected document title uses its identity color, falling back to the accent when there is no selection. Titles and detail text remain visible. |
@@ -153,9 +166,10 @@ The centered toolbar icon is green while Magnet mode is on. The default is on.
 While it is on, only the foreground primary window publishes moves and resizes;
 each participating Mac app applies the shared outer frame to its own window.
 Turning the mode off allows separate geometry. Turning it on publishes the
-frame of the window whose title bar received the click. The native KiraBridge name buttons open the available in-window work
-areas, such as the native ThreadDesk work area below the Family header, and
-otherwise open or focus the matching Family bundle through Launch Services
+frame of the window whose title bar received the click.
+KiraBridge can show the native ThreadDesk work area below the Family header.
+For external targets, KiraBridge and KirOS use the name buttons to open or
+focus the matching Family bundle through Launch Services
 without hiding or repositioning other windows. KirOS opens its standalone
 app; without one the Tauri Dock shows a notice. The authenticated WebKit switch continues
 using its existing request contract.
