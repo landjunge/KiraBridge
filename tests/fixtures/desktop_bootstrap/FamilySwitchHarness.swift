@@ -36,11 +36,14 @@ struct FamilySwitchHarness {
 
     @MainActor private static func exerciseBroker() async throws {
         let home = URL(fileURLWithPath: "/synthetic/account")
-        let app = home.appendingPathComponent("Applications/KiraBridge.app")
+        let app = URL(fileURLWithPath: "/Applications/KiraBridge.app")
         precondition(FamilyDockInstallation.installedHome(eligibleBuild: { false },
             bundle: { fatalError("Review inspected a bundle path") }, home: { fatalError("Review inspected home") }) == nil)
         precondition(FamilyDockInstallation.installedHome(eligibleBuild: { true },
             bundle: { URL(fileURLWithPath: "/tmp/review/KiraBridge.app") }, home: { fatalError("Stage inspected home") }) == nil)
+        precondition(FamilyDockInstallation.installedHome(eligibleBuild: { true },
+            bundle: { home.appendingPathComponent("Applications/KiraBridge.app") },
+            home: { fatalError("Legacy user app inspected home") }, canonical: { _ in true }) == nil)
         precondition(FamilyDockInstallation.installedHome(eligibleBuild: { true },
             bundle: { app }, home: { home }, canonical: { _ in false }) == nil)
         precondition(FamilyDockInstallation.installedHome(eligibleBuild: { true },

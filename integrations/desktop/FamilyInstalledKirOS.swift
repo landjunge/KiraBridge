@@ -21,7 +21,9 @@ struct FamilyInstalledKirOS {
         FamilyKirOSLaunchAuthority.forActiveRelease(home: home).map(Self.init(authority:))
     }
 
-    func standaloneAppBundle() -> URL? { authority.standaloneAppBundle() }
+    func standaloneAppBundle(applicationRoot: URL = URL(fileURLWithPath: "/Applications")) -> URL? {
+        authority.standaloneAppBundle(applicationRoot: applicationRoot)
+    }
 
     // FamilyPTYChild requires a real PTY and sets TERM=xterm-256color before exec.
     // Only the observed pair (including an explicitly empty COLORTERM) is affected.

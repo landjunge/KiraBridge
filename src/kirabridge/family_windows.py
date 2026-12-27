@@ -27,8 +27,8 @@ from kirabridge.platform_adapters.macos.system_identity import installed_native_
 from kirabridge.platform_adapters.macos.system_transport import NativeSystemTransport, _private_file
 
 PRODUCTS = {
-    "kirabridge": ("~/Applications/KiraBridge.app", "de.netzwerkpunkt.kirabridge"),
-    "threaddesk": ("~/Applications/ThreadDesk.app", "de.netzwerkpunkt.threaddesk.tauri"),
+    "kirabridge": ("/Applications/KiraBridge.app", "de.netzwerkpunkt.kirabridge"),
+    "threaddesk": ("/Applications/ThreadDesk.app", "de.netzwerkpunkt.threaddesk.tauri"),
     "4allpass": ("/Applications/4AllPass.app", "de.netzwerkpunkt.fourallpass"),
     "tollgate": ("/Applications/TollGate.app", "de.netzwerkpunkt.tollgate"),
     "agent-authority": ("/Applications/Agent Authority.app", "de.agentauthority.observer"),
@@ -135,22 +135,13 @@ def _registration_apps(overrides: list[str]) -> dict:
     for product, (default, bundle_id) in PRODUCTS.items():
         if product in selected:
             continue
-        default = Path(default).expanduser()
-        candidates = [
-            Path("/Applications") / default.name,
-            Path.home() / "Applications" / default.name,
-        ]
-        installed = [
-            path for path in dict.fromkeys(candidates) if _installed_bundle(path, bundle_id)
-        ]
+        default = Path(default)
+        installed = _installed_bundle(default, bundle_id)
         if product not in REQUIRED_PRODUCTS and not installed:
             continue  # optional product that is not installed stays unregistered
-        if len(installed) > 1:
-            raise BridgeError(
-                "family_registration_ambiguous",
-                f"Select an exact installation with --app {product}=PATH",
-            )
-        selected[product] = installed[0] if installed else default
+        # Always emit the canonical location, or a disabled placeholder there.
+        # Noncanonical owner-selected bundles are explicit overrides only.
+        selected[product] = default
 
     return {
         product: {"path": str(selected[product]), "bundle_id": bundle_id}

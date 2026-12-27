@@ -251,8 +251,6 @@ def open_console(config_path: Path) -> dict:
     finally:
         temporary.unlink(missing_ok=True)
     native = Path("/Applications/KiraBridge.app")
-    if not native.exists():
-        native = Path.home() / "Applications/KiraBridge.app"
     if os.environ.get("KIRABRIDGE_CONSOLE_EMBED") == "1":
         opened = False
     elif sys.platform == "darwin" and native.is_dir():

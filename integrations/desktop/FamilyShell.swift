@@ -120,15 +120,12 @@ final class ProductHeaderView: NSStackView {
     deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
 
     func refreshInstallations() {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let directories = [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")]
+        let applications = URL(fileURLWithPath: "/Applications")
         for index in buttons.indices {
             guard ids[index] != "kiros" else { continue }
             let installed = index == selfIndex || (FamilyNativePort.bundles[ids[index]].map { expectedID in
-                directories.contains {
-                    familyProductBundleInstalled($0.appendingPathComponent(Self.names[index] + ".app"),
-                                                 expectedID: expectedID)
-                }
+                familyProductBundleInstalled(applications.appendingPathComponent(Self.names[index] + ".app"),
+                                             expectedID: expectedID)
             } ?? false)
             if buttons[index].isInstalled != installed { buttons[index].isInstalled = installed }
         }

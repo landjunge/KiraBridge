@@ -752,10 +752,13 @@ def start_app(api, app):
     raise RuntimeError("Desktop application startup not observed")
 
 
+SYSTEM_APPLICATIONS = Path("/Applications")
+
+
 def system_app_files(path):
     # The standard Applications directory belongs to root and is admin-writable.
     # Retain strict ownership, canonical paths and signing for the actual app.
-    if path not in (Path("/Applications/KiraBridge.app"), Path("/Applications/KirOS.app")):
+    if path not in (SYSTEM_APPLICATIONS / "KiraBridge.app", SYSTEM_APPLICATIONS / "KirOS.app"):
         raise RuntimeError("Unexpected system application destination")
     parent = path.parent.lstat()
     if (
@@ -794,19 +797,20 @@ def snapshot(api, args, release, old, backup, *, desktop_only=False, local_only=
     manifest = json.loads((release / "release.json").read_text())
     if not manifest.get("native_app_required"):
         raise RuntimeError("Desktop installation requires the exact native app package")
-    app = home / "Applications/KiraBridge.app"
-    system = getattr(args, "system_applications", False)
-    if system:
-        if app_processes(app):
-            raise RuntimeError("Close the previous user-local KiraBridge before migration")
-        app = Path("/Applications/KiraBridge.app")
-        app_before = system_app_files(app)
-    else:
-        api.validate_destination(app)
-        app_before = files(app) if app.exists() else None
-    replace_peer = system and not getattr(args, "bridge_only", False)
+    # Do not silently install alongside old user-local bundles, even if inactive.
+    # The owner may archive reviewed copies; this installer never deletes them.
+    for name in ("KiraBridge.app", "KirOS.app"):
+        legacy = home / "Applications" / name
+        if legacy != SYSTEM_APPLICATIONS / name and os.path.lexists(legacy):
+            raise RuntimeError(
+                f"Legacy user-local {name} preserved; review and archive the inactive copy "
+                "before installing in /Applications"
+            )
+    app = SYSTEM_APPLICATIONS / "KiraBridge.app"
+    app_before = system_app_files(app)
+    replace_peer = not getattr(args, "bridge_only", False)
     if replace_peer:
-        peer = Path("/Applications/KirOS.app")
+        peer = SYSTEM_APPLICATIONS / "KirOS.app"
         peer_before = system_app_files(peer)
         if app_processes(peer, "KirOS"):
             raise RuntimeError("Close active KirOS before replacing its application")
@@ -1024,7 +1028,13 @@ def activate(api, args, release, active, current):
     state = active["desktop"]
     backup = Path(active["backup"])
     app = Path(state["app"])
-    if (files(app) if app.exists() else None) != state["app_before"]:
+    if app != SYSTEM_APPLICATIONS / "KiraBridge.app":
+        raise RuntimeError("Desktop application destination is not canonical")
+    for name in ("KiraBridge.app", "KirOS.app"):
+        legacy = Path.home() / "Applications" / name
+        if legacy != SYSTEM_APPLICATIONS / name and os.path.lexists(legacy):
+            raise RuntimeError("Legacy user-local app appeared; preserved")
+    if system_app_files(app) != state["app_before"]:
         raise RuntimeError("Desktop app changed during installation; preserved")
     for row in state["services"]:
         path = Path(row["path"])
@@ -1042,7 +1052,7 @@ def activate(api, args, release, active, current):
     source = staged / "native/KiraBridge.app"
     api.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(source)], capture=True)
     if "kiros_before" in state:
-        peer = Path("/Applications/KirOS.app")
+        peer = SYSTEM_APPLICATIONS / "KirOS.app"
         candidate = staged / "native/KirOS.app"
         api.run(
             ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(candidate)], capture=True
@@ -1234,7 +1244,7 @@ def restore(api, active, current=None):
                 "Tunnelbereitschaft nach Rückweg ist nicht geprüft.",
             )
     if "kiros_expected" in state:
-        peer = Path("/Applications/KirOS.app")
+        peer = SYSTEM_APPLICATIONS / "KirOS.app"
         prior = backup / "kiros.before.app"
         observed = system_app_files(peer)
         if prior.exists() or observed != state["kiros_before"]:

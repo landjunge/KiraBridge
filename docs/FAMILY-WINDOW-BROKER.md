@@ -24,10 +24,12 @@ broker and CLI resolve the same layout. An in-flight switch rechecks that its
 registration location and bytes still match. The operation lock and journal
 keep their single existing location across layout changes.
 
-`registration` prints a disabled template. It finds bundles with the matching ID
-and a local executable in `/Applications` and `~/Applications`. If both copies
-match, `--app PRODUCT=PATH` pins the exact installation. An entry that uses a
-default location with no matching installed bundle is a placeholder. Before
+`registration` prints a disabled template. The standard Family installation is
+`/Applications` only. It never silently picks an old user-local
+`~/Applications` copy, even when that copy has the matching bundle ID.
+`--app PRODUCT=PATH` is an explicit owner choice for a separately reviewed
+installation, never an installer fallback. A missing canonical installation is
+a disabled placeholder. Before
 enabling the template, verify all five bundle paths and the existing local
 policy. A missing registration returns `family_registry_missing` before native
 dispatch.
@@ -45,8 +47,8 @@ The exact v1 schema is:
     "operations": ["windows.focus", "accessibility.set", "apps.launch"]
   },
   "apps": {
-    "kirabridge": {"path": "/Users/OWNER/Applications/KiraBridge.app", "bundle_id": "de.netzwerkpunkt.kirabridge"},
-    "threaddesk": {"path": "/Users/OWNER/Applications/ThreadDesk.app", "bundle_id": "de.netzwerkpunkt.threaddesk.tauri"},
+    "kirabridge": {"path": "/Applications/KiraBridge.app", "bundle_id": "de.netzwerkpunkt.kirabridge"},
+    "threaddesk": {"path": "/Applications/ThreadDesk.app", "bundle_id": "de.netzwerkpunkt.threaddesk.tauri"},
     "4allpass": {"path": "/Applications/4AllPass.app", "bundle_id": "de.netzwerkpunkt.fourallpass"},
     "tollgate": {"path": "/Applications/TollGate.app", "bundle_id": "de.netzwerkpunkt.tollgate"},
     "agent-authority": {"path": "/Applications/Agent Authority.app", "bundle_id": "de.agentauthority.observer"}
@@ -117,6 +119,37 @@ its source commit and binary SHA-256 checked by existing NativeSystemTransport.
 A source checkout, arbitrary global UI app or generic script is not a production
 fallback. The native bundle must declare `KiraBridgeFamilyWindowProtocol = 1`.
 It enters existing `--system-operation` mode before creating the desktop UI.
+
+### Canonical macOS installation and KirOS launcher
+
+The desktop installer always targets `/Applications/KiraBridge.app` and, unless
+`--bridge-only` was explicitly selected, `/Applications/KirOS.app`.
+`--system-applications` remains a compatibility spelling, not a second mode.
+An existing direct copy in the personal Applications directory is preserved and
+blocks that migration rather than installing another visible copy. Close any
+running older copy deliberately, verify its bundle identity/source and archive
+the **reviewed inactive bundle** in private owner storage or Trash; do not
+delete it or move its data/configuration. Check other old working-directory
+copies in the same way. The installer will not search, delete, or silently
+replace arbitrary copies. Restore/failed app payloads remain in private
+transaction backups; the pinned release payload is used for native-worker
+verification, never to launch a second KirOS GUI. The console, header and
+standalone KirOS launcher use the canonical system applications.
+
+The managed global `kiros` CLI follows the verified active release. An older
+shim left in the installer chain by a later "preserved" record is only adopted
+when an exact historical managed release, its canonical/verified legacy path,
+the shim bytes, and observed filesystem generation all match. A separately
+owner-repaired launcher can be admitted only with private 0700
+`kiros-launcher-repair-*` evidence: `kiros.before` (0700), `migration.json`
+and `generation.json` (0600), matching the archived historical managed shim,
+both hashes, the exact active canonical release, current launcher path and new
+observed generation. Independent tools/symlinks, ambiguity, changed inode or
+mtime and mismatched receipts are preserved, not taken over. The installer
+backs up the proven existing shim privately, rechecks before replacement,
+records its new generation and on rollback restores the **previous active
+canonical release** (not an older obsolete shim). Exact referenced runtime
+directories are retained while a preserved shim still points to them.
 
 ## Identity, geometry and ordering
 

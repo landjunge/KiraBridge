@@ -31,6 +31,7 @@ import uuid
 from pathlib import Path
 
 LABEL = "com.kirabridge.bridge"
+SYSTEM_APPLICATIONS = Path("/Applications")
 PYTHON_SERVICE_OVERRIDES = frozenset(
     {"PYTHONPATH", "PYTHONHOME", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"}
 )
@@ -3795,6 +3796,179 @@ def recorded_kiros_launcher(path, release, record):
     return None
 
 
+def _private_kiros_record(path):
+    raw, _ = _family_registry_bytes(path)
+
+    def unique_pairs(pairs):
+        value = {}
+        for key, item in pairs:
+            if key in value:
+                raise ValueError("Duplicate KirOS migration evidence")
+            value[key] = item
+        return value
+
+    return json.loads(raw, object_pairs_hook=unique_pairs)
+
+
+def _managed_kiros_release(args, record):
+    """Prove a historical manifest within the canonical managed release tree."""
+    try:
+        version, commit, pin = record["version"], record["commit"], record["kiros"]
+        if (
+            not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?", version)
+            or not re.fullmatch(r"[a-f0-9]{40}", commit)
+            or not re.fullmatch(r"[a-f0-9]{40}", pin)
+        ):
+            return None
+        recorded = Path(record["release"])
+        target = args.prefix / "releases" / f"{version}-{commit[:12]}"
+        if recorded != target and legacy_runtime_path(args, str(recorded)) != str(target):
+            return None
+        if not target.is_dir() or target.resolve(strict=True) != target:
+            return None
+        validate_destination(target, private=True)
+        manifest = _private_kiros_record(target / "release.json")
+        if any(manifest.get(key) != record[key] for key in ("version", "commit", "kiros")):
+            return None
+        executable = python(recorded).parent / "kiros"
+        expected = python(target).parent / "kiros"
+        if executable != expected and legacy_runtime_path(args, str(executable)) != str(expected):
+            return None
+        if expected.is_symlink() or not expected.is_file() or not os.access(expected, os.X_OK):
+            return None
+        validate_destination(expected)
+        return recorded, target
+    except (OSError, RuntimeError, TypeError, ValueError, KeyError):
+        return None
+
+
+def _recorded_kiros_release_spelling(args, record):
+    """Allow a canonicalized shim spelling only for the exact recorded release."""
+    recorded = Path(record["release"])
+    override = record.get("kiros_launcher_release")
+    if override is None or override == str(recorded):
+        return recorded
+    if args is None:
+        return None
+    verified = _managed_kiros_release(args, record)
+    return verified[1] if verified and override == str(verified[1]) else None
+
+
+def _kiros_historical_records(args, path, old):
+    """Bound the walk to genuine generation-recorded managed ancestors."""
+    seen = set()
+    for _ in range(64):
+        if not isinstance(old, dict) or id(old) in seen:
+            return
+        seen.add(id(old))
+        proof = old.get("kiros_write")
+        if (
+            old.get("kiros_launcher") == str(path)
+            and "had_kiros" in old
+            and old.get("had_kiros") not in {"preserved", "unsupported"}
+            and isinstance(proof, dict)
+            and isinstance(proof.get("observed"), list)
+            and len(proof["observed"]) == 3
+            and all(type(value) is int and value >= 0 for value in proof["observed"])
+            and proof.get("planned") == proof["observed"]
+        ):
+            candidate = _managed_kiros_release(args, old)
+            if candidate is not None:
+                spelling = _recorded_kiros_release_spelling(args, old)
+                if spelling is not None:
+                    yield old, spelling
+        old = old.get("previous")
+
+
+def historical_kiros_ownership(args, path, old):
+    """Adopt only the exact old generation or an explicit private owner repair receipt.
+
+    Byte-equal copies alone do not prove ownership. The latter case additionally
+    ties the archived prior shim to generation-recorded installer ancestry and
+    the current shim to the owner's recorded *new* filesystem generation.
+    """
+    if not isinstance(old, dict):
+        return None
+    active_release = _managed_kiros_release(args, old)
+    # The current active release must already have the canonical spelling.
+    # An old shim may use the proven compatibility alias, not the rollback target.
+    if active_release is None or active_release[0] != active_release[1]:
+        return None
+    records = list(_kiros_historical_records(args, path, old))
+    for record, prior in records:
+        identity = recorded_kiros_launcher(path, prior, record["kiros_write"])
+        if identity:
+            return prior, identity, {"kind": "historical-lineage", "source": str(prior)}
+
+    # Verified explicit owner handoff: the active release has been repaired,
+    # but current.json deliberately has not yet been changed.
+    target = active_release[1]
+    current = kiros_launcher_identity(path, target)
+    if not current:
+        return None
+    current_sha = hashlib.sha256(kiros_launcher_text(target).encode()).hexdigest()
+    backups = args.prefix / "backups"
+    if not backups.is_dir() or backups.is_symlink():
+        return None
+    for folder in sorted(backups.glob("kiros-launcher-repair-*"), reverse=True)[:64]:
+        try:
+            validate_destination(folder, private=True)
+            if (
+                folder.resolve(strict=True) != folder
+                or not folder.is_dir()
+                or stat.S_IMODE(folder.stat().st_mode) != 0o700
+            ):
+                continue
+            migration = _private_kiros_record(folder / "migration.json")
+            generation = _private_kiros_record(folder / "generation.json")
+            if (
+                set(migration)
+                != {
+                    "source",
+                    "target_release",
+                    "before_sha256",
+                    "after_sha256",
+                    "current_record_untouched",
+                }
+                or set(generation)
+                != {
+                    "after_generation",
+                    "after_sha256",
+                    "target_release",
+                    "launcher",
+                }
+                or migration["current_record_untouched"] is not True
+                or migration["target_release"] != str(target)
+                or generation["target_release"] != str(target)
+                or migration["after_sha256"] != current_sha
+                or generation["after_sha256"] != current_sha
+                or generation["launcher"] != str(path)
+                or generation["after_generation"] != current[0]
+                or any(type(value) is not int for value in generation["after_generation"])
+            ):
+                continue
+            for record, prior in records:
+                number = record["version"].removeprefix("0.8.0rc")
+                if (
+                    migration["source"] == f"RC{number} historical exact managed launcher"
+                    and migration["before_sha256"]
+                    == hashlib.sha256(kiros_launcher_text(prior).encode()).hexdigest()
+                    and kiros_launcher_identity(folder / "kiros.before", prior)
+                ):
+                    return (
+                        target,
+                        current,
+                        {
+                            "kind": "owner-repair",
+                            "source": str(prior),
+                            "receipt": str(folder),
+                        },
+                    )
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError):
+            continue
+    return None
+
+
 def publish_kiros_launcher(path, release, record, persist, *, replace_guard=None):
     def plan(info):
         record["planned"] = kiros_generation(info)
@@ -3851,11 +4025,13 @@ def restore_kiros_backup(path, release, previous, backup, owned):
         return
 
 
-def restore_kiros_launcher(active, backup, persist):
+def restore_kiros_launcher(active, backup, persist, *, args=None):
     path, previous = Path(active["kiros_launcher"]), active.get("had_kiros")
     if previous in {"preserved", "unsupported"}:
         return
-    release = Path(active["release"])
+    release = _recorded_kiros_release_spelling(args, active)
+    if release is None:
+        raise RuntimeError("Managed KirOS release spelling cannot be confirmed; recovery preserved")
     if "kiros_write" not in active:
         # Old installer journals had no generation. Preserve their recorded recovery.
         present = os.path.lexists(path)
@@ -3872,6 +4048,19 @@ def restore_kiros_launcher(active, backup, persist):
 
         earlier = active["previous"]
         earlier_release = Path(earlier["release"])
+        adopted = active.get("kiros_migration") or active.get("kiros_lineage_adopted")
+        if adopted:
+            if not earlier.get("kiros"):
+                # The earlier release has no CLI: remove only our confirmed shim.
+                if owned:
+                    restore_kiros_backup(path, release, None, backup, owned)
+                return
+            verified = _managed_kiros_release(args, earlier) if args is not None else None
+            if verified is None:
+                raise RuntimeError(
+                    "Previous managed KirOS release cannot be confirmed; recovery preserved"
+                )
+            earlier_release = verified[1]
         recovery = active.setdefault("kiros_restore", {"planned": None, "observed": None})
         # A retry may find the previous shim already published by this rollback.
         if not recorded_kiros_launcher(path, earlier_release, recovery):
@@ -3881,6 +4070,14 @@ def restore_kiros_launcher(active, backup, persist):
                 return
         recovery["observed"] = recovery["planned"]
         earlier["kiros_write"] = dict(recovery)
+        if adopted:
+            # Keep canonical ownership on subsequent rollback steps as well,
+            # without changing the historical release/service path itself.
+            earlier["kiros_launcher"] = str(path)
+            earlier["kiros_launcher_release"] = str(earlier_release)
+            earlier["kiros_lineage_adopted"] = True
+            if earlier.get("had_kiros") in {"preserved", "unsupported"}:
+                earlier["had_kiros"] = "managed"
         persist()
     elif owned:
         restore_kiros_backup(path, release, previous, backup, owned)
@@ -4100,7 +4297,15 @@ def activate(args, release):
         if local_desktop
         else preflight_localdata_bridge_environment(args)
     )
-    if old and old["release"] == str(release) and not getattr(args, "desktop", False):
+    same_release = old and old["release"] == str(release)
+    repair_needed = (
+        same_release
+        and manifest.get("kiros")
+        and not getattr(args, "bridge_only", False)
+        and old.get("had_kiros") == "preserved"
+        and historical_kiros_ownership(args, args.launcher.with_name("kiros"), old)
+    )
+    if same_release and not getattr(args, "desktop", False) and not repair_needed:
         if args.service != "none":
             if not loaded(args):
                 start_service(args)
@@ -4124,6 +4329,7 @@ def activate(args, release):
     had_kiros = None
     prior_kiros_release = None
     prior_kiros_identity = None
+    kiros_migration = None
     if kiros_path and os.path.lexists(kiros_path):
         had_kiros = "preserved"
         if (
@@ -4133,8 +4339,10 @@ def activate(args, release):
             and "had_kiros" in old
             and old["had_kiros"] not in {"preserved", "unsupported"}
         ):
-            prior_kiros_release = Path(old["release"])
-            if "kiros_write" in old:
+            prior_kiros_release = _recorded_kiros_release_spelling(args, old)
+            if prior_kiros_release is None:
+                prior_kiros_identity = None
+            elif "kiros_write" in old:
                 record = old["kiros_write"]
                 if record.get("observed") is not None:
                     prior_kiros_identity = recorded_kiros_launcher(
@@ -4143,6 +4351,20 @@ def activate(args, release):
             else:
                 prior_kiros_identity = kiros_launcher_identity(kiros_path, prior_kiros_release)
             if prior_kiros_identity is not None:
+                had_kiros = "managed"
+        if had_kiros == "preserved":
+            proven = historical_kiros_ownership(args, kiros_path, old)
+            if proven is not None:
+                prior_kiros_release, prior_kiros_identity, kiros_migration = proven
+                # Preserve the exact prior shim privately before touching the global path.
+                require_kiros_launcher(kiros_path, prior_kiros_release, prior_kiros_identity)
+                atomic(
+                    backup / "kiros.before",
+                    kiros_launcher_text(prior_kiros_release),
+                    0o700,
+                    exact_mode=True,
+                    no_replace=True,
+                )
                 had_kiros = "managed"
     had_plist = (
         snapshot_file(args.plist, backup, "service.before.plist")
@@ -4195,7 +4417,11 @@ def activate(args, release):
         if threaddesk_plan is None and (
             not kiros_path
             or had_kiros == "preserved"
-            or (had_kiros == "managed" and isinstance(old.get("kiros_write"), dict))
+            or (
+                had_kiros == "managed"
+                and not kiros_migration
+                and isinstance(old.get("kiros_write"), dict)
+            )
         ):
             previous_health = running_release_health(args, release, manifest["version"])
     desktop_only = previous_health is not None
@@ -4245,6 +4471,12 @@ def activate(args, release):
         **({"preserve_aux_services": True} if preserve_aux else {}),
         **({"desktop_local_only": True} if local_desktop else {}),
         **({"threaddesk_config": threaddesk_plan} if threaddesk_plan else {}),
+        **({"kiros_migration": kiros_migration} if kiros_migration else {}),
+        **(
+            {"kiros_lineage_adopted": True}
+            if had_kiros == "managed" and old and old.get("kiros_lineage_adopted")
+            else {}
+        ),
         **(
             {
                 "kiros_launcher": str(kiros_path),
@@ -4252,7 +4484,7 @@ def activate(args, release):
                 # Desktop-only keeps the recorded, still verified kiros launcher.
                 "kiros_write": (
                     dict(old["kiros_write"])
-                    if desktop_only and had_kiros == "managed"
+                    if desktop_only and had_kiros == "managed" and not kiros_migration
                     else {"planned": None, "observed": None}
                 ),
             }
@@ -4318,6 +4550,10 @@ def activate(args, release):
                         require_kiros_launcher(
                             kiros_path, prior_kiros_release, prior_kiros_identity
                         )
+                        if kiros_migration and historical_kiros_ownership(
+                            args, kiros_path, old
+                        ) != (prior_kiros_release, prior_kiros_identity, kiros_migration):
+                            raise FileExistsError(kiros_path)
 
                     def persist_kiros():
                         jwrite(current, before)
@@ -4575,7 +4811,28 @@ def prune_install_history(args, current_record):
             reverse=True,
         )
         desktop_helpers = None
+        kiros_shim = args.launcher.with_name("kiros")
         for path in found:
+            # Even a preserved shim must not have its exact referenced runtime
+            # pruned. Ownership/adoption still requires the separate generation proof.
+            if kiros_launcher_identity(kiros_shim, path):
+                protected.add(path)
+            if sys.platform == "darwin":
+                try:
+                    relative = path.relative_to(Path.home() / "KiraBridge/LocalData/runtime")
+                    alias = Path.home() / ".local/share/kirabridge" / relative
+                    if legacy_runtime_path(args, str(alias)) == str(
+                        path
+                    ) and kiros_launcher_identity(kiros_shim, alias):
+                        protected.add(path)
+                except (OSError, ValueError):
+                    pass
+            if kiros_shim.is_symlink():
+                try:
+                    if kiros_shim.resolve(strict=True).is_relative_to(path):
+                        protected.add(path)
+                except (OSError, RuntimeError):
+                    pass
             kirOS_app = path / "native/KirOS.app"
             if not kirOS_app.exists() and not kirOS_app.is_symlink():
                 continue
@@ -4613,6 +4870,12 @@ def rollback(args, *, _compensating=False):
     if not current.exists():
         raise RuntimeError("No activated version/recovery record")
     active = json.loads(current.read_text())
+    if (
+        sys.platform == "darwin"
+        and active.get("desktop")
+        and (active["desktop"].get("app") != str(SYSTEM_APPLICATIONS / "KiraBridge.app"))
+    ):
+        raise RuntimeError("Legacy user-local app rollback requires explicit canonical migration")
     core_already_restored = active.get("rollback_core_restored", False)
     for key in ("config", "launcher", "plist", "service"):
         if key == "config" and config_argument_matches(args, active[key]):
@@ -4642,11 +4905,7 @@ def rollback(args, *, _compensating=False):
             previous.get("release") != active["release"]
             or previous.get("commit") != active["commit"]
             or active.get("preserve_aux_services") is not True
-            or desktop.get("app")
-            not in {
-                str(Path.home() / "Applications/KiraBridge.app"),
-                "/Applications/KiraBridge.app",
-            }
+            or desktop.get("app") != str(SYSTEM_APPLICATIONS / "KiraBridge.app")
             or [(row["name"], row["label"], row["path"]) for row in services]
             != [("approvals", approval_label, str(approval_path))]
             or active.get("aux_services")
@@ -4687,7 +4946,7 @@ def rollback(args, *, _compensating=False):
                     jwrite(current, active)
                     jwrite(backup / "transaction.json", active)
 
-                restore_kiros_launcher(active, backup, persist_kiros)
+                restore_kiros_launcher(active, backup, persist_kiros, args=args)
             for path, flag, name in [
                 (args.launcher, "had_wrapper", "launcher.before"),
                 (args.plist, "had_plist", "service.before.plist"),
@@ -4952,7 +5211,7 @@ def _main():
     parser.add_argument(
         "--system-applications",
         action="store_true",
-        help="Install both desktop apps under /Applications",
+        help="Compatibility flag: every desktop installation now uses /Applications",
     )
     parser.add_argument(
         "--bridge-only",
@@ -4960,10 +5219,12 @@ def _main():
         help="Install KiraBridge without replacing the KirOS app or global launcher",
     )
     args = parser.parse_args()
-    if args.bridge_only and not args.system_applications:
-        parser.error("--bridge-only requires --system-applications")
+    if args.bridge_only and not args.desktop:
+        parser.error("--bridge-only requires --desktop")
     if args.system_applications and not args.desktop:
         parser.error("--system-applications requires --desktop")
+    if args.desktop:
+        args.system_applications = True
     ERROR_LANGUAGE = args.language
     if args.linux_kiros is not None or args.linux_uv is not None:
         if (

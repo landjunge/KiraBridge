@@ -61,14 +61,26 @@ def _sign(bundle):
     )
 
 
+def _staged_destination(destination):
+    path = Path(destination).absolute()
+    roots = (Path("/Applications"), Path.home() / "Applications")
+    if any(path.resolve().is_relative_to(root.resolve()) for root in roots):
+        raise RuntimeError("Stage outside Applications; only the installer publishes an app")
+    return path
+
+
 def build(destination=None, *, kiros_destination=None):
     if sys.platform != "darwin":
         raise RuntimeError("The native companion is for macOS; other systems use the browser")
     root = Path(__file__).resolve().parents[1]
-    bundle = Path(destination) if destination else Path.home() / "Applications/KiraBridge.app"
+    if destination is None:
+        raise RuntimeError(
+            "Use an explicit private staging destination; install only via the installer"
+        )
+    bundle = _staged_destination(destination)
     if bundle.is_symlink() or bundle.exists():
         raise RuntimeError("Use a new app destination; existing installations are preserved")
-    kiros = Path(kiros_destination) if kiros_destination else None
+    kiros = _staged_destination(kiros_destination) if kiros_destination else None
     if kiros is not None and (
         kiros.is_symlink()
         or kiros.exists()
@@ -453,7 +465,7 @@ def _build_linked_tauri(destination, executable, source_commit, unsigned_sha256,
     if sys.platform != "darwin":
         raise RuntimeError("The linked Tauri host is for macOS")
     root = Path(__file__).resolve().parents[1]
-    bundle = Path(destination).absolute()
+    bundle = _staged_destination(destination)
     parent = bundle.parent
     if bundle.name != "KiraBridge.app" or bundle.is_symlink() or bundle.exists():
         raise RuntimeError("Use a new destination named KiraBridge.app")

@@ -50,7 +50,7 @@ def test_foreign_companion_is_preserved_before_service_access(desktop, monkeypat
     release.mkdir()
     (release / "release.json").write_text(json.dumps({"native_app_required": True}))
     api = SimpleNamespace(LABEL="com.kirabridge.bridge", validate_destination=lambda p: None)
-    with pytest.raises(RuntimeError, match="differs from recorded"):
+    with pytest.raises(RuntimeError, match="Legacy user-local"):
         desktop.snapshot(api, SimpleNamespace(service="launchd"), release, {}, tmp_path)
     assert (app / "operator.txt").read_text() == "unrelated app data"
 
@@ -78,10 +78,15 @@ def test_rollback_does_not_overwrite_later_operator_service_changes(desktop, tmp
     assert plistlib.loads(plist.read_bytes())["operator"] == "changed after installation"
 
 
-def test_activation_detects_concurrent_plist_change_before_any_mutation(desktop, tmp_path):
+def test_activation_detects_concurrent_plist_change_before_any_mutation(
+    desktop, monkeypatch, tmp_path
+):
     plist = tmp_path / "approvals.plist"
     plist.write_text("changed")
-    app = tmp_path / "absent.app"
+    monkeypatch.setattr(desktop, "SYSTEM_APPLICATIONS", tmp_path / "SystemApplications")
+    monkeypatch.setattr(desktop.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(desktop, "system_app_files", lambda path: None)
+    app = desktop.SYSTEM_APPLICATIONS / "KiraBridge.app"
     active = {
         "backup": str(tmp_path),
         "desktop": {
@@ -538,6 +543,12 @@ def services(desktop, monkeypatch, tmp_path):
     installer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(installer)
     monkeypatch.setattr(desktop.Path, "home", lambda: tmp_path)
+    canonical = tmp_path / "SystemApplications"
+    monkeypatch.setattr(desktop, "SYSTEM_APPLICATIONS", canonical)
+    monkeypatch.setattr(installer, "SYSTEM_APPLICATIONS", canonical)
+    monkeypatch.setattr(
+        desktop, "system_app_files", lambda path: desktop.files(path) if path.exists() else None
+    )
     config = tmp_path / "config.toml"
     agents = tmp_path / "Library/LaunchAgents"
     agents.mkdir(parents=True)
@@ -549,7 +560,7 @@ def services(desktop, monkeypatch, tmp_path):
     monkeypatch.setattr(desktop, "start", lambda api, path: log.append(("start", path.name)))
     monkeypatch.setattr(desktop, "service_disabled", lambda label: False)
     monkeypatch.setattr(desktop, "_approval_listener_generation", lambda *a: (41, "fixture"))
-    monkeypatch.setattr(desktop, "app_processes", lambda app: [])
+    monkeypatch.setattr(desktop, "app_processes", lambda app, executable="KiraBridge": [])
     monkeypatch.setattr(desktop, "start_app", lambda api, app: [])
 
     def release(name):
@@ -567,14 +578,14 @@ def services(desktop, monkeypatch, tmp_path):
         backup = tmp_path / "backups" / target.name
         backup.mkdir(parents=True)
         if old:
-            app = tmp_path / "Applications/KiraBridge.app"
+            app = canonical / "KiraBridge.app"
             recorded = {"native/KiraBridge.app/" + k: v for k, v in desktop.files(app).items()}
         state = desktop.snapshot(
             api, args, target, {"release": str(old), "files": recorded} if old else None, backup
         )
         return {"backup": str(backup), "desktop": state}
 
-    args = SimpleNamespace(service="launchd", config=config)
+    args = SimpleNamespace(service="launchd", config=config, bridge_only=True)
     args.prefix = tmp_path / "install"
     api = SimpleNamespace(
         **{
@@ -1596,7 +1607,7 @@ def test_same_release_desktop_rollback_keeps_compatible_console_and_restores_gui
     target, path, backup = _legacy_console_definition(desktop, services, case)
     original = path.read_bytes()
     path.chmod(0o644)
-    app = case.home / "Applications/KiraBridge.app"
+    app = desktop.SYSTEM_APPLICATIONS / "KiraBridge.app"
     app.mkdir(parents=True)
     (app / "binary").write_bytes(b"old gui")
     case.old["files"] = {"native/KiraBridge.app/binary": services.api.sha(app / "binary")}
@@ -1740,6 +1751,7 @@ def test_bridge_only_keeps_standalone_kiros(desktop, services, monkeypatch, tmp_
     checked = []
     services.args.system_applications = True
     services.args.bridge_only = True
+    monkeypatch.setattr(desktop, "SYSTEM_APPLICATIONS", Path("/Applications"))
     monkeypatch.setattr(desktop, "system_app_files", lambda path: checked.append(path))
     target = services.release("private-target")
     state = services.transaction(target)["desktop"]
@@ -1755,3 +1767,21 @@ def test_tunnel_preflight_requires_exact_existing_config(desktop, services):
     assert desktop._existing_tunnel_config(api, args, str(directory)) == args.config
     with pytest.raises(RuntimeError, match="service differs"):
         desktop._existing_tunnel_config(api, args, str(directory.parent / "other"))
+
+
+def test_default_desktop_target_is_canonical_and_no_legacy_written(desktop, services):
+    release = services.release("canonical-default")
+    state = services.transaction(release)["desktop"]
+    assert state["app"] == str(desktop.SYSTEM_APPLICATIONS / "KiraBridge.app")
+    assert not (Path.home() / "Applications").exists()
+
+
+def test_inactive_legacy_kiros_copy_blocks_without_deletion(desktop, services):
+    legacy = Path.home() / "Applications/KirOS.app"
+    legacy.mkdir(parents=True)
+    (legacy / "sample").write_bytes(b"untouched")
+    release = services.release("legacy-copy")
+    with pytest.raises(RuntimeError, match="Legacy user-local KirOS"):
+        services.transaction(release)
+    assert (legacy / "sample").read_bytes() == b"untouched"
+    assert services.log == []

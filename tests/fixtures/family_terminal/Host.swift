@@ -22,15 +22,21 @@ let activeResolver = FamilyInstalledKirOS.forActiveRelease(home: home)
 precondition(activeResolver?.resolve() != nil && activeResolver?.resolve() == resolver.resolve())
 let release = URL(fileURLWithPath: args[6]).deletingLastPathComponent()
 let kirosBundle = release.appendingPathComponent("native/KirOS.app")
-let standaloneBundle = activeResolver?.standaloneAppBundle()
-precondition(standaloneBundle?.standardizedFileURL.path == kirosBundle.standardizedFileURL.path,
-             "standalone=\(standaloneBundle?.path ?? "nil") expected=\(kirosBundle.path)")
-let kirosInfo = kirosBundle.appendingPathComponent("Contents/Info.plist")
+let systemRoot = home.appendingPathComponent("SyntheticSystemApplications")
+precondition(activeResolver?.standaloneAppBundle(applicationRoot: systemRoot) == nil,
+             "A missing installed app must not launch the private release payload")
+try FileManager.default.createDirectory(at: systemRoot, withIntermediateDirectories: true)
+let installedKirOS = systemRoot.appendingPathComponent("KirOS.app")
+try FileManager.default.copyItem(at: kirosBundle, to: installedKirOS)
+let standaloneBundle = activeResolver?.standaloneAppBundle(applicationRoot: systemRoot)
+precondition(standaloneBundle?.standardizedFileURL.path == installedKirOS.standardizedFileURL.path,
+             "standalone=\(standaloneBundle?.path ?? "nil") expected=\(installedKirOS.path)")
+let kirosInfo = installedKirOS.appendingPathComponent("Contents/Info.plist")
 let originalKirosInfo = try Data(contentsOf: kirosInfo)
 try Data("tampered KirOS plist".utf8).write(to: kirosInfo)
-precondition(activeResolver?.standaloneAppBundle() == nil)
+precondition(activeResolver?.standaloneAppBundle(applicationRoot: systemRoot) == nil)
 try originalKirosInfo.write(to: kirosInfo)
-precondition(activeResolver?.standaloneAppBundle()?.standardizedFileURL.path == kirosBundle.standardizedFileURL.path)
+precondition(activeResolver?.standaloneAppBundle(applicationRoot: systemRoot)?.standardizedFileURL.path == installedKirOS.standardizedFileURL.path)
 let valid = try Data(contentsOf: launcher)
 var created = 0
 var terminal: FamilyTerminal!

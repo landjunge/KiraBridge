@@ -163,7 +163,7 @@ struct FamilyKirOSLaunchAuthority {
                       executable: executable, executableHash: installed.kiros_launcher_sha256)
     }
 
-    func standaloneAppBundle() -> URL? {
+    func standaloneAppBundle(applicationRoot: URL = URL(fileURLWithPath: "/Applications")) -> URL? {
         guard resolve() != nil else { return nil }
         guard let prefix = Self.installPrefix(home) else { return nil }
         guard let active: Activation = receipt(prefix.appendingPathComponent("current.json")),
@@ -182,10 +182,9 @@ struct FamilyKirOSLaunchAuthority {
         let activeFiles = active.files.filter { $0.key.hasPrefix(memberPrefix) }
         guard !installedFiles.isEmpty, installedFiles == activeFiles,
               let modes = installed.file_modes else { return nil }
-        let system = URL(fileURLWithPath: "/Applications/KirOS.app")
-        let useSystem = home.path == FileManager.default.homeDirectoryForCurrentUser.path &&
-            FileManager.default.fileExists(atPath: system.path)
-        let bundle = useSystem ? system : release.appendingPathComponent(descriptor.path)
+        // The release's private native payload is verification evidence, not a GUI
+        // installation. A missing canonical application must never open the staged copy.
+        let bundle = applicationRoot.appendingPathComponent("KirOS.app")
         guard safeDirectory(bundle),
               let enumerator = FileManager.default.enumerator(
                 at: bundle, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]

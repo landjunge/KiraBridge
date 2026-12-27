@@ -25,8 +25,8 @@ The linked binary can be inspected without launching it. An interactive run
 needs an eligible packaged bundle and the installed approvals launcher. This target shares
 the registered bundle ID, the default persistent WebKit store and the original
 preferences with AppKit. Before initializing Wry the app checks its installed
-bundle identity, source and protocol metadata, and the original user
-`Applications/KiraBridge.app` path. Exercise the full login and pane lifecycle in a private
+bundle identity, source and protocol metadata, and the canonical
+`/Applications/KiraBridge.app` path. Exercise the full login and pane lifecycle in a private
 macOS account or VM before using the registered profile. The configured
 minimum and the Mach-O deployment target do not replace a runtime check on
 macOS 12, including the upstream WebKit fullscreen fallback on 12.0–12.2.

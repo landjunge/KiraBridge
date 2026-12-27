@@ -482,3 +482,19 @@ def test_tauri_release_candidate_rejects_a_different_linked_commit(tmp_path, bui
     with pytest.raises(RuntimeError, match="exact release commit"):
         builder.build_tauri_release_candidate(bundle, tmp_path / "linked", "b" * 40, "c" * 64)
     assert not bundle.exists()
+
+
+def test_builder_requires_explicit_staging_destination(builder, monkeypatch, tmp_path):
+    monkeypatch.setattr(builder.Path, "home", lambda: tmp_path)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("A visible app destination must never reach build tools")
+
+    monkeypatch.setattr(builder.subprocess, "check_output", unexpected)
+    monkeypatch.setattr(builder.subprocess, "run", unexpected)
+    with pytest.raises(RuntimeError, match="explicit private staging"):
+        builder.build()
+    for path in (tmp_path / "Applications/KiraBridge.app", Path("/Applications/KiraBridge.app")):
+        with pytest.raises(RuntimeError, match="only the installer"):
+            builder.build(path)
+    assert not (tmp_path / "Applications").exists()

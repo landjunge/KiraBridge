@@ -744,3 +744,173 @@ def test_linux_refuses_mixed_package_before_install(installer, tmp_path, monkeyp
         installer.prepare(args)
     assert not any(a[1:3] == ["pip", "install"] for a in calls)
     assert not (args.release_root / "release.json").exists()
+
+
+def _canonical_kiros_history(installer, monkeypatch):
+    home = Path.home()
+    runtime = home / "KiraBridge/LocalData/runtime"
+    runtime.mkdir(parents=True, mode=0o700)
+    alias = home / ".local/share/kirabridge"
+    alias.parent.mkdir(parents=True)
+    alias.symlink_to(runtime)
+    prefix = runtime / "install"
+    (prefix / "releases").mkdir(parents=True, mode=0o700)
+    prefix.chmod(0o700)
+    (prefix / "backups").mkdir(mode=0o700)
+    launcher = home / ".local/bin/kirabridge"
+    launcher.parent.mkdir(parents=True)
+    path = launcher.with_name("kiros")
+    args = SimpleNamespace(prefix=prefix, launcher=launcher)
+    monkeypatch.setattr(installer, "sys", SimpleNamespace(platform="darwin"))
+
+    def release(number, commit):
+        version = f"0.8.0rc{number}"
+        location = prefix / "releases" / f"{version}-{commit[:12]}"
+        (location / "source/.venv/bin").mkdir(parents=True)
+        location.chmod(0o700)
+        (location / "source/.venv/bin/python").write_text("")
+        tool = location / "source/.venv/bin/kiros"
+        tool.write_text("#!/bin/sh\nexit 0\n")
+        tool.chmod(0o700)
+        manifest = {"version": version, "commit": commit, "kiros": PIN}
+        (location / "release.json").write_text(json.dumps(manifest))
+        (location / "release.json").chmod(0o600)
+        return location, manifest
+
+    old, old_manifest = release(84, "a" * 40)
+    old_alias = alias / old.relative_to(runtime)
+    path.write_text(installer.kiros_launcher_text(old_alias))
+    path.chmod(0o700)
+    generation = installer.kiros_generation(path.stat())
+    prior = {
+        **old_manifest,
+        "release": str(old_alias),
+        "kiros_launcher": str(path),
+        "had_kiros": "managed",
+        "kiros_write": {"planned": generation, "observed": generation},
+    }
+    active, active_manifest = release(102, "b" * 40)
+    current = {
+        **active_manifest,
+        "release": str(active),
+        "kiros_launcher": str(path),
+        "had_kiros": "preserved",
+        "previous": prior,
+        "kiros_write": {"planned": None, "observed": None},
+    }
+    return args, path, old_alias, active, current, release
+
+
+def test_historical_alias_is_generation_bound(installer, monkeypatch):
+    args, path, old_alias, _, current, _ = _canonical_kiros_history(installer, monkeypatch)
+    proof = installer.historical_kiros_ownership(args, path, current)
+    assert proof[0] == old_alias and proof[2]["kind"] == "historical-lineage"
+    # Matching bytes at a new inode are not a managed generation.
+    before = path.read_bytes()
+    installer.atomic(path, before, 0o700, exact_mode=True)
+    assert installer.historical_kiros_ownership(args, path, current) is None
+
+
+def _owner_kiros_repair(installer, monkeypatch):
+    args, path, old_alias, active, current, release = _canonical_kiros_history(
+        installer, monkeypatch
+    )
+    receipt = args.prefix / "backups/kiros-launcher-repair-fixture"
+    receipt.mkdir(mode=0o700)
+    original = path.read_bytes()
+    archived = receipt / "kiros.before"
+    archived.write_bytes(original)
+    archived.chmod(0o700)
+    installer.atomic(path, installer.kiros_launcher_text(active), 0o700, exact_mode=True)
+    sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    for name, value in {
+        "migration.json": {
+            "source": "RC84 historical exact managed launcher",
+            "target_release": str(active),
+            "before_sha256": hashlib.sha256(original).hexdigest(),
+            "after_sha256": sha,
+            "current_record_untouched": True,
+        },
+        "generation.json": {
+            "after_generation": installer.kiros_generation(path.stat()),
+            "after_sha256": sha,
+            "target_release": str(active),
+            "launcher": str(path),
+        },
+    }.items():
+        installer.jwrite(receipt / name, value)
+    return args, path, old_alias, active, current, release, receipt
+
+
+def test_explicit_repair_receipt_adopts_only_the_current_generation(installer, monkeypatch):
+    args, path, old_alias, active, current, _, receipt = _owner_kiros_repair(installer, monkeypatch)
+    proof = installer.historical_kiros_ownership(args, path, current)
+    assert proof[0] == active
+    assert proof[2] == {
+        "kind": "owner-repair",
+        "source": str(old_alias),
+        "receipt": str(receipt),
+    }
+    installer.atomic(path, path.read_bytes(), 0o700, exact_mode=True)
+    assert installer.historical_kiros_ownership(args, path, current) is None
+
+
+@pytest.mark.parametrize("fault", ["archive", "receipt", "generation", "lineage", "permissions"])
+def test_owner_repair_without_complete_proof_is_preserved(installer, monkeypatch, fault):
+    args, path, _, _, current, _, receipt = _owner_kiros_repair(installer, monkeypatch)
+    if fault == "archive":
+        (receipt / "kiros.before").write_text("different")
+    elif fault == "receipt":
+        data = json.loads((receipt / "migration.json").read_text())
+        data["current_record_untouched"] = False
+        installer.jwrite(receipt / "migration.json", data)
+    elif fault == "generation":
+        data = json.loads((receipt / "generation.json").read_text())
+        data["after_generation"] = [0, 0, 0]
+        installer.jwrite(receipt / "generation.json", data)
+    elif fault == "lineage":
+        current["previous"]["kiros_write"]["observed"] = None
+    else:
+        (receipt / "generation.json").chmod(0o644)
+    original = path.read_bytes()
+    assert installer.historical_kiros_ownership(args, path, current) is None
+    assert path.read_bytes() == original
+
+
+def test_legacy_alias_must_resolve_to_managed_runtime(installer, monkeypatch):
+    args, path, _, _, current, _ = _canonical_kiros_history(installer, monkeypatch)
+    alias = Path.home() / ".local/share/kirabridge"
+    alias.unlink()
+    alias.symlink_to(Path.home())
+    assert installer.historical_kiros_ownership(args, path, current) is None
+
+
+def test_rollback_of_adopted_managed_shim_targets_previous_active_release(installer, monkeypatch):
+    args, path, _, active, current, release = _canonical_kiros_history(installer, monkeypatch)
+    proof = installer.historical_kiros_ownership(args, path, current)
+    new, _ = release(103, "c" * 40)
+    transaction = {
+        "release": str(new),
+        "previous": current,
+        "kiros_launcher": str(path),
+        "kiros_write": {"planned": None, "observed": None},
+        "had_kiros": "managed",
+        "kiros_migration": proof[2],
+    }
+    assert installer.publish_kiros_launcher(
+        path,
+        new,
+        transaction["kiros_write"],
+        lambda: None,
+        replace_guard=lambda: installer.require_kiros_launcher(path, proof[0], proof[1]),
+    )
+    installer.restore_kiros_launcher(transaction, args.prefix / "backups", lambda: None, args=args)
+    assert path.read_text() == installer.kiros_launcher_text(active)
+    assert current["had_kiros"] == "managed"
+    assert current["kiros_write"]["observed"] == installer.kiros_generation(path.stat())
+    installer.restore_kiros_launcher(current, args.prefix / "backups", lambda: None, args=args)
+    previous = current["previous"]
+    canonical_old = Path(previous["release"]).resolve()
+    assert path.read_text() == installer.kiros_launcher_text(canonical_old)
+    assert previous["kiros_launcher_release"] == str(canonical_old)
+    assert previous["kiros_lineage_adopted"] is True

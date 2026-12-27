@@ -376,7 +376,7 @@ class NativeSystemTransport:
             or not 0 < timeout <= 30
         ):
             raise ValueError("Native timeout must be finite and at most 30 seconds")
-        self.app_path = Path(app_path or Path.home() / "Applications/KiraBridge.app")
+        self.app_path = Path(app_path or "/Applications/KiraBridge.app")
         self.expected_commit = expected_commit
         self.expected_binary_sha256 = expected_binary_sha256
         self.factory = process_factory or asyncio.create_subprocess_exec

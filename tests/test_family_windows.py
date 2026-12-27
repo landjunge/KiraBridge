@@ -133,7 +133,7 @@ def test_only_fixed_catalog_and_exact_pid(target, pid, start):
         family.FamilyRequest(target=target, source_pid=pid, source_start=start)
 
 
-def test_registration_uses_the_only_matching_installation_or_explicit_bundle(policy, monkeypatch):
+def test_registration_defaults_to_canonical_app_or_explicit_bundle(policy, monkeypatch):
     home_apps = policy[0].parent / "Applications"
     system_apps = home_apps.with_name("SystemApplications")
     bundle_id = family.PRODUCTS["tollgate"][1]
@@ -160,21 +160,34 @@ def test_registration_uses_the_only_matching_installation_or_explicit_bundle(pol
         ),
     )
     config = load_config(str(policy[0]))
-    assert family.registration_template(config, "local")["apps"]["tollgate"]["path"] == str(home)
+    assert (
+        family.registration_template(config, "local")["apps"]["tollgate"]["path"]
+        == "/Applications/TollGate.app"
+    )
     system = bundle(system_apps / "TollGate.app", bundle_id)
-    with pytest.raises(BridgeError) as exc:
-        family.registration_template(config, "local")
-    assert exc.value.code == "family_registration_ambiguous"
-    assert "--app tollgate=PATH" in str(exc.value)
+    assert (
+        family.registration_template(config, "local")["apps"]["tollgate"]["path"]
+        == "/Applications/TollGate.app"
+    )
+    # A user-local duplicate never wins a default registration, even when valid.
+    selected_home = family.registration_template(config, "local", [f"tollgate={home}"])
+    assert selected_home["enabled"] is False
+    assert selected_home["apps"]["tollgate"]["path"] == str(home)
     profile = family.registration_template(config, "local", [f"tollgate={system}"])
     assert profile["enabled"] is False and profile["apps"]["tollgate"]["path"] == str(system)
     with pytest.raises(BridgeError, match="exact installed application"):
         family.registration_template(config, "local", [f"tollgate={wrong}"])
     plist = system / "Contents/Info.plist"
     plist.write_text("not a property list")
-    assert family.registration_template(config, "local")["apps"]["tollgate"]["path"] == str(home)
+    assert (
+        family.registration_template(config, "local")["apps"]["tollgate"]["path"]
+        == "/Applications/TollGate.app"
+    )
     plist.chmod(0o000)
-    assert family.registration_template(config, "local")["apps"]["tollgate"]["path"] == str(home)
+    assert (
+        family.registration_template(config, "local")["apps"]["tollgate"]["path"]
+        == "/Applications/TollGate.app"
+    )
     placeholder = family.registration_template(config, "local")["apps"]["agent-authority"]
     assert placeholder["path"] == "/Applications/Agent Authority.app"
 

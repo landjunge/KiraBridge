@@ -175,11 +175,9 @@ enum FamilyDockInstallation {
                               canonical: (URL) -> Bool = { $0.resolvingSymlinksInPath().path == $0.path }) -> URL? {
         guard eligibleBuild() else { return nil }
         let bundle = bundle()
-        guard bundle.isFileURL, bundle.path.hasSuffix("/Applications/KiraBridge.app") else { return nil }
-        let home = home()
-        let expected = home.appendingPathComponent("Applications/KiraBridge.app")
-        guard (bundle.path == expected.path || bundle.path == "/Applications/KiraBridge.app"), canonical(bundle) else { return nil }
-        return home
+        guard bundle.isFileURL, bundle.path == "/Applications/KiraBridge.app",
+              canonical(bundle) else { return nil }
+        return home()
     }
 }
 
