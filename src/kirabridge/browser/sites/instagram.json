@@ -1,0 +1,263 @@
+{
+ "format": "kb-sitefunctions/1",
+ "website": "instagram",
+ "name": "Instagram",
+ "version": 1,
+ "rubrik": "Social Media",
+ "funktionen": [
+  {
+   "id": "instagram.oeffnen",
+   "titel": {
+    "de": "Instagram, einen Bereich oder einen Link öffnen",
+    "en": "Open Instagram, one of its pages or a link"
+   },
+   "worte": {
+    "de": [
+     "öffnen",
+     "öffne",
+     "bring",
+     "aufmachen",
+     "mach auf",
+     "starten",
+     "startseite",
+     "geh zu",
+     "spring",
+     "link",
+     "hilfeseite",
+     "einstellungen",
+     "profil",
+     "postfach",
+     "posteingang",
+     "nachrichten seite",
+     "direktnachrichten",
+     "dms",
+     "reels",
+     "entdecken",
+     "mein profil",
+     "gespeichert",
+     "aktivitäten",
+     "hashtag seite",
+     "business suite",
+     "störung",
+     "gestört"
+    ],
+    "en": [
+     "open",
+     "go to",
+     "launch",
+     "take me",
+     "settings",
+     "profile",
+     "inbox",
+     "help page",
+     "show",
+     "dms",
+     "direct messages",
+     "reels",
+     "explore",
+     "my profile",
+     "saved",
+     "activity",
+     "hashtag page",
+     "down"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "instagram.oeffnen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "instagram.suchen",
+   "titel": {
+    "de": "Auf Instagram suchen",
+    "en": "Search Instagram"
+   },
+   "worte": {
+    "de": [
+     "suche",
+     "suchen",
+     "such",
+     "finde",
+     "finden",
+     "stöbern",
+     "gibt es",
+     "schau nach",
+     "beiträge über",
+     "konten finden",
+     "ideen"
+    ],
+    "en": [
+     "search",
+     "find",
+     "look for",
+     "look up",
+     "posts about",
+     "accounts",
+     "ideas"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "instagram.suchen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "instagram.text",
+   "titel": {
+    "de": "Text für Instagram prüfen und bereitlegen",
+    "en": "Check and prepare a text for Instagram"
+   },
+   "worte": {
+    "de": [
+     "text",
+     "texte",
+     "schreib",
+     "schreiben",
+     "verfassen",
+     "formulieren",
+     "formulier",
+     "entwurf",
+     "titel",
+     "kommentar",
+     "antwort",
+     "antworten",
+     "zwischenablage",
+     "kürzen",
+     "umformulieren",
+     "text prüfen",
+     "zeichen",
+     "zu lang",
+     "beitrag",
+     "bildunterschrift",
+     "caption",
+     "hashtags",
+     "bio",
+     "reel text",
+     "nachricht an"
+    ],
+    "en": [
+     "text",
+     "write",
+     "draft",
+     "compose",
+     "title",
+     "comment",
+     "reply",
+     "answer",
+     "clipboard",
+     "rephrase",
+     "shorten",
+     "too long",
+     "post text",
+     "caption",
+     "hashtags",
+     "bio",
+     "message to"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "instagram.text"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Veröffentlicht nichts und sendet nicht. Den fertigen Text übergeben."
+  },
+  {
+   "id": "instagram.grenzen",
+   "titel": {
+    "de": "Sagen, was bei Instagram nicht geht, was Geld kostet und was erlaubt ist",
+    "en": "Say what is not possible, what costs money and what is allowed"
+   },
+   "worte": {
+    "de": [
+     "lesen",
+     "lies",
+     "vorlesen",
+     "auslesen",
+     "zusammenfassen",
+     "fass zusammen",
+     "neue nachrichten",
+     "was neues",
+     "kostet",
+     "kosten",
+     "gebühr",
+     "gebühren",
+     "preis",
+     "teuer",
+     "bezahlen",
+     "abo",
+     "erlaubt",
+     "verboten",
+     "darf ich",
+     "darf man",
+     "darf",
+     "regeln",
+     "poste",
+     "posten",
+     "veröffentlichen",
+     "veröffentliche",
+     "senden",
+     "sende",
+     "schick",
+     "schick ab",
+     "absenden",
+     "löschen",
+     "lösch",
+     "automatisch",
+     "überwachen",
+     "für mich",
+     "poste das",
+     "poste foto",
+     "poste video",
+     "follower",
+     "wie viele follower",
+     "folgen",
+     "folge",
+     "like",
+     "story",
+     "bewerben",
+     "werbung",
+     "verified",
+     "herunterladen",
+     "hochladen"
+    ],
+    "en": [
+     "read",
+     "summarize",
+     "new messages",
+     "cost",
+     "costs",
+     "fee",
+     "price",
+     "pay",
+     "allowed",
+     "forbidden",
+     "may i",
+     "rules",
+     "publish",
+     "post for me",
+     "send",
+     "delete",
+     "automatically",
+     "monitor",
+     "followers",
+     "follow",
+     "like",
+     "story",
+     "boost",
+     "verified",
+     "download",
+     "upload"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "instagram.grenzen"
+   ],
+   "geprueft": "uebungsseite"
+  }
+ ]
+}

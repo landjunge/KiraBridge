@@ -1,0 +1,241 @@
+{
+ "name": "GitHub",
+ "hosts": [
+  "github.com",
+  "www.github.com",
+  "gist.github.com",
+  "docs.github.com"
+ ],
+ "behalten": [
+  "q",
+  "type",
+  "tab"
+ ],
+ "status": "https://www.githubstatus.com",
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://github.com/"
+  ],
+  "benachrichtigungen": [
+   "Benachrichtigungen",
+   "https://github.com/notifications"
+  ],
+  "issues": [
+   "Eigene Issues",
+   "https://github.com/issues"
+  ],
+  "pull requests": [
+   "Eigene Pull Requests",
+   "https://github.com/pulls"
+  ],
+  "diskussionen": [
+   "Diskussionen",
+   "https://github.com/discussions"
+  ],
+  "sterne": [
+   "Markierte Repositories",
+   "https://github.com/stars"
+  ],
+  "neues repository": [
+   "Neues Repository",
+   "https://github.com/new"
+  ],
+  "entdecken": [
+   "Entdecken",
+   "https://github.com/explore"
+  ],
+  "einstellungen": [
+   "Profil-Einstellungen",
+   "https://github.com/settings/profile"
+  ],
+  "abrechnung": [
+   "Abrechnung",
+   "https://github.com/settings/billing"
+  ],
+  "hilfe": [
+   "Dokumentation",
+   "https://docs.github.com/"
+  ]
+ },
+ "woerter": {
+  "prs": "pull requests",
+  "pulls": "pull requests",
+  "notifications": "benachrichtigungen",
+  "discussions": "diskussionen",
+  "stars": "sterne",
+  "kosten": "abrechnung",
+  "billing": "abrechnung",
+  "docs": "hilfe"
+ },
+ "namen": {
+  "repository": {
+   "titel": "Repository",
+   "link": "https://github.com/{}",
+   "form": "[A-Za-z0-9-]{1,39}/[\\w.-]{1,100}",
+   "gebraucht": "das Repository als besitzer/name",
+   "ohne": [
+    "https://github.com/"
+   ]
+  },
+  "issues von": {
+   "titel": "Issues von",
+   "link": "https://github.com/{}/issues",
+   "form": "[A-Za-z0-9-]{1,39}/[\\w.-]{1,100}",
+   "gebraucht": "das Repository als besitzer/name",
+   "ohne": [
+    "https://github.com/"
+   ]
+  },
+  "pull requests von": {
+   "titel": "Pull Requests von",
+   "link": "https://github.com/{}/pulls",
+   "form": "[A-Za-z0-9-]{1,39}/[\\w.-]{1,100}",
+   "gebraucht": "das Repository als besitzer/name",
+   "ohne": [
+    "https://github.com/"
+   ]
+  },
+  "diskussionen von": {
+   "titel": "Diskussionen von",
+   "link": "https://github.com/{}/discussions",
+   "form": "[A-Za-z0-9-]{1,39}/[\\w.-]{1,100}",
+   "gebraucht": "das Repository als besitzer/name",
+   "ohne": [
+    "https://github.com/"
+   ]
+  },
+  "actions von": {
+   "titel": "Actions von",
+   "link": "https://github.com/{}/actions",
+   "form": "[A-Za-z0-9-]{1,39}/[\\w.-]{1,100}",
+   "gebraucht": "das Repository als besitzer/name",
+   "ohne": [
+    "https://github.com/"
+   ]
+  },
+  "releases von": {
+   "titel": "Releases von",
+   "link": "https://github.com/{}/releases",
+   "form": "[A-Za-z0-9-]{1,39}/[\\w.-]{1,100}",
+   "gebraucht": "das Repository als besitzer/name",
+   "ohne": [
+    "https://github.com/"
+   ]
+  },
+  "profil": {
+   "titel": "Profil",
+   "link": "https://github.com/{}",
+   "form": "[A-Za-z0-9-]{1,39}",
+   "gebraucht": "der Benutzername",
+   "ohne": [
+    "@",
+    "https://github.com/"
+   ]
+  }
+ },
+ "suche": {
+  "link": "https://github.com/search",
+  "wort": "q",
+  "filter": {
+   "art": {
+    "werte": {
+     "repositories": {
+      "type": "repositories"
+     },
+     "code": {
+      "type": "code"
+     },
+     "issues": {
+      "type": "issues"
+     },
+     "pull requests": {
+      "type": "pullrequests"
+     },
+     "diskussionen": {
+      "type": "discussions"
+     },
+     "nutzer": {
+      "type": "users"
+     }
+    }
+   }
+  },
+  "in": {
+   "angabe": "repository",
+   "gebraucht": "das Repository als besitzer/name",
+   "form": "[A-Za-z0-9-]{1,39}/[\\w.-]{1,100}",
+   "davor": "repo:{}",
+   "ohne": [
+    "https://github.com/"
+   ],
+   "immer": {
+    "type": "issues"
+   }
+  }
+ },
+ "entwurf": {
+  "titel": "Neues Issue mit Titel und Text vorbereiten",
+  "link": "https://github.com/{}/issues/new",
+  "form": "[A-Za-z0-9-]{1,39}/[\\w.-]{1,100}",
+  "gebraucht": "das Repository als besitzer/name",
+  "ohne": [
+   "https://github.com/"
+  ],
+  "felder": {
+   "titel": {
+    "wort": "title",
+    "art": "titel",
+    "text": "*Titel des Issues"
+   },
+   "text": {
+    "wort": "body",
+    "art": "issue",
+    "text": "Beschreibung in Markdown"
+   }
+  }
+ },
+ "texte": {
+  "kommentar": {
+   "hoechstens": 65536,
+   "prueft": [
+    "schluessel"
+   ],
+   "grund": "In öffentlichen Repositories liest das jeder."
+  },
+  "issue": {
+   "hoechstens": 65536,
+   "prueft": [
+    "schluessel"
+   ],
+   "grund": "In öffentlichen Repositories liest das jeder."
+  },
+  "titel": {
+   "hoechstens": 256,
+   "zeile": true
+  },
+  "bio": {
+   "hoechstens": 160,
+   "zeile": true
+  }
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Private Repositories, Benachrichtigungen oder Einstellungen lesen",
+   "Issues, Pull Requests, Diskussionen, Kommentare oder Releases anlegen, ändern, schließen oder mergen",
+   "Repositories anlegen, löschen oder freigeben; Schlüssel und Zugänge verwalten"
+  ],
+  "grund": "Diese Karten arbeiten ohne Anmeldung und ohne Schlüssel. Schreiben auf GitHub ist nach außen sichtbar und bleibt beim Menschen.",
+  "kostet": [
+   "Copilot: kostenlose Stufe, Pro 10 $, Pro+ 39 $ im Monat",
+   "Actions in privaten Repositories und Speicher über dem Freibetrag kosten Geld; öffentliche Repositories sind auf Standard-Rechnern frei"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies",
+   "https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api",
+   "https://docs.github.com/en/copilot/about-github-copilot/plans-for-github-copilot"
+  ],
+  "stattdessen": "Öffentliche Repositories mit github.lesen ansehen, Seiten und Suche öffnen, ein neues Issue vorbereiten, Dienststatus lesen."
+ }
+}

@@ -1,0 +1,109 @@
+{
+ "name": "Telegram",
+ "hosts": [
+  "web.telegram.org",
+  "t.me",
+  "telegram.me",
+  "telegram.org"
+ ],
+ "orte": {
+  "start": [
+   "Telegram Web",
+   "https://web.telegram.org/a/"
+  ],
+  "andere ansicht": [
+   "Telegram Web K",
+   "https://web.telegram.org/k/"
+  ],
+  "hilfe": [
+   "Fragen und Antworten",
+   "https://telegram.org/faq"
+  ],
+  "premium": [
+   "Premium-Fragen",
+   "https://telegram.org/faq_premium"
+  ],
+  "apps": [
+   "Telegram-Apps",
+   "https://telegram.org/apps"
+  ]
+ },
+ "woerter": {
+  "chats": "start",
+  "kanale": "start",
+  "nachrichten": "start",
+  "einstellungen": "start",
+  "telegram web": "start",
+  "web k": "andere ansicht"
+ },
+ "namen": {
+  "chat": {
+   "titel": "Chat, Gruppe oder Kanal",
+   "link": "https://t.me/{}",
+   "form": "[A-Za-z]\\w{3,31}",
+   "gebraucht": "der öffentliche Name mit @",
+   "ohne": [
+    "@",
+    "https://t.me/"
+   ]
+  },
+  "kanalvorschau": {
+   "titel": "Kanalvorschau im Browser",
+   "link": "https://t.me/s/{}",
+   "form": "[A-Za-z]\\w{3,31}",
+   "gebraucht": "der öffentliche Name des Kanals mit @",
+   "ohne": [
+    "@",
+    "https://t.me/"
+   ]
+  }
+ },
+ "entwurf": {
+  "titel": "Telegram-Chat mit vorbereitetem Text öffnen",
+  "link": "https://t.me/{}",
+  "form": "[A-Za-z]\\w{3,31}",
+  "gebraucht": "der öffentliche Name der Person oder des Bots mit @",
+  "ohne": [
+   "@",
+   "https://t.me/"
+  ],
+  "felder": {
+   "text": {
+    "wort": "text",
+    "art": "nachricht",
+    "text": "*Text der Nachricht"
+   }
+  }
+ },
+ "texte": {
+  "nachricht": {
+   "hoechstens": 4096
+  },
+  "bildunterschrift": {
+   "hoechstens": 1024
+  },
+  "bio": {
+   "hoechstens": 70,
+   "zeile": true
+  }
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Chats, Kanäle, Mitglieder oder Medien auslesen oder durchsuchen",
+   "senden, weiterleiten, beitreten, löschen",
+   "Einstellungen, Geräte oder Konto ändern"
+  ],
+  "grund": "Private Nachrichten bleiben beim Menschen. Telegram untersagt Spam und verlangt, dass im Namen eines Nutzers nichts ohne dessen Wissen und Zustimmung geschieht. Für die Suche und die Einstellungen in Telegram Web ist keine eigene Adresse belegt.",
+  "kostet": [
+   "Telegram Premium und Stars kosten Geld; Preise zeigt Telegram"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://telegram.org/tos",
+   "https://core.telegram.org/api/terms",
+   "https://core.telegram.org/api/links",
+   "https://telegram.org/faq"
+  ],
+  "stattdessen": "Telegram Web oder einen Chat öffnen, Nachricht bereitlegen. Für eigene Gruppen und Kanäle gibt es kostenlose offizielle Bots; keiner ist angeschlossen."
+ }
+}

@@ -1,0 +1,171 @@
+{
+ "name": "YouTube",
+ "hosts": [
+  "www.youtube.com",
+  "youtube.com",
+  "m.youtube.com",
+  "youtu.be",
+  "studio.youtube.com",
+  "music.youtube.com"
+ ],
+ "behalten": [
+  "v",
+  "list",
+  "t"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://www.youtube.com/"
+  ],
+  "abos": [
+   "Abos",
+   "https://www.youtube.com/feed/subscriptions"
+  ],
+  "verlauf": [
+   "Verlauf",
+   "https://www.youtube.com/feed/history"
+  ],
+  "playlists": [
+   "Playlists",
+   "https://www.youtube.com/feed/playlists"
+  ],
+  "spater ansehen": [
+   "Später ansehen",
+   "https://www.youtube.com/playlist?list=WL"
+  ],
+  "mein youtube": [
+   "Mein YouTube",
+   "https://www.youtube.com/feed/you"
+  ],
+  "kanal wechseln": [
+   "Kanäle wechseln oder anlegen",
+   "https://www.youtube.com/channel_switcher"
+  ],
+  "konto": [
+   "Kontoeinstellungen",
+   "https://www.youtube.com/account"
+  ],
+  "studio": [
+   "YouTube Studio",
+   "https://studio.youtube.com/"
+  ],
+  "hochladen": [
+   "Hochladen in Studio",
+   "https://www.youtube.com/upload"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://support.google.com/youtube"
+  ]
+ },
+ "woerter": {
+  "subscriptions": "abos",
+  "abonnements": "abos",
+  "history": "verlauf",
+  "watch later": "spater ansehen",
+  "bibliothek": "mein youtube",
+  "youtube studio": "studio",
+  "dashboard": "studio",
+  "kanal erstellen": "kanal wechseln",
+  "upload": "hochladen",
+  "einstellungen": "konto",
+  "kanalverwaltung": "studio"
+ },
+ "namen": {
+  "kanal": {
+   "titel": "Kanal",
+   "link": "https://www.youtube.com/@{}",
+   "form": "[\\w.·-]{3,30}",
+   "gebraucht": "der Kanal-Name mit @",
+   "ohne": [
+    "@"
+   ]
+  },
+  "studio inhalte": {
+   "titel": "Studio-Inhalte",
+   "link": "https://studio.youtube.com/channel/{}/videos/upload",
+   "form": "UC[\\w-]{22}",
+   "gebraucht": "die Kanal-ID, sie beginnt mit UC und steht in der Adresse von YouTube Studio"
+  },
+  "studio analytics": {
+   "titel": "Studio-Analytics",
+   "link": "https://studio.youtube.com/channel/{}/analytics/tab-overview/period-default",
+   "form": "UC[\\w-]{22}",
+   "gebraucht": "die Kanal-ID, sie beginnt mit UC und steht in der Adresse von YouTube Studio"
+  },
+  "studio kommentare": {
+   "titel": "Studio-Kommentare",
+   "link": "https://studio.youtube.com/channel/{}/comments/inbox",
+   "form": "UC[\\w-]{22}",
+   "gebraucht": "die Kanal-ID, sie beginnt mit UC und steht in der Adresse von YouTube Studio"
+  },
+  "studio anpassen": {
+   "titel": "Kanalanpassung",
+   "link": "https://studio.youtube.com/channel/{}/editing",
+   "form": "UC[\\w-]{22}",
+   "gebraucht": "die Kanal-ID, sie beginnt mit UC und steht in der Adresse von YouTube Studio"
+  }
+ },
+ "suche": {
+  "link": "https://www.youtube.com/results",
+  "wort": "search_query",
+  "filter": {
+   "art": {
+    "werte": {
+     "videos": {
+      "sp": "EgIQAQ=="
+     },
+     "kanale": {
+      "sp": "EgIQAg=="
+     },
+     "playlists": {
+      "sp": "EgIQAw=="
+     }
+    }
+   }
+  }
+ },
+ "texte": {
+  "beschreibung": {
+   "hoechstens": 5000,
+   "hashtags": 60,
+   "beachten": "Realistisch veränderte oder mit KI erzeugte Inhalte beim Hochladen angeben; die ersten Zeilen zählen am meisten."
+  },
+  "titel": {
+   "hoechstens": 100,
+   "zeile": true
+  },
+  "kommentar": {
+   "hoechstens": 10000
+  },
+  "tags": {
+   "hoechstens": 500,
+   "zeile": true
+  },
+  "kanalbeschreibung": {
+   "hoechstens": 1000
+  }
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Videos, Kommentare, Abos, Verlauf oder Analytics auslesen",
+   "hochladen, veröffentlichen, kommentieren, bewerten, abonnieren",
+   "Kanal anlegen, ändern oder löschen; Studio-Einstellungen ändern"
+  ],
+  "grund": "YouTube untersagt den Zugriff mit automatisierten Verfahren wie Robotern oder Scrapern ohne Genehmigung.",
+  "kostet": [
+   "YouTube Premium, Super Chat, Kanalmitgliedschaft und Werbung kosten Geld; Preise zeigt YouTube",
+   "Einen Kanal oder ein Video zu löschen ist endgültig"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.youtube.com/t/terms",
+   "https://www.youtube.com/robots.txt",
+   "https://support.google.com/youtube/answer/57407",
+   "https://support.google.com/youtube/answer/12948449",
+   "https://support.google.com/youtube/answer/6390658"
+  ],
+  "stattdessen": "YouTube, einen Kanal, Studio oder die Suche öffnen und Titel, Beschreibung, Tags oder Kommentar bereitlegen. Für eigene Zahlen und Uploads gibt es eine offizielle Schnittstelle; sie ist nicht angeschlossen."
+ }
+}

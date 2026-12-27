@@ -1,0 +1,167 @@
+{
+ "name": "LinkedIn",
+ "hosts": [
+  "www.linkedin.com",
+  "linkedin.com",
+  "de.linkedin.com"
+ ],
+ "status": "https://www.linkedin-status.com",
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://www.linkedin.com/feed/"
+  ],
+  "nachrichten": [
+   "Nachrichten",
+   "https://www.linkedin.com/messaging/"
+  ],
+  "benachrichtigungen": [
+   "Mitteilungen",
+   "https://www.linkedin.com/notifications/"
+  ],
+  "netzwerk": [
+   "Mein Netzwerk",
+   "https://www.linkedin.com/mynetwork/"
+  ],
+  "einladungen": [
+   "Einladungen",
+   "https://www.linkedin.com/mynetwork/invitation-manager/"
+  ],
+  "jobs": [
+   "Jobs",
+   "https://www.linkedin.com/jobs/"
+  ],
+  "profil": [
+   "Eigenes Profil",
+   "https://www.linkedin.com/in/me/"
+  ],
+  "meine beitrage": [
+   "Eigene Beiträge",
+   "https://www.linkedin.com/in/me/recent-activity/all/"
+  ],
+  "gespeichert": [
+   "Gespeichertes",
+   "https://www.linkedin.com/my-items/"
+  ],
+  "artikel schreiben": [
+   "Neuer Artikel",
+   "https://www.linkedin.com/article/new/"
+  ],
+  "einstellungen": [
+   "Einstellungen",
+   "https://www.linkedin.com/mypreferences/d/"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://www.linkedin.com/help/linkedin"
+  ]
+ },
+ "woerter": {
+  "postfach": "nachrichten",
+  "mitteilungen": "benachrichtigungen",
+  "kontakte": "netzwerk",
+  "kontaktanfragen": "einladungen",
+  "beitrage": "meine beitrage",
+  "stellen": "jobs",
+  "artikel": "artikel schreiben"
+ },
+ "namen": {
+  "person": {
+   "titel": "Profil",
+   "link": "https://www.linkedin.com/in/{}/",
+   "form": "[\\w%-]{2,100}",
+   "gebraucht": "der letzte Teil der Profil-Adresse",
+   "ohne": [
+    "https://www.linkedin.com/in/"
+   ]
+  },
+  "unternehmen": {
+   "titel": "Unternehmen",
+   "link": "https://www.linkedin.com/company/{}/",
+   "form": "[\\w%-]{2,100}",
+   "gebraucht": "der letzte Teil der Adresse der Unternehmensseite",
+   "ohne": [
+    "https://www.linkedin.com/company/"
+   ]
+  },
+  "unternehmen verwalten": {
+   "titel": "Verwaltung von",
+   "link": "https://www.linkedin.com/company/{}/admin/",
+   "form": "[\\w%-]{2,100}",
+   "gebraucht": "der letzte Teil der Adresse der eigenen Unternehmensseite",
+   "ohne": [
+    "https://www.linkedin.com/company/"
+   ]
+  }
+ },
+ "suche": {
+  "link": "https://www.linkedin.com/search/results/all/",
+  "wort": "keywords",
+  "filter": {
+   "art": {
+    "werte": {
+     "beitrage": {
+      "_link": "https://www.linkedin.com/search/results/content/"
+     },
+     "personen": {
+      "_link": "https://www.linkedin.com/search/results/people/"
+     },
+     "unternehmen": {
+      "_link": "https://www.linkedin.com/search/results/companies/"
+     },
+     "gruppen": {
+      "_link": "https://www.linkedin.com/search/results/groups/"
+     },
+     "veranstaltungen": {
+      "_link": "https://www.linkedin.com/search/results/events/"
+     },
+     "jobs": {
+      "_link": "https://www.linkedin.com/jobs/search/"
+     }
+    }
+   }
+  }
+ },
+ "texte": {
+  "beitrag": {
+   "hoechstens": 3000,
+   "beachten": "Bezahlte Partnerschaften kennzeichnen."
+  },
+  "kommentar": {
+   "hoechstens": 1250
+  },
+  "nachricht": {
+   "hoechstens": 8000
+  },
+  "einladung": {
+   "hoechstens": 200,
+   "beachten": "Keine Werbung an Unbekannte. Mit Premium sind 300 Zeichen möglich."
+  },
+  "slogan": {
+   "hoechstens": 220,
+   "zeile": true
+  },
+  "info": {
+   "hoechstens": 2600
+  }
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Profile, Beiträge, Nachrichten, Kontakte oder Stellen auslesen",
+   "posten, kommentieren, reagieren, einladen, senden, bewerben",
+   "Profil, Unternehmensseite oder Einstellungen ändern"
+  ],
+  "grund": "LinkedIn untersagt Roboter und andere automatische Zugriffe ohne ausdrückliche Erlaubnis; Konten können dafür gesperrt werden.",
+  "kostet": [
+   "Premium, InMail, beworbene Beiträge und Stellenanzeigen kosten Geld; Preise zeigt LinkedIn"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.linkedin.com/legal/user-agreement",
+   "https://www.linkedin.com/robots.txt",
+   "https://www.linkedin.com/legal/professional-community-policies",
+   "https://www.linkedin.com/help/linkedin/answer/a528176"
+  ],
+  "stattdessen": "Bereich, Profil, Unternehmen oder Suche öffnen, Beitrag, Einladung oder Nachricht bereitlegen, Dienststatus lesen."
+ }
+}

@@ -1,0 +1,154 @@
+{
+ "name": "Facebook",
+ "hosts": [
+  "www.facebook.com",
+  "facebook.com",
+  "m.facebook.com",
+  "business.facebook.com"
+ ],
+ "behalten": [
+  "id",
+  "story_fbid",
+  "fbid",
+  "v"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://www.facebook.com/"
+  ],
+  "nachrichten": [
+   "Nachrichten",
+   "https://www.facebook.com/messages/"
+  ],
+  "benachrichtigungen": [
+   "Benachrichtigungen",
+   "https://www.facebook.com/notifications"
+  ],
+  "profil": [
+   "Eigenes Profil",
+   "https://www.facebook.com/me"
+  ],
+  "seiten": [
+   "Eigene Seiten",
+   "https://www.facebook.com/pages/?category=your_pages"
+  ],
+  "business": [
+   "Meta Business Suite",
+   "https://business.facebook.com/latest/home"
+  ],
+  "planer": [
+   "Beitragsplaner",
+   "https://business.facebook.com/latest/content_calendar"
+  ],
+  "gruppen": [
+   "Gruppen",
+   "https://www.facebook.com/groups/feed/"
+  ],
+  "veranstaltungen": [
+   "Veranstaltungen",
+   "https://www.facebook.com/events/"
+  ],
+  "marketplace": [
+   "Marketplace",
+   "https://www.facebook.com/marketplace/"
+  ],
+  "gespeichert": [
+   "Gespeichertes",
+   "https://www.facebook.com/saved/"
+  ],
+  "aktivitaten": [
+   "Aktivitätenprotokoll",
+   "https://www.facebook.com/me/allactivity"
+  ],
+  "einstellungen": [
+   "Einstellungen",
+   "https://www.facebook.com/settings"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://www.facebook.com/help/"
+  ],
+  "storungen": [
+   "Meta-Statusseite",
+   "https://metastatus.com/"
+  ]
+ },
+ "woerter": {
+  "messenger": "nachrichten",
+  "postfach": "nachrichten",
+  "meine seite": "seiten",
+  "seitenverwaltung": "seiten",
+  "business suite": "business",
+  "events": "veranstaltungen",
+  "mitteilungen": "benachrichtigungen",
+  "status": "storungen"
+ },
+ "namen": {
+  "seite": {
+   "titel": "Seite",
+   "link": "https://www.facebook.com/{}",
+   "form": "[\\w.]{3,80}",
+   "gebraucht": "der Name aus der Adresse der Seite"
+  }
+ },
+ "suche": {
+  "link": "https://www.facebook.com/search/top/",
+  "wort": "q",
+  "filter": {
+   "art": {
+    "werte": {
+     "beitrage": {
+      "_link": "https://www.facebook.com/search/posts/"
+     },
+     "personen": {
+      "_link": "https://www.facebook.com/search/people/"
+     },
+     "seiten": {
+      "_link": "https://www.facebook.com/search/pages/"
+     },
+     "gruppen": {
+      "_link": "https://www.facebook.com/search/groups/"
+     },
+     "videos": {
+      "_link": "https://www.facebook.com/search/videos/"
+     },
+     "veranstaltungen": {
+      "_link": "https://www.facebook.com/search/events/"
+     }
+    }
+   }
+  }
+ },
+ "texte": {
+  "beitrag": {
+   "hoechstens": 63206,
+   "beachten": "Werbung und bezahlte Partnerschaften kennzeichnen."
+  },
+  "kommentar": {
+   "hoechstens": 8000
+  },
+  "nachricht": {},
+  "bio": {
+   "hoechstens": 101,
+   "zeile": true
+  }
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Beiträge, Kommentare, Nachrichten, Gruppen oder Zahlen auslesen",
+   "posten, kommentieren, liken, teilen, senden, einladen",
+   "Seiten, Rollen oder Einstellungen ändern; Werbung schalten"
+  ],
+  "grund": "Facebook untersagt automatisierten Zugriff und das Sammeln von Daten ohne vorherige Erlaubnis.",
+  "kostet": [
+   "Beitrag bewerben, Anzeigen, Meta Verified und das Abo ohne Werbung kosten Geld; Preise zeigt Facebook"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.facebook.com/legal/terms",
+   "https://www.facebook.com/robots.txt"
+  ],
+  "stattdessen": "Bereich, Seite oder Suche öffnen und Beitrag, Kommentar oder Nachricht bereitlegen. Für eigene Seiten gibt es eine offizielle Schnittstelle; sie ist nicht angeschlossen."
+ }
+}

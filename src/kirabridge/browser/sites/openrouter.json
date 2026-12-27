@@ -1,0 +1,348 @@
+{
+ "format": "kb-sitefunctions/1",
+ "website": "openrouter",
+ "name": "OpenRouter",
+ "version": 1,
+ "rubrik": "KI & Entwicklung",
+ "funktionen": [
+  {
+   "id": "openrouter.oeffnen",
+   "titel": {
+    "de": "OpenRouter, einen Bereich oder einen Link öffnen",
+    "en": "Open OpenRouter, one of its pages or a link"
+   },
+   "worte": {
+    "de": [
+     "öffnen",
+     "öffne",
+     "bring",
+     "aufmachen",
+     "mach auf",
+     "starten",
+     "startseite",
+     "geh zu",
+     "spring",
+     "link",
+     "hilfeseite",
+     "einstellungen",
+     "profil",
+     "postfach",
+     "posteingang",
+     "modellseite",
+     "ranglisten",
+     "chat",
+     "verbrauch",
+     "guthaben seite",
+     "schlüssel seite",
+     "api keys seite",
+     "dokumentation",
+     "doku",
+     "statusseite"
+    ],
+    "en": [
+     "open",
+     "go to",
+     "launch",
+     "take me",
+     "settings",
+     "profile",
+     "inbox",
+     "help page",
+     "show",
+     "open openrouter",
+     "model page",
+     "rankings",
+     "activity",
+     "credits page",
+     "keys page",
+     "docs",
+     "documentation"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "openrouter.oeffnen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "openrouter.suchen",
+   "titel": {
+    "de": "Auf OpenRouter suchen",
+    "en": "Search OpenRouter"
+   },
+   "worte": {
+    "de": [
+     "suche",
+     "suchen",
+     "such",
+     "finde",
+     "finden",
+     "stöbern",
+     "gibt es",
+     "schau nach",
+     "auf der seite suchen",
+     "modellsuche öffnen",
+     "modellsuche"
+    ],
+    "en": [
+     "search",
+     "find",
+     "look for",
+     "look up",
+     "search page"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "openrouter.suchen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "openrouter.text",
+   "titel": {
+    "de": "Text für OpenRouter prüfen und bereitlegen",
+    "en": "Check and prepare a text for OpenRouter"
+   },
+   "worte": {
+    "de": [
+     "text",
+     "texte",
+     "schreib",
+     "schreiben",
+     "verfassen",
+     "formulieren",
+     "formulier",
+     "entwurf",
+     "titel",
+     "kommentar",
+     "antwort",
+     "antworten",
+     "zwischenablage",
+     "kürzen",
+     "umformulieren",
+     "text prüfen",
+     "zeichen",
+     "zu lang",
+     "prompt",
+     "anfrage formulieren",
+     "systemprompt"
+    ],
+    "en": [
+     "text",
+     "write",
+     "draft",
+     "compose",
+     "title",
+     "comment",
+     "reply",
+     "answer",
+     "clipboard",
+     "rephrase",
+     "shorten",
+     "too long",
+     "prompt",
+     "system prompt"
+    ]
+   },
+   "wirkung": "bedienen",
+   "ablauf": [
+    "openrouter.text"
+   ],
+   "geprueft": "uebungsseite",
+   "hinweis": "Veröffentlicht nichts und sendet nicht. Den fertigen Text übergeben."
+  },
+  {
+   "id": "openrouter.grenzen",
+   "titel": {
+    "de": "Sagen, was bei OpenRouter nicht geht, was Geld kostet und was erlaubt ist",
+    "en": "Say what is not possible, what costs money and what is allowed"
+   },
+   "worte": {
+    "de": [
+     "lesen",
+     "lies",
+     "vorlesen",
+     "auslesen",
+     "zusammenfassen",
+     "fass zusammen",
+     "neue nachrichten",
+     "was neues",
+     "kostet",
+     "kosten",
+     "gebühr",
+     "gebühren",
+     "preis",
+     "teuer",
+     "bezahlen",
+     "abo",
+     "erlaubt",
+     "verboten",
+     "darf ich",
+     "darf man",
+     "darf",
+     "regeln",
+     "poste",
+     "posten",
+     "veröffentlichen",
+     "veröffentliche",
+     "senden",
+     "sende",
+     "schick",
+     "schick ab",
+     "absenden",
+     "löschen",
+     "lösch",
+     "automatisch",
+     "überwachen",
+     "für mich",
+     "poste das",
+     "poste foto",
+     "poste video",
+     "schlüssel",
+     "api key",
+     "key anlegen",
+     "guthaben",
+     "wie viel guthaben",
+     "verbrauch lesen",
+     "aufladen",
+     "guthaben aufladen",
+     "lad guthaben auf",
+     "kaufen",
+     "anfrage schicken",
+     "gestört",
+     "störung",
+     "gebühr guthaben",
+     "limit",
+     "limits",
+     "anfragen am tag"
+    ],
+    "en": [
+     "read",
+     "summarize",
+     "new messages",
+     "cost",
+     "costs",
+     "fee",
+     "price",
+     "pay",
+     "allowed",
+     "forbidden",
+     "may i",
+     "rules",
+     "publish",
+     "post for me",
+     "send",
+     "delete",
+     "automatically",
+     "monitor",
+     "api key",
+     "create key",
+     "balance",
+     "credits left",
+     "top up",
+     "buy credits",
+     "down",
+     "rate limit",
+     "limits"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "openrouter.grenzen"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "openrouter.modelle",
+   "titel": {
+    "de": "Modelle und Preise bei OpenRouter lesen",
+    "en": "Read models and prices at OpenRouter"
+   },
+   "worte": {
+    "de": [
+     "modell",
+     "modelle",
+     "billigstes",
+     "günstigstes",
+     "günstige modelle",
+     "kostenlos",
+     "kostenlose modelle",
+     "gratis",
+     "kontext",
+     "kontextlänge",
+     "preis modell",
+     "preise modelle",
+     "was kostet modell",
+     "welches modell",
+     "neueste",
+     "bilder verstehen",
+     "suche",
+     "suchen",
+     "such",
+     "finde",
+     "gibt es",
+     "vergleich"
+    ],
+    "en": [
+     "model",
+     "models",
+     "cheapest",
+     "cheap",
+     "free",
+     "free models",
+     "context",
+     "context length",
+     "model price",
+     "which model",
+     "newest",
+     "vision",
+     "search",
+     "find",
+     "compare"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "openrouter.modelle"
+   ],
+   "geprueft": "uebungsseite"
+  },
+  {
+   "id": "openrouter.kosten",
+   "titel": {
+    "de": "Kosten einer Anfrage bei OpenRouter ausrechnen",
+    "en": "Work out what a request at OpenRouter costs"
+   },
+   "worte": {
+    "de": [
+     "was kosten token",
+     "kosten token",
+     "token",
+     "tokens",
+     "ausrechnen",
+     "rechne",
+     "rechne aus",
+     "schätzen",
+     "kostenschätzung",
+     "anfragen kosten",
+     "wie teuer"
+    ],
+    "en": [
+     "token",
+     "tokens",
+     "calculate",
+     "estimate",
+     "cost of tokens",
+     "how expensive"
+    ]
+   },
+   "wirkung": "lesen",
+   "ablauf": [
+    "openrouter.kosten"
+   ],
+   "geprueft": "uebungsseite"
+  }
+ ]
+}

@@ -1,0 +1,125 @@
+{
+ "name": "Reverb",
+ "hosts": [
+  "reverb.com",
+  "www.reverb.com"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://reverb.com/"
+  ],
+  "stobern": [
+   "Marktplatz",
+   "https://reverb.com/marketplace"
+  ],
+  "verkaufen": [
+   "Verkaufen",
+   "https://reverb.com/selling"
+  ],
+  "meine angebote": [
+   "Eigene Angebote",
+   "https://reverb.com/my/selling/listings"
+  ],
+  "verkaufe": [
+   "Verkaufte Artikel",
+   "https://reverb.com/my/selling/orders"
+  ],
+  "kaufe": [
+   "Bestellungen",
+   "https://reverb.com/my/buying/orders"
+  ],
+  "nachrichten": [
+   "Nachrichten",
+   "https://reverb.com/my/messages"
+  ],
+  "preisguide": [
+   "Preisguide",
+   "https://reverb.com/price-guide"
+  ],
+  "gebuhren": [
+   "Gebühren",
+   "https://reverb.com/selling/selling-fees"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://help.reverb.com/"
+  ]
+ },
+ "woerter": {
+  "marktplatz": "stobern",
+  "meine anzeigen": "meine angebote",
+  "angebote": "meine angebote",
+  "inserate": "meine angebote",
+  "postfach": "nachrichten",
+  "bestellungen": "kaufe",
+  "kosten": "gebuhren",
+  "verkauf": "verkaufen"
+ },
+ "suche": {
+  "link": "https://reverb.com/marketplace",
+  "wort": "query",
+  "filter": {
+   "hoechstens": {
+    "betrag": "price_max",
+    "text": "höchster Preis in der Währung, die Reverb dem Menschen zeigt"
+   },
+   "mindestens": {
+    "betrag": "price_min",
+    "text": "kleinster Preis"
+   },
+   "zustand": {
+    "werte": {
+     "gebraucht": {
+      "condition": "used"
+     },
+     "sehr gut": {
+      "condition": "very-good"
+     },
+     "neu": {
+      "condition": "brand-new"
+     }
+    }
+   }
+  }
+ },
+ "texte": {
+  "beschreibung": {
+   "prueft": [
+    "links",
+    "email",
+    "telefon"
+   ],
+   "grund": "Reverb wickelt Verkäufe selbst ab; ob das im Text erlaubt ist, vorher in Reverbs Regeln nachsehen."
+  },
+  "titel": {
+   "zeile": true
+  },
+  "nachricht": {
+   "prueft": [
+    "email",
+    "telefon"
+   ],
+   "grund": "Kontaktdaten nur weitergeben, wenn der Mensch das ausdrücklich will."
+  }
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Angebote, Treffer, Verkäufe oder Nachrichten auslesen",
+   "einstellen, ändern, beenden, bieten, kaufen, senden, Versandetiketten buchen",
+   "Preisverlauf aus dem Preisguide übernehmen"
+  ],
+  "grund": "Reverbs robots.txt sperrt den eigenen Bereich, Angebote und Gebote für Programme; die Nutzungsbedingungen waren für die Prüfung nicht abrufbar. Ohne geklärte Erlaubnis bedient KiraBridge dort nichts.",
+  "kostet": [
+   "Einstellen ist kostenlos, beim Verkauf 5 % Gebühr plus Zahlungsgebühr (3,19 % + 0,49 $, je nach Land anders)",
+   "Bump, Versandetikett und Währungsumrechnung kosten zusätzlich"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://reverb.com/robots.txt",
+   "https://reverb.com/selling/selling-fees",
+   "https://help.reverb.com/hc/en-us/articles/40917652290843"
+  ],
+  "stattdessen": "Bereich oder gefilterte Suche öffnen und Texte bereitlegen. Reverb hat eine offizielle Schnittstelle mit persönlichem Zugang, die Entwürfe und Bestellungen kann; sie ist nicht angeschlossen."
+ }
+}

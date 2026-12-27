@@ -1,0 +1,221 @@
+{
+ "name": "Reddit",
+ "hosts": [
+  "www.reddit.com",
+  "reddit.com",
+  "old.reddit.com",
+  "new.reddit.com"
+ ],
+ "status": "https://www.redditstatus.com",
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://www.reddit.com/"
+  ],
+  "beliebt": [
+   "Beliebt",
+   "https://www.reddit.com/r/popular/"
+  ],
+  "benachrichtigungen": [
+   "Benachrichtigungen",
+   "https://www.reddit.com/notifications"
+  ],
+  "nachrichten": [
+   "Posteingang",
+   "https://www.reddit.com/message/inbox/"
+  ],
+  "chat": [
+   "Chat",
+   "https://chat.reddit.com/"
+  ],
+  "profil": [
+   "Eigenes Profil",
+   "https://www.reddit.com/user/me/"
+  ],
+  "gespeichert": [
+   "Gespeichertes",
+   "https://www.reddit.com/user/me/saved/"
+  ],
+  "einstellungen": [
+   "Einstellungen",
+   "https://www.reddit.com/settings/"
+  ],
+  "beitrag erstellen": [
+   "Beitrag erstellen",
+   "https://www.reddit.com/submit"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://support.reddithelp.com/"
+  ]
+ },
+ "woerter": {
+  "popular": "beliebt",
+  "postfach": "nachrichten",
+  "posteingang": "nachrichten",
+  "inbox": "nachrichten",
+  "saved": "gespeichert",
+  "notifications": "benachrichtigungen"
+ },
+ "namen": {
+  "community": {
+   "titel": "Community",
+   "link": "https://www.reddit.com/r/{}/",
+   "form": "[A-Za-z0-9]\\w{1,20}",
+   "gebraucht": "der Name der Community wie r/synthesizers",
+   "ohne": [
+    "https://www.reddit.com/",
+    "r/"
+   ]
+  },
+  "neues in": {
+   "titel": "Neues in",
+   "link": "https://www.reddit.com/r/{}/new/",
+   "form": "[A-Za-z0-9]\\w{1,20}",
+   "gebraucht": "der Name der Community",
+   "ohne": [
+    "https://www.reddit.com/",
+    "r/"
+   ]
+  },
+  "regeln von": {
+   "titel": "Regeln von",
+   "link": "https://www.reddit.com/r/{}/about/rules/",
+   "form": "[A-Za-z0-9]\\w{1,20}",
+   "gebraucht": "der Name der Community",
+   "ohne": [
+    "https://www.reddit.com/",
+    "r/"
+   ]
+  },
+  "nutzer": {
+   "titel": "Nutzer",
+   "link": "https://www.reddit.com/user/{}/",
+   "form": "[\\w-]{3,20}",
+   "gebraucht": "der Nutzername wie u/name",
+   "ohne": [
+    "u/"
+   ]
+  }
+ },
+ "suche": {
+  "link": "https://www.reddit.com/search/",
+  "wort": "q",
+  "filter": {
+   "art": {
+    "werte": {
+     "beitrage": {
+      "type": "link"
+     },
+     "communitys": {
+      "type": "sr"
+     },
+     "kommentare": {
+      "type": "comment"
+     },
+     "nutzer": {
+      "type": "user"
+     }
+    }
+   },
+   "sortierung": {
+    "werte": {
+     "neu": {
+      "sort": "new"
+     },
+     "beliebt": {
+      "sort": "top"
+     },
+     "kommentare": {
+      "sort": "comments"
+     }
+    }
+   },
+   "zeit": {
+    "werte": {
+     "tag": {
+      "t": "day"
+     },
+     "woche": {
+      "t": "week"
+     },
+     "monat": {
+      "t": "month"
+     },
+     "jahr": {
+      "t": "year"
+     }
+    }
+   }
+  },
+  "in": {
+   "angabe": "community",
+   "gebraucht": "der Name der Community wie r/synthesizers",
+   "form": "[A-Za-z0-9]\\w{1,20}",
+   "ohne": [
+    "https://www.reddit.com/",
+    "r/"
+   ],
+   "link": "https://www.reddit.com/r/{}/search/",
+   "immer": {
+    "restrict_sr": "1"
+   }
+  }
+ },
+ "entwurf": {
+  "titel": "Neuen Beitrag in einer Community vorbereiten",
+  "link": "https://www.reddit.com/r/{}/submit",
+  "form": "[A-Za-z0-9]\\w{1,20}",
+  "gebraucht": "der Name der Community wie r/synthesizers",
+  "ohne": [
+   "https://www.reddit.com/",
+   "r/"
+  ],
+  "immer": {
+   "type": "TEXT"
+  },
+  "felder": {
+   "titel": {
+    "wort": "title",
+    "art": "titel",
+    "text": "*Titel des Beitrags"
+   },
+   "text": {
+    "wort": "text",
+    "art": "beitrag",
+    "text": "Text des Beitrags; bleibt das Feld leer, reddit.text nutzen"
+   }
+  }
+ },
+ "texte": {
+  "beitrag": {
+   "hoechstens": 40000,
+   "beachten": "Vorher die Regeln der Community ansehen: reddit.oeffnen mit 'regeln von'. Eigenwerbung ist oft verboten."
+  },
+  "titel": {
+   "hoechstens": 300,
+   "zeile": true
+  },
+  "kommentar": {
+   "hoechstens": 10000
+  },
+  "nachricht": {
+   "hoechstens": 10000
+  }
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Beiträge, Kommentare, Nachrichten oder Communitys auslesen",
+   "posten, kommentieren, abstimmen, beitreten, senden, moderieren"
+  ],
+  "grund": "Reddit weist Programme ohne Genehmigung ab, auch beim Nachlesen seiner Regeln. KiraBridge umgeht das nicht.",
+  "kostet": [
+   "Reddit Premium, Gold und Werbung kosten Geld; Preise zeigt Reddit"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.redditstatus.com"
+  ],
+  "stattdessen": "Community, Regeln oder gefilterte Suche öffnen, Beitrag vorbereiten, Dienststatus lesen. Eine offizielle Schnittstelle braucht eine eigene Anmeldung bei Reddit; sie ist nicht angeschlossen."
+ }
+}

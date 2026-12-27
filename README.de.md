@@ -144,6 +144,8 @@ In der Entwicklungsversion findest du laufende Agenten in Terminal.app mit `sess
 
 **Discord-Karten, in privaten Testfassungen abgenommen, nicht veröffentlicht:** Discord oder einen gemerkten Kanal in Chrome öffnen, eine Nachricht prüfen und in die Zwischenablage legen, den öffentlichen Dienststatus lesen. Discord verbietet Schablonen und automatisch bediente Konten; KiraBridge liest deshalb keine Nachrichten und sendet nichts, Einfügen und Senden macht der Mensch. Details: [Discord-Karten](docs/DISCORD.md).
 
+**Website-Karten für Reverb, Suno, OpenRouter, YouTube, Telegram, Facebook, TikTok, Instagram, GitHub, Reddit und LinkedIn, Quellstand, noch nicht gebaut oder in ChatGPT abgenommen:** Bereiche und Suchen öffnen, Texte prüfen und bereitlegen, Grenzen und Kosten nennen. Direkt gelesen werden OpenRouters Modellpreise, öffentliche GitHub-Repositories und drei Statusseiten. KiraBridge sendet, veröffentlicht, generiert und bezahlt dort nichts. Details: [Website-Karten](docs/WEBSITE-KARTEN.md).
+
 **Quoka-Karten, Quellstand, noch nicht gebaut oder in ChatGPT abgenommen:** Bereich, Anzeige oder Suche mit Rubrik und Stadt öffnen, Anzeigentext auf Links und Kontaktdaten prüfen und bereitlegen, Kosten und Regeln nennen. KiraBridge liest auf Quoka nichts und veröffentlicht, sendet und bezahlt nichts. Details: [Quoka-Karten](docs/QUOKA.md).
 
 **eBay-Karten, in privater Testfassung abgenommen, nicht veröffentlicht:** Bereich, Artikel oder gefilterte Suche öffnen, Texte bereitlegen, vor Auktionsende an das eigene Limit erinnern und ein automatisches Gebot an einer erfundenen Auktion üben. eBay untersagt KI-Bots; KiraBridge liest dort nichts, bietet und kauft nicht. Details: [eBay-Karten](docs/EBAY.md).

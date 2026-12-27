@@ -1,0 +1,129 @@
+{
+ "name": "Instagram",
+ "hosts": [
+  "www.instagram.com",
+  "instagram.com"
+ ],
+ "orte": {
+  "start": [
+   "Startseite",
+   "https://www.instagram.com/"
+  ],
+  "nachrichten": [
+   "Nachrichten",
+   "https://www.instagram.com/direct/inbox/"
+  ],
+  "entdecken": [
+   "Entdecken",
+   "https://www.instagram.com/explore/"
+  ],
+  "reels": [
+   "Reels",
+   "https://www.instagram.com/reels/"
+  ],
+  "profil bearbeiten": [
+   "Profil bearbeiten",
+   "https://www.instagram.com/accounts/edit/"
+  ],
+  "aktivitaten": [
+   "Deine Aktivitäten",
+   "https://www.instagram.com/your_activity/interactions/likes/"
+  ],
+  "business": [
+   "Meta Business Suite",
+   "https://business.facebook.com/latest/home"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://help.instagram.com/"
+  ],
+  "storungen": [
+   "Meta-Statusseite",
+   "https://metastatus.com/"
+  ]
+ },
+ "woerter": {
+  "dms": "nachrichten",
+  "direktnachrichten": "nachrichten",
+  "postfach": "nachrichten",
+  "einstellungen": "profil bearbeiten",
+  "explore": "entdecken",
+  "status": "storungen",
+  "planer": "business"
+ },
+ "namen": {
+  "profil": {
+   "titel": "Profil",
+   "link": "https://www.instagram.com/{}/",
+   "form": "[\\w.]{1,30}",
+   "gebraucht": "der Nutzername mit @, auch der eigene",
+   "ohne": [
+    "@"
+   ]
+  },
+  "reels von": {
+   "titel": "Reels von",
+   "link": "https://www.instagram.com/{}/reels/",
+   "form": "[\\w.]{1,30}",
+   "gebraucht": "der Nutzername mit @",
+   "ohne": [
+    "@"
+   ]
+  },
+  "gespeichert": {
+   "titel": "Gespeichertes von",
+   "link": "https://www.instagram.com/{}/saved/",
+   "form": "[\\w.]{1,30}",
+   "gebraucht": "der eigene Nutzername",
+   "ohne": [
+    "@"
+   ]
+  },
+  "hashtag": {
+   "titel": "Hashtag",
+   "link": "https://www.instagram.com/explore/tags/{}/",
+   "form": "\\w{1,100}",
+   "gebraucht": "der Hashtag",
+   "ohne": [
+    "#"
+   ]
+  }
+ },
+ "suche": {
+  "link": "https://www.instagram.com/explore/search/keyword/",
+  "wort": "q"
+ },
+ "texte": {
+  "beitrag": {
+   "hoechstens": 2200,
+   "hashtags": 5,
+   "beachten": "Bezahlte Partnerschaften und mit KI erzeugte Inhalte beim Posten kennzeichnen. Links im Beitragstext lassen sich nicht anklicken."
+  },
+  "kommentar": {
+   "hoechstens": 2200
+  },
+  "nachricht": {
+   "hoechstens": 1000
+  },
+  "bio": {
+   "hoechstens": 150
+  }
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Beiträge, Reels, Storys, Nachrichten oder Follower auslesen",
+   "posten, kommentieren, liken, folgen, senden",
+   "Profil oder Einstellungen ändern"
+  ],
+  "grund": "Instagram untersagt in seiner robots.txt das automatisierte Sammeln von Daten und sperrt Programme von allen Seiten aus. Die Nutzungsbedingungen waren für die Prüfung nicht lesbar.",
+  "kostet": [
+   "Beiträge bewerben, Meta Verified und Abos kosten Geld; Preise zeigt Instagram"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.instagram.com/robots.txt",
+   "https://developers.facebook.com/docs/instagram-platform/content-publishing"
+  ],
+  "stattdessen": "Bereich, Profil, Hashtag oder Suche öffnen und Texte bereitlegen. Für Business- und Creator-Konten gibt es eine offizielle Schnittstelle; sie ist nicht angeschlossen."
+ }
+}

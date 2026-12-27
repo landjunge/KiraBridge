@@ -1,0 +1,139 @@
+{
+ "name": "TikTok",
+ "hosts": [
+  "www.tiktok.com",
+  "tiktok.com",
+  "vm.tiktok.com"
+ ],
+ "orte": {
+  "start": [
+   "Für dich",
+   "https://www.tiktok.com/foryou"
+  ],
+  "folge ich": [
+   "Folge ich",
+   "https://www.tiktok.com/following"
+  ],
+  "entdecken": [
+   "Entdecken",
+   "https://www.tiktok.com/explore"
+  ],
+  "live": [
+   "LIVE",
+   "https://www.tiktok.com/live"
+  ],
+  "nachrichten": [
+   "Nachrichten",
+   "https://www.tiktok.com/messages"
+  ],
+  "studio": [
+   "TikTok Studio",
+   "https://www.tiktok.com/tiktokstudio"
+  ],
+  "hochladen": [
+   "Hochladen in Studio",
+   "https://www.tiktok.com/tiktokstudio/upload"
+  ],
+  "inhalte": [
+   "Eigene Beiträge",
+   "https://www.tiktok.com/tiktokstudio/content"
+  ],
+  "analytics": [
+   "Analytics",
+   "https://www.tiktok.com/tiktokstudio/analytics"
+  ],
+  "kommentare": [
+   "Kommentare verwalten",
+   "https://www.tiktok.com/tiktokstudio/comment"
+  ],
+  "einstellungen": [
+   "Einstellungen",
+   "https://www.tiktok.com/setting"
+  ],
+  "hilfe": [
+   "Hilfe",
+   "https://support.tiktok.com/"
+  ]
+ },
+ "woerter": {
+  "upload": "hochladen",
+  "statistik": "analytics",
+  "meine videos": "inhalte",
+  "beitrage": "inhalte",
+  "postfach": "nachrichten",
+  "tiktok studio": "studio",
+  "kanalverwaltung": "studio"
+ },
+ "namen": {
+  "profil": {
+   "titel": "Profil",
+   "link": "https://www.tiktok.com/@{}",
+   "form": "[\\w.]{2,24}",
+   "gebraucht": "der Nutzername mit @",
+   "ohne": [
+    "@"
+   ]
+  },
+  "hashtag": {
+   "titel": "Hashtag",
+   "link": "https://www.tiktok.com/tag/{}",
+   "form": "\\w{1,100}",
+   "gebraucht": "der Hashtag",
+   "ohne": [
+    "#"
+   ]
+  }
+ },
+ "suche": {
+  "link": "https://www.tiktok.com/search",
+  "wort": "q",
+  "filter": {
+   "art": {
+    "werte": {
+     "videos": {
+      "_link": "https://www.tiktok.com/search/video"
+     },
+     "nutzer": {
+      "_link": "https://www.tiktok.com/search/user"
+     },
+     "live": {
+      "_link": "https://www.tiktok.com/search/live"
+     }
+    }
+   }
+  }
+ },
+ "texte": {
+  "beschreibung": {
+   "hoechstens": 4000,
+   "hashtags": 5,
+   "beachten": "Werbung über den Schalter für kommerzielle Inhalte offenlegen; realistische KI-Inhalte kennzeichnen."
+  },
+  "kommentar": {
+   "hoechstens": 150
+  },
+  "nachricht": {},
+  "bio": {
+   "hoechstens": 80
+  }
+ },
+ "grenzen": {
+  "nicht_moeglich": [
+   "Videos, Kommentare, Nachrichten oder Analytics auslesen, Videos herunterladen",
+   "hochladen, veröffentlichen, kommentieren, folgen, liken, senden",
+   "Konto oder Einstellungen ändern"
+  ],
+  "grund": "TikTok lässt das Auslesen nur mit eigener Software oder schriftlicher Genehmigung zu, und die robots.txt sperrt Suche und KI-Programme.",
+  "kostet": [
+   "Coins, Geschenke und Promote kosten Geld; Käufe im Web sind nur ungenutzt und 14 Tage lang widerrufbar"
+  ],
+  "stand": "2026-12-27",
+  "quellen": [
+   "https://www.tiktok.com/legal/page/eea/terms-of-service/de",
+   "https://www.tiktok.com/robots.txt",
+   "https://www.tiktok.com/legal/bc-policy",
+   "https://www.tiktok.com/legal/virtual-items"
+  ],
+  "stattdessen": "TikTok, Studio, Profil oder Suche öffnen und Beschreibung oder Kommentar bereitlegen. Für Uploads gibt es eine offizielle Schnittstelle; sie ist nicht angeschlossen."
+ }
+}
