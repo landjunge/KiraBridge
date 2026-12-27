@@ -256,3 +256,11 @@ def test_a_wish_to_buy_leads_to_real_offers(request_):
 @pytest.mark.parametrize("wish", ["", "das beste bis Euro", "x" * 121])
 def test_a_wish_without_a_product_is_asked_back(ask, wish):
     assert not ask(suche=wish)["ok"]
+
+
+def test_cached_offer_keeps_observation_time(ask, monkeypatch):
+    first = ask(preis_bis=100, marktradar="ja")["angebote"][0]["marktradar"]["zeile"]
+    original = offers.time.time
+    monkeypatch.setattr(offers.time, "time", lambda: original() + 10)
+    repeated = ask(preis_bis=100, marktradar="ja")["angebote"][0]["marktradar"]["zeile"]
+    assert repeated["seen"] == first["seen"]

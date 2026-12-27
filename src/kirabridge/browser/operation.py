@@ -24,14 +24,16 @@ def photo_paths(params: dict) -> list[str]:
     return [p.strip() for p in given.splitlines() if p.strip()] if isinstance(given, str) else given
 
 
-async def execute_browser_card(args: BrowserCardInput, scope, running) -> dict:
+async def execute_browser_card(args: BrowserCardInput, scope, running, *, principal=None) -> dict:
     for path in photo_paths(args.params):
         # As named and where it really lies: a link must not lead out of the allowed folders.
         scope.split(str(path))
         scope.split(str(Path(str(path)).resolve()))
     await running({"evidence_type": "browser_card", "card": args.card})
     roots = [str(Path(r).resolve()) for r in scope.roots]
-    return await service.call(args.card, args.params, roots=roots, where=args.browser)
+    return await service.call(
+        args.card, args.params, roots=roots, where=args.browser, principal=principal
+    )
 
 
 async def from_command_line(args) -> dict:
@@ -56,4 +58,4 @@ async def from_command_line(args) -> dict:
             raise ValueError("kein Objekt")
     except ValueError as exc:
         return {"ok": False, "fehler": "angaben_falsch", "hinweis": f"JSON-Objekt erwartet: {exc}"}
-    return await service.call(args.card, params, where=args.browser)
+    return await service.call(args.card, params, where=args.browser, principal="local")

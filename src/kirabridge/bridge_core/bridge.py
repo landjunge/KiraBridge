@@ -912,7 +912,7 @@ class Bridge:
         if operation == "browser.card":
             from kirabridge.browser.operation import execute_browser_card
 
-            return await execute_browser_card(args, scope, running)
+            return await execute_browser_card(args, scope, running, principal=principal)
         if operation == "logic.control":
             from kirabridge.application_tasks import execute_logic_control
 
