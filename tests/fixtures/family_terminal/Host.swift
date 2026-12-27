@@ -13,6 +13,7 @@ NSApp.finishLaunching()
 let args = CommandLine.arguments
 let configuration = WKWebViewConfiguration()
 configuration.websiteDataStore = .nonPersistent()
+ShowboxTabsController.suppressLoading = true
 let split = MainSplitController(webView: WKWebView(frame: .zero, configuration: configuration), preferences: nil)
 let home = URL(fileURLWithPath: args[1], isDirectory: true)
 let resolver = FamilyInstalledKirOS(home: home, bundle: URL(fileURLWithPath: args[2], isDirectory: true),
@@ -124,6 +125,41 @@ FamilyLocalization.choose("en")
 func descendants(_ view: NSView) -> [NSView] {
     [view] + view.subviews.flatMap(descendants)
 }
+func checkActionRow(_ controls: NSStackView) {
+    owner.layoutIfNeeded()
+    content.view.layoutSubtreeIfNeeded()
+    let row = content.actionBar
+    precondition(!row.isHidden && row.controls === controls && !controls.isHiddenOrHasHiddenAncestor)
+    precondition(row.frame.minY == header.frame.maxY && row.frame.height == 34)
+    precondition(split.view.frame.minY == row.frame.maxY)
+    precondition(controls.frame.width > 0 && controls.frame.width <= row.bounds.width)
+    precondition(abs(controls.convert(controls.bounds, to: content.view).midX - content.view.bounds.midX) <= 0.5)
+}
+func captureActionRow(_ name: String) throws {
+    let bar = content.actionBar
+    let bitmap = bar.bitmapImageRepForCachingDisplay(in: bar.bounds)!
+    bar.cacheDisplay(in: bar.bounds, to: bitmap)
+    try bitmap.representation(using: .png, properties: [:])!.write(to: home.appendingPathComponent(name + ".png"))
+}
+let bridgeActions = split.main.windowActions
+let pageTabs = bridgeActions.arrangedSubviews.compactMap { $0 as? NSSegmentedControl }.first!
+for width in [820, 1025, 1440] {
+    owner.setContentSize(NSSize(width: width, height: 780))
+    checkActionRow(bridgeActions)
+}
+for page in [CenterViewController.Page.status, .inbox, .workspace] {
+    pageTabs.selectedSegment = page.rawValue
+    NSApp.sendAction(pageTabs.action!, to: pageTabs.target, from: pageTabs)
+    precondition(split.main.page == page)
+    checkActionRow(bridgeActions)
+    try captureActionRow("Bridge-\(page.rawValue)")
+}
+split.toggleSidebar()
+checkActionRow(bridgeActions)
+split.toggleSidebar()
+split.toggleInspector()
+checkActionRow(bridgeActions)
+split.toggleInspector()
 let suite = "de.netzwerkpunkt.family-collections-test." + UUID().uuidString
 let preferences = UserDefaults(suiteName: suite)!
 defer { preferences.removePersistentDomain(forName: suite) }
@@ -138,6 +174,7 @@ func showCollections(_ product: FamilyWorkArea) -> FamilyCollectionBar {
     return descendants(content.view).compactMap { $0 as? FamilyCollectionBar }.first!
 }
 let tdTabs = showCollections(.threaddesk)
+precondition(content.actionBar.isHidden && tdTabs.frame.minY == header.frame.maxY)
 let tdSegments = descendants(tdTabs).compactMap { $0 as? NSSegmentedControl }.first!
 precondition(tdTabs.collections == FamilyCollection.allCases && picked == [.k1])
 precondition(tdSegments.selectedSegmentBezelColor != nil && names[1].selectedBorder != nil)
@@ -231,6 +268,9 @@ try FileManager.default.removeItem(at: foldersHome)
 
 split.onPanelsChanged = { [weak content] in content?.updateKirOSTeamMenu() }
 split.localize()
+// The Showbox introduction is selected by default. Choose the agent tab
+// before exercising the visible sidebar and its team controls.
+split.leftShowbox.select(showbox: false)
 split.sidebar.setAgents(.available(AgentInfo.sample))
 content.updateKirOSContext()
 let teamSelector = descendants(split.sidebar.view).compactMap { $0 as? NSPopUpButton }.first!
@@ -275,7 +315,15 @@ let team = KirOSTeam(name: "Fixture", members: [member])
 names.last!.performClick(nil)
 precondition(created == 0 && split.main.terminalVisible)
 precondition(names.last?.selectedBorder != nil)
+checkActionRow(workspace.launchTools)
 precondition(workspace.saveTeam(team, expectedOriginal: nil))
+for width in [820, 1025, 1440] {
+    owner.setContentSize(NSSize(width: width, height: 780))
+    checkActionRow(workspace.launchTools)
+}
+try captureActionRow("KirOS")
+precondition(descendants(content.actionBar).contains { $0.accessibilityLabel() == "Choose team" })
+precondition(descendants(content.actionBar).contains { $0.accessibilityLabel() == "New session" })
 try FileManager.default.removeItem(at: launcher)
 let pane = workspace.addPane(for: member.id)!
 precondition(created == 0)
@@ -299,7 +347,11 @@ owner.makeKeyAndOrderFront(nil)
 NSApp.activate(ignoringOtherApps: true)
 let deadline = Date().addingTimeInterval(5)
 while !(NSApp.isActive && owner.isKeyWindow && owner.isVisible) && Date() < deadline {
-    RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+    // Activation and key-window changes arrive as AppKit events.
+    if let event = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.02),
+                                    inMode: .default, dequeue: true) {
+        NSApp.sendEvent(event)
+    }
 }
 guard NSApp.isActive, owner.isKeyWindow, owner.isVisible, owner.isOnActiveSpace else {
     FileHandle.standardError.write(Data("Fixture window active=\(NSApp.isActive) key=\(owner.isKeyWindow) visible=\(owner.isVisible) space=\(owner.isOnActiveSpace)".utf8))
@@ -338,6 +390,7 @@ precondition(handle.bridgeSessionID == "kiros#42")
 precondition(String(handle.processID!) == originalPID)
 names.first!.performClick(nil)
 precondition(!split.main.terminalVisible)
+checkActionRow(bridgeActions)
 precondition(teamSelector.titleOfSelectedItem == "Fixture")
 precondition(!descendants(content.header).contains { ($0 as? NSTextField)?.stringValue == "Team · Fixture" && !$0.isHidden })
 teamSelector.selectItem(withTitle: "All agents")
@@ -347,9 +400,18 @@ teamSelector.selectItem(withTitle: "Fixture")
 NSApp.sendAction(teamSelector.action!, to: teamSelector.target, from: teamSelector)
 precondition(workspace.selectedTeam?.id == team.id && !split.main.terminalVisible && created == 1)
 let profile = descendants(split.sidebar.view).compactMap { $0 as? AgentRowView }.first {
-    !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityLabel() == "KirOS, KirOS · Default model · Worker"
+    !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityLabel() == "KirOS, KirOS · fixture-model · Worker"
 }!
 precondition(profile.accessibilityPerformPress())
+checkActionRow(workspace.launchTools)
+let pickers = descendants(content.view).compactMap { $0 as? NSButton }.filter {
+    $0.accessibilityLabel() == "Choose team" && !$0.isHiddenOrHasHiddenAncestor
+}
+precondition(pickers.count == 1 && pickers[0].isDescendant(of: content.actionBar))
+let back = descendants(workspace.view).compactMap { $0 as? NSButton }.first {
+    $0.title == "Back to terminals" && !$0.isHiddenOrHasHiddenAncestor
+}!
+back.performClick(nil)
 precondition(terminal === handle && created == 1 && split.main.terminalVisible)
 precondition(!descendants(content.header).contains { ($0 as? NSTextField)?.stringValue == "Team · Fixture" && !$0.isHidden })
 precondition(handle.sessionID == sessionID && handle.bridgeSessionID == "kiros#42")

@@ -184,6 +184,7 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             "FamilyServiceControls.swift",
             "FamilyProductNavigation.swift",
             "FamilyWindowToolbar.swift",
+            "FamilyActionBar.swift",
             "FamilyVersionLabel.swift",
             "FamilySyncActivity.swift",
             "FamilyIconInstaller.swift",

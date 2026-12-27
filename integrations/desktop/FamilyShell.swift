@@ -505,6 +505,7 @@ final class FamilySettingsController: NSViewController {
 
 final class FamilyContentController: NSViewController {
     let header = FamilyHeaderView()
+    let actionBar = FamilyActionBar()
     let split: MainSplitController
     var onOpenStandalone: ((String) -> Void)?
     var onWorkspaceTeamChanged: (() -> Void)?
@@ -519,6 +520,7 @@ final class FamilyContentController: NSViewController {
         self.kirosWorkspace = kirosWorkspace
         super.init(nibName: nil, bundle: nil)
         if let kirosWorkspace {
+            kirosWorkspace.usesWindowActionBar = true
             addChild(kirosWorkspace)
             kirosWorkspace.onContextChanged = { [weak self] _, _ in self?.updateKirOSContext() }
             kirosWorkspace.editorParentWindow = { [weak self] in self?.view.window }
@@ -586,6 +588,13 @@ final class FamilyContentController: NSViewController {
     func updateKirOSTeamMenu() {
         let visible = split.main.terminalVisible && productView == nil
         kirosWorkspace?.showsTeamMenuInCenter = visible
+        guard isViewLoaded else { return }
+        actionBar.isHidden = productView != nil
+        if visible, let kirosWorkspace {
+            actionBar.show(kirosWorkspace.launchTools)
+        } else if productView == nil {
+            actionBar.show(split.main.windowActions)
+        }
     }
 
     func localizeWorkArea() { productTabs?.localize() }
@@ -601,19 +610,20 @@ final class FamilyContentController: NSViewController {
         let root = LayoutView(); root.color = Palette.background; view = root
         addChild(split)
         root.addSubview(header)
+        root.addSubview(actionBar)
         root.addSubview(split.view)
         updateKirOSContext()
         root.arrange = { [weak self] rect in
             guard let self else { return }
             self.header.frame = NSRect(x: 0, y: 0, width: rect.width, height: FamilyLayout.headerHeight)
-            let top = FamilyLayout.headerHeight
-            self.split.view.frame = NSRect(x: 0, y: top, width: rect.width, height: max(0, rect.height - top))
-            let collectionHeight = self.productTabs == nil ? 0 : FamilyLayout.tabBarHeight
-            self.productTabs?.frame = NSRect(x: 0, y: FamilyLayout.headerHeight,
-                                             width: rect.width, height: collectionHeight)
-            let productTop = FamilyLayout.headerHeight + collectionHeight
-            self.productView?.frame = NSRect(x: 0, y: productTop, width: rect.width,
-                                             height: max(0, rect.height - productTop))
+            let row = NSRect(x: 0, y: FamilyLayout.headerHeight, width: rect.width,
+                             height: FamilyLayout.tabBarHeight)
+            self.actionBar.frame = row
+            self.productTabs?.frame = row
+            let top = self.actionBar.isHidden && self.productTabs == nil ? row.minY : row.maxY
+            let area = NSRect(x: 0, y: top, width: rect.width, height: max(0, rect.height - top))
+            self.split.view.frame = area
+            self.productView?.frame = area
             self.split.view.layoutSubtreeIfNeeded()
             self.split.fitColumns(to: rect.width)
         }

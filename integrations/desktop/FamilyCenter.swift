@@ -238,15 +238,38 @@ final class CenterViewController: NSViewController {
         terminalSurface = nil
     }
 
+    // Standalone center views keep their local controls. A Family window
+    // moves the same instances and their targets into the full-width row.
+    lazy var windowActions: NSStackView = {
+        _ = view
+        let group = NSStackView(views: [tabs, refreshButton, toolsMenu])
+        group.orientation = .horizontal
+        group.alignment = .centerY
+        group.spacing = 6
+        tabs.segmentDistribution = .fillEqually
+        tabs.selectedSegmentBezelColor = Palette.brand
+        NSLayoutConstraint.activate([
+            tabs.widthAnchor.constraint(equalToConstant: 360),
+            toolsMenu.widthAnchor.constraint(equalToConstant: 160),
+            refreshButton.widthAnchor.constraint(equalToConstant: 124),
+            refreshButton.heightAnchor.constraint(equalToConstant: FamilyLayout.fieldHeight)
+        ])
+        workspaceSurface.needsLayout = true
+        return group
+    }()
+
     private func arrange(_ r: NSRect) {
         let pad = FamilyLayout.pad, w = max(0, r.width - 2 * pad)
-        tabs.frame = NSRect(x: pad, y: 12, width: min(360, w), height: FamilyLayout.fieldHeight)
-        let compact = w < 650
-        let toolsY: CGFloat = compact ? 16 + FamilyLayout.fieldHeight : 11
-        let toolsWidth: CGFloat = 160
-        toolsMenu.frame = NSRect(x: r.width - pad - toolsWidth, y: toolsY, width: toolsWidth, height: FamilyLayout.buttonHeight)
-        refreshButton.frame = NSRect(x: toolsMenu.frame.minX - 132, y: toolsY, width: 124, height: FamilyLayout.buttonHeight)
-        var top = toolsY + FamilyLayout.buttonHeight + 12
+        var top: CGFloat = page == .workspace ? 0 : 12
+        if tabs.superview === workspaceSurface {
+            tabs.frame = NSRect(x: pad, y: 12, width: min(360, w), height: FamilyLayout.fieldHeight)
+            let compact = w < 650
+            let toolsY: CGFloat = compact ? 16 + FamilyLayout.fieldHeight : 11
+            let toolsWidth: CGFloat = 160
+            toolsMenu.frame = NSRect(x: r.width - pad - toolsWidth, y: toolsY, width: toolsWidth, height: FamilyLayout.buttonHeight)
+            refreshButton.frame = NSRect(x: toolsMenu.frame.minX - 132, y: toolsY, width: 124, height: FamilyLayout.buttonHeight)
+            top = toolsY + FamilyLayout.buttonHeight + 12
+        }
         if page == .workspace {
             webHost.frame = NSRect(x: 0, y: top, width: r.width, height: max(0, r.height - top))
             webView.frame = webHost.bounds

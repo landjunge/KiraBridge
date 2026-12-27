@@ -187,7 +187,9 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         self?.updateProperties()
     }
     private let cliTabs = KirOSTabStrip()
-    private let launchTools = NSStackView()
+    // Embedded/Tauri hosts keep the original inline row.
+    var usesWindowActionBar = false
+    let launchTools = NSStackView()
     private let cliTools = NSStackView()
     private let canvas = KirOSCanvas()
     private let status = NSTextField(wrappingLabelWithString: "")
@@ -276,7 +278,11 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             controls.alignment = .centerY
         }
         cliTools.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let stack = NSStackView(views: [launchTools, cliRow, status, canvas])
+        let stack = NSStackView(views: [cliRow, status, canvas])
+        if !usesWindowActionBar {
+            stack.insertArrangedSubview(launchTools, at: 0)
+            launchTools.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 0
@@ -295,7 +301,6 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
             stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
             stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 6),
             stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -8),
-            launchTools.widthAnchor.constraint(equalTo: stack.widthAnchor),
             cliRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
             canvas.widthAnchor.constraint(equalTo: stack.widthAnchor),
             status.widthAnchor.constraint(equalTo: stack.widthAnchor),
@@ -994,7 +999,7 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         rows.append(wake)
         let key = team.id.uuidString.lowercased() + "." + member.id.uuidString.lowercased()
         properties.render(name: member.displayName, key: key, tab: tab, rows: rows,
-                          teamPicker: showsTeamMenuInCenter ? makeTeamPicker() : nil)
+                          teamPicker: showsTeamMenuInCenter && !usesWindowActionBar ? makeTeamPicker() : nil)
         terminalSurface?.isHidden = true
         properties.isHidden = false
     }

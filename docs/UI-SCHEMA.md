@@ -99,7 +99,7 @@ native Family hosts with validated app/side query values.
 
 Native app (family decision 09.12.2026, work plan `7bb627e45ec3`, overall design
 ID `d08b73529010`, #811): each Family sidebar, left and right, carries a segmented
-tab row directly under the header with its regular content (Agents, Details) and
+tab row at the top of its column with its regular content (Agents, Details) and
 its Showbox. Both segments have equal width. The selected segment uses the
 KirOS brand color in the KirOS bundle and the KiraBridge brand color otherwise.
 The row is optional per side: **Settings → Showbox tabs** hides it,
@@ -179,10 +179,24 @@ name, restore the destination's selection and panel choices together, preserve
 live sessions and retain the outer frame in Magnet mode. Icons keep their
 independent installation and update behavior.
 
-This describes visible behavior across toolkits. A product can supply an
-embedded view or activate its own window. The current native center still
-owns the KiraBridge page controls and KirOS terminal tools. The prototype
-does not move those controls or change the native switching routes.
+The macOS AppKit host uses `FamilyActionBar` for one centered control group
+below the header. Switching groups preserves the owning controllers, their
+selection and their action targets. Placement is independent of panel width.
+The window controls and header remain available while the group changes.
+
+| Surface | Actions in the row | Controls kept with their content |
+| --- | --- | --- |
+| KiraBridge | Workspace, Status, Inbox, contextual Refresh and Tools | Diagnostics, activity log and inbox filters |
+| KirOS | Team selection, New session and available launcher or original-view actions | Terminal tabs, layout, pane actions and profile properties |
+| Embedded ThreadDesk | The existing collection bar occupies the same row | Thread and document controls |
+| Embedded TollGate | The dashboard supplies its own navigation. No extra row is reserved. | Dashboard controls |
+
+Standalone app windows still own their own user interface. The layout contract
+is independent of AppKit. A native, web or Windows implementation can use its
+own controls and localization. Keep authentication, account state, data
+access and action handlers in the owning app. Do not copy a product's actions
+into a shared dispatcher. Standalone KirOS workspace embeddings without the
+Family window (including Tauri) retain their inline tools.
 
 ### Native window geometry and Magnet mode
 
@@ -392,7 +406,7 @@ KirOS bundle available with it.
 
 | Control | Behavior |
 | --- | --- |
-| Team menu on the left | Switch teams or choose **New team**. The center selector stays visible with either sidebar tab and in properties. Teams with matching names after trimming and case folding use numbered menu labels. Their saved names and identities are preserved. |
+| Team menu on the left | Switch teams or choose **New team**. The selector in the Family action row stays visible with either sidebar tab and in properties. Teams with matching names after trimming and case folding use numbered menu labels. Their saved names and identities are preserved. |
 | Single-user mode | The empty workspace offers **Add solo worker** and **New team**. The selector lists saved solo workers. **Edit profile** changes the selected worker in place. Confirming CLI and model saves a local worker card. The card opens properties with a separate visible start action. The center workspace selector switches between single-user mode and teams. |
 | Paste into a visible terminal | **⌘V** inserts clipboard text into the active terminal. Sending the input is a separate action. Multiline text requires bracketed paste support in the foreground CLI. |
 | Team editor | **Add worker** adds a profile with a CLI, model and role. The model column has a fixed width. **Show costs** reveals pricing below it. Availability guidance appears next to the picker. A worker can be assigned as coordinator. **Show optional links** reveals the existing ThreadDesk and KiraBridge link fields. A running pane retains its CLI launch settings. |
