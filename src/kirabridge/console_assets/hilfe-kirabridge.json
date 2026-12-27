@@ -1,0 +1,341 @@
+{
+  "app": "kirabridge",
+  "name": "KiraBridge",
+  "kurz": "Die Konsole, über die du CLI-Agenten startest, Terminals beobachtest, Rechte setzt und Dienste prüfst.",
+  "stand": "KiraBridge origin/main ca867fc8",
+  "quelle": "src/kirabridge/console_assets: center.html, center.js, keyboard.js, protocol.js",
+  "gruppen": [
+    {
+      "titel": "Kopfzeile und Ansichten",
+      "eintraege": [
+        {
+          "name": "Dienst neu starten (Symbol in der Kopfzeile)",
+          "ort": "Kopfzeile, neben dem KiraBridge-Zeichen",
+          "zweck": "Startet den KiraBridge-Dienst neu, wenn er hängt.",
+          "bedienung": "Einmal klicken. Der Knopf ist erst aktiv, wenn die Konsole einen Dienststatus geladen hat.",
+          "ergebnis": "Oben erscheint „Neustart wird angefordert …“, danach aktualisiert sich der Status.",
+          "status": "bedingt",
+          "hinweis": "Ohne geladenen Status bleibt der Knopf grau.",
+          "tipp": "Erst „Doktor“ ansehen. Oft reicht „Dienste wiederherstellen“.",
+          "beleg": "center.js: header-restart → act(\"bridge\",\"restart\")"
+        },
+        {
+          "name": "DE / EN",
+          "ort": "Kopfzeile und Einstellungen",
+          "zweck": "Schaltet die Oberfläche zwischen Deutsch und Englisch um.",
+          "bedienung": "DE oder EN anklicken. Die Wahl wird lokal im Browser gemerkt.",
+          "ergebnis": "Beschriftungen wechseln sofort, auch im Protokoll-Fenster.",
+          "status": "ok",
+          "beleg": "center.js: Ereignis np-kirabridge-language"
+        },
+        {
+          "name": "☰ und ☷ (Seitenleisten)",
+          "ort": "Kopfzeile",
+          "zweck": "Blendet die linke Agentenleiste und die rechte Detailleiste ein oder aus.",
+          "bedienung": "Symbol anklicken. Mit „Standardlayout wiederherstellen“ in den Einstellungen setzt du es zurück.",
+          "ergebnis": "Der mittlere Bereich wird breiter oder schmaler.",
+          "status": "ok",
+          "tipp": "Auf kleinen Fenstern (unter 1180 px) blendet KiraBridge die Leisten selbst um.",
+          "beleg": "center.js: data-panel-toggle, kirabridge.family-layout.v1"
+        },
+        {
+          "name": "◈ Rechte",
+          "ort": "Kopfzeile",
+          "zweck": "Springt direkt zur Ansicht „Rechte“.",
+          "bedienung": "Anklicken.",
+          "ergebnis": "Die Rechtestufen und offene Freigaben werden gezeigt.",
+          "status": "ok",
+          "beleg": "center.html: data-view=permissions"
+        },
+        {
+          "name": "⚙ Einstellungen",
+          "ort": "Kopfzeile",
+          "zweck": "Öffnet Sprache, Farbschema, Seitenleisten und Layout-Reset.",
+          "bedienung": "Anklicken. „Zur Übersicht“ führt zurück.",
+          "ergebnis": "Die Einstellungsseite ersetzt die Übersicht. Berechtigungen stehen dort bewusst nicht.",
+          "status": "ok",
+          "beleg": "center.html: section#settings"
+        },
+        {
+          "name": "Prüfen",
+          "ort": "Kopfzeile",
+          "zweck": "Lädt den Status aller Dienste neu.",
+          "bedienung": "Anklicken.",
+          "ergebnis": "Statusanzeigen und „Geprüft um …“ werden aktualisiert.",
+          "status": "ok",
+          "beleg": "center.js: refresh → refresh(true)"
+        },
+        {
+          "name": "Protokoll ↗",
+          "ort": "Kopfzeile",
+          "zweck": "Öffnet das Protokoll in einem eigenen Fenster (1000 × 750).",
+          "bedienung": "Anklicken. Erlaube Popups, wenn dein Browser das Fenster blockiert.",
+          "ergebnis": "Ein Fenster mit dem Live-Protokoll öffnet sich.",
+          "status": "ok",
+          "beleg": "center.js: window.open(\"/protocol\")"
+        },
+        {
+          "name": "Ansichten: Übersicht, Terminals, Agenten, Tastatur, Doktor, Rechte",
+          "ort": "Reiter unter der Kopfzeile",
+          "zweck": "Wechselt zwischen den sechs Arbeitsbereichen der Konsole.",
+          "bedienung": "Reiter anklicken. Terminals, Doktor und Rechte laden beim Öffnen frische Daten.",
+          "ergebnis": "Genau eine Ansicht ist sichtbar.",
+          "status": "ok",
+          "beleg": "center.js: showView"
+        }
+      ]
+    },
+    {
+      "titel": "Agentenkarten (Übersicht)",
+      "eintraege": [
+        {
+          "name": "Starten",
+          "ort": "Jede Agentenkarte in der linken Leiste",
+          "zweck": "Startet den CLI-Agenten in einem sichtbaren Terminal.",
+          "bedienung": "Optional Startmodell, Denkstufe und Rechte wählen, dann „Starten“ klicken.",
+          "ergebnis": "Meldung „Terminalstart angefordert“. Die Sitzung erscheint unter „Terminals“. Läuft schon eine, bleibt sie bestehen.",
+          "status": "bedingt",
+          "hinweis": "Wenn der Start nicht bestätigt wird, meldet die Konsole „Start unklar“. Dann Terminals prüfen statt erneut zu klicken.",
+          "beispiel": "Codex mit „Nur lesen“ starten, um nur einen Code-Überblick zu bekommen.",
+          "beleg": "center.js: startAgent → /api/control/action"
+        },
+        {
+          "name": "Startmodell · Denkstufe · Rechte",
+          "ort": "Auswahlfelder auf der Karte",
+          "zweck": "Legt fest, womit der Agent startet.",
+          "bedienung": "Wert wählen. Bei Codex heißt die Stufe „Nur lesen“ (schreibgeschützte Sandbox). Bei KirOS gilt „Ohne Werkzeuge“ oder „Dateiwerkzeuge im Arbeitsordner“.",
+          "ergebnis": "Gilt für den nächsten Start. Die Auswahl wird pro Agent behalten.",
+          "status": "bedingt",
+          "hinweis": "Felder erscheinen nur, wenn der Agent mehrere Optionen anbietet.",
+          "beleg": "center.js: agentLaunchControls"
+        },
+        {
+          "name": "Profil",
+          "ort": "Auswahlfeld auf Karten mit mehreren Ausführungsprofilen",
+          "zweck": "Wechselt zwischen Ausführungsprofilen derselben CLI.",
+          "bedienung": "Profil wählen. Die Karte des Profils wird aktiv.",
+          "ergebnis": "Die Karte zeigt Status und Optionen des gewählten Profils.",
+          "status": "bedingt",
+          "beleg": "center.js: agentCard, selectedCLIProfiles"
+        },
+        {
+          "name": "Agentenname (Eigenschaften)",
+          "ort": "Titel der Agentenkarte",
+          "zweck": "Öffnet die Eigenschaften des Agenten.",
+          "bedienung": "Namen oder freie Kartenfläche anklicken. „Zur Übersicht“ schließt die Eigenschaften.",
+          "ergebnis": "Fünf Reiter: Übersicht, Konfiguration, Sitzungen, Kommunikation, Berechtigungen.",
+          "status": "ok",
+          "beleg": "center.js: selectAgent, agent-tab-*"
+        },
+        {
+          "name": "W (Worker)",
+          "ort": "Rollenknopf auf der Karte",
+          "zweck": "Zeigt die Worker-Berechtigungen des Agenten.",
+          "bedienung": "Anklicken.",
+          "ergebnis": "Eigenschaften öffnen sich direkt im Reiter „Berechtigungen“.",
+          "status": "ok",
+          "beleg": "center.js: worker → selectPropertyTab(\"permissions\")"
+        },
+        {
+          "name": "K (Koordinator)",
+          "ort": "Rollenknopf auf der Karte",
+          "zweck": "Macht den Agenten zum Koordinator seines Teams oder übergibt die Rolle.",
+          "bedienung": "Anklicken. Er wirkt nur, wenn ein Team verknüpft ist und dein Zugang Teamrollen ändern darf.",
+          "ergebnis": "„Koordinatorrolle bestätigt“, oder „Rollenwechsel angefordert. Die Übernahme ist noch nicht bestätigt.“",
+          "status": "bedingt",
+          "hinweis": "Bei mehreren passenden Sitzungen wählst du die genaue Sitzung in der Teamansicht.",
+          "beleg": "center.js: coordinatorAction, requestCoordinatorHandoff"
+        },
+        {
+          "name": "H (Hausmeister)",
+          "ort": "Rollenknopf auf der Karte",
+          "zweck": "Zeigt nur an, dass es die globale Betreiberrolle „Hausmeister“ gibt.",
+          "bedienung": "Nicht bedienbar.",
+          "ergebnis": "Nichts. Der Knopf ist im Code fest deaktiviert; nur der Hinweistext erscheint.",
+          "status": "nein",
+          "beleg": "center.js: housekeeper.disabled=true"
+        },
+        {
+          "name": "Neu laden (Agenten)",
+          "ort": "Agentenbereich",
+          "zweck": "Liest die Liste der Agenten und ihrer Teams neu ein.",
+          "bedienung": "Anklicken.",
+          "ergebnis": "Karten und Statuszeilen werden aktualisiert.",
+          "status": "ok",
+          "beleg": "center.js: agents-reload → loadAgentCards"
+        }
+      ]
+    },
+    {
+      "titel": "Dienste und Doktor",
+      "eintraege": [
+        {
+          "name": "Start / Neustart je Dienst",
+          "ort": "Dienstkarten und Mobil-Auswahl (Dienst wählen, dann Start / Neustart)",
+          "zweck": "Startet einen einzelnen Dienst oder startet ihn neu.",
+          "bedienung": "Dienst wählen und Knopf klicken.",
+          "ergebnis": "Statuspunkt wechselt auf „Aktiv“.",
+          "status": "bedingt",
+          "hinweis": "„Start“ ist aus, wenn der Dienst läuft oder nicht installiert ist. „Neustart“ ist aus, wenn der Dienst keinen Neustart anbietet oder der Status nicht geladen ist.",
+          "beleg": "center.js: serviceCard, mobileControls"
+        },
+        {
+          "name": "Prüfen (Doktor)",
+          "ort": "Ansicht „Doktor“",
+          "zweck": "Führt die Diagnose aus und listet jede Prüfung.",
+          "bedienung": "Anklicken. Während der Prüfung ist der Knopf gesperrt.",
+          "ergebnis": "Eine Liste der Prüfungen mit Zusammenfassung.",
+          "status": "ok",
+          "beleg": "center.js: doctor(false) → GET /api/control/doctor"
+        },
+        {
+          "name": "Dienste wiederherstellen",
+          "ort": "Ansicht „Doktor“",
+          "zweck": "Repariert Dienste, die der Doktor als reparierbar meldet.",
+          "bedienung": "Erst „Prüfen“, dann diesen Knopf.",
+          "ergebnis": "Eine Meldung nennt die ausgeführten Reparaturen („Prüfung abgeschlossen“, wenn keine nötig war).",
+          "status": "bedingt",
+          "hinweis": "Aktiv nur, wenn das Prüfergebnis eine Reparatur anbietet.",
+          "tipp": "Nach der Reparatur zeigt „Prüfen“, ob alles grün ist.",
+          "beleg": "center.js: doctor(true), repair_available"
+        }
+      ]
+    },
+    {
+      "titel": "Terminals",
+      "eintraege": [
+        {
+          "name": "Prüfen · Sitzungsliste",
+          "ort": "Ansicht „Terminals“",
+          "zweck": "Lädt die laufenden Terminalsitzungen und zeigt die Ausgabe der gewählten.",
+          "bedienung": "„Prüfen“ klicken, dann eine Sitzung im Auswahlfeld wählen.",
+          "ergebnis": "Die Ausgabe der Sitzung erscheint. Fehlt sie, steht dort ein erklärender Hinweis.",
+          "status": "ok",
+          "beleg": "center.js: terminal-refresh, terminal-select"
+        },
+        {
+          "name": "Codex öffnen · Grok Build öffnen",
+          "ort": "Ansicht „Terminals“",
+          "zweck": "Startet direkt eine neue Sitzung des jeweiligen CLI-Agenten.",
+          "bedienung": "Anklicken.",
+          "ergebnis": "Die Sitzungsliste wird neu geladen.",
+          "status": "ok",
+          "beleg": "center.js: terminal-new-codex / -grok → act(name,\"start\")"
+        },
+        {
+          "name": "Senden · Return",
+          "ort": "Eingabezeile unter der Ausgabe",
+          "zweck": "Schickt Text oder nur eine Return-Taste an die gewählte Sitzung.",
+          "bedienung": "Text tippen und Enter drücken. Bei leerem Feld sendet Enter nur Return. „Return“ sendet nur diese Taste.",
+          "ergebnis": "Das Feld leert sich erst, wenn die Zustellung bestätigt ist.",
+          "status": "bedingt",
+          "hinweis": "Gesperrt, solange keine Sitzung gewählt ist oder eine Eingabe läuft.",
+          "tipp": "Während der Eingabe per IME-Komposition wird nicht gesendet.",
+          "beleg": "center.js: sendTerminalInput"
+        }
+      ]
+    },
+    {
+      "titel": "Tastatur (macOS)",
+      "eintraege": [
+        {
+          "name": "Funktionen und Rechte prüfen · Programme aktualisieren",
+          "ort": "Ansicht „Tastatur“",
+          "zweck": "Prüft, ob die Tastatursteuerung erlaubt ist, und liest die laufenden Programme ein.",
+          "bedienung": "Beide Knöpfe nacheinander klicken.",
+          "ergebnis": "Programmliste im Auswahlfeld, Hinweis „… laufende Programme erkannt“.",
+          "status": "bedingt",
+          "hinweis": "Fehlende Rechte führen automatisch zur Ansicht „Rechte“.",
+          "beleg": "keyboard.js: checkCapabilities, report()"
+        },
+        {
+          "name": "Senden (Text, Taste, Mac-Funktion)",
+          "ort": "Direktformular der Ansicht „Tastatur“",
+          "zweck": "Schickt Text, eine Taste oder Kombination oder eine Mac-Funktion an ein Programm.",
+          "bedienung": "Art wählen, Programm wählen (oder „systemweit“), Eingabe machen, „Senden“.",
+          "ergebnis": "Die Meldung bestätigt „Text im Zielprogramm bestätigt“ nur, wenn der Beleg das hergibt. Sonst steht dort ausdrücklich „nicht bestätigt“.",
+          "status": "bedingt",
+          "hinweis": "Bei ungewissem Ausgang nicht erneut senden. Nur „Auftragsstatus prüfen“ nutzen. Aufträge über 32 KiB werden abgelehnt.",
+          "beispiel": "Text „Hallo“ an TextEdit senden, und nur bei Bedarf „Anschließend Return senden“ ankreuzen.",
+          "beleg": "keyboard.js: sendDirect, request()"
+        },
+        {
+          "name": "Erweitert: Profile und Menübelegungen",
+          "ort": "Aufklappbereich in „Tastatur“",
+          "zweck": "Profile mit benannten Aktionen speichern, ansehen und ausführen.",
+          "bedienung": "Laden / Neu, JSON bearbeiten, „Mit Versionsprüfung speichern“. „Programm aktivieren und Aktion ausführen“ führt eine gespeicherte Aktion aus. „Caller-Vorschau prüfen“ zeigt nur eine Vorschau. „Gespeicherten Stand löschen“ fragt nach.",
+          "ergebnis": "Ein Beleg zeigt Profilbindung und Aufrufe. „Menübelegungen beobachten“ liest Menüeinträge des Programms ein.",
+          "status": "bedingt",
+          "hinweis": "„Ausführen“ ist gesperrt bei ungespeichertem Entwurf, nur beobachteten Menüaktionen oder nicht nativ belegten Programmfeldern. Die Vorschau ist kein Ausführungsbeleg.",
+          "beleg": "keyboard.js: Zeilen zu keyboard-run, keyboard-preview"
+        }
+      ]
+    },
+    {
+      "titel": "Rechte",
+      "eintraege": [
+        {
+          "name": "Rechtestufe und Übernehmen",
+          "ort": "Ansicht „Rechte“",
+          "zweck": "Legt fest, wie viel KiraBridge ohne Nachfrage tun darf. Die Stufe gilt für alle Zugänge.",
+          "bedienung": "Stufe wählen: Voll erlaubt, Mittel (Lesen automatisch, Änderungen nach Freigabe) oder Nur mit Erlaubnis. Dann „Übernehmen“.",
+          "ergebnis": "Die Stufe wird gespeichert und der Status neu geladen. Ohne Auswahl meldet die Konsole „Wähle eine Rechtestufe“.",
+          "status": "ok",
+          "tipp": "Im Zweifel „Nur mit Erlaubnis“. Dauerhafte Ausnahmen stehen unter der Auswahl.",
+          "beleg": "center.js: permissions-save → /api/control/permissions"
+        },
+        {
+          "name": "Erlauben / Jetzt senden / Ablehnen",
+          "ort": "Offene Aufträge in „Rechte“",
+          "zweck": "Entscheidet über Aufträge, die auf deine Freigabe warten.",
+          "bedienung": "Pro Auftrag den passenden Knopf wählen. „Jetzt senden“ steht statt „Erlauben“, wenn eine Eingabe noch nicht zugestellt wurde (sie verfällt zu einer genannten Uhrzeit).",
+          "ergebnis": "Der Auftrag läuft weiter oder wird beendet. Er verschwindet aus der Liste.",
+          "status": "bedingt",
+          "hinweis": "Nur sichtbar, wenn Aufträge im Zustand „created“ warten.",
+          "beleg": "center.js: loadApprovals"
+        }
+      ]
+    },
+    {
+      "titel": "Protokoll-Fenster",
+      "eintraege": [
+        {
+          "name": "Anhalten / Fortsetzen",
+          "ort": "Protokoll-Fenster",
+          "zweck": "Stoppt die automatische Aktualisierung (alle 2 Sekunden) zum Lesen.",
+          "bedienung": "Anklicken. Derselbe Knopf heißt dann „Fortsetzen“.",
+          "ergebnis": "Statuszeile zeigt „Angehalten“ oder wieder „Live“ mit Uhrzeit.",
+          "status": "ok",
+          "beleg": "protocol.js: pause"
+        },
+        {
+          "name": "Filter · Ältere Einträge",
+          "ort": "Protokoll-Fenster",
+          "zweck": "Zeigt nur Kommunikation, Terminal & Antworten oder Fehler und lädt ältere Einträge nach.",
+          "bedienung": "Filter wählen. „Ältere Einträge“ klicken.",
+          "ergebnis": "Die Liste wird gefiltert oder verlängert. Bei Netzwerkfehler erscheint „Erneut versuchen“.",
+          "status": "ok",
+          "beleg": "protocol.js: filter, older, load"
+        }
+      ]
+    },
+    {
+      "titel": "Einstellungen",
+      "eintraege": [
+        {
+          "name": "Sprache, Farbschema, Seitenleisten, Standardlayout",
+          "ort": "⚙ Einstellungen",
+          "zweck": "Stellt Sprache, Hell/Dunkel und die Leisten ein.",
+          "bedienung": "Option anklicken. „Standardlayout wiederherstellen“ löscht das gemerkte Layout und lädt die Seite neu.",
+          "ergebnis": "Wirkt sofort und bleibt lokal im Browser gespeichert.",
+          "status": "ok",
+          "beleg": "center.js: initTheme, reset-family-layout"
+        }
+      ]
+    }
+  ],
+  "grenzen": [
+    "Geprüft wurde der Quellcode der Konsole. Die App wurde dabei nicht live bedient.",
+    "Server-Endpunkte, die hinter den Knöpfen liegen, wurden nicht einzeln getestet."
+  ]
+}

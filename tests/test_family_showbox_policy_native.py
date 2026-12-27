@@ -42,7 +42,7 @@ for (channel, address) in zip(channels, addresses) {
         "http://localhost:8766/showbox-panel?app=" + channel.workspace.rawValue +
         "&seite=" + channel.side.rawValue + "&lang=de&theme=dark")
     precondition(channel.enabled(in: preferences))
-    precondition(!channel.isOpen(in: preferences))
+    precondition(channel.isOpen(in: preferences))
     precondition(FamilyShowboxChannel.permitsNavigation(
         to: address, ownedAddress: address, mainFrame: true
     ))
@@ -78,6 +78,13 @@ for alternate in [
     "tauri://localhost/",
 ] {
     precondition(!FamilyShowboxChannel.ownsProductionConsole(URL(string: alternate)))
+}
+precondition(FamilyShowboxChannel.isFamilySource(URL(string: "https://github.com/landjunge/KirOS/pull/59")))
+for refused in [
+    "http://github.com/landjunge/KirOS", "https://github.com/other/x", "https://u@github.com/landjunge/x",
+    "https://github.com.example.org/landjunge/x", "file:///landjunge/x",
+] {
+    precondition(!FamilyShowboxChannel.isFamilySource(URL(string: refused)))
 }
 print("four exact URLs, main-frame navigation and isolated native keys passed")
 """,
