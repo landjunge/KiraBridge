@@ -334,7 +334,7 @@ private final class HousekeeperPreferences: NSObject {
         alert.addButton(withTitle: workspaceText("Speichern", "Save"))
         alert.addButton(withTitle: workspaceText("Abbrechen", "Cancel"))
         if saved != nil { alert.addButton(withTitle: workspaceText("Profil entfernen", "Remove profile")) }
-        site.addItems(withTitles: ["Mac", "Server · Debian"])
+        site.addItems(withTitles: [workspaceText("Lokal", "Local"), "Server"])
         site.selectItem(at: saved?.host == .server ? 1 : 0)
         cli.addItems(withTitles: KirOSCLI.allCases.map { $0.rawValue })
         cli.selectItem(withTitle: saved?.cli.rawValue ?? "codex")

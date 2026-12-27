@@ -149,6 +149,7 @@ for width: CGFloat in [820, 980, 1440] {
     fixtureCheck(header.identity.service.frame.minX + dot.maxX == header.identity.wordmark.frame.maxX + 21)
     fixtureCheck(service.serverDot.frame.size == dot.size && service.serverDot.frame.midY == dot.midY)
     fixtureCheck(service.serverDot.frame.minX > dot.maxX && !service.macLabel.frame.intersects(service.serverLabel.frame))
+    fixtureCheck(service.macLabel.stringValue == workspaceText("Lokal", "Local") && service.serverLabel.stringValue == "Server")
     fixtureCheck(service.macLabel.intrinsicContentSize.width <= service.macLabel.frame.width)
     fixtureCheck(service.serverLabel.intrinsicContentSize.width <= service.serverLabel.frame.width)
     fixtureCheck(header.identity.service.restartButton.frame.minX > service.serverDot.frame.maxX)

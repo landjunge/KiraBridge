@@ -844,3 +844,9 @@ CLIs und Budgets. Jede CLI einschließlich Kindprozessen muss innerhalb des
 jeweiligen Benutzerraums bleiben. Auch umfassende Rechte im eigenen Bereich
 erlauben keinen Zugriff auf das Hostsystem oder fremde Bereiche. Bis diese
 Bindung nachgewiesen ist, bleibt der Serverauftrag für alle gesperrt.
+
+### RC107 · Ortsbezeichnungen
+
+Beide Statusleuchten, ihre Hilfetexte und VoiceOver, die Agentenwahl und das
+Hausmeisterprofil verwenden „Lokal“ und „Server“ (englisch „Local“ und
+„Server“). Die gespeicherten Werte bleiben `mac` und `server`.

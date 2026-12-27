@@ -357,6 +357,7 @@ final class FamilyHeaderView: LayoutView {
     func localize() {
         products.localize()
         navigation.localize()
+        identity.service.macLabel.stringValue = workspaceText("Lokal", "Local")
         identity.service.setRestartTitle(L("restart.title"))
         setBridgeStatus(bridgeStatus)
     }

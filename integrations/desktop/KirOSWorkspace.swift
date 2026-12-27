@@ -2105,7 +2105,7 @@ private final class KirOSDragRegion: NSView {
 }
 
 extension KirOSExecutionHost {
-    var label: String { self == .server ? "Server" : "Mac" }
+    var label: String { self == .server ? "Server" : workspaceText("Lokal", "Local") }
 }
 
 struct KirOSTeamModelQuery: Hashable {
@@ -2465,7 +2465,7 @@ private final class KirOSMemberRow: NSStackView, NSComboBoxDelegate {
         }
         cli.target = self
         cli.action = #selector(changeCLI)
-        hostPicker.addItems(withTitles: ["Mac", "Server"])
+        hostPicker.addItems(withTitles: [KirOSExecutionHost.mac.label, KirOSExecutionHost.server.label])
         hostPicker.setAccessibilityLabel(workspaceText("Ausführungsort", "Run on"))
         hostPicker.selectItem(at: member.host == .server ? 1 : 0)
         hostPicker.isEnabled = !activeSession && readModels != nil

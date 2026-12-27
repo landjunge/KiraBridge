@@ -82,7 +82,7 @@ async def models(config, host, cli):
     result = {"cli": cli, "status": "unavailable", "models": []}
     principal = config.principals["local"]
     if cli not in principal.agents or not decision(config, "local", "agent.execute")["authorized"]:
-        return dict(result, reason="Am Mac nicht freigegeben.")
+        return dict(result, reason="Lokal nicht freigegeben.")
     if host == "mac":
         from kirabridge.kiros_workspace import member_models
 
@@ -92,14 +92,14 @@ async def models(config, host, cli):
     server = await remote(config, True)
     profiles = server["profiles"]
     denied = sorted(set(principal.agents) - set(profiles))
-    result["difference"] = "Auf Debian nicht verfügbar: " + (", ".join(denied) or "–")
+    result["difference"] = "Auf dem Server nicht verfügbar: " + (", ".join(denied) or "–")
     result["missing_capabilities"] = sorted(
         set(principal.capabilities) - set(server["capabilities"])
     )
     model = profiles.get(cli)
     if model and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_./:+-]{0,127}", model):
         return dict(result, status="available", models=[model])
-    return dict(result, reason="Kein gemeinsames ausführbares Profil auf Debian.")
+    return dict(result, reason="Kein gemeinsames ausführbares Profil auf dem Server.")
 
 
 async def run(config, args):
@@ -114,7 +114,7 @@ async def run(config, args):
         case ["submit" | "latest", "server", *_]:
             return {
                 "state": "failed",
-                "error": "Serverauftrag gesperrt. Es fehlt ein isolierter Benutzerraum auf Debian.",
+                "error": "Serverauftrag gesperrt. Es fehlt ein isolierter Benutzerraum auf dem Server.",
             }
         case _:
             return {"state": "failed", "error": "Kein freigegebener Auftragsweg."}

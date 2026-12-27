@@ -4,8 +4,8 @@ import AppKit
 final class FamilyServiceControls: NSView {
     let statusDot = StatusIndicator(frame: .zero)
     let serverDot = StatusIndicator(frame: .zero)
-    let macLabel = NSTextField(labelWithString: "Mac")
-    let serverLabel = NSTextField(labelWithString: "Debian")
+    let macLabel = NSTextField(labelWithString: workspaceText("Lokal", "Local"))
+    let serverLabel = NSTextField(labelWithString: "Server")
     let restartButton = NSButton()
     var onRestart: (() -> Void)? {
         didSet {
@@ -46,7 +46,7 @@ final class FamilyServiceControls: NSView {
     required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
 
-    private var indicatorWidth: CGFloat { statusDot.isHidden ? 0 : 66 }
+    private var indicatorWidth: CGFloat { statusDot.isHidden ? 0 : 74 }
     override var intrinsicContentSize: NSSize {
         NSSize(width: indicatorWidth + (restartButton.isHidden ? 0 : 1.5 + 26), height: 41)
     }
@@ -54,8 +54,8 @@ final class FamilyServiceControls: NSView {
     override func layout() {
         super.layout()
         statusDot.frame = NSRect(x: 6.5, y: 6.5, width: 14.5, height: 15)
-        serverDot.frame = statusDot.frame.offsetBy(dx: 34, dy: 0)
-        macLabel.frame = NSRect(x: statusDot.frame.midX - 14, y: 28, width: 28, height: 13)
+        serverDot.frame = statusDot.frame.offsetBy(dx: 39, dy: 0)
+        macLabel.frame = NSRect(x: statusDot.frame.midX - 17, y: 28, width: 34, height: 13)
         serverLabel.frame = NSRect(x: serverDot.frame.midX - 20, y: 28, width: 40, height: 13)
         restartButton.frame = NSRect(x: indicatorWidth + 1.5, y: 0, width: 26, height: 28)
     }

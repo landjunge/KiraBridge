@@ -227,7 +227,7 @@ for width in [1440,820,1025] {
     precondition(header.identity.service.restartButton.isHidden == FamilyHostProduct.isKirOS)
     precondition(!header.identity.service.statusDot.isHidden)
     precondition(!header.identity.service.serverDot.isHidden)
-    precondition(header.identity.service.serverDot.toolTip?.contains("Debian") == true)
+    precondition(header.identity.service.serverDot.toolTip?.contains("Server") == true)
     precondition(!header.identity.frame.intersects(header.products.frame))
     let label = header.identity.versionLabel
     let mark = header.identity.wordmark.frame
