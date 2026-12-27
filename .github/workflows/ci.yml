@@ -74,6 +74,9 @@ jobs:
           pin="$(uv run --locked --group remote-ci python -c 'from scripts.ci_remote_tests import LEGACY_TD; print(LEGACY_TD)')"
           [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
           printf 'sha=%s\n' "$pin" >> "$GITHUB_OUTPUT"
+          tollgate_pin="$(uv run --locked --group remote-ci python -c 'from scripts.ci_remote_tests import TOLLGATE; print(TOLLGATE)')"
+          [[ "$tollgate_pin" =~ ^[0-9a-f]{40}$ ]]
+          printf 'tollgate=%s\n' "$tollgate_pin" >> "$GITHUB_OUTPUT"
       - name: Check out fixed reviewed ThreadDesk source for the actual MCP roundtrip
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,7 +95,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: landjunge/TollGate
-          ref: 0e97da9cb41940a84c46a7e64c1e737e20aeeede
+          ref: ${{ steps.legacy-td.outputs.tollgate }}
           path: .ci-tollgate
           persist-credentials: false
       - name: Legacy tests in a fresh process bound to the reviewed ThreadDesk pin

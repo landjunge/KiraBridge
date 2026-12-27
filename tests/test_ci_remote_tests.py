@@ -394,7 +394,7 @@ def test_workflow_checkout_pins_match_the_gate_constants():
     pinned = re.findall(r"repository:\s*landjunge/(\S+)\s*\n\s*ref:\s*([^\n]+)", workflow)
     thread_desk = [ref for repo, ref in pinned if repo == "ThreadDesk"]
     assert {repo.lower(): ref for repo, ref in pinned if repo != "ThreadDesk"} == {
-        "tollgate": gate.TOLLGATE
+        "tollgate": "${{ steps.legacy-td.outputs.tollgate }}"
     }
     assert thread_desk == ["${{ steps.legacy-td.outputs.sha }}", gate.REMOTE_TD]
     read_pin = workflow.split("id: legacy-td\n", 1)[1].split("\n      - name:", 1)[0]
@@ -403,6 +403,11 @@ def test_workflow_checkout_pins_match_the_gate_constants():
     assert "printf 'sha=%s" in read_pin
     assert '"$pin" >> "$GITHUB_OUTPUT"' in read_pin
     assert re.fullmatch(r"[0-9a-f]{40}", gate.LEGACY_TD)
+    assert "from scripts.ci_remote_tests import TOLLGATE; print(TOLLGATE)" in read_pin
+    assert '[[ "$tollgate_pin" =~ ^[0-9a-f]{40}$ ]]' in read_pin
+    assert "printf 'tollgate=%s" in read_pin
+    assert '"$tollgate_pin" >> "$GITHUB_OUTPUT"' in read_pin
+    assert re.fullmatch(r"[0-9a-f]{40}", gate.TOLLGATE)
 
 
 def test_manual_scopes_run_windows_for_linux_windows_and_all_and_macos_only_for_all():
