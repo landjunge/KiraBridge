@@ -5,6 +5,8 @@ import importlib
 import json
 import os
 import sys
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -234,15 +236,30 @@ async def test_child_context_and_wrong_owner_never_inherit_dispatch_permission(b
     assert not bridge.terminal.sessions
 
 
-async def test_cancel_during_thread_lock_enter_releases_late_lock_without_spawn(bridge, control):
+async def test_cancel_during_thread_lock_enter_releases_late_lock_without_spawn(
+    bridge, control, monkeypatch
+):
     task, metadata = binding(bridge)
+    original, entering = control.control.process_start, threading.Event()
+
+    @contextmanager
+    def observed(*args, **kwargs):
+        entering.set()
+        with original(*args, **kwargs) as admission:
+            yield admission
+
+    monkeypatch.setattr(control.control, "process_start", observed)
+    # The wait for the held lock must outlast a slow machine, or no attempt is recorded.
+    monkeypatch.setattr(control.control, "lock_timeout_s", 10)
     with control.control._transaction(control.scope(metadata)):
         pending = asyncio.create_task(run_bound(bridge, control, task, metadata, 30))
-        await asyncio.sleep(0.04)
+        async with asyncio.timeout(10):
+            while not entering.is_set():
+                await asyncio.sleep(0.01)
         pending.cancel()
         await asyncio.sleep(0.04)
     with pytest.raises(asyncio.CancelledError):
-        await asyncio.wait_for(pending, 2)
+        await asyncio.wait_for(pending, 10)
     assert not bridge.terminal.sessions
     assert (await control.stop("local", "h-synthetic", 1, "after-cancel"))["barrier"][
         "status"
