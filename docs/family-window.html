@@ -30,12 +30,19 @@ nav button { width:110px; font-weight:550; font-size:12px }
 #functions button { min-width:110px; font-size:12px }
 #toolbar,header,#functions { flex-shrink:0 }
 main { display:flex; min-height:0; flex:1 }
-aside, article { padding:16px; overflow:auto }
+aside, article { overflow:auto }
+.sidebar-bar { position:sticky; top:0; display:flex; align-items:center; gap:4px; padding:0 16px;
+  height:34px; background:#1b1c20; border-bottom:1px solid var(--line) }
+.sidebar-bar button { flex:1; font-size:12px }
+.panel { padding:16px }
+.showbox { border-top:2px solid var(--accent); background:#24262c; padding:16px; line-height:1.55 }
+.showbox small { color:var(--accent); margin:0 0 12px }
+.showbox h3 { margin:0 0 8px; font-size:17px }
 aside { flex:0 0 292px; background:#1a1b1f }
 article { flex:1; border-inline:1px solid var(--line); padding:22px }
 h1 { margin:0 0 20px; font-size:21px }
 h2 { margin:0 0 12px; color:#b8bfca; font-size:12px; font-weight:600 }
-aside button { display:block; text-align:left; height:34px; width:100%; margin-bottom:4px; padding-inline:10px; border-color:transparent; background:transparent }
+.panel button { display:block; text-align:left; height:34px; width:100%; margin-bottom:4px; padding-inline:10px; border-color:transparent; background:transparent }
 p { margin:0; padding:12px 0; border-bottom:1px solid var(--line); line-height:1.55 }
 pre { padding:16px; min-height:210px; background:#0c0d10; color:#98e9b5; border:1px solid var(--line); border-radius:6px }
 </style>
@@ -51,9 +58,15 @@ pre { padding:16px; min-height:210px; background:#0c0d10; color:#98e9b5; border:
 </header>
 <div id="functions" role="group" aria-label="App-Funktionen"></div>
 <main>
-  <aside id="navigation" aria-label="Navigation"></aside>
+  <aside id="navigation" aria-label="Linke Sidebar">
+    <div class="sidebar-bar" role="group" aria-label="Ansicht links"></div>
+    <div class="panel"></div>
+  </aside>
   <article aria-live="polite"></article>
-  <aside id="details" aria-label="Details"></aside>
+  <aside id="details" aria-label="Rechte Sidebar">
+    <div class="sidebar-bar" role="group" aria-label="Ansicht rechts"></div>
+    <div class="panel"></div>
+  </aside>
 </main>
 <script>
 const find = selector => document.querySelector(selector);
@@ -63,7 +76,11 @@ const products = [
 ];
 const workspaces = {
   KiraBridge: {
-    title:'Kira<span>Bridge</span>', sidebar:'Agenten', items:['Codex','Claude','Grok'],
+    title:'Kira<span>Bridge</span>', sidebar:'Agenten', inspector:'Details',
+    showbox:{
+      left:['Agenten auswählen','Wechsle zu Agenten und wähle aus, wessen Arbeitsbereich du sehen möchtest.'],
+      right:['Posteingang prüfen','Öffne den Posteingang in der Funktionsleiste, um Rückmeldungen zu lesen.']
+    }, items:['Codex','Claude','Grok'],
     pages:{
       Arbeitsbereich:['CLI-Sitzung','Aktueller Auftrag','Letzte Rückmeldung'],
       Status:['Dienst läuft','Keine ausstehenden Freigaben','Diagnose verfügbar'],
@@ -72,7 +89,11 @@ const workspaces = {
     }
   },
   KirOS: {
-    title:'Kir<span>OS</span>', sidebar:'Teams', items:['Entwicklung','Design','Test'],
+    title:'Kir<span>OS</span>', sidebar:'Teams', inspector:'Teamdetails',
+    showbox:{
+      left:['Team wechseln','Wähle unter Teams die Gruppe aus, mit der du arbeiten möchtest.'],
+      right:['Terminals anordnen','Unter Anordnung findest du die verfügbaren Ansichten für deine Terminals.']
+    }, items:['Entwicklung','Design','Test'],
     pages:{
       Terminals:['Terminal 1','Terminal 2'], Anordnung:['Raster','Horizontal','Vertikal'],
       Sitzungen:['Lokale Sitzung','Projektkonsole'], Eigenschaften:['Konfiguration','Kommunikation','Berechtigungen']
@@ -81,7 +102,7 @@ const workspaces = {
 };
 let active = 'KiraBridge';
 for (const state of Object.values(workspaces)) {
-  Object.assign(state,{left:true,right:true,selection:0,page:Object.keys(state.pages)[0]});
+  Object.assign(state,{left:true,right:true,showing:{left:false,right:false},selection:0,page:Object.keys(state.pages)[0]});
 }
 function choice(parent, label, action) {
   const button = document.createElement('button');
@@ -119,27 +140,54 @@ for (const side of ['left','right']) {
     fit();
   };
 }
+function renderSide(side) {
+  const state = workspaces[active];
+  const left = side==='left';
+  const root = find(left ? '#navigation' : '#details');
+  const bar = root.querySelector('.sidebar-bar'), panel = root.querySelector('.panel');
+  const regular = left ? state.sidebar : state.inspector;
+  bar.replaceChildren();
+  for (const show of [false,true]) {
+    choice(bar,show ? 'Showbox' : regular,()=>{
+      state.showing[side] = show;
+      renderSide(side);
+      bar.querySelector('[aria-pressed=true]').focus();
+    }).setAttribute('aria-pressed',state.showing[side]===show);
+  }
+  panel.replaceChildren();
+  if (state.showing[side]) {
+    const [title,description] = state.showbox[side];
+    panel.innerHTML = '<div class="showbox"><small>'+active+' · Showbox '+(left?'links':'rechts')+
+      '</small><h3>'+title+'</h3>'+description+'</div>';
+  } else if (left) {
+    state.items.forEach((name,index)=>{
+      choice(panel,name,()=>{
+        state.selection=index;
+        render();
+        panel.querySelector('[aria-current=true]').focus();
+      }).setAttribute('aria-current',index===state.selection);
+    });
+  } else {
+    panel.innerHTML = '<h2>'+regular+'</h2><p>'+active+'</p><p>'+state.items[state.selection]+'</p><p>'+state.page+'</p>';
+  }
+}
 function render() {
   const state = workspaces[active];
   document.body.style.setProperty('--accent',products.find(([name])=>name===active)[1]);
   find('#identity').innerHTML = state.title+'<small>v0.8.0rc103</small>';
   for (const button of find('nav').children) button.setAttribute('aria-current',button.textContent===active);
-  const bar = find('#functions'), sidebar = find('#navigation');
+  const bar = find('#functions');
   bar.replaceChildren();
-  sidebar.innerHTML = '<h2>'+state.sidebar+'</h2>';
+  renderSide('left');
+  renderSide('right');
   for (const page of Object.keys(state.pages)) {
     choice(bar,page,()=>{state.page=page; render(); find('#functions [aria-current=true]').focus();})
       .setAttribute('aria-current',page===state.page);
   }
-  state.items.forEach((name,index)=>{
-    choice(sidebar,name,()=>{state.selection=index; render(); find('#navigation [aria-current=true]').focus();})
-      .setAttribute('aria-current',index===state.selection);
-  });
   const selected = state.items[state.selection];
   find('article').innerHTML = '<h1>'+state.page+' · '+selected+'</h1>'+
     state.pages[state.page].map(item=>state.page==='Terminals'
       ? '<pre>'+item+'\n\n'+selected+'  ~  ▍</pre>' : '<p>'+item+'</p>').join('');
-  find('#details').innerHTML = '<h2>Details</h2><p>'+active+'</p><p>'+selected+'</p><p>'+state.page+'</p>';
   fit();
 }
 window.addEventListener('resize',fit);

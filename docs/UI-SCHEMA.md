@@ -163,6 +163,14 @@ sidebar. Each product supplies its own localized actions, selection and
 handlers. The sample labels illustrate placement only. Keep contextual
 commands with their content. A collection selector can occupy the same row.
 
+Each visible sidebar starts with its own 34-unit row of two equal buttons.
+The first restores that product's regular panel (Agents and Details for
+KiraBridge, Teams and Team details in the KirOS example). The second
+selects Showbox for that product and side. The reference keeps each choice
+for the lifetime of the page, including across product switches and panel
+collapse. Switching either side leaves the main view and opposite side intact.
+The example cards are local. Native player behavior is described above.
+
 The navigation sidebar, main view and inspector start at the same vertical
 position below the action row. Reserve 670 units for the main view and 292
 per panel plus the platform divider. Fit the left panel first, then the right.
