@@ -875,7 +875,9 @@ const agents = ["kiros", "qwen", "codex"].map(cli => ({
         await startAgent(kiros, {});
         assert.equal(requests, before);
         for (const agent of other) {
-            assert.deepEqual(agentStatus(agent), ["success", localized("Aktiv", "Active")]);
+            assert.deepEqual(agentStatus(agent), [
+                "success", localized("Sitzung aktiv", "Session active")
+            ]);
             assert.match(launchReason(agent), /Terminals/);
         }
         statusData.services[0].active = false;
