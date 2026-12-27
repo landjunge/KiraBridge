@@ -115,9 +115,9 @@ the selection. Changing workspace restores its choice and unloads the previous
 player before loading a new one.
 
 Wait for a nonempty sidebar layout before loading the player. If the document
-finishes without mounting its controls, reload the panel once. A persistent
+still has no visible text one second after loading, reload the panel once. A persistent
 empty page, navigation failure or terminated WebKit process offers a local
-retry in that sidebar. Compact buttons inset leading symbols by up to 8 points.
+retry in that sidebar. Compact buttons inset leading symbols by up to 8 points. The Tools menu keeps its name on the workspace overview.
 
 The player is the `/showbox-panel`
 page on the `localhost` panel origin (query `app` = `kirabridge`, or `kiros` while

@@ -297,15 +297,21 @@ final class ShowboxTabsController: NSViewController, WKNavigationDelegate, WKUID
 
     func webView(_ page: WKWebView, didFinish navigation: WKNavigation!) {
         guard page === web, FamilyShowbox.isPanelURL(page.url) else { return }
-        page.evaluateJavaScript("typeof window.updateFamilyShowbox === 'function' && !!document.querySelector('[data-family-showbox-document] > *')") { [weak self, weak page] result, _ in
+        // A module may still be mounting the panel when navigation finishes.
+        // Only a confirmed empty document should trigger a second request.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak page] in
             guard let self, let page, page === self.web, !page.isLoading else { return }
-            if result as? Bool == true {
-                self.retry.removeFromSuperview()
-            } else if !self.retriedEmptyPage, let url = self.pendingURL {
-                self.retriedEmptyPage = true
-                page.load(URLRequest(url: url))
-            } else {
-                self.showRetry(page)
+            page.evaluateJavaScript("document.body.innerText.trim().length") { [weak self, weak page] result, _ in
+                guard let self, let page, page === self.web, !page.isLoading,
+                      let length = result as? Int else { return }
+                if length > 0 {
+                    self.retry.removeFromSuperview()
+                } else if !self.retriedEmptyPage, let url = self.pendingURL {
+                    self.retriedEmptyPage = true
+                    page.load(URLRequest(url: url))
+                } else {
+                    self.showRetry(page)
+                }
             }
         }
     }

@@ -75,6 +75,11 @@ owner.setContentSize(NSSize(width: 1440, height: 780))
 owner.layoutIfNeeded()
 content.view.layoutSubtreeIfNeeded()
 let header = content.header
+split.main.showWorkspaceDestination(.overview)
+fixtureCheck(split.main.toolsMenu.item(at: 0)?.title == L("workspace.tools"))
+split.main.showWorkspaceDestination(.appleApps)
+fixtureCheck(split.main.toolsMenu.item(at: 0)?.title == ConsoleDestination.appleApps.label)
+split.main.showWorkspaceDestination(nil)
 let statusStates: [(FamilyServiceStatus, String)] = [
     (.ready, "status.running"), (.working, "status.working"), (.paused, "status.inactive"),
     (.maintenance, "status.maintenance"), (.failed, "status.failed"),

@@ -343,7 +343,7 @@ final class CenterViewController: NSViewController {
     }
     func showWorkspaceDestination(_ destination: ConsoleDestination?) {
         let title = destination.flatMap {
-            ConsoleDestination.tools.contains($0) ? $0.label : nil
+            $0 != .overview && ConsoleDestination.tools.contains($0) ? $0.label : nil
         } ?? L("workspace.tools")
         // Diagnostics belong to Status; its segment leads back there.
         if destination == .doctor { tabs.selectedSegment = Page.status.rawValue }
