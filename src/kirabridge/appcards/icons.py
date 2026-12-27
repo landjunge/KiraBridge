@@ -61,8 +61,7 @@ def icons(root) -> dict:
     result, apps = {}, {}
     for item, _ in search.index(root):
         card = item["card"]
-        routes = [r for action in card["actions"] for r in action["routes"]]
-        if all(r["kind"] == "cli" for r in routes):
+        if runtime.tool_card(card):
             result[card["id"]] = {"kind": "tool"}
         else:
             apps[card["id"]] = card["app"]["id"]

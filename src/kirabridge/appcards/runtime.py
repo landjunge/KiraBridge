@@ -8,6 +8,7 @@ the code a receipt names is the code that runs.
 import hashlib
 import importlib
 import importlib.util
+import os
 import platform
 import plistlib
 import subprocess
@@ -342,9 +343,21 @@ def installed(app_id: str) -> dict | None:
     return None
 
 
+def companion_available(runner, tool: str) -> bool:
+    """An older Atlas may not have shipped the app helper, or lost its executable bit."""
+    if tool not in schema.APP_COMMANDS:
+        return True
+    program = runner.TOOLS.get("macos", {}).get(tool)
+    return bool(program and Path(program).is_file() and os.access(program, os.X_OK))
+
+
 def tool_card(card: dict) -> bool:
     """A card for system tools: it has no app bundle and belongs to the macOS build."""
-    return all(r["kind"] == "cli" for a in card["actions"] for r in a["routes"])
+    return all(
+        r["kind"] == "cli" and r["tool"] not in schema.APP_COMMANDS
+        for a in card["actions"]
+        for r in a["routes"]
+    )
 
 
 def system() -> dict | None:
@@ -367,7 +380,10 @@ def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
     if not app or not lang:
         return app, {}
     second = card["format"] == schema.FORMAT_2
-    if "bundle" not in app:
+    uses_apple_events = any(
+        r["kind"] == "apple_event" for a in card["actions"] for r in a["routes"]
+    )
+    if "bundle" not in app or not uses_apple_events:
         adapter = None
     elif second:
         adapter = (adapter_fingerprint(), execution_fingerprint(app["bundle"]))
@@ -388,7 +404,7 @@ def ranked(item: dict) -> tuple[dict | None, dict[str, list]]:
                 }
             },
             "apple_event": apple_path_fingerprint(card["app"]["id"])
-            if second and "bundle" in app
+            if second and "bundle" in app and uses_apple_events
             else None,
         },
         "version": app["version"],

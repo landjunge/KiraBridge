@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 
-from .flags import FLAGS, REQUIRED
+from .flags import APP_COMMANDS, FLAGS, REQUIRED
 
 FORMAT = "kb-appcard/1"
 PLATFORMS = ("macos", "windows", "linux")
@@ -386,6 +386,26 @@ def validate_action(action, layers, second=False):
                     f"{where}: literal path in argument {arg!r}",
                 )
             tool = route["tool"]
+            if tool in APP_COMMANDS:
+                args = route["args"]
+                need(
+                    any(args == pattern.split() for pattern in APP_COMMANDS[tool]),
+                    f"{where}: unreviewed app command for {tool}",
+                )
+                need(
+                    second
+                    and action["effect"] == "write"
+                    and action.get("on_existing") == "fail"
+                    and action["params"].get("target", {}).get("type") == "output_file"
+                    and route.get("stdout") == (None if "{target}" in args else "{target}"),
+                    f"{where}: app command requires a fresh output file",
+                )
+                for name in ("source", "first", "second"):
+                    if "{" + name + "}" in args:
+                        need(
+                            action["params"][name]["type"] == "input_file",
+                            f"{where}: expected file input",
+                        )
             if tool in FLAGS:
                 for arg in route["args"]:
                     need(
