@@ -23,12 +23,9 @@ header { height:100px; position:relative }
 #identity { position:absolute; top:16px; left:16px; font-size:28px; letter-spacing:-1px; font-weight:750 }
 #identity span { color:var(--accent) }
 small { display:block; font-size:11px; letter-spacing:0; color:#aeb5c0; font-weight:500; margin-top:2px }
-#icons { height:67px; padding-top:7px; gap:16px }
-.icon { position:relative; overflow:hidden; width:32px; height:30px }
+#icons { height:67px; padding-top:7px; gap:12px }
+.icon { position:relative; overflow:hidden; width:36px; height:36px; border:2px solid var(--frame) }
 .icon img { position:absolute }
-.icon.kiros { --frame:#50e18f }
-.icon.agent-authority { --frame:#3b78fc }
-.icon.kiros::after, .icon.agent-authority::after { content:""; position:absolute; inset:0; box-shadow:inset 0 0 0 1.5px var(--frame) }
 nav button { width:110px; font-weight:550; font-size:12px }
 #functions { height:34px; border-block:1px solid var(--line); background:#1b1c20 }
 #functions button { min-width:110px; font-size:12px }
@@ -116,19 +113,20 @@ function choice(parent, label, action) {
   parent.append(button);
   return button;
 }
-// Same 256-unit viewports as the desktop manifest and ProductHeaderView.
+// Interior crops match ProductHeaderView.artwork in the native shell.
 const artwork = {
-  KiraBridge:['kirabridge',14,26,214,204],
-  ThreadDesk:['threaddesk',35,40,186,176],
-  '4AllPass':['4allpass',33,38,190,180],
-  TollGate:['tollgate',35,40,186,176],
-  'Agent Authority':['agent-authority',14,23,219,211],
-  KirOS:['kiros',27,62,202,169]
+  KiraBridge:['kirabridge',40,64,166,147,'#fc63ad'],
+  ThreadDesk:['threaddesk',52,60,150,144,'#b99cff'],
+  '4AllPass':['4allpass',42,48,170,159,'#6be4f2'],
+  TollGate:['tollgate',51,62,148,144,'#e77745'],
+  'Agent Authority':['agent-authority',24,55,199,157,'#3b78fc'],
+  KirOS:['kiros',29,73,197,158,'#50e18f']
 };
 for (const [name] of products) {
-  const [id,x,y,w,h] = artwork[name];
+  const [id,x,y,w,h,color] = artwork[name];
   const frame = document.createElement('span');
-  frame.className = 'icon '+id;
+  frame.className = 'icon';
+  frame.style.setProperty('--frame',color);
   const icon = new Image();
   icon.alt = '';
   icon.src = id==='kiros' ? '../assets/readme/normalized/KirOS-small.svg'
@@ -141,7 +139,7 @@ for (const [name] of products) {
   if (id==='kiros') {
     icon.style.height = 'auto';
     icon.style.transformOrigin = 'top left';
-    icon.style.transform = 'scaleY('+(30*w/(32*h))+')';
+    icon.style.transform = 'scaleY('+(w/h)+')';
   }
   frame.append(icon);
   find('#icons').append(frame);

@@ -3,6 +3,8 @@ import CryptoKit
 
 /// Only a deliberate double-click (or the explicit accessibility action) checks GitHub.
 final class FamilyInstallIcon: NSImageView {
+    static let artworkSize = NSSize(width: 36, height: 36)
+    static let frameWidth: CGFloat = 2
     var checkRelease: (() -> Void)?
 
     enum State { case missing, installed, update }
@@ -13,7 +15,7 @@ final class FamilyInstallIcon: NSImageView {
         if syncFrame.superlayer == nil {
             syncFrame.name = "syncStatus"
             syncFrame.zPosition = 2
-            syncFrame.borderWidth = 1.5
+            syncFrame.borderWidth = Self.frameWidth
             syncFrame.borderColor = NSColor.systemGreen.cgColor
             syncFrame.opacity = 0
             layer?.addSublayer(syncFrame)
@@ -48,7 +50,7 @@ final class FamilyInstallIcon: NSImageView {
             wantsLayer = true
             statusFrame.name = "installationStatus"
             statusFrame.zPosition = 1
-            statusFrame.borderWidth = 1.5
+            statusFrame.borderWidth = Self.frameWidth
             layer?.addSublayer(statusFrame)
             needsLayout = true
         }

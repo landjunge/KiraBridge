@@ -104,7 +104,7 @@ do {
     }
     let icons = header.products.arrangedSubviews.compactMap { $0 as? FamilyInstallIcon }
     precondition(icons.count == 6)
-    precondition(icons.allSatisfy { $0.image?.size == NSSize(width: 32, height: 30) })
+    precondition(icons.allSatisfy { $0.image?.size == NSSize(width: 36, height: 36) })
     let empty = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     header.products.refreshInstallations(applications: empty)
     let artwork = icons.map { $0.image }
@@ -179,7 +179,8 @@ for width in [1440,820,1025] {
                                              expectedID: FamilyNativePort.bundles["threaddesk"]!)
             precondition(icon.toolTip?.contains(L("family.updateAvailable")) == isUpdate)
             let border = icon.layer!.sublayers!.first { $0.name == "installationStatus" }!
-            precondition(border.frame.size == NSSize(width: 32, height: 30))
+            precondition(border.frame.size == NSSize(width: 36, height: 36))
+            precondition(border.borderWidth == 2 && border.frame.midX == icon.bounds.midX && border.frame.midY == icon.bounds.midY)
             let pulse = border.animation(forKey: "updatePulse") as? CABasicAnimation
             precondition((pulse != nil) == (isUpdate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
             precondition(pulse == nil || pulse?.keyPath == "borderColor")
@@ -243,7 +244,7 @@ for width in [1440,820,1025] {
         let scale = CGFloat(screenshot.pixelsWide) / window.frame.width
         let center = icon.convert(NSPoint(x: icon.bounds.midX, y: icon.bounds.midY), to: nil)
         let x = Int(center.x * scale)
-        let y = screenshot.pixelsHigh - Int((center.y + 14.5) * scale)
+        let y = screenshot.pixelsHigh - Int((center.y + 17) * scale)
         let pixel = screenshot.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
         precondition(pixel.redComponent > 0.85 && pixel.blueComponent < 0.5)
     }

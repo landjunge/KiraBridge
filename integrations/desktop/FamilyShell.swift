@@ -38,6 +38,31 @@ final class ProductHeaderView: NSStackView {
     private var syncCheck: Task<Void, Never>?
     private var statusTimer: Timer?
     private var observer: NSObjectProtocol?
+    // Top-left source rectangles exclude baked-in borders and compensate for
+    // different lettering margins in the pinned 256-unit product artwork.
+    private static let artwork: [String: (NSRect, String)] = [
+        "kirabridge": (NSRect(x: 40, y: 64, width: 166, height: 147), "fc63ad"),
+        "threaddesk": (NSRect(x: 52, y: 60, width: 150, height: 144), "b99cff"),
+        "4allpass": (NSRect(x: 42, y: 48, width: 170, height: 159), "6be4f2"),
+        "tollgate": (NSRect(x: 51, y: 62, width: 148, height: 144), "e77745"),
+        "agent-authority": (NSRect(x: 24, y: 55, width: 199, height: 157), "3b78fc"),
+        "kiros": (NSRect(x: 29, y: 73, width: 197, height: 158), "50e18f")
+    ]
+
+    private static func framedArtwork(_ image: NSImage, id: String) -> NSImage? {
+        guard let (crop, color) = artwork[id] else { return nil }
+        image.size = NSSize(width: 256, height: 256)
+        let source = NSRect(x: crop.minX, y: image.size.height - crop.maxY,
+                            width: crop.width, height: crop.height)
+        let edge = FamilyInstallIcon.frameWidth
+        return NSImage(size: FamilyInstallIcon.artworkSize, flipped: false) { rect in
+            Palette.hex(color).setFill()
+            rect.fill()
+            image.draw(in: rect.insetBy(dx: edge, dy: edge), from: source, operation: .sourceOver, fraction: 1)
+            return true
+        }
+    }
+
     init(activeProductID: String = FamilyHostProduct.id) {
         self.activeProductID = activeProductID
         super.init(frame: .zero)
@@ -46,50 +71,17 @@ final class ProductHeaderView: NSStackView {
         edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
         let assets = ProductHeaderAssetManifest.load()?.files ?? []
         for index in ids.indices {
-            var crop = NSRect.zero
-            var original: NSImage?
-            if ids[index] == "kiros" {
-                // The KO lettering sits low inside the original frame. Sample only
-                // the interior and draw the standard border once below.
-                crop = NSRect(x: 27, y: 62, width: 202, height: 169)
-                original = productHeaderResourceURL("KirOS", extension: "png").flatMap { NSImage(contentsOf: $0) }
-                original?.size = NSSize(width: 256, height: 256)
-            } else if let asset = assets.first(where: { $0.appId == ids[index] }), asset.viewport.count == 4,
-               asset.viewport.allSatisfy({ $0.isFinite && $0 >= 0 }), asset.viewport[2] > 0, asset.viewport[3] > 0,
-               let url = productHeaderResourceURL(asset.file, extension: nil) {
-                crop = NSRect(x: asset.viewport[0], y: asset.viewport[1],
-                                     width: asset.viewport[2], height: asset.viewport[3])
-                original = NSImage(contentsOf: url)
-                original?.size = NSSize(width: 256, height: 256)
-            }
+            let id = ids[index]
+            let file = id == "kiros" ? "KirOS.png" : assets.first { $0.appId == id }?.file
             let indicator = FamilyInstallIcon()
             indicator.checkRelease = { [weak self] in self?.checkRelease(at: index) }
             indicator.setAccessibilityRole(.button)
             indicator.imageScaling = .scaleNone
             indicator.setAccessibilityLabel(Self.names[index])
-            let frameColor: NSColor?
-            switch ids[index] {
-            case "kiros": frameColor = NSColor(srgbRed: 80/255, green: 225/255, blue: 143/255, alpha: 1)
-            // Cover the pale outer pixels in the raster without changing the AA lettering.
-            case "agent-authority": frameColor = NSColor(srgbRed: 59/255, green: 120/255, blue: 252/255, alpha: 1)
-            default: frameColor = nil
+            if let file, let url = productHeaderResourceURL(file, extension: nil),
+               let image = NSImage(contentsOf: url) {
+                indicator.image = Self.framedArtwork(image, id: id)
             }
-            func framed(_ image: NSImage?) -> NSImage? {
-                guard let image, !crop.isEmpty else { return nil }
-                // Manifest coordinates start at the top. Keep both variants at source resolution.
-                let source = NSRect(x: crop.minX, y: 256 - crop.maxY, width: crop.width, height: crop.height)
-                return NSImage(size: NSSize(width: 32, height: 30), flipped: false) { rect in
-                    image.draw(in: rect, from: source, operation: .sourceOver, fraction: 1)
-                    if let frameColor {
-                        frameColor.setStroke()
-                        let border = NSBezierPath(rect: rect.insetBy(dx: 0.75, dy: 0.75))
-                        border.lineWidth = 1.5
-                        border.stroke()
-                    }
-                    return true
-                }
-            }
-            indicator.image = framed(original)
             indicators.append(indicator)
             indicator.identifier = NSUserInterfaceItemIdentifier(ids[index])
             indicator.translatesAutoresizingMaskIntoConstraints = false
@@ -247,7 +239,6 @@ struct ProductHeaderAssetManifest: Decodable {
         let appId: String
         let file: String
         let sha256: String
-        let viewport: [Double]
     }
     let version: String
     let files: [Asset]
