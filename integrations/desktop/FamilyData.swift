@@ -102,8 +102,9 @@ struct AgentInfo: Equatable {
     let id: String, name: String, state: String
     let active: Bool, retired: Bool, configured: Bool
     var model = "", kind = "", version = ""
-    /// Localized state; unknown values pass through unchanged.
+    var observationCurrent = true
     var stateText: String {
+        guard observationCurrent else { return L("state.unknown") }
         let key = "state." + state
         let text = L(key)
         return text == key ? L("state.unknown") : text
@@ -120,7 +121,7 @@ struct AgentInfo: Equatable {
         }
     }
     var dotColor: NSColor {
-        if retired || !configured { return Palette.muted }
+        if !observationCurrent || retired || !configured { return Palette.muted }
         return active ? Palette.green : Palette.amber
     }
     init(id: String, name: String, state: String, active: Bool, retired: Bool, configured: Bool) {
@@ -128,7 +129,7 @@ struct AgentInfo: Equatable {
         self.active = active; self.retired = retired; self.configured = configured
     }
     init?(json: [String: Any]) {
-        guard let id = json["id"] as? String else { return nil }
+        guard let id = json["id"] as? String, !id.isEmpty else { return nil }
         let name: String
         if id == "grok" || id == "grok_app" {
             name = displayPrincipal(id)
@@ -138,6 +139,9 @@ struct AgentInfo: Equatable {
         self.init(id: id, name: name, state: (json["state"] as? String) ?? "",
                   active: (json["active"] as? Bool) ?? false, retired: (json["retired"] as? Bool) ?? false,
                   configured: (json["configured"] as? Bool) ?? false)
+        if configured && !retired {
+            observationCurrent = json["active"] is Bool && state == (active ? "active" : "inactive")
+        }
         model = (json["model"] as? String) ?? ""
         kind = (json["kind"] as? String) ?? ""
         version = (json["version"] as? String) ?? ""
@@ -146,7 +150,7 @@ struct AgentInfo: Equatable {
         guard let data = payload as? [String: Any], data["cli_inventory_available"] as? Bool == true,
               let rows = data["agents"] as? [[String: Any]] else { return nil }
         let agents = rows.compactMap(AgentInfo.init(json:))
-        return agents.count == rows.count ? agents : nil
+        return agents.count == rows.count && Set(agents.map(\.id)).count == agents.count ? agents : nil
     }
     /// Offline sample used by --snapshot (no bridge running) so the layout can be checked.
     static let sample: [AgentInfo] = [
@@ -156,6 +160,18 @@ struct AgentInfo: Equatable {
         AgentInfo(id: "gemini", name: "Gemini", state: "inactive", active: false, retired: false, configured: true),
         AgentInfo(id: "grok", name: displayPrincipal("grok"), state: "retired", active: false, retired: true, configured: true),
     ]
+}
+
+extension ConsoleRead where Value == [AgentInfo] {
+    /// Keep identities, selection and profile data during an outage, never a live indicator.
+    func readAgents(_ result: [AgentInfo]?) -> Self {
+        if let result { return .available(result) }
+        return .unavailable(value?.map {
+            var previous = $0
+            previous.observationCurrent = false
+            return previous
+        })
+    }
 }
 
 final class ConsoleAPI {
@@ -170,7 +186,7 @@ final class ConsoleAPI {
         const token = localStorage.getItem("kirabridge.session");
         if (!token) return null;
         const stop = new AbortController();
-        const timeout = setTimeout(() => stop.abort(), 8000);
+        const timeout = setTimeout(() => stop.abort(), path.split("?")[0] === "/api/cli" ? 35000 : 8000);
         try {
             const r = await fetch(path, {headers: {"Authorization": "Bearer " + token}, signal: stop.signal});
             return r.ok ? await r.text() : null;

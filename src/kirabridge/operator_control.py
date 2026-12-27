@@ -92,16 +92,34 @@ def kiros_session(words):
     return not rest or (rest[0].startswith("--") and "--version" not in rest)
 
 
+def _codex_helper(words):
+    # ChatGPT runs a long-lived codex -c key=value ... exec-server without a TTY.
+    # Inspect the subcommand only. A user's prompt may also mention a server.
+    index = 1
+    while index < len(words):
+        word = words[index]
+        if word in ("-c", "--config", "--enable", "--disable"):
+            index += 2
+        elif word.startswith(("--config=", "--enable=", "--disable=")):
+            index += 1
+        else:
+            return word in {"exec-server", "app-server", "daemon", "mcp-server"}
+    return False
+
+
 def _profile_processes(rows):
     result = []
     for process in rows:
         args = process["args"]
-        if "app-server" in args or " daemon " in args:
-            continue
         try:
             words = shlex.split(args)
         except ValueError:
             words = []
+        if process["comm"] == "codex" and words and Path(words[0]).name == "codex":
+            if _codex_helper(words):
+                continue
+        elif "app-server" in args or " daemon " in args:
+            continue
         result.append((process["pid"], process["comm"], words[:3], kiros_session(words)))
     return result
 

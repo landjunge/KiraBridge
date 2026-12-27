@@ -1,3 +1,13 @@
+let inheritedColors = ["NO_COLOR": "1", "COLORTERM": "", "TERM": "dumb"]
+for cli in KirOSCLI.allCases {
+    var expected = inheritedColors
+    if cli == .claude || cli == .codex { expected.removeValue(forKey: "NO_COLOR") }
+    precondition(FamilyInstalledKirOS.interactiveEnvironment(inheritedColors, cli: cli) == expected)
+    for preference in [["NO_COLOR": "1"], ["NO_COLOR": "true", "COLORTERM": ""],
+                       ["NO_COLOR": "1", "COLORTERM": "truecolor"]] {
+        precondition(FamilyInstalledKirOS.interactiveEnvironment(preference, cli: cli) == preference)
+    }
+}
 NSApplication.shared.setActivationPolicy(.regular)
 NSApp.finishLaunching()
 let args = CommandLine.arguments
@@ -183,6 +193,24 @@ precondition(DesktopDataFolder.resolve(folderReceipt(fixtureDirectory.path)) == 
 precondition(DesktopDataFolder.resolve(folderReceipt(fixtureDirectory.path, contract: "unknown")) == nil)
 precondition(DesktopDataFolder.resolve(folderReceipt(fixtureDirectory.appendingPathComponent("missing").path)) == nil)
 precondition(DesktopDataFolder.resolve(folderReceipt("/")) == nil)
+
+let foldersHome = fixtureDirectory.appendingPathComponent("folder-lookup", isDirectory: true)
+let legacyDataRoot = foldersHome.appendingPathComponent(".local/share/kirabridge", isDirectory: true)
+let runtimeDirectory = foldersHome.appendingPathComponent("KiraBridge/LocalData/runtime", isDirectory: true)
+let backupDirectory = runtimeDirectory.appendingPathComponent("backups", isDirectory: true)
+try FileManager.default.createDirectory(at: legacyDataRoot.deletingLastPathComponent(), withIntermediateDirectories: true)
+try FileManager.default.createDirectory(at: backupDirectory, withIntermediateDirectories: true)
+try FileManager.default.createSymbolicLink(at: legacyDataRoot, withDestinationURL: runtimeDirectory)
+let migratedFolders = try JSONSerialization.data(withJSONObject: [
+    "contract": "directory-architecture-v1", "data": legacyDataRoot.path,
+    "work": fixtureDirectory.path, "backups": legacyDataRoot.appendingPathComponent("backups").path
+])
+precondition(DesktopDataFolder.resolve(migratedFolders, kind: .work, home: foldersHome)?.path == fixtureDirectory.path)
+precondition(DesktopDataFolder.resolve(migratedFolders, kind: .data, home: foldersHome)?.path == runtimeDirectory.path)
+precondition(DesktopDataFolder.resolve(migratedFolders, kind: .backups, home: foldersHome)?.path == backupDirectory.path)
+precondition(DesktopDataFolder.resolve(migratedFolders, home: fixtureDirectory) == nil)
+precondition(DesktopDataFolder.resolve(folderReceipt(legacyDataRoot.path + "/../kirabridge"), home: foldersHome) == nil)
+try FileManager.default.removeItem(at: foldersHome)
 
 split.onPanelsChanged = { [weak content] in content?.updateKirOSTeamMenu() }
 split.localize()

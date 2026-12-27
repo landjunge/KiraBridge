@@ -43,6 +43,8 @@ Nur bei fehlender Verbindung im lokalen Terminal
 `~/.local/bin/kirabridge chatgpt setup --language de` starten und der
 [Verbindungsanleitung](CHATGPT.md) folgen.
 
+Nach Installation oder Update den [ChatGPT-Rückkanal prüfen](CHATGPT-RETURN.md). Browser und Desktop teilen die bestehende Kopplung.
+
 Für Download und Prüfung desselben Archivs mit der GitHub CLI setze
 `release_tag` auf den genauen Tag des gewählten Intel-Releases. Ersetze
 den Platzhalter in der ersten Zeile vor der Ausführung.

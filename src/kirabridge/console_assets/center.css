@@ -62,3 +62,12 @@
 .return-channel label { display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0; }
 .return-channel input[type=text] { width:10em; font-variant-numeric:tabular-nums; }
 .return-channel select { min-width:9em; }
+
+#return-help { flex-basis:100%; min-width:0; overflow-wrap:anywhere; }
+#return-help summary { cursor:pointer; padding:6px 0; }
+#return-help p { margin-bottom:8px; }
+#voice-cards { grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr)); }
+#voice-cards .voice-card { grid-template-columns:minmax(0,1fr) minmax(0,1fr); overflow-wrap:anywhere; }
+#voice-cards .voice-card button { white-space:normal; height:auto; }
+#voice-cards .voice-card .small { grid-column:1/-1; }
+#voice-cards .voice-card button { grid-column:1/-1; justify-self:start; }

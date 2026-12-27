@@ -37,7 +37,10 @@ Die Kopplung benötigt die Events-Fassade und den Sender mit Probe-Unterstützun
 1. In der KiraBridge-Übersicht unter „ChatGPT-Rückkanal“ auf „Weckruf einrichten“
    klicken. „Chat-Nachricht kopieren“ wählen und die Nachricht im gewünschten Chat
    absenden. Sie enthält die Kopplungs-ID und bittet den Chat,
-   `kirabridge.channel.probe` mit der ID als `task_id` zu abonnieren.
+   `kirabridge.kira.completion` mit der ID als `task_id` zu abonnieren.
+   Das ältere `kirabridge.channel.probe` prüft nur den Empfang. Die beiden
+   Ereignisse dürfen nicht parallel für dieselbe Kopplung abonniert werden.
+   [Einrichtung und Reparatur](../../docs/CHATGPT-RETURN.md).
    Dieser Filter enthält keine ausführbare Aufgabe. Die API hat kein Chatverzeichnis.
 2. Nach der signierten Callback-Prüfung die letzten zehn Zeichen der vom Host
    angezeigten Abo-ID vergleichen, Ziel auswählen und der Probe zustimmen.

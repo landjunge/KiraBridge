@@ -69,6 +69,8 @@ The buttons link to published installers from the latest eligible desktop releas
 
 [Connect ChatGPT](docs/CHATGPT.md) after installation. Downloading or installing KiraBridge does not connect your account.
 
+**Development after RC101** · Open Overview → ChatGPT → Check return channel for [shared browser and desktop setup and repair](docs/CHATGPT-RETURN.md) (German). Confirm delivery using the receipt and code in the chosen chat. [Verification notes](docs/ui/rc101-followup/README.md) also cover agent status, tmux, terminal colors and the three Finder folders in the File menu. These changes are not in the published downloads.
+
 <!-- family-discovery-v1 -->
 ## The KiraBridge Family
 

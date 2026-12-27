@@ -23,6 +23,16 @@ struct FamilyInstalledKirOS {
 
     func standaloneAppBundle() -> URL? { authority.standaloneAppBundle() }
 
+    // FamilyPTYChild requires a real PTY and sets TERM=xterm-256color before exec.
+    // Only the observed pair (including an explicitly empty COLORTERM) is affected.
+    static func interactiveEnvironment(_ environment: [String: String], cli: KirOSCLI) -> [String: String] {
+        guard cli == .codex || cli == .claude,
+              environment["NO_COLOR"] == "1", environment["COLORTERM"] == "" else { return environment }
+        var child = environment
+        child.removeValue(forKey: "NO_COLOR")
+        return child
+    }
+
     private struct PreparedLaunch: Decodable {
         let executable: String
         let arguments: [String]
@@ -107,7 +117,9 @@ struct FamilyInstalledKirOS {
                 let command = FamilyTerminal.Command(
                     launcher: launch.launcher, executable: URL(fileURLWithPath: prepared.executable),
                     arguments: prepared.arguments,
-                    environment: environment.merging(prepared.environment) { _, value in value },
+                    environment: Self.interactiveEnvironment(
+                        environment.merging(prepared.environment) { _, value in value }, cli: member.cli
+                    ),
                     directory: URL(fileURLWithPath: prepared.directory, isDirectory: true)
                 )
                 var terminal = FamilyTerminal.Prepared(command: command, bridgeSessionID: prepared.session)

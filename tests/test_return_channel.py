@@ -42,8 +42,14 @@ def delivery(url=URL):
 
 
 @pytest.mark.parametrize("platform", ["macos", "debian"])
-async def test_pair_receive_and_reconnect(setup, monkeypatch, platform):
+@pytest.mark.parametrize("event_name", [channel.PROBE, channel.WAKE])
+async def test_pair_receive_and_reconnect(setup, monkeypatch, platform, event_name, config):
     client, push = setup
+    wake = event_name == channel.WAKE
+    expected = "connected" if wake else "probe_confirmed"
+    if wake:
+        config.principals["chatgpt"].capabilities.append("team.read")
+        push.authorize_work = AsyncMock()
     monkeypatch.setattr(channel, "system", lambda: platform)
     assert (await client.get(PATH)).json()["state"] == "unavailable"
     assert not await push.deliver_once()
@@ -58,14 +64,25 @@ async def test_pair_receive_and_reconnect(setup, monkeypatch, platform):
     args = {"task_id": pair["pairing_id"]}
     assert channel.PROBE in {e["name"] for e in push.event_list()["events"]}
     ordinary = (await push.subscribe(EVENT_NAME, args, delivery()))["id"]
-    selected = (await push.subscribe(channel.PROBE, args, delivery()))["id"]
-    other = (await push.subscribe(channel.PROBE, args, delivery(URL + "-other")))["id"]
-    assert set((await client.get(PATH)).json()["targets"]) == {selected, other}
+    selected = (await push.subscribe(event_name, args, delivery()))["id"]
+    other = push.identity(event_name, args, delivery(URL + "-other"))[0]
+    with pytest.raises(EventError, match="pairing_not_requested"):
+        await push.subscribe(event_name, args, delivery(URL + "-other"))
+    assert (await client.post(PATH, json={"action": "connect"})).status_code == 409
+    ready = (await client.get(PATH)).json()
+    assert ready["pairing_id"] == pair["pairing_id"]
+    assert ready["targets"] == [selected]
+    assert ready["target_kinds"] == {selected: "wake" if wake else "probe"}
+    assert ready["wake_available"] is wake
     with pytest.raises(EventError):
         push.binding(args["task_id"], selected)
     send = dict(action="probe", pairing_id=args["task_id"], target=selected, consent=True)
     for invalid in [dict(consent=1), dict(target=ordinary), dict(pairing_id="stale")]:
         assert (await client.post(PATH, json={**send, **invalid})).status_code == 409
+    if wake:
+        config.principals["chatgpt"].capabilities.remove("team.read")
+        assert (await client.post(PATH, json=send)).status_code == 409
+        config.principals["chatgpt"].capabilities.append("team.read")
     assert not await push.deliver_once()
     assert (await client.post(PATH, json=send)).json()["state"] == "pending"
     assert (await client.post(PATH, json=send)).status_code == 409
@@ -80,7 +97,7 @@ async def test_pair_receive_and_reconnect(setup, monkeypatch, platform):
     ]
     assert len(events) == 1 and events[0][0] == URL
     event = events[0][1]
-    assert event["name"] == channel.PROBE
+    assert event["name"] == event_name
     data = event["data"]
     status = await client.get(PATH)
     assert status.json()["state"] == "awaiting_receipt"
@@ -89,37 +106,56 @@ async def test_pair_receive_and_reconnect(setup, monkeypatch, platform):
     confirm = dict(action="confirm", pairing_id=args["task_id"], target=selected, code=data["code"])
     assert (await client.post(PATH, json=confirm)).status_code == 409
     with pytest.raises(EventError):
-        push.receipt(other, event["eventId"], args["task_id"], data["receipt_token"])
+        push.receipt(ordinary, event["eventId"], args["task_id"], data["receipt_token"])
     push.receipt(selected, event["eventId"], args["task_id"], data["receipt_token"])
     assert (await client.get(PATH)).json()["state"] == "awaiting_code"
     wrong = f"{(int(data['code']) + 1) % 100000000:08d}"
     assert (await client.post(PATH, json={**confirm, "code": wrong})).status_code == 409
-    assert (await client.post(PATH, json=confirm)).json()["state"] == "connected"
+    assert (await client.post(PATH, json=confirm)).json()["state"] == expected
     pulse = channel.setting(push.db, channel.PULSE)
     channel.save(push.db, channel.PULSE, {**pulse, "at": time.time() - 30})
-    assert (await client.get(PATH)).json()["state"] == "offline"
+    unavailable = (await client.get(PATH)).json()
+    assert unavailable["state"] == "offline"
+    assert unavailable["reason"] == "sender_pulse_missing"
     # Fresh sender, same persisted binding. A failed challenge cannot turn the status green.
-    push = EventPush(push.journal, push.source_db, push.principal, push.sender, AsyncMock())
+    push = EventPush(
+        push.journal, push.source_db, push.principal, push.sender, AsyncMock(), push.authorize_work
+    )
     push.sender.bad_challenge = True
     assert not await push.deliver_once()
-    assert (await client.get(PATH)).json()["state"] == "offline"
+    unavailable = (await client.get(PATH)).json()
+    assert unavailable["state"] == "offline"
+    assert unavailable["reason"] == "callback_revalidation_pending"
     assert push.sender.calls[-1][0] == URL
     push.sender.bad_challenge = False
     push._pulse_at = push._check_after = 0
     assert not await push.deliver_once()
     assert sum("eventId" in json.loads(body) for _, body, _ in push.sender.calls) == 1
-    assert (await client.get(PATH)).json()["state"] == "connected"
+    assert (await client.get(PATH)).json()["state"] == expected
     push.db.execute("UPDATE subscriptions SET expires=0 WHERE id=?", (selected,))
     assert (await client.get(PATH)).json()["state"] == "expired"
     with pytest.raises(EventError):
-        await push.subscribe(channel.PROBE, args, delivery(URL + "-other"))
-    await push.subscribe(channel.PROBE, args, delivery())
-    assert (await client.get(PATH)).json()["state"] == "connected"
+        await push.subscribe(event_name, args, delivery(URL + "-other"))
+    assert (await push.subscribe(event_name, args, delivery()))["id"] == selected
+    renewed = (await client.get(PATH)).json()
+    assert renewed["state"] == expected
+    assert renewed["wake_capable"] is wake
+    assert renewed["target"] == selected
+    assert (await client.post(PATH, json=send)).status_code == 409
+    assert (await client.post(PATH, json={"action": "connect"})).status_code == 409
+    if wake:
+        config.principals["chatgpt"].capabilities.remove("team.read")
+        blocked = (await client.get(PATH)).json()
+        assert blocked["state"] == "offline" and blocked["reason"] == "wake_unavailable"
+        assert not blocked["wake_available"]
+        config.principals["chatgpt"].capabilities.append("team.read")
+        assert (await client.get(PATH)).json()["state"] == expected
+    assert sum("eventId" in json.loads(body) for _, body, _ in push.sender.calls) == 1
     assert not await push.deliver_once()
-    push.unsubscribe(channel.PROBE, args, delivery())
+    push.unsubscribe(event_name, args, delivery())
     assert (await client.get(PATH)).json()["state"] == "revoked"
     with pytest.raises(EventError):
-        await push.subscribe(channel.PROBE, args, delivery())
+        await push.subscribe(event_name, args, delivery())
     assert (
         await client.post(PATH, json=dict(action="disconnect", pairing_id=args["task_id"]))
     ).json()["state"] == "idle"
@@ -151,3 +187,32 @@ async def test_unconfirmed_transport_never_replayed(setup, monkeypatch):
     assert not await push.deliver_once()
     assert len(push.sender.calls) == 2
     assert (await client.get(PATH)).json()["state"] == "failed"
+
+
+@pytest.mark.parametrize("first", [channel.PROBE, channel.WAKE])
+async def test_competing_frontends_cannot_add_another_pairing_target(setup, monkeypatch, first):
+    client, push = setup
+    monkeypatch.setattr(channel, "system", lambda: "macos")
+    push.authorize_work = AsyncMock()
+    channel.sender_pulse(push)
+    pair = (await client.post(PATH, json={"action": "connect"})).json()["pairing_id"]
+    args = {"task_id": pair}
+    second = channel.WAKE if first == channel.PROBE else channel.PROBE
+    # Another frontend commits a verified target while this frontend awaits verification.
+    other = EventPush(push.journal, push.source_db, push.principal, push.sender, None, AsyncMock())
+    original = push.verify_callback
+
+    async def verify(*params):
+        await original(*params)
+        await other.subscribe(first, args, delivery())
+
+    monkeypatch.setattr(push, "verify_callback", verify)
+    with pytest.raises(EventError, match="pairing_not_requested"):
+        await push.subscribe(second, args, delivery())
+    target = (await other.subscribe(first, args, delivery()))["id"]
+    assert (await client.get(PATH)).json()["targets"] == [target]
+    with pytest.raises(EventError, match="pairing_not_requested"):
+        await other.subscribe(second, args, delivery())
+    assert len(push.sender.calls) == 2  # Two initial challenges, no probe or retry.
+    assert push.db.execute("SELECT COUNT(*) FROM subscriptions").fetchone()[0] == 1
+    assert not await push.deliver_once()

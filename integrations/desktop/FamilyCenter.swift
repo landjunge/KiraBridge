@@ -379,7 +379,7 @@ final class CenterViewController: NSViewController {
             refreshID = nil
             if state == .unavailable {
                 apply(OverviewState(bridge: .unknown, pending: self.state.pending.read(nil), coordinator: self.state.coordinator.read(nil),
-                                    agents: self.state.agents.read(nil), sessions: self.state.sessions.read(nil),
+                                    agents: self.state.agents.readAgents(nil), sessions: self.state.sessions.read(nil),
                                     inbox: self.state.inbox.read(nil)))
             }
             refreshButton.isEnabled = true
@@ -575,7 +575,7 @@ final class CenterViewController: NSViewController {
                 defer { requests.leave() }
                 guard let self, self.refreshID == id else { return }
                 var next = self.state
-                next.agents = next.agents.read(AgentInfo.parse(payload))
+                next.agents = next.agents.readAgents(AgentInfo.parse(payload))
                 self.apply(next)
             }
         }

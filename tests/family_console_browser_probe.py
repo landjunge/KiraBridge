@@ -344,7 +344,7 @@ async def run():
                 await page.unroute(coordinator_route, hold_observation)
                 await page.unroute(connections_route, hold_observation)
                 await page.wait_for_load_state("networkidle")
-                await expect(page.locator(".voice-card")).to_have_count(2)
+                await expect(page.locator(".voice-card")).to_have_count(3)
                 try:
                     await expect(page.locator(".cli-card")).to_have_count(5)
                 except AssertionError as error:
