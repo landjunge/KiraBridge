@@ -149,6 +149,33 @@ or loss of its WebKit content process releases the helper and restores
 KiraBridge when the dashboard was visible. Quitting KiraBridge closes the
 helper's lifetime pipe.
 
+### Shared window layout contract
+
+The [interactive layout reference](family-window.html) models KiraBridge and
+KirOS with sample data. Open it locally from the checkout. The other four
+targets are inactive. No service, installer, session or application is invoked.
+
+The reference uses logical units (points on macOS, device-independent pixels
+on Windows). Keep native window controls on their platform. Below the toolbar,
+reserve the 100-unit Family header and a single 34-unit application action row.
+Center the action group on the full content width, independently of either
+sidebar. Each product supplies its own localized actions, selection and
+handlers. The sample labels illustrate placement only. Keep contextual
+commands with their content. A collection selector can occupy the same row.
+
+The navigation sidebar, main view and inspector start at the same vertical
+position below the action row. Reserve 670 units for the main view and 292
+per panel plus the platform divider. Fit the left panel first, then the right.
+Temporary collapse must preserve the user's panel choices. When switching by
+name, restore the destination's selection and panel choices together, preserve
+live sessions and retain the outer frame in Magnet mode. Icons keep their
+independent installation and update behavior.
+
+This describes visible behavior across toolkits. A product can supply an
+embedded view or activate its own window. The current native center still
+owns the KiraBridge page controls and KirOS terminal tools. The prototype
+does not move those controls or change the native switching routes.
+
 ### Native window geometry and Magnet mode
 
 The primary macOS window opens centered in the main display's usable area, using

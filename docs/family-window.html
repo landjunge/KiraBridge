@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fenstervorschau · KiraBridge und KirOS</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; min-width:820px; height:100vh; display:flex; flex-direction:column;
+  background:#121316; color:#f3f4f6; font:13px -apple-system,system-ui,sans-serif; --line:#36383f }
+button { color:inherit; font:inherit; background:#25272d; border:1px solid #656c77; border-radius:6px; height:25px; cursor:pointer }
+button:hover:enabled { background:#393c45 }
+button:disabled { color:#92969f; cursor:default }
+button[aria-pressed=true], button[aria-current=true] { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 18%,#25272d) }
+button:focus-visible { outline:2px solid white; outline-offset:1px }
+#toolbar, nav, #icons, #functions { display:flex; justify-content:center; align-items:center; gap:4px }
+#toolbar { position:relative; height:38px; background:#161616; border-bottom:1px solid black; color:#bac0cd }
+#panels, #caption { position:absolute; right:12px; display:flex; gap:6px }
+#caption { left:16px; right:auto; font-size:11px }
+#panels button { display:flex; align-items:center; gap:6px; font-size:12px }
+#panels button:before { content:""; width:13px; height:11px; border:1px solid currentColor; border-left-width:5px; border-radius:2px }
+#right:before { transform:scaleX(-1) }
+header { height:100px; position:relative }
+#identity { position:absolute; top:16px; left:16px; font-size:28px; letter-spacing:-1px; font-weight:750 }
+#identity span { color:var(--accent) }
+small { display:block; font-size:11px; letter-spacing:0; color:#aeb5c0; font-weight:500; margin-top:2px }
+#icons { height:67px; padding-top:7px; gap:16px }
+img { width:32px; height:30px; border:1px solid var(--brand) }
+nav button { width:110px; font-weight:550; font-size:12px }
+#functions { height:34px; border-block:1px solid var(--line); background:#1b1c20 }
+#functions button { min-width:110px; font-size:12px }
+#toolbar,header,#functions { flex-shrink:0 }
+main { display:flex; min-height:0; flex:1 }
+aside, article { padding:16px; overflow:auto }
+aside { flex:0 0 292px; background:#1a1b1f }
+article { flex:1; border-inline:1px solid var(--line); padding:22px }
+h1 { margin:0 0 20px; font-size:21px }
+h2 { margin:0 0 12px; color:#b8bfca; font-size:12px; font-weight:600 }
+aside button { display:block; text-align:left; height:34px; width:100%; margin-bottom:4px; padding-inline:10px; border-color:transparent; background:transparent }
+p { margin:0; padding:12px 0; border-bottom:1px solid var(--line); line-height:1.55 }
+pre { padding:16px; min-height:210px; background:#0c0d10; color:#98e9b5; border:1px solid var(--line); border-radius:6px }
+</style>
+<div id="toolbar">
+  <span id="caption">Layoutvorschau · Beispieldaten</span>
+  <svg aria-label="Magnet aktiv" width="18" height="18" viewBox="0 0 18 18"><path d="M3 2v3m12-3v3M3 7v3a6 6 0 0012 0V7" stroke="#55dc90" stroke-width="2.5" fill="none"/></svg>
+  <div id="panels"><button id="left">Links</button><button id="right">Rechts</button></div>
+</div>
+<header>
+  <div id="identity"></div>
+  <div id="icons" aria-hidden="true"></div>
+  <nav aria-label="App"></nav>
+</header>
+<div id="functions" role="group" aria-label="App-Funktionen"></div>
+<main>
+  <aside id="navigation" aria-label="Navigation"></aside>
+  <article aria-live="polite"></article>
+  <aside id="details" aria-label="Details"></aside>
+</main>
+<script>
+const find = selector => document.querySelector(selector);
+const products = [
+  ['KiraBridge','#fc63ad'], ['ThreadDesk','#b49af4'], ['4AllPass','#62d6d3'],
+  ['TollGate','#e77745'], ['Agent Authority','#3b78fc'], ['KirOS','#4fe08e']
+];
+const workspaces = {
+  KiraBridge: {
+    title:'Kira<span>Bridge</span>', sidebar:'Agenten', items:['Codex','Claude','Grok'],
+    pages:{
+      Arbeitsbereich:['CLI-Sitzung','Aktueller Auftrag','Letzte Rückmeldung'],
+      Status:['Dienst läuft','Keine ausstehenden Freigaben','Diagnose verfügbar'],
+      Posteingang:['Projektübersicht aktualisiert','Prüfung abgeschlossen'],
+      Werkzeuge:['App-Karten','Apple-Apps','Terminals','Tastatur']
+    }
+  },
+  KirOS: {
+    title:'Kir<span>OS</span>', sidebar:'Teams', items:['Entwicklung','Design','Test'],
+    pages:{
+      Terminals:['Terminal 1','Terminal 2'], Anordnung:['Raster','Horizontal','Vertikal'],
+      Sitzungen:['Lokale Sitzung','Projektkonsole'], Eigenschaften:['Konfiguration','Kommunikation','Berechtigungen']
+    }
+  }
+};
+let active = 'KiraBridge';
+for (const state of Object.values(workspaces)) {
+  Object.assign(state,{left:true,right:true,selection:0,page:Object.keys(state.pages)[0]});
+}
+function choice(parent, label, action) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.disabled = !action;
+  if (action) button.onclick = action;
+  parent.append(button);
+  return button;
+}
+for (const [name,color] of products) {
+  const icon = new Image();
+  icon.alt = '';
+  icon.src = name === 'KiraBridge' ? '../assets/design/icons/dark/KiraBridge-dark-64.png'
+    : '../assets/readme/normalized/'+name.replace(' ','-')+'-small.svg';
+  icon.style.setProperty('--brand',color);
+  find('#icons').append(icon);
+  choice(find('nav'),name,workspaces[name] && (() => { active=name; render(); }));
+}
+function fit() {
+  const state = workspaces[active];
+  let room = document.body.clientWidth - 670;
+  for (const [side,target] of [['left','#navigation'],['right','#details']]) {
+    const button = find('#'+side);
+    button.disabled = room < 293;
+    const visible = !button.disabled && state[side];
+    find(target).hidden = !visible;
+    button.setAttribute('aria-pressed',visible);
+    if (visible) room -= 293;
+  }
+}
+for (const side of ['left','right']) {
+  find('#'+side).onclick = () => {
+    const state = workspaces[active];
+    state[side] = !state[side];
+    fit();
+  };
+}
+function render() {
+  const state = workspaces[active];
+  document.body.style.setProperty('--accent',products.find(([name])=>name===active)[1]);
+  find('#identity').innerHTML = state.title+'<small>v0.8.0rc103</small>';
+  for (const button of find('nav').children) button.setAttribute('aria-current',button.textContent===active);
+  const bar = find('#functions'), sidebar = find('#navigation');
+  bar.replaceChildren();
+  sidebar.innerHTML = '<h2>'+state.sidebar+'</h2>';
+  for (const page of Object.keys(state.pages)) {
+    choice(bar,page,()=>{state.page=page; render(); find('#functions [aria-current=true]').focus();})
+      .setAttribute('aria-current',page===state.page);
+  }
+  state.items.forEach((name,index)=>{
+    choice(sidebar,name,()=>{state.selection=index; render(); find('#navigation [aria-current=true]').focus();})
+      .setAttribute('aria-current',index===state.selection);
+  });
+  const selected = state.items[state.selection];
+  find('article').innerHTML = '<h1>'+state.page+' · '+selected+'</h1>'+
+    state.pages[state.page].map(item=>state.page==='Terminals'
+      ? '<pre>'+item+'\n\n'+selected+'  ~  ▍</pre>' : '<p>'+item+'</p>').join('');
+  find('#details').innerHTML = '<h2>Details</h2><p>'+active+'</p><p>'+selected+'</p><p>'+state.page+'</p>';
+  fit();
+}
+window.addEventListener('resize',fit);
+render();
+</script>
+</html>
