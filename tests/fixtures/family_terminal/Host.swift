@@ -97,6 +97,8 @@ for width: CGFloat in [820, 980, 1440] {
     precondition(dot.minY == header.wordmark.frame.minY + 12)
     precondition(dot.maxX == header.wordmark.frame.maxX + FamilyLayout.pad + 5)
     precondition(header.restartButton.frame.minX > dot.maxX)
+    precondition(header.restartButton.frame.midY == dot.midY)
+    precondition(header.restartButton.frame.size == NSSize(width: 26, height: 28))
     precondition(!header.restartButton.frame.intersects(header.products.frame))
     for language in ["de", "en"] {
         FamilyLocalization.choose(language)

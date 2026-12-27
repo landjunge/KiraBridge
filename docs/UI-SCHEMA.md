@@ -34,8 +34,8 @@ pixels on the web. It is gray while the state is unknown, yellow during maintena
 or paused admission, and red when the service reports an error. Solid green
 indicates readiness and pulsing green indicates work in progress, using the
 existing task, message and team-work counts. Reduced-motion mode uses a solid
-indicator. The status has a tooltip and accessible text. Restart keeps its existing
-confirmation and uses the existing restart path in each host.
+indicator. The status has a tooltip and accessible text. The native restart arrow is centered on the indicator in its 26 × 28-point button.
+Restart keeps its existing confirmation and uses the existing restart path in each host.
 
 ## ChatGPT return channel
 

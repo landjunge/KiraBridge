@@ -414,7 +414,7 @@ final class FamilyHeaderView: LayoutView {
         statusDot.setAccessibilityRole(.staticText)
         statusDot.wantsLayer = true
         restartButton.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)
-        restartButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+        restartButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
         restartButton.imagePosition = .imageOnly
         restartButton.contentTintColor = Palette.muted
         restartButton.isBordered = false
@@ -440,7 +440,9 @@ final class FamilyHeaderView: LayoutView {
             // Preserve the right edge so the restart control stays in place.
             let indicatorEnd = self.wordmark.frame.maxX + pad + 5
             self.statusDot.frame = NSRect(x: indicatorEnd - 14.5, y: markY + 12, width: 14.5, height: 15)
-            self.restartButton.frame = NSRect(x: self.statusDot.frame.maxX + 3, y: self.wordmark.frame.midY - 14, width: 26, height: 28)
+            // Match the visible gap on both sides of the indicator, including symbol padding.
+            self.restartButton.frame = NSRect(x: self.statusDot.frame.maxX + 1.5,
+                                              y: self.statusDot.frame.midY - 14, width: 26, height: 28)
             self.products.frame = NSRect(x: max(self.restartButton.frame.maxX + FamilyLayout.headerGap,
                                                 (rect.width - productWidth) / 2),
                                          y: FamilyLayout.headerGap, width: productWidth, height: ProductHeaderView.targetSize)
