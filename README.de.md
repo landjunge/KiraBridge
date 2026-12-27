@@ -71,6 +71,8 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 
 **Entwicklungsstand nach RC101** · Unter Übersicht → ChatGPT → Rückkanal prüfen teilen Browser und Desktop eine [Einrichtung mit Reparaturhilfe](docs/CHATGPT-RETURN.md). Erst die Quittung und der Code im gewählten Chat bestätigen den Empfang. Die [Prüfung der Korrekturen](docs/ui/rc101-followup/README.md) umfasst auch Agentenstatus, tmux, Terminalfarben und die drei Finder-Ordner unter Datei. Die Änderungen sind noch in keinem Download enthalten.
 
+**RC102-Kandidatenquellstand:** verbindet die geprüften Family-Showbox-/Story-Änderungen und den privaten MarketRadar-Kanal mit den festgelegten ThreadDesk-, KirOS- und TollGate-Quellen. Intel-macOS-Artefakt und Live-Abnahme noch nicht bestätigt. [RC102-Hinweise](docs/RELEASE-0.8.0rc102.md).
+
 Die [überarbeitete Kartensuche](docs/APP-CARDS.md) im Entwicklungsstand führt Fragen zu aktiven Agenten, ThreadDesk und TollGate direkt zur passenden Funktion. Fehlende Marktplatzkarten nennt sie einzeln.
 
 <!-- family-discovery-v1 -->
@@ -149,6 +151,8 @@ In der Entwicklungsversion findest du laufende Agenten in Terminal.app mit `sess
 **Discord-Karten, in privaten Testfassungen abgenommen, nicht veröffentlicht:** Discord oder einen gemerkten Kanal in Chrome öffnen, eine Nachricht prüfen und in die Zwischenablage legen, den öffentlichen Dienststatus lesen. Discord verbietet Schablonen und automatisch bediente Konten; KiraBridge liest deshalb keine Nachrichten und sendet nichts, Einfügen und Senden macht der Mensch. Details: [Discord-Karten](docs/DISCORD.md).
 
 **Website-Karten für Reverb, Suno, OpenRouter, YouTube, Telegram, Facebook, TikTok, Instagram, GitHub, Reddit, LinkedIn, AliExpress, Alibaba, Amazon, Refurbed, Back Market, Rebuy, LapStore und buyZOXS, Quellstand, noch nicht gebaut oder in ChatGPT abgenommen:** Bereiche und Suchen öffnen, Texte prüfen und bereitlegen, Grenzen und Kosten nennen. Direkt gelesen werden OpenRouters Modellpreise, öffentliche GitHub-Repositories und drei Statusseiten. Bei Läden erklären sie Zustandsstufen, Garantie und Rückgabe. `angebote.suchen` liefert echte Angebote mit Zustand, Gesamtpreis und Link, derzeit von LapStore und aus Suchaufträgen von Kleinanzeigen; Marktplätze, die nicht gelesen werden dürfen, nennt sie einzeln. KiraBridge sendet, veröffentlicht, generiert und bezahlt dort nichts. Details: [Website-Karten](docs/WEBSITE-KARTEN.md).
+
+**Privater MarketRadar-Kanal (Quellstand):** Ist er ausdrücklich für das authentifizierte Profil eingerichtet, übergibt die Marktplatzsuche bereits gelesene öffentliche LapStore-Angebote über einen signierten privaten Loopback-Kanal und liefert Bewertung und bestätigten Importstatus zurück. Die Suche bleibt bei Ausfall nutzbar. Private Suchmails werden nicht übermittelt; Kamera, Akku und Grundfunktionen bleiben unbestätigt. Noch nicht installiert oder live abgenommen. [Einrichtung](docs/WEBSITE-KARTEN.md#privater-marketradar-kanal-quellstand).
 
 **Quoka-Karten, Quellstand, noch nicht gebaut oder in ChatGPT abgenommen:** Bereich, Anzeige oder Suche mit Rubrik und Stadt öffnen, Anzeigentext auf Links und Kontaktdaten prüfen und bereitlegen, Kosten und Regeln nennen. KiraBridge liest auf Quoka nichts und veröffentlicht, sendet und bezahlt nichts. Details: [Quoka-Karten](docs/QUOKA.md).
 
@@ -370,6 +374,8 @@ Betreibe KiraBridge auf einem Debian-Server, unabhängig von deinem Desktop-Comp
 Das Linux-Serverpaket für x86_64 enthält im RC91-Entwicklungsstand die KirOS-Kommandozeile, die Dateien für Chat Events und die Bibliothek zum Lesen von PDFs. Die [RC91-Versionshinweise](docs/RELEASE-0.8.0rc91.md) beschreiben den Quellstand. Die Downloadlinks oben beziehen sich auf veröffentlichte Pakete.
 
 ### Showbox-Kampagnen — Entwicklungsstand
+
+Im Quellstand bieten die Showboxen neben den Kampagnen die Reiter Filme (jede Minute eine zufällige Demo: allgemeine und eigene der App), Hilfe, News und Extras. Veröffentlichte Installer enthalten das noch nicht. Das gilt auch für das KirOS-Panel.
 
 Der Quellstand der Standalone-Konsole kann optionale Kampagnen in der linken und rechten Seitenleiste anzeigen. Kampagnenfeeds werden ohne Konsolenzugangsdaten gelesen; importierte ZIP-Dateien werden geprüft und lokal für Produkt und Seite gespeichert. Ein kompatibler nativer Family-Host kann denselben Player über die lokale Route `/showbox-panel` laden. Im Quellstand der nativen KiraBridge-App bietet jede Seitenleiste direkt unter der Kopfzeile eine optionale Showbox-Registerkarte; in den Einstellungen lässt sie sich je Seite ausblenden. Dem installierten RC84-Helper fehlt diese Route noch. Die Steuerelemente sind erst mit einem passenden, geprüften und veröffentlichten Helper-Build verfügbar.
 

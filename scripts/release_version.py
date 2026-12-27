@@ -80,8 +80,11 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("check", "bump"))
     parser.add_argument("--commit")
+    parser.add_argument("--github-output", type=Path)
     args = parser.parse_args(argv)
     if args.command == "bump":
+        if args.github_output:
+            parser.error("--github-output requires check")
         print(bump())
         return
 
@@ -90,6 +93,10 @@ def main(argv=None) -> None:
 
     pins = committed(blob) if args.commit else check()
     print("Version", pins["version"])
+    if args.github_output:
+        with args.github_output.open("a", encoding="utf-8") as output:
+            for name in ("THREADDESK", "KIROS", "TOLLGATE"):
+                print(f"{name.lower()}={pins[name]}", file=output)
     if args.commit:
         ids = subprocess.check_output(
             ["git", "-C", str(ROOT), "rev-parse", args.commit, args.commit + "^{tree}"], text=True

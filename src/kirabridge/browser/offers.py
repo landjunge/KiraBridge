@@ -77,7 +77,7 @@ WORN = re.compile(
     r"kratzer|gebrauchsspur|nutzungsspur|helligkeitsfleck|gehausemangel|optisch|delle"
 )
 
-_seen: dict[str, tuple[float, tuple[str, str]]] = {}
+_seen: dict[str, tuple[float, tuple[str, str], int]] = {}
 
 
 def load(address: str) -> tuple[str, str]:
@@ -89,13 +89,19 @@ def load(address: str) -> tuple[str, str]:
         return answer.url, answer.read(4_000_000).decode("utf-8", "replace")
 
 
-def read(address: str) -> tuple[str, str]:
+def read_observation(address: str) -> tuple[str, str, int]:
     kept = _seen.get(address)
     if not kept or time.monotonic() - kept[0] > KEPT:
         if len(_seen) > 200:
             _seen.clear()
-        kept = _seen[address] = (time.monotonic(), load(address))
-    return kept[1]
+        loaded = load(address)
+        kept = _seen[address] = (time.monotonic(), loaded, int(time.time()))
+    return *kept[1], kept[2]
+
+
+def read(address: str) -> tuple[str, str]:
+    link, page, _ = read_observation(address)
+    return link, page
 
 
 def allowed(address: str) -> bool:
@@ -154,7 +160,7 @@ def kind_of(fault: str) -> str:
 
 def article(address: str) -> dict | None:
     """One offer as its page tells it; what the page leaves out stays None or is named open."""
-    link, page = read(address)
+    link, page, seen = read_observation(address)
     price = re.search(r'itemprop="price" content="(\d+)\.(\d{2})"', page)
     number = re.search(r'itemprop="sku" content="A?(\d+)"', page)
     title = re.search(r'itemprop="sku"[^>]*>\s*<meta itemprop="name" content="([^"]*)"', page)
@@ -187,6 +193,7 @@ def article(address: str) -> dict | None:
     parcel = max(shipping) if shipping else None  # the ways to pay may differ: count the dearest
     return {
         "nummer": number[1],
+        "seen": seen,
         "titel": html.unescape(title[1]),
         "link": f"{SHOP}{urlsplit(link).path}",
         "preis": cost,
@@ -266,7 +273,9 @@ def told(entry: dict) -> dict:
         "lieferbar": entry["lieferbar"],
         "offen": missing,
         "link": entry["link"],
-        "gelesen": now(),
+        "gelesen": time.strftime(
+            "%Y-%m-%dT%H:%M:%S%z", time.localtime(entry.get("seen", time.time()))
+        ),
     }
 
 
@@ -287,7 +296,7 @@ def radar_row(entry: dict) -> dict:
         "country": "DE",
         "status": "offer",
         "seller": "händler",
-        "seen": int(time.time()),
+        "seen": entry.get("seen", int(time.time())),
         "grade": "defekt"
         if broken
         else "b-ware"
@@ -500,7 +509,7 @@ def closed(key: str) -> dict:
     maengel="keine, optisch (nur Gebrauchsspuren) oder alle; leer = optisch",
     ausschluss="Wörter, die nicht vorkommen dürfen, durch Komma getrennt",
     quellen="Marktplätze durch Komma getrennt; leer = alle",
-    marktradar="ja = jedes Angebot zusätzlich als Zeile für MarketRadar",
+    marktradar="ja = Importzeilen bzw. privat eingerichteter MarketRadar-Kanal; nein = kein Import",
 )
 async def search_offers(
     desk, suche, preis_bis="", maengel="", ausschluss="", quellen="", marktradar=""

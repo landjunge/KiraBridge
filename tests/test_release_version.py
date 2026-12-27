@@ -39,3 +39,12 @@ def test_a_source_left_behind_is_reported(tmp_path):
     path.write_text(path.read_text().replace(tool.check(root)["version"], "0.0.1rc1"))
     with pytest.raises(SystemExit, match="Version sources differ"):
         tool.check(root)
+
+
+def test_checked_family_pins_are_exported_for_workflows(tmp_path):
+    output = tmp_path / "github-output"
+    tool.main(["check", "--github-output", str(output)])
+    expected = tool.check()
+    assert dict(line.split("=", 1) for line in output.read_text().splitlines()) == {
+        name.lower(): expected[name] for name in ("THREADDESK", "KIROS", "TOLLGATE")
+    }

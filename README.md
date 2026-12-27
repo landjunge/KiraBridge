@@ -71,6 +71,8 @@ The buttons link to published installers from the latest eligible desktop releas
 
 **Development after RC101** · Open Overview → ChatGPT → Check return channel for [shared browser and desktop setup and repair](docs/CHATGPT-RETURN.md) (German). Confirm delivery using the receipt and code in the chosen chat. [Verification notes](docs/ui/rc101-followup/README.md) also cover agent status, tmux, terminal colors and the three Finder folders in the File menu. These changes are not in the published downloads.
 
+**RC102 candidate source:** combines the verified Family Showbox/story and private MarketRadar handoff work, and pins the reviewed ThreadDesk, KirOS and TollGate sources. The Intel macOS artifact and live acceptance are not yet confirmed. [RC102 notes](docs/RELEASE-0.8.0rc102.md).
+
 The [updated card search](docs/APP-CARDS.md) (German, development version) routes questions about active agents, ThreadDesk and TollGate directly to the relevant tools. It identifies missing marketplace cards by name.
 
 <!-- family-discovery-v1 -->
@@ -149,6 +151,8 @@ In development, use `session_catalog` and `session_read` to identify a running T
 **Discord cards, accepted in private test versions, not released:** open Discord or a saved channel in Chrome, check a message and lay it ready on the clipboard, read the public service status. Discord forbids overlays and automated accounts, so KiraBridge neither reads messages nor sends; the person pastes and sends. Details: [Discord cards](docs/DISCORD.md) (in German).
 
 **Website cards for Reverb, Suno, OpenRouter, YouTube, Telegram, Facebook, TikTok, Instagram, GitHub, Reddit, LinkedIn, AliExpress, Alibaba, Amazon, Refurbed, Back Market, Rebuy, LapStore and buyZOXS, source only, not yet built or accepted in ChatGPT:** open pages and searches, check texts and lay them ready, name limits and costs. OpenRouter's model prices, public GitHub repositories and three status pages are read directly. For shops they explain condition grades, warranty and returns. `angebote.suchen` returns real offers with condition, total price and link, currently from LapStore and from Kleinanzeigen saved searches; it names every marketplace that may not be read. KiraBridge sends, publishes, generates and pays nothing there. Details: [Website cards](docs/WEBSITE-KARTEN.md) (in German).
+
+**Private MarketRadar handoff (source only):** when explicitly configured for the authenticated profile, marketplace search forwards already-read public LapStore offers over a signed private loopback channel and returns the confirmed assessment and import status. The search remains usable if the connection fails. No private search-mail data is sent, and unknown camera, battery and basic functions stay unconfirmed. Not installed or live-accepted yet. [Configuration](docs/WEBSITE-KARTEN.md#privater-marketradar-kanal-quellstand).
 
 **Quoka cards, source only, not yet built or accepted in ChatGPT:** open a page, an ad or a search by section and town, check an ad's text for links and contact data and lay it ready, name costs and rules. KiraBridge reads nothing on Quoka and neither publishes, sends nor pays. Details: [Quoka cards](docs/QUOKA.md) (in German).
 
@@ -356,6 +360,8 @@ Run KiraBridge on a Debian server independently of your desktop computer. The se
 The RC91 Linux x86_64 server package includes the KirOS command line, Chat Events files and PDF reader dependency. The [RC91 release notes](docs/RELEASE-0.8.0rc91.md) describe the source candidate. Download links above refer to published builds.
 
 ### Showbox campaign panels — development source
+
+In development source, the Showboxes add Films (a random demo every minute: general ones and the app's own), Help, News and Extras next to campaigns. Published installers do not include this yet. This includes the KirOS panel.
 
 The standalone console source can display optional campaigns in the left and right side panels. Campaign feeds are read without console credentials; an imported ZIP is validated and stored locally for its product and side. A compatible native Family host can load the same player through the local `/showbox-panel` route. In the source of the native KiraBridge app, each side panel offers an optional Showbox tab directly under the header; the settings let you hide it per side. The installed RC84 helper does not yet contain that route, so these controls must not be assumed available until a matching helper build is validated and released.
 

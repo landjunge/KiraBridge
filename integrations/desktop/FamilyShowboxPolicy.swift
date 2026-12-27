@@ -56,7 +56,7 @@ struct FamilyShowboxChannel: Hashable {
     }
 
     func isOpen(in defaults: FamilyShowboxPreferences) -> Bool {
-        enabled(in: defaults) && defaults.bool(forKey: key(.open))
+        enabled(in: defaults) && (defaults.object(forKey: key(.open)) as? Bool ?? true)
     }
 
     func setEnabled(_ value: Bool, in defaults: FamilyShowboxPreferences) {
@@ -70,5 +70,12 @@ struct FamilyShowboxChannel: Hashable {
 
     static func permitsNavigation(to target: URL?, ownedAddress: URL, mainFrame: Bool) -> Bool {
         mainFrame && target == ownedAddress
+    }
+
+    /// The only links a player hands to the default browser: Family sources on GitHub.
+    static func isFamilySource(_ url: URL?) -> Bool {
+        guard let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        return parts.scheme == "https" && parts.host == "github.com" && parts.port == nil &&
+            parts.user == nil && parts.password == nil && parts.path.hasPrefix("/landjunge/")
     }
 }
