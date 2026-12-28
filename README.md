@@ -544,6 +544,8 @@ Electric200 can read local Waves V15 parameter scales without starting audio.
 
 Electric88 can read local Waves V15 parameter scales without starting audio.
 
+Waves Element reports numeric ranges, omitted mappings and missing scales from its installed Element2 parameter table.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
