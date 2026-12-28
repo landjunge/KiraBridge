@@ -257,3 +257,15 @@ def test_notes_keyword_search_is_specific_to_find(tmp_path, monkeypatch):
         found = search.find(tmp_path, query, app="Notizen", catalog_only=True)
         assert [row["action_id"] for row in found["results"]] == ["find"]
         assert not found["partial_match"]
+
+
+def test_calendar_event_vocabulary_does_not_match_calendar_deletion(tmp_path, monkeypatch):
+    card = finder_card()
+    card["app"].update(id="com.apple.iCal", name="Calendar")
+    card["id"] = "macos.com.apple.ical"
+    for action in card["actions"]:
+        action["routes"][0]["class"] = "event"
+    store, _ = install(tmp_path, monkeypatch, card)
+    assert search.find(store, "Ereignis löschen", app="Kalender", catalog_only=True)["results"]
+    assert not search.find(store, "Ereignis löschen", app="Finder", catalog_only=True)["results"]
+    assert not search.find(store, "Kalender löschen", app="Kalender", catalog_only=True)["results"]

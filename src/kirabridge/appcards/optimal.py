@@ -276,12 +276,37 @@ def confirm(plan: dict, result: dict) -> dict:
         return {"accepted": True, "value": plain((reply.data or {}).get("value"))}
 
     reply = {"value": result.get("ref") or plain(result.get("value"))}
+    values = plan["values"]
+    route = plan["route"]
+    # Calendar creates in "container", but the existence check takes "calendar"
+    # and a bare event UID. Do not feed the full kbref into the UID field.
+    if (
+        plan["card"]["app"]["id"] == "com.apple.iCal"
+        and route.get("command") == "make"
+        and route.get("class") == "event"
+    ):
+        values = {**values, "calendar": values.get("container")}
+        reply = {"value": plain(result.get("value"))}
     try:
+        # Calendar uses its name as the lookup key. Reading the old name
+        # after a rename cannot confirm the write. Check both keys.
+        if (
+            plan["card"]["app"]["id"] == "com.apple.iCal"
+            and action["id"] == "set.calendar.name"
+            and values["object"] != values["value"]
+        ):
+            exists = next(
+                item for item in plan["card"]["actions"] if item["id"] == "script.exists.calendar"
+            )
+            old = execute(exists, exists["routes"][0], {"object": values["object"]})
+            if not old["accepted"] or old["value"] is not False:
+                raise ValueError("old calendar name did not disappear")
+            values = {**values, "object": values["value"]}
         method, matches = pathway.verify(
             plan["card"],
             action,
-            plan["route"],
-            plan["values"],
+            route,
+            values,
             reply,
             execute,
             plan.get("before"),
