@@ -600,6 +600,8 @@ MAMP compares upload and POST limits in a php.ini file without starting services
 
 Motion Designer reports the duration of one or all built-in movie effects without playback.
 
+MovieMator Video Editor inspects MLT timelines and internal source references without opening media.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
