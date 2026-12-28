@@ -608,6 +608,8 @@ MPC Expansion Builder checks XML identifiers and file names without following pa
 
 Mylio checks for seven XMP fields without returning any values or opening images.
 
+Notability counts files, PDFs and image folder entries in .note archives without extracting them.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
