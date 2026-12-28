@@ -215,6 +215,7 @@ APP_COMMANDS = {
     "keka-xz": {"unpack {source}"},
     "kiesel-graph": {"export {source}"},
     "lyricsx-index": {"inspect {source}"},
+    "mamp-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
