@@ -226,6 +226,7 @@ APP_COMMANDS = {
     "ovox-scale": {"lookup {source}"},
     "prssupermodels-scale": {"lookup {source}"},
     "qlmarkdown-render": {"render {source}"},
+    "shapr3d-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
