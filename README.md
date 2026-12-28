@@ -582,6 +582,8 @@ iMazing reports title, domain and field count from a bundled profile manifest wi
 
 iMovie reads scene size, duration, nominal frame rate and NTSC flag from Motion templates offline.
 
+IntroMate reports the duration of one or all built-in movie effects without playback.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.

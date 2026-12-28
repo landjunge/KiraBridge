@@ -209,6 +209,7 @@ APP_COMMANDS = {
     "idle-index": {"inspect {source}"},
     "imazing-index": {"inspect {source}"},
     "imovie-index": {"inspect {source}"},
+    "intromate-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
