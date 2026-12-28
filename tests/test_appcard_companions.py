@@ -241,3 +241,13 @@ def test_books_local_export_only():
     route["args"][0] = "import"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_boop_only_approved_text_operations():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="boop-text", args=["FormatJSON", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "EvalJavascript"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)

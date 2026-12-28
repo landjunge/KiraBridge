@@ -522,6 +522,8 @@ For Ableton Live 12 sets the offline companion reports track and scene counts an
 On macOS, `apps.quit` requests a graceful quit once and briefly checks the same process for termination. If `termination_confirmed` is false, check the process again. A save dialog can keep the app open.
 The Agent Authority companion uses the installed engine to inspect a selected local directory of JSON observations or JSONL workflow events. It writes one new text, JSON or HTML report. Reports do not authenticate the claims they describe.
 The ALCOM companion reads Unity and package versions from a selected project using vrc-get 1.9.2. It creates a new JSON file without updating repositories or changing the project.
+Boop provides ten local transformations for JSON, Markdown, URL components and line editing. Input is a UTF-8 file up to 1 MiB.
+
 The Books card creates local EPUB files with navigation from German UTF-8 text. It leaves the library unchanged.
 
 Blender exports boxes and cylinders as new OBJ files from an empty scene. The card works offline with integer dimensions between 1 and 1000 Blender units.
