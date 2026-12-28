@@ -539,6 +539,7 @@ vorbereitet. Die Mac-App führt auch Finder und Dock als laufende Apps.
 Bei System-Apps wie TextEdit, ColorSync-Dienstprogramm und System Events prüft KiraBridge die Bundle-ID und Version am üblichen Systempfad, bevor es Spotlight abfragt.
 Bei System Events prüft KiraBridge neu angelegte Dateien und Ordner am Ziel. Nach Umbenennen oder Verschieben prüft sie, ob dort dasselbe Objekt liegt.
 Mit der A2M-Karte kann ChatGPT MIDI-Noten aus einer bis zu 30 Sekunden langen Mono- oder Stereo-WAV-Datei mit 48 kHz als Text speichern. Das Hilfsprogramm benötigt die Swift-Entwicklungswerkzeuge und nutzt eine separate Audio Unit offline. Gate-Schwelle, Eingangsverstärkung und Anschlagdynamik gelten nur für diese Umwandlung.
+Bei Ableton Live 12 liest die Offline-Karte die Zahl der Spuren und Szenen sowie das manuelle Grundtempo. Eine Tempoänderung erzeugt eine eigene Set-Kopie. Die Tempoautomation bleibt erhalten. Das Öffnen in Live muss gesondert geprüft werden.
 
 Finder prüft neue Ordner am Zielpfad. Beim Umbenennen und Verschieben auf demselben Volume prüft KiraBridge zusätzlich die Dateiidentität. Bei `not_confirmed` zuerst den Zielpfad kontrollieren, bevor ein weiterer Auftrag erteilt wird.
 

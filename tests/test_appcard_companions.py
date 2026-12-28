@@ -80,3 +80,18 @@ def test_a2m_only_offline_events_from_file_to_fresh_target():
     action["params"]["source"] = {"type": "text"}
     with pytest.raises(schema.CardError, match="expected file input"):
         schema.validate(card)
+
+
+def test_live_set_offline_summary_and_tempo_copy():
+    subject = preview()
+    action = subject["actions"][0]
+    route = action["routes"][0]
+    route.update(tool="atlas-liveset", args=["summary", "{source}"])
+    schema.validate(subject)
+    action["params"]["bpm"] = {"type": "integer", "min": 20, "max": 999}
+    route["args"] = ["tempo", "{source}", "{bpm}"]
+    schema.validate(subject)
+    for args in (["launch", "{source}"], ["tempo", "{source}", "100"], ["play"]):
+        route["args"] = args
+        with pytest.raises(schema.CardError, match="unreviewed"):
+            schema.validate(subject)
