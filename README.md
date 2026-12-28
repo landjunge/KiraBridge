@@ -550,6 +550,8 @@ Eos Family Welcome Screen can report all hint variants of a local fixture defaul
 
 EZmix can set and verify four percentages on an isolated Toontrack AU 2.2.4 instance. It leaves live mixes untouched.
 
+FL Studio 20 can inspect local FLP headers without opening a session. Its bundle version supplies the missing short version.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.

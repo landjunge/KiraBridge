@@ -571,6 +571,8 @@ Eos Family Welcome Screen kann alle Varianten eines lokalen Fixture-Standardwert
 
 EZmix kann vier Prozentwerte in einer isolierten Toontrack AU 2.2.4 setzen und prüfen. Laufende Mischungen bleiben unverändert.
 
+FL Studio 20 kann lokale FLP-Kopfdaten ohne Sitzungsstart prüfen. Die Bundle-Version ersetzt die fehlende Kurzversion.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.

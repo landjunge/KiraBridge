@@ -456,3 +456,31 @@ def test_ezmix_check_only():
     route["args"][0] = "send"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_flstudio_header_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="flp-header", args=["header", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "send"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
+
+
+def test_flstudio_missing_short_version_is_scoped(tmp_path):
+    import plistlib
+
+    file = tmp_path / "Contents" / "Info.plist"
+    file.parent.mkdir()
+    for app_id in ["com.image-line.flstudio", "example.other"]:
+        info = {"CFBundleIdentifier": app_id, "CFBundleVersion": "20.8.4.2072"}
+        file.write_bytes(plistlib.dumps(info))
+        actual = runtime._read_bundle(str(tmp_path), app_id)
+        if app_id == "example.other":
+            assert actual is None
+        else:
+            assert actual["version"] == actual["build"] == "20.8.4.2072"
+        info["CFBundleShortVersionString"] = "20"
+        file.write_bytes(plistlib.dumps(info))
+        assert runtime._read_bundle(str(tmp_path), app_id)["version"] == "20"

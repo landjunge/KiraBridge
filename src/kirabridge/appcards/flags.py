@@ -189,6 +189,7 @@ APP_COMMANDS = {
     "element-scale": {"lookup {source}"},
     "eos-default": {"lookup {source}"},
     "ezmix-check": {"check {source}"},
+    "flp-header": {"header {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},

@@ -341,6 +341,8 @@ def _read_bundle(bundle: str, app_id: str) -> dict | None:
         info = plistlib.loads((Path(bundle) / "Contents/Info.plist").read_bytes())
         if info.get("CFBundleIdentifier") != app_id:
             return None
+        if app_id == "com.image-line.flstudio" and "CFBundleShortVersionString" not in info:
+            info["CFBundleShortVersionString"] = info["CFBundleVersion"]
         return {
             "bundle": bundle,
             "version": info["CFBundleShortVersionString"],
