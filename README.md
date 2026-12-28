@@ -522,6 +522,8 @@ For Ableton Live 12 sets the offline companion reports track and scene counts an
 On macOS, `apps.quit` requests a graceful quit once and briefly checks the same process for termination. If `termination_confirmed` is false, check the process again. A save dialog can keep the app open.
 The Agent Authority companion uses the installed engine to inspect a selected local directory of JSON observations or JSONL workflow events. It writes one new text, JSON or HTML report. Reports do not authenticate the claims they describe.
 The ALCOM companion reads Unity and package versions from a selected project using vrc-get 1.9.2. It creates a new JSON file without updating repositories or changing the project.
+Carbon Copy Cloner can report logical and allocated bytes for a local file. The card checks both values against the filesystem without starting backup tasks.
+
 CapCut supports centered PNG crops in 9:16, 16:9 and 1:1 using installed templates and macOS sips. Each crop requires a new output file.
 
 BOSS TONE STUDIO for RC can check local PCM WAV files for RC compatibility and convert them to 44.1 kHz PCM16. The card does not write to a device.
