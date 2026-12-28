@@ -20,7 +20,7 @@ from kirabridge.agent_manager.openrouter_credentials import (
     keychain_or_opencode_credential,
 )
 from kirabridge.agent_manager.qwen_mcp import task_server
-from kirabridge.bridge_core.config import is_vault_reference
+from kirabridge.bridge_core.config import is_kiros_local, is_vault_reference
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution, digest
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.model_router.credentials import (
@@ -149,6 +149,7 @@ def bridge_scoped_credentials(config, store, security):
         route = routes.get(model) if routes else None
         if (
             provider == "openrouter"
+            and not is_kiros_local(reference)
             and route
             and any(source.reference == reference for source in route.sources)
         ):
@@ -412,10 +413,45 @@ class OpenRouterAdapter:
                 )
             model = decision.selected["model"]
             selected_reference = decision.selected["credential_ref"]
+            if named_paid and is_kiros_local(selected_reference):
+                raise BridgeError(
+                    "tollgate_required", "No paid local-account binding in this ledger"
+                )
             model_catalog_revision = decision.sources["openrouter"]["catalog_revision"]
 
             async def get_key():
                 return await access.key_for(task, selected_reference, model, identity)
+
+        elif is_kiros_local(config.openrouter_credential_source):
+            from kirabridge.model_router import FIXED, OPENROUTER, ModelRouter, RouteRequest
+
+            if (
+                task.get("principal") not in {"local", "kiros"}
+                or model != config.model
+                or self.model_catalog_reader is None
+            ):
+                raise BridgeError("credential_scope_unconfirmed", "Local API profile mismatch")
+            router = ModelRouter({"openrouter": OPENROUTER}, self.model_catalog_reader)
+            decision = await router.route(
+                RouteRequest(
+                    mode=FIXED,
+                    pinned=("openrouter", model),
+                    need=("text", "tools") if has_tool_scope else ("text",),
+                )
+            )
+            if not decision.selected or decision.selected["free"] is not True:
+                raise BridgeError(
+                    "no_free_provider", "Local profile requires a verified free route"
+                )
+            model_catalog_revision = decision.sources["openrouter"]["catalog_revision"]
+
+            async def get_key():
+                key = await asyncio.to_thread(
+                    exact_local_credential, config.openrouter_credential_source
+                )
+                if not isinstance(key, str) or not _BEARER.fullmatch(key):
+                    raise BridgeError("agent_auth", "Local KirOS account unavailable")
+                return key
 
         elif args.model is None and config.openrouter_auto_free:
             from kirabridge.model_router import ModelRouter, RouteRequest

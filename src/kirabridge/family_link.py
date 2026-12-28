@@ -112,6 +112,14 @@ async def run(config, args):
             from kirabridge.housekeeper_audit import audit
 
             return await asyncio.to_thread(audit, thread_id, config=config)
+        case ["accounts", "mac"]:
+            from kirabridge.kiros_accounts import vault_choices
+
+            return {"accounts": sorted(await asyncio.to_thread(vault_choices, config))}
+        case ["account-add", "mac", source, name]:
+            from kirabridge.kiros_accounts import setup
+
+            return await asyncio.to_thread(setup, config, source, name)
         case ["agents", "server"]:
             if not may_inspect(config):
                 raise PermissionError

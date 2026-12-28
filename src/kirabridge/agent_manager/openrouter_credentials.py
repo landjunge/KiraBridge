@@ -121,6 +121,13 @@ def keychain_or_opencode_credential() -> str:
 
 def exact_local_credential(reference: str) -> str | None:
     """Resolve just the approved store and reference. No fallback or environment mutation."""
+    if reference.startswith("kiros:openrouter:"):
+        try:
+            from kiros.accounts import resolve_local
+
+            return resolve_local(reference)
+        except Exception:
+            return None
     kind, _, name = reference.partition(":")
     if kind == "env" and re.fullmatch(r"OPENROUTER_API_KEY(?:_[A-Z0-9_]+)?", name):
         return os.environ.get(name)

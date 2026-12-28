@@ -24,6 +24,15 @@
       "titel": "Prüfen",
       "eintraege": [
         {
+          "name": "API-Profil · OpenRouter",
+          "ort": "KirOS-Startleiste",
+          "zweck": "Verknüpft ein bestätigtes 4AllPass-Konto oder speichert einen eigenen Schlüssel im macOS-Schlüsselbund.",
+          "bedienung": "Konto markieren und Aus 4AllPass auswählen anklicken. Alternativ nur den lokalen Profilnamen eingeben, den Schlüssel kopieren und Aus Zwischenablage übernehmen anklicken. Die Zwischenablage bleibt unverändert.",
+          "ergebnis": "Der Kontoname wird lokal gespeichert. Das Profil braucht eine freigegebene Modellroute. Bestehende Konten und Budgets bleiben erhalten.",
+          "status": "ok",
+          "beleg": "KirOSWorkspace.swift · KirOSAccountSheet"
+        },
+        {
           "name": "Hausmeister starten",
           "ort": "Hausmeister · Lokaler ThreadDesk-Auftrag",
           "zweck": "Prüft ohne Modell und ohne Änderungen Metadatenkonflikte sowie Projekt- und Spiegelzuordnung.",
