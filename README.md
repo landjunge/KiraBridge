@@ -638,6 +638,8 @@ TabifyIndents converts leading tabs and spaces at widths 2, 4 or 8 in a fresh UT
 
 Time Machine reports the exclusion status of one file in a new text file. This does not confirm an existing backup.
 
+Unity Hub verifies the required editor from ProjectVersion.txt without launching or installing it.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
