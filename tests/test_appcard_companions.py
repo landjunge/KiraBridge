@@ -914,3 +914,15 @@ def test_spkg_inspect_only():
     route["args"][0] = "send"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+@pytest.mark.parametrize("direction", ["spaces", "tabs"])
+@pytest.mark.parametrize("width", [2, 4, 8])
+def test_tabify_fixed_width_only(direction, width):
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="tabify-index", args=[f"{direction}-{width}", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = f"{direction}-0"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
