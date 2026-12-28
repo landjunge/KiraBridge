@@ -516,6 +516,16 @@ def test_gtr_bundle_id_requires_exact_card():
         schema.validate(subject)
 
 
+def test_gtrsolo_bundle_id_requires_exact_card():
+    subject = preview()
+    subject["app"]["id"] = "com.WavesAudio.GTRSolo 3.5"
+    subject["id"] = "macos.com.wavesaudio.gtrsolo-3.5"
+    schema.validate(subject)
+    subject["id"] = "macos.com.wavesaudio.cr8-sampler"
+    with pytest.raises(schema.CardError, match="invalid identifier"):
+        schema.validate(subject)
+
+
 def test_flow_bundle_id_requires_exact_card():
     subject = preview()
     subject["app"]["id"] = "com.WavesAudio.Flow Motion"
@@ -570,6 +580,16 @@ def test_gtr_lookup_only():
     subject = preview()
     route = subject["actions"][0]["routes"][0]
     route.update(tool="gtr-scale", args=["lookup", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "play"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
+
+
+def test_gtrsolo_lookup_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="gtrsolo-scale", args=["lookup", "{source}"])
     schema.validate(subject)
     route["args"][0] = "play"
     with pytest.raises(schema.CardError, match="unreviewed"):
