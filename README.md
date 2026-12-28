@@ -572,6 +572,8 @@ HTML5 and CSS QuickLook Guide can read one or all local lesson durations from MP
 
 Hybrid reads VST ranges, units and defaults by number or unique name from the installed component.
 
+Hype4 can report container IDs and linked scripts in exported HTML without running JavaScript.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
