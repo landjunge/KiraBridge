@@ -228,6 +228,9 @@ APP_COMMANDS = {
     "qlmarkdown-render": {"render {source}"},
     "shapr3d-index": {"inspect {source}"},
     "studioverse-scale": {"lookup {source}"},
+    "tabify-index": {
+        f"{mode}-{width} {{source}}" for mode in ("spaces", "tabs") for width in (2, 4, 8)
+    },
     "spkg-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},

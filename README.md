@@ -634,6 +634,8 @@ Waves StudioVerse Instruments reports numeric ranges and missing scales from its
 
 Suspicious Package reads signature status and component information from flat .pkg files using spkg.
 
+TabifyIndents converts leading tabs and spaces at widths 2, 4 or 8 in a fresh UTF-8 file. Leading whitespace inside multiline strings also changes.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
