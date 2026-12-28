@@ -307,3 +307,47 @@ def test_spotlight_metadata(tmp_path, name, field, answer, expected):
     target.write_bytes(b"unchanged")
     assert execute.run_tool(plan)["outcome"] == "rejected"
     assert target.read_bytes() == b"unchanged"
+
+
+@pytest.mark.parametrize("fmt", ["xml", "binary", "json"])
+@pytest.mark.parametrize(
+    "part,valid", [("0", True), ("absent", False), ("-1", False), ("1", False), ("０", False)]
+)
+def test_plist_array_lookup(tmp_path, fmt, part, valid):
+    import json
+    import plistlib
+
+    source = tmp_path / "source"
+    data = {"rows": [{"name": "example"}]}
+    raw = (
+        json.dumps(data).encode()
+        if fmt == "json"
+        else plistlib.dumps(data, fmt=plistlib.FMT_XML if fmt == "xml" else plistlib.FMT_BINARY)
+    )
+    source.write_bytes(raw)
+    calls = []
+
+    def run(*args):
+        calls.append(True)
+        return {"accepted": True}
+
+    plan = {
+        "scope": PathScope([str(tmp_path)]),
+        "runner": SimpleNamespace(run=run),
+        "card": {},
+        "route": {
+            "tool": "plutil",
+            "args": ["-extract", "{key}", "xml1", "-o", "{target}", "{source}"],
+        },
+        "values": {
+            "key": "rows." + part + ".name",
+            "source": str(source),
+            "target": str(tmp_path / "out"),
+        },
+    }
+    reply = execute.run_tool(plan)
+    assert bool(calls) is valid
+    assert reply["success"] is valid
+    if not valid:
+        assert reply["error"] == "invalid_plist_array_index"
+    assert source.read_bytes() == raw and not (tmp_path / "out").exists()
