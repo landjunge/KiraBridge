@@ -299,13 +299,30 @@ def language() -> str | None:
 
 
 _bundles: dict[str, str] = {}
+_SYSTEM_APPS = {
+    "com.apple.AddressBook": "/System/Applications/Contacts.app",
+    "com.apple.Dictionary": "/System/Applications/Dictionary.app",
+    "com.apple.FontBook": "/System/Applications/Font Book.app",
+    "com.apple.Music": "/System/Applications/Music.app",
+    "com.apple.Notes": "/System/Applications/Notes.app",
+    "com.apple.Photos": "/System/Applications/Photos.app",
+    "com.apple.Preview": "/System/Applications/Preview.app",
+    "com.apple.QuickTimePlayerX": "/System/Applications/QuickTime Player.app",
+    "com.apple.TV": "/System/Applications/TV.app",
+    "com.apple.TextEdit": "/System/Applications/TextEdit.app",
+    "com.apple.iCal": "/System/Applications/Calendar.app",
+    "com.apple.mail": "/System/Applications/Mail.app",
+    "com.apple.reminders": "/System/Applications/Reminders.app",
+    "com.apple.shortcuts": "/System/Applications/Shortcuts.app",
+    "com.apple.systempreferences": "/System/Applications/System Settings.app",
+}
 
 
 def _read_bundle(bundle: str, app_id: str) -> dict | None:
     """None when the folder is gone, damaged or now holds another app."""
     try:
         info = plistlib.loads((Path(bundle) / "Contents/Info.plist").read_bytes())
-        if info.get("CFBundleIdentifier", app_id) != app_id:
+        if info.get("CFBundleIdentifier") != app_id:
             return None
         return {
             "bundle": bundle,
@@ -326,6 +343,11 @@ def installed(app_id: str) -> dict | None:
         return None
     known = _bundles.get(app_id)
     if known and (found := _read_bundle(known, app_id)):
+        return found
+    # Spotlight can stall even for built-in apps. Validate the system copy first.
+    system = _SYSTEM_APPS.get(app_id)
+    if system and (found := _read_bundle(system, app_id)):
+        _bundles[app_id] = system
         return found
     # app_id passed schema.ident, so it cannot break out of the query string.
     found = subprocess.run(
