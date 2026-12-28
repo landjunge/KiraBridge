@@ -592,6 +592,8 @@ Keka-compatible XZ compression uses the system tool. Unpack a single stream up t
 
 KieselWesen can export node IDs and weighted edges from a run without including event history.
 
+LyricsX counts leading LRC and LRCX timestamps, duplicates and backwards jumps without exposing text.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
