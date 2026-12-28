@@ -626,6 +626,8 @@ Waves PRS V9 reports numeric ranges and missing scales from its installed V15 pa
 
 QLMarkdown converts basic Markdown to an HTML fragment without links or embedded images. Input is limited to 256 KiB.
 
+Shapr3D counts files, drawing and preview entries in local .shapr archives up to 32 MiB without extracting content.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
