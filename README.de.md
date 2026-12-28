@@ -581,6 +581,8 @@ GitHub Desktop kann Änderungen je Datei in einem lokalen Patch auswerten, ohne 
 
 Waves Grand Rhapsody unterscheidet in der installierten GrandRhapsody-Tabelle Zahlenbereiche und fehlende Skalen.
 
+Grapher kann eine installierte 2D- oder 3D-Gleichungsvorlage nach Namen nachschlagen und als Rohtext speichern.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
