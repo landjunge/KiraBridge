@@ -267,3 +267,43 @@ def test_atlas_apple_translation_keeps_typed_values(value, kind, monkeypatch, tm
     )
     plan = execute.prepare(args, PathScope([str(tmp_path)]))
     assert plan["steps"][-1][1]["value"] is value
+
+
+@pytest.mark.parametrize(
+    "name, field, answer, expected",
+    [
+        ("leer", "Size", "0", True),
+        ("leer", "Size", "(null)", False),
+        ("leer", "Size", "8", False),
+        ("Ähre", "Name", "A\u0308hre", True),
+        ("Ähre", "Name", "(null)", False),
+        ("(null)", "Name", "(null)", True),
+    ],
+)
+def test_spotlight_metadata(tmp_path, name, field, answer, expected):
+    from pathlib import Path
+
+    source, target = tmp_path / name, tmp_path / "out"
+    source.touch()
+
+    def run(card, route, values, cwd):
+        output = Path(values["target"])
+        assert output.parent == cwd
+        output.write_bytes(answer.encode())
+        return {"accepted": True}
+
+    plan = {
+        "card": {},
+        "runner": SimpleNamespace(run=run),
+        "route": {
+            "tool": "mdls",
+            "stdout": "{target}",
+            "args": ["-raw", "-name", "kMDItemFS" + field, "{source}"],
+        },
+        "values": {"source": str(source), "target": str(target)},
+    }
+    assert execute.run_tool(plan)["success"] is expected
+    assert target.exists() is expected
+    target.write_bytes(b"unchanged")
+    assert execute.run_tool(plan)["outcome"] == "rejected"
+    assert target.read_bytes() == b"unchanged"
