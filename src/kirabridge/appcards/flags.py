@@ -214,6 +214,7 @@ APP_COMMANDS = {
     "rx12-index": {"inspect {source}"},
     "keka-xz": {"unpack {source}"},
     "kiesel-graph": {"export {source}"},
+    "lyricsx-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
