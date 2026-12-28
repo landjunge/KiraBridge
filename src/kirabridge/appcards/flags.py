@@ -180,6 +180,7 @@ REQUIRED.update({"grep": (None, "-e"), "xmllint": (None, "--nonet")})
 APP_COMMANDS = {
     "codex-parameter": {"lookup {source}"},
     "cr8-parameter": {"lookup {source}"},
+    "crossover-cab": {"list {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
