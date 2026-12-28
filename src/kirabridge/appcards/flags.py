@@ -220,6 +220,7 @@ APP_COMMANDS = {
     "moviemator-index": {"inspect {source}"},
     "mpcbeats-index": {"inspect {source}"},
     "mpcexpansion-index": {"inspect {source}"},
+    "mylio-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
