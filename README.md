@@ -576,6 +576,8 @@ Hype4 can report container IDs and linked scripts in exported HTML without runni
 
 iControls Pro Mapper reports all four layers from a mapping file without MIDI transfers.
 
+IDLE checks UTF-8 module syntax and indentation offline using the system Python parser in 3.8 grammar mode without executing the module.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
