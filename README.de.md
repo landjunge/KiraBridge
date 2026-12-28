@@ -587,6 +587,8 @@ Waves GTR 3.5 unterscheidet in der installierten V15-Tabelle Zahlenbereiche und 
 
 Waves GTRSolo 3.5 unterscheidet in der installierten V15-Tabelle Zahlenbereiche und fehlende Skalen.
 
+Heat Up 3 kann vier normierte Master-ADSR-Prozentwerte in einer isolierten Initial Audio AU 3.6.3 setzen und prüfen. Laufende Mischungen bleiben unverändert.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.

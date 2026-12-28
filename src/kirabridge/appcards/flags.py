@@ -201,6 +201,7 @@ APP_COMMANDS = {
     "grapher-form": {"lookup {source}"},
     "gtr-scale": {"lookup {source}"},
     "gtrsolo-scale": {"lookup {source}"},
+    "heatup-check": {"check {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
