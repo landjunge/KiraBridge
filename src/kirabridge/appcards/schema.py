@@ -249,7 +249,13 @@ def validate(card):
     need(type(card["version"]) is int and card["version"] >= 1, "version: integer >= 1")
     need(card["platform"] in PLATFORMS, "platform: unsupported")
     keys(card["app"], ("id", "name"), where="app")
-    ident(card["app"]["id"], "app.id")
+    # Waves ships this exact bundle identifier with a space. Keep all other IDs strict.
+    if not (
+        card["platform"] == "macos"
+        and card["id"] == "macos.com.wavesaudio.cr8-sampler"
+        and card["app"]["id"] == "com.WavesAudio.CR8 Sampler"
+    ):
+        ident(card["app"]["id"], "app.id")
     text(card["app"]["name"], "app.name")
 
     compat = card["compat"]

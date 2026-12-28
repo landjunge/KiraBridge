@@ -524,6 +524,8 @@ The Agent Authority companion uses the installed engine to inspect a selected lo
 The ALCOM companion reads Unity and package versions from a selected project using vrc-get 1.9.2. It creates a new JSON file without updating repositories or changing the project.
 Waves CODEX can look up the label and range of a parameter ID in its installed V15 table without starting audio.
 
+Waves CR8 Sampler can look up the label and range of a parameter ID in its installed V15 table without starting audio.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.

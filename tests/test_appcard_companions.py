@@ -313,3 +313,25 @@ def test_codex_parameter_only():
     route["args"][0] = "play"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_cr8_parameter_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="cr8-parameter", args=["lookup", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "play"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
+
+
+def test_cr8_exact_bundle_exception():
+    subject = preview()
+    subject["app"]["id"] = "com.WavesAudio.CR8 Sampler"
+    with pytest.raises(schema.CardError, match="invalid identifier"):
+        schema.validate(subject)
+    subject["id"] = "macos.com.wavesaudio.cr8-sampler"
+    schema.validate(subject)
+    subject["app"]["id"] += " "
+    with pytest.raises(schema.CardError, match="invalid identifier"):
+        schema.validate(subject)
