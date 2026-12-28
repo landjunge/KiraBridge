@@ -595,6 +595,8 @@ Hybrid liest VST-Bereiche, Einheiten und Standardwerte anhand der Nummer oder ei
 
 Hype4 kann Container-IDs und Skriptadressen in exportiertem HTML ohne JavaScript-Ausführung prüfen.
 
+iControls Pro Mapper liest vier Ebenen aus einer Mapping-Datei ohne MIDI-Versand.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
