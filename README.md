@@ -291,6 +291,8 @@ You do not have to operate every terminal yourself or pass on every task individ
 
 ## ThreadDesk – Turn conversations into knowledge
 
+KirOS workers can read task context and record progress with verifiable ThreadDesk receipts. See [worker packages and protected access](docs/DIRECT-WORKER.md).
+
 A good idea should not get lost in a chat history. With [ThreadDesk](https://github.com/landjunge/ThreadDesk), KiraBridge gains a shared knowledge and project environment.
 
 While talking to ChatGPT, you can:

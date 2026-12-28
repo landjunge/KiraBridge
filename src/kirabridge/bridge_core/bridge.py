@@ -189,7 +189,9 @@ INPUTS = {
 
 
 class Bridge:
-    def __init__(self, config: Config, *, routing_guard=None, handoff_peer=None):
+    def __init__(
+        self, config: Config, *, routing_guard=None, handoff_peer=None, vault_executor=None
+    ):
         self.config = config
         from kirabridge.readiness import runtime_snapshot
 
@@ -458,7 +460,9 @@ class Bridge:
         if self.config.workflow_control.openrouter_workers:
             from kirabridge.agent_manager.kiros_openrouter import KirosOpenRouterAuthority
 
-            self.kiros_openrouter_authority = KirosOpenRouterAuthority(self)
+            self.kiros_openrouter_authority = KirosOpenRouterAuthority(
+                self, vault_executor=vault_executor
+            )
             self.kiros_openrouter_authority.attach(self.agents.adapters["openrouter_api"])
         self.messages.voice_policy.teams = self.teams
         self.team_dispatcher = TeamDispatcher(self)

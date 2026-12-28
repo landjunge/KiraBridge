@@ -181,6 +181,15 @@ def _saved_model_access(workspace_id, member_id, load_workspace=None):
     return matches[0]
 
 
+def _scoped_choices(config, lane, account, reference, engine):
+    from kirabridge.agent_manager.openrouter_vault import vault_models
+    from kirabridge.bridge_core.config import is_vault_reference
+
+    if is_vault_reference(reference):
+        return vault_models(config, lane, account, reference)
+    return kiros_launch_choices({lane.profile: engine})["model"][1:]
+
+
 def _launch_access_profile(config, cli, team, member_id, model):
     if member_id is None:
         return None
@@ -218,7 +227,7 @@ def _launch_access_profile(config, cli, team, member_id, model):
             and lane.profile in policy.agents
             and model in routes
             and any(source.reference == ref for source in routes[model].sources)
-            and model in kiros_launch_choices({lane.profile: profile})["model"][1:]
+            and model in _scoped_choices(config, lane, access["accessID"], ref, profile)
         ):
             return lane.profile
     except (ImportError, OSError, TypeError, ValueError, KeyError):
@@ -446,7 +455,7 @@ async def member_models(
             return {**result, "credential_status": "chatgpt_login_required"}
     if scoped is not None:
         reference, engine = scoped
-        selectable = kiros_launch_choices({lane.profile: engine})["model"][1:]
+        selectable = _scoped_choices(config, lane, account, reference, engine)
         routes = {
             model: model
             for model, route in (engine.openrouter_credential_routes or {}).items()
@@ -485,6 +494,7 @@ async def member_models(
     ids = list(routes)
     matches = set()
     pricing = {}
+    tool_models = []
     revision = None
     for offset in range(0, len(ids), MAX_MODEL_CANDIDATES):
         page = ids[offset : offset + MAX_MODEL_CANDIDATES]
@@ -535,6 +545,13 @@ async def member_models(
                 or (not price["free"] and not scoped[1].openrouter_allow_paid)
             ):
                 continue
+            if (
+                scoped
+                and "tools" in row["capabilities"]
+                and sync.get("synced") is True
+                and sync.get("stale_warning") is False
+            ):
+                tool_models.append(routes[model])
             pricing[routes[row["model"]]] = price
             matches.add(row["model"])
     labels = (
@@ -554,6 +571,7 @@ async def member_models(
         "models": [routes[key] for key in ids if key in matches],
         **({"native_model_labels": labels} if labels else {}),
         **({"pricing": pricing} if pricing else {}),
+        **({"tool_models": tool_models} if tool_models else {}),
         **(
             {"credential_status": "configured_access", "access_binding": access_binding}
             if scoped is not None

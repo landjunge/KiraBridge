@@ -7,7 +7,10 @@ from kirabridge.agent_manager.openrouter_budget import (
     OpenRouterBudgetGrant,
     TollGateOpenRouterDispatcher,
 )
+from kirabridge.bridge_core.config import is_vault_reference
+from kirabridge.bridge_core.models import UncertainExecution, digest
 from kirabridge.model_router.credentials import CredentialIdentity, CredentialStatus
+from kirabridge.openrouter_models import OPENROUTER_TOOL_MODELS
 from kirabridge.process_lifecycle import process_generation
 
 
@@ -18,9 +21,107 @@ def read_kiros_identity():
 
 
 class KirosOpenRouterAuthority:
-    def __init__(self, bridge, *, read_identity=read_kiros_identity):
+    def __init__(self, bridge, *, read_identity=read_kiros_identity, vault_executor=None):
+        self.executor = vault_executor
         self.bridge = bridge
         self.read_identity = read_identity
+
+    def vault_profile(self, profile):
+        return any(
+            lane.profile == profile and any(map(is_vault_reference, lane.accounts.values()))
+            for lane in self.bridge.config.workflow_control.openrouter_workers.values()
+        )
+
+    def worker_access(self, workspace_id, member_id, team, choices):
+        members = [m for m in team["members"] if UUID(m["id"]) == member_id]
+        if len(members) != 1 or UUID(team["id"]) != workspace_id:
+            return None
+        lane = self.bridge.config.workflow_control.openrouter_workers.get(member_id)
+        member = members[0]
+        model = member.get("model")
+        account = (member.get("accessReference") or {}).get("accessID")
+        if (
+            lane
+            and lane.workspace_id == workspace_id
+            and model in choices.get("models", [])
+            and self._permitted(member_id, lane, member, account)
+        ):
+            profile = self.bridge.config.agents[lane.profile]
+            return dict(
+                state="available",
+                model=model,
+                profile=lane.profile,
+                tools=bool(
+                    model in choices.get("tool_models", [])
+                    and profile.bridge_tools
+                    and profile.openrouter_mcp_tools
+                    and model in OPENROUTER_TOOL_MODELS
+                ),
+            )
+        return None
+
+    def _permitted(self, member_id, lane, member, account):
+        try:
+            from kirabridge.agent_manager.openrouter_vault import vault_models
+
+            config = self.bridge.config
+            model = member["model"]
+            ref = lane.accounts[account]
+            return (
+                self.executor is not None
+                and member["role"] == "worker"
+                and member["cli"] == "kiros"
+                and member["accessReference"]["providerID"] == "openrouter"
+                and model in vault_models(config, lane, account, ref)
+                and self.executor.available(
+                    grant=self._grant(member_id, lane, account, ref), model=model
+                )
+                is True
+            )
+        except Exception:
+            return False
+
+    @staticmethod
+    def _grant(member_id, lane, account, reference):
+        return OpenRouterBudgetGrant(
+            lane.project_id, lane.workflow_id, str(member_id), lane.consumer_id, account, reference
+        )
+
+    async def protected_send(self, task, identity, grant, body, turn, attempt_id, request_hash):
+        try:
+            if (
+                "model" in body
+                or not isinstance(body["models"], list)
+                or body["provider"]["allow_fallbacks"] is not False
+            ):
+                raise ValueError
+            (model,) = body["models"]
+            if (
+                not grant
+                or not is_vault_reference(grant.credential_ref)
+                or digest(body) != request_hash
+                or self.identity_for(task) != identity
+                or self.grant_for(task, model) != grant
+            ):
+                raise ValueError
+            raw = await self.executor.send(
+                grant=grant,
+                task_id=task["id"],
+                principal=task["principal"],
+                session_id=identity.session_id,
+                model=model,
+                body=body,
+                turn=turn,
+                attempt_id=attempt_id,
+                request_hash=request_hash,
+            )
+            if isinstance(raw, bytes) and 0 < len(raw) <= 1048576:
+                return raw
+        except Exception:
+            pass
+        raise UncertainExecution(
+            "provider_unconfirmed", "Protected operation could not be confirmed"
+        ) from None
 
     def _live_member(self, session, model=None):
         grants = self.bridge.config.workflow_control.openrouter_workers
@@ -71,7 +172,17 @@ class KirosOpenRouterAuthority:
             return None
         if len(set(lane.accounts.values())) != len(lane.accounts):
             return None
+        if is_vault_reference(lane.accounts[account]):
+            if not self._permitted(member_id, lane, member, account):
+                return None
         return member_id, lane, account, lane.accounts[account]
+
+    def verified_vault(self, session, model):
+        try:
+            member = self._live_member(session, model)
+            return bool(member and is_vault_reference(member[3]))
+        except Exception:
+            return False
 
     def selectable_models(self, session, profile):
         """Return the exact access's routes, or an empty set for an unconfirmed worker."""
@@ -84,6 +195,10 @@ class KirosOpenRouterAuthority:
                     model
                     for model, route in (config.openrouter_credential_routes or {}).items()
                     if any(source.reference == reference for source in route.sources)
+                    and (
+                        not is_vault_reference(reference)
+                        or self._live_member(session, model) == member
+                    )
                 }
         except Exception:
             pass
@@ -130,6 +245,7 @@ class KirosOpenRouterAuthority:
         return None
 
     def attach(self, adapter):
+        adapter.protected_send = self.protected_send
         adapter.scoped_credentials = ScopedCredentials(self.identity_for, self.status)
         adapter.paid_dispatcher = TollGateOpenRouterDispatcher(
             self.bridge.config.workflow_control, self.grant_for

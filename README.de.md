@@ -305,6 +305,8 @@ Du musst nicht jedes Terminal selbst bedienen und jeden Arbeitsauftrag einzeln w
 
 ## ThreadDesk – Aus Gesprächen entsteht Wissen
 
+KirOS-Worker können den Auftragskontext lesen und Fortschritte mit prüfbaren ThreadDesk-Belegen festhalten. Siehe [Pakete und geschützter Zugang](docs/DIRECT-WORKER.md).
+
 Eine gute Idee sollte nicht irgendwo in einem Chatverlauf verloren gehen. Mit [ThreadDesk](https://github.com/landjunge/ThreadDesk) erhält KiraBridge eine gemeinsame Wissens- und Projektumgebung.
 
 Während du mit ChatGPT sprichst, kannst du:
