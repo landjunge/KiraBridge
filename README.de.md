@@ -543,6 +543,8 @@ Bei Ableton Live 12 liest die Offline-Karte die Zahl der Spuren und Szenen sowie
 Auf dem Mac fordert `apps.quit` die App einmal zum Beenden auf und prüft kurz, ob derselbe Prozess beendet wurde. Bei `termination_confirmed: false` den Prozess erneut prüfen. Ein Speicherdialog kann die App offen halten.
 Die Karte für Agent Authority nutzt die installierte Engine, um einen ausgewählten Ordner mit JSON-Beobachtungen oder JSONL-Workflow-Ereignissen zu prüfen. Sie schreibt einen neuen Text-, JSON- oder HTML-Bericht. Der Bericht bestätigt keine Identität oder Berechtigung.
 Die ALCOM-Karte liest Unity- und Paketversionen eines ausgewählten Projekts mit vrc-get 1.9.2 und schreibt eine neue JSON-Datei. Projekt und Paketquellen bleiben unverändert.
+BOSS TONE STUDIO for RC kann lokale PCM-WAV-Dateien auf RC-Kompatibilität prüfen und in 44,1 kHz PCM16 konvertieren. Die Karte schreibt keine Daten auf ein Gerät.
+
 Boop stellt zehn lokale Textfunktionen für JSON, Markdown, URL-Komponenten und Zeilenbearbeitung bereit. Die Eingabe ist eine UTF-8-Datei bis 1 MiB.
 
 Die Bücher-Karte erzeugt lokale EPUB-Dateien mit Inhaltsverzeichnis aus deutschem UTF-8-Text. Sie importiert die Dateien nicht in die Mediathek.
