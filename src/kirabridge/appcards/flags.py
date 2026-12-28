@@ -234,6 +234,7 @@ APP_COMMANDS = {
     "timemachine-index": {"inspect {source}"},
     "unityhub-index": {"inspect {source}"},
     "velvet-info": {"lookup {source}"},
+    "videoeraser-info": {"lookup {source}"},
     "spkg-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
