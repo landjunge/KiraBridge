@@ -355,7 +355,7 @@ In the current macOS source, KiraBridge keeps a visible command’s confirmed ex
 
 In the development version, the ThreadDesk dashboard has two distinct tool names: `td_dashboard` for the original interface and `td_command_dashboard` for the command with workspace and arguments. At call time the bridge requests only the schema it needs.
 
-In the RC91 Mac app, a colored stripe helps you match a ThreadDesk entry to its links and document title. Both tabs in each Showbox sidebar share the available width equally.
+Both tabs in each Showbox sidebar share the available width equally.
 
 ### KiraBridge Server
 
@@ -485,10 +485,11 @@ the target session and all members of its groups. This needs no extra
 privileges. Missing required data or an identity change leaves cleanup
 unconfirmed (`process_cleanup_unknown`). Other systems keep using `/bin/ps`.
 
-The macOS development source also provides a read-only **ThreadDesk** work area
-for marked threads, whiteboards and their visible dependencies. It requires a
-compatible ThreadDesk connection. The full ThreadDesk app remains available
-from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-area)
+In the Mac development build, click the **ThreadDesk** name or icon in the
+header to open the full app at `/Applications/ThreadDesk.app`. If it is already
+running, its window comes forward. KiraBridge keeps your current view.
+Double-clicking the icon still checks for updates.
+[ThreadDesk navigation](docs/UI-SCHEMA.md#threaddesk-work-area)
 
 
 </details>

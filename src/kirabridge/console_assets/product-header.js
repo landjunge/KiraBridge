@@ -153,7 +153,7 @@ if (toolSwitcher && !nativeShell) {
   const openKirOS = async () => {
     // KirOS is its own Family app (owner decision 10.12.2026). The Tauri console has no
     // local KirOS view, so there is no local fallback: only "missing" shows a notice.
-    // "failed" (switch running, ThreadDesk opening, refused admission) stays silent and
+    // "failed" (switch running, refused admission) stays silent and
     // "uncertain" asks the user to check KirOS instead of starting a second action.
     if (!tauriDock) { showHint(); return; }
     if (kirosPending) return;

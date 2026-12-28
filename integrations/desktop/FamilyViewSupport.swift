@@ -107,6 +107,7 @@ enum FamilyLocalization {
         "family.doubleClickUpdate": ("Doppelklick zum Aktualisieren", "Double-click to update"),
         "family.updateQuestion": ("App aktualisieren?", "Update app?"),
         "family.update": ("Aktualisieren", "Update"),
+        "family.openThreadDesk": ("Einmal klicken, um ThreadDesk zu öffnen", "Click once to open ThreadDesk"),
         "family.installed": ("installiert", "installed"),
         "family.doubleClickInstall": ("Doppelklick prüft die neueste Version", "Double-click to check for the latest version"),
         "family.checkRelease": ("Prüfe GitHub …", "Checking GitHub …"),

@@ -58,9 +58,11 @@ def test_family_window_keeps_build4_layout_with_magnet_and_version_under_wordmar
     assert "wordmark.frame.maxY + 1" in identity
     assert "FamilyHeaderIdentity(title:" in shell
     assert "FamilyHostProduct.version" in shell
-    # The ThreadDesk name button opens its work area in the Family window.
+    # ThreadDesk uses the normal installed-app route from either header control.
     assert "onFocusProduct" not in app + shell
-    assert 'if appId == "threaddesk", showThreadDeskFamily() { return }' in app
+    assert "showThreadDeskFamily" not in app
+    assert "openStandaloneFamilyProduct(appId)" in app
+    assert 'navigation.onOpen?("threaddesk")' in shell
 
 
 def test_native_navigation_opens_existing_console_destinations():
@@ -201,7 +203,6 @@ def test_companion_metadata_binds_release_and_source(tmp_path, builder, monkeypa
             "FamilyComponents.swift",
             "FamilyWindowMagnet.swift",
             "FamilyData.swift",
-            "ThreadDeskFamilyView.swift",
             "FamilySidebar.swift",
             "FamilyShowbox.swift",
             "FamilyCenter.swift",

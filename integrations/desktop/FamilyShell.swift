@@ -30,6 +30,7 @@ final class ProductHeaderView: NSStackView {
     }
     private var selfIndex: Int { ids.firstIndex(of: activeProductID) ?? 0 }
     var onInstallations: ((Set<String>) -> Void)?
+    var onOpenThreadDesk: (() -> Void)?
     var onDetail: ((String) -> Void)?
 
     private var indicators: [FamilyInstallIcon] = []
@@ -93,6 +94,9 @@ final class ProductHeaderView: NSStackView {
             let file = id == "kiros" ? "KirOS.png" : assets.first { $0.appId == id }?.file
             let indicator = FamilyInstallIcon()
             indicator.checkRelease = { [weak self] in self?.checkRelease(at: index) }
+            if id == "threaddesk" {
+                indicator.openProduct = { [weak self] in self?.onOpenThreadDesk?() }
+            }
             indicator.setAccessibilityRole(.button)
             indicator.imageScaling = .scaleNone
             indicator.setAccessibilityLabel(Self.names[index])
@@ -226,7 +230,8 @@ final class ProductHeaderView: NSStackView {
                            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             let description = update.map { L("family.updateAvailable") + " " + $0 + " · " + L("family.doubleClickUpdate") }
                 ?? (L(installed ? "family.installed" : "family.notInstalled") + " · " + L("family.doubleClickInstall"))
-            let text = Self.names[index] + " · " + description
+            let action = indicator.openProduct == nil ? "" : L("family.openThreadDesk") + " · "
+            let text = Self.names[index] + " · " + action + description
             if indicator.toolTip != text {
                 indicator.toolTip = text
                 indicator.setAccessibilityHelp(text)
@@ -326,6 +331,7 @@ final class FamilyHeaderView: LayoutView {
         if !FamilyHostProduct.isKirOS {
             identity.service.onRestart = { [weak self] in self?.restartService() }
         }
+        products.onOpenThreadDesk = { [weak self] in self?.navigation.onOpen?("threaddesk") }
         products.onInstallations = { [weak self] in self?.navigation.updateInstallations($0) }
         navigation.onDetail = { [weak self] in self?.showDetail($0) }
         products.onHostUpdate = { [weak self] hint in self?.identity.versionLabel.setUpdateHint(hint) }
@@ -732,6 +738,12 @@ final class FamilyContentController: NSViewController {
 
     func showWorkspace(_ workspace: FamilyWorkArea, content: NSView, preferences: UserDefaults?,
                        select: @escaping (FamilyCollection) -> Void, openOriginal: @escaping () -> Void) {
+        // Old collection preferences stay untouched. A legacy presentation request
+        // must never rebuild the retired ThreadDesk view or select its saved tab.
+        if workspace == .threaddesk {
+            onOpenStandalone?(workspace.rawValue)
+            return
+        }
         _ = dismissTollGate?()
         let tabs = FamilyCollectionBar(workspace: workspace, preferences: preferences,
                                        onSelect: select, onOpenOriginal: openOriginal)

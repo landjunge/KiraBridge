@@ -165,7 +165,6 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions
     var mainView: WKWebView!
     var mainSplit: MainSplitController?
     var familyContent: FamilyContentController?
-    private var threadDeskFamilyView: ThreadDeskFamilyView?
     private let settingsPopover = NSPopover()
     private var windowMagnet: FamilyWindowMagnet?
     private lazy var familyToolbar = FamilyWindowToolbar(target: self, showsPermissions: !FamilyHostProduct.isKirOS)
@@ -613,7 +612,6 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions
         updateApplicationMenu()
         familyContent?.header.localize()
         familyContent?.localizeWorkArea()
-        threadDeskFamilyView?.localize()
         mainSplit?.localize()
         familyContent?.kirosWorkspace?.localize()
         familyToolbar.localize()
@@ -631,7 +629,6 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions
     /// this host and shares no message handler with the console WebView.
     func switchFamilyProduct(_ appId: String) {
         guard snapshot == nil else { return }
-        if appId == "threaddesk", showThreadDeskFamily() { return }
 #if FAMILY_WINDOW_BROKER
         if appId == "kirabridge", restoreKiraBridge() { return }
         if appId == "tollgate",
@@ -672,26 +669,6 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions
                 self.familyContent?.header.showDetail("")
             }
         }
-    }
-
-    private func showThreadDeskFamily() -> Bool {
-        guard let content = familyContent, let web = mainView, Self.isConsoleURL(web.url), !web.isLoading else {
-            return false
-        }
-        let surface: ThreadDeskFamilyView
-        if let threadDeskFamilyView {
-            surface = threadDeskFamilyView
-        } else {
-            let api = ConsoleAPI(webView: web)
-            surface = ThreadDeskFamilyView(read: api.get, preferences: .standard)
-            threadDeskFamilyView = surface
-            content.addChild(surface)
-        }
-        content.showWorkspace(.threaddesk, content: surface.view, preferences: .standard,
-                              select: { [weak surface] slot in surface?.select(slot) },
-                              openOriginal: { [weak self] in self?.openStandaloneFamilyProduct("threaddesk") })
-        content.header.showDetail("")
-        return true
     }
 
 #if FAMILY_WINDOW_BROKER
@@ -781,22 +758,12 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions
     @objc func toggleMagnet() { windowMagnet?.toggle() }
 
     @objc func toggleSidebar() {
-        if let desk = activeThreadDeskFamily {
-            desk.toggleSidebar()
-            syncPanels()
-            return
-        }
 #if FAMILY_WINDOW_BROKER
         restoreKiraBridge()
 #endif
         mainSplit?.toggleSidebar()
     }
     @objc func toggleInspector() {
-        if let desk = activeThreadDeskFamily {
-            desk.toggleInspector()
-            syncPanels()
-            return
-        }
 #if FAMILY_WINDOW_BROKER
         restoreKiraBridge()
 #endif
@@ -836,20 +803,13 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions
         settingsPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .maxY)
     }
 
-    private var activeThreadDeskFamily: ThreadDeskFamilyView? {
-        guard let content = familyContent, let surface = threadDeskFamilyView, surface.isViewLoaded,
-              surface.view.superview === content.view else { return nil }
-        return surface
-    }
-
     private func syncPanels() {
         guard let split = mainSplit else { return }
         familyContent?.updateKirOSTeamMenu()
-        let desk = activeThreadDeskFamily
         familyToolbar.updatePanels(
-            sidebar: (desk?.sidebarVisible ?? split.sidebarVisible, desk != nil || split.canToggleSidebar),
-            inspector: (desk?.inspectorVisible ?? split.inspectorVisible, desk != nil || split.canToggleInspector),
-            terminal: desk == nil && split.main.terminalVisible)
+            sidebar: (split.sidebarVisible, split.canToggleSidebar),
+            inspector: (split.inspectorVisible, split.canToggleInspector),
+            terminal: split.main.terminalVisible)
         if inspectorWasVisible != split.inspectorVisible {
             inspectorWasVisible = split.inspectorVisible
             syncWorkspaceAgent(focus: false)

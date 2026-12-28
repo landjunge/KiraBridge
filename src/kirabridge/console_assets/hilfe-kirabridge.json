@@ -9,6 +9,16 @@
       "titel": "Kopfzeile und Ansichten",
       "eintraege": [
         {
+          "name": "ThreadDesk öffnen",
+          "ort": "Mac-App, Kopfzeile",
+          "zweck": "Öffnet die vollständige ThreadDesk-App oder holt ihr Fenster nach vorn.",
+          "bedienung": "Einmal auf den Namen ThreadDesk oder das Symbol klicken. Ein Doppelklick auf das Symbol prüft auf Updates.",
+          "ergebnis": "Deine bisherige Ansicht bleibt erhalten.",
+          "status": "bedingt",
+          "hinweis": "ThreadDesk muss unter /Applications/ThreadDesk.app installiert sein.",
+          "beleg": "FamilyShell.swift · FamilyWindowMagnet.focus"
+        },
+        {
           "name": "Dienst neu starten (Symbol in der Kopfzeile)",
           "ort": "Kopfzeile, neben dem KiraBridge-Zeichen",
           "zweck": "Startet den KiraBridge-Dienst neu, wenn er hängt.",

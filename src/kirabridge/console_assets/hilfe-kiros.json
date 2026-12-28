@@ -6,6 +6,21 @@
   "quelle": "integrations/desktop/KirOSWorkspace.swift, KiraBridge console_assets/center.js",
   "gruppen": [
     {
+      "titel": "Kopfzeile",
+      "eintraege": [
+        {
+          "name": "ThreadDesk öffnen",
+          "ort": "Mac-App, Kopfzeile",
+          "zweck": "Öffnet die vollständige ThreadDesk-App oder holt ihr Fenster nach vorn.",
+          "bedienung": "Einmal auf den Namen ThreadDesk oder das Symbol klicken. Ein Doppelklick auf das Symbol prüft auf Updates.",
+          "ergebnis": "Deine bisherige Ansicht bleibt erhalten.",
+          "status": "bedingt",
+          "hinweis": "ThreadDesk muss unter /Applications/ThreadDesk.app installiert sein.",
+          "beleg": "FamilyShell.swift · FamilyWindowMagnet.focus"
+        }
+      ]
+    },
+    {
       "titel": "Prüfen",
       "eintraege": [
         {
