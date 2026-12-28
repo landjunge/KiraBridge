@@ -590,6 +590,8 @@ RX 12 inspects XML presets and JSON module chains without starting the audio eng
 
 Keka-compatible XZ compression uses the system tool. Unpack a single stream up to 16 MiB per input and output to a new file.
 
+KieselWesen can export node IDs and weighted edges from a run without including event history.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
