@@ -270,6 +270,10 @@ APP_COMMANDS = {
         "-nostdin -n -v error -protocol_whitelist file -f wav -i {source} -map "
         "0:a:0 -map_metadata -1 -ac 1 -ar 16000 -c:a pcm_s16le -f wav {target}",
     },
+    "vscode-search": {
+        "--no-config -n -F -e TODO -e FIXME {source}",
+        "--no-config -n -F -e <<<<<<< -e >>>>>>> {source}",
+    },
     "cursor-search": {
         "--no-config -n -F -e TODO -e FIXME {source}",
         "--no-config -n -F -e <<<<<<< -e >>>>>>> {source}",

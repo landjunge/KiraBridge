@@ -142,7 +142,7 @@ def test_android_studio_only_lists_or_reports(tool, mode):
 
 
 @pytest.mark.parametrize("markers", [("TODO", "FIXME"), ("<<<<<<<", ">>>>>>>")])
-@pytest.mark.parametrize("tool", ["ide-search", "cursor-search"])
+@pytest.mark.parametrize("tool", ["ide-search", "cursor-search", "vscode-search"])
 def test_ide_search_fixed_patterns(markers, tool):
     subject = preview()
     route = subject["actions"][0]["routes"][0]

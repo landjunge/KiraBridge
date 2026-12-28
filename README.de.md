@@ -665,6 +665,8 @@ Velvet liest Parameterbereiche und Standardwerte aus der installierten Audio-Uni
 
 VideoEraser zählt Katalogeinträge nach Namen in der lokalen Effekt- oder Bewegungstabelle, etwa mit effect:Transition oder motion:Transition.
 
+Visual Studio Code sucht in einer Datei mit dem mitgelieferten ripgrep nach TODO, FIXME und Git-Konfliktmarkern mit Zeilennummern.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
