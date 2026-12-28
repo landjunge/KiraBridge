@@ -597,6 +597,8 @@ Hype4 kann Container-IDs und Skriptadressen in exportiertem HTML ohne JavaScript
 
 iControls Pro Mapper liest vier Ebenen aus einer Mapping-Datei ohne MIDI-Versand.
 
+IDLE prüft Syntax und Einrückung von UTF-8-Modulen offline im Grammatikmodus 3.8 ohne Ausführung.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
