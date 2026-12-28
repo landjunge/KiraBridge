@@ -262,3 +262,14 @@ def test_boss_files_only(mode):
     route["args"][0] = "transfer"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+@pytest.mark.parametrize("mode", ["portrait", "landscape", "square"])
+def test_capcut_stills_only(mode):
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="capcut-crop", args=[mode, "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "upload"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
