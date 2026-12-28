@@ -446,3 +446,13 @@ def test_eos_lookup_only():
     route["args"][0] = "send"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_ezmix_check_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="ezmix-check", args=["check", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "send"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)

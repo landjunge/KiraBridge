@@ -569,6 +569,8 @@ Waves Element unterscheidet in der installierten Element2-Tabelle Zahlenbereiche
 
 Eos Family Welcome Screen kann alle Varianten eines lokalen Fixture-Standardwerts ohne Showzugriff oder OSC-Versand melden.
 
+EZmix kann vier Prozentwerte in einer isolierten Toontrack AU 2.2.4 setzen und prüfen. Laufende Mischungen bleiben unverändert.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
