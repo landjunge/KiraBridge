@@ -317,15 +317,29 @@ def find(
     if read_property:
         del wanted["ermitteln"]
     chosen = fold(app) if app else ""
+    translated = None
     if chosen in {"notizen", "apple notizen", "apple notes"}:
         chosen = "com.apple.notes"
     elif chosen in {"kalender", "apple kalender", "apple calendar"}:
         chosen = "com.apple.ical"
+    elif chosen and not chosen.startswith(("macos.", "com.", "windows.")):
+        # Use the same localized names as appcard.run. Keep literal card and
+        # bundle identifiers intact and match translations as complete names.
+        pathway = runtime.atlas_pathway()
+        aliases = getattr(getattr(pathway, "search", None), "GERMAN_APPS", {})
+        for name, localized in aliases.items():
+            if chosen in {fold(localized), "apple " + fold(localized)}:
+                translated = fold(name)
+                break
     cards = [
         (item, docs)
         for item, docs in cards
         if not chosen
-        or chosen in fold(f"{item['card']['app']['name']} {item['card']['app']['id']}")
+        or translated == fold(item["card"]["app"]["name"].split(" (")[0])
+        or (
+            not translated
+            and chosen in fold(f"{item['card']['app']['name']} {item['card']['app']['id']}")
+        )
         or item["card"]["id"] == app
     ]
     apps = [

@@ -523,6 +523,8 @@ der `pathway` mitbringt: `appcard.run` nimmt auch `app` und `intent`, akzeptiert
 Änderung zurück, bevor sie als bestätigt gilt; Ändern und Löschen verlangen immer ein genanntes Ziel.
 Beim Lesen über den Finder genügt ein eindeutiger Dateiname, und Kartenaufrufe werden deutlich schneller
 vorbereitet. Die Mac-App führt auch Finder und Dock als laufende Apps.
+Die App-Suche kennt mit installiertem Atlas auch die deutschen Namen der Apps. Für `Erinnerungen` sucht `appcard.find` mit `query="Erinnerung erstellen"` nach Aktionen mit und ohne Fälligkeit.
+
 Für Kalender findet `appcard.find` mit `app="Kalender"` und `query="Ereignis erstellen"` die Aktion
 `script.make.event`. Sie benötigt den Kalendernamen in `container`, den Titel in `summary` und
 die Zeitpunkte `start` und `end` im ISO-8601-Format. Die Prüfung verwendet die zurückgegebene
