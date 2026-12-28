@@ -188,6 +188,7 @@ APP_COMMANDS = {
     "waves-scale": {"electric88 {source}", "electric200 {source}", "grand80 {source}"},
     "element-scale": {"lookup {source}"},
     "eos-default": {"lookup {source}"},
+    "ezmix-check": {"check {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
