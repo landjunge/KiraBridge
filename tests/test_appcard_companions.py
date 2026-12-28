@@ -704,3 +704,13 @@ def test_rx12_inspect_only():
     route["args"][0] = "send"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_keka_unpack_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="keka-xz", args=["unpack", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "send"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
