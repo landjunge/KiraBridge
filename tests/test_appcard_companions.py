@@ -283,3 +283,13 @@ def test_ccc_sizes_only():
     route["args"][0] = "start"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_chess_position_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="chess-board", args=["position", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "command"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
