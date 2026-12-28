@@ -95,3 +95,20 @@ def test_live_set_offline_summary_and_tempo_copy():
         route["args"] = args
         with pytest.raises(schema.CardError, match="unreviewed"):
             schema.validate(subject)
+
+
+def test_authority_observations_require_explicit_input_and_fresh_report():
+    subject = preview()
+    action = subject["actions"][0]
+    route = action["routes"][0]
+    action["params"]["source"]["kind"] = "directory"
+    for name in ("source_id", "producer", "format"):
+        action["params"][name] = {"type": "text"}
+    route.update(tool="atlas-authority", args=["report", "{source}", "{source_id}", "{format}"])
+    schema.validate(subject)
+    route["args"] = ["workflow", "{source}", "{source_id}", "{producer}", "{format}"]
+    schema.validate(subject)
+    for args in (["report"], ["report", "{source}", "--store", "{format}"]):
+        route["args"] = args
+        with pytest.raises(schema.CardError, match="unreviewed"):
+            schema.validate(subject)

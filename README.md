@@ -520,6 +520,7 @@ System Events checks newly created files and folders at their destination. After
 With the A2M companion card, ChatGPT can save a list of MIDI note events from a 48 kHz mono or stereo WAV file up to 30 seconds long. The helper uses a separate offline Audio Unit instance and requires the Swift toolchain. Gate threshold, input gain and velocity gain apply only to that conversion.
 For Ableton Live 12 sets the offline companion reports track and scene counts and the manual tempo. A tempo change creates a separate set, preserving tempo automation. Opening the result in Live requires independent verification.
 On macOS, `apps.quit` requests a graceful quit once and briefly checks the same process for termination. If `termination_confirmed` is false, check the process again. A save dialog can keep the app open.
+The Agent Authority companion uses the installed engine to inspect a selected local directory of JSON observations or JSONL workflow events. It writes one new text, JSON or HTML report. Reports do not authenticate the claims they describe.
 
 Finder checks newly created folders at the destination path. For renames and moves on the same volume, KiraBridge also checks file identity. If the result is `not_confirmed`, inspect the destination before issuing another command.
 
