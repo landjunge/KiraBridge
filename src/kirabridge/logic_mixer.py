@@ -39,7 +39,9 @@ async def _headers(ui):
 
 
 def _identity(header):
-    match = re.fullmatch(r'(?:Spur|Track) (\d+) [„“"](.+)[“”"]', _label(header))
+    match = re.fullmatch(
+        r'(?:Spur|Track) (\d+) [„“"](.+)[“”"](?:, (?:stumm|muted))?', _label(header)
+    )
     if not match or header.get("description_truncated"):
         raise ValueError("Unreadable selected Logic track")
     number, name = match.groups()
@@ -70,11 +72,11 @@ async def selected(ui, headers=None):
         if number != ui.number or (ui.track and name != ui.track):
             raise ValueError(f"Selected track is {number} {name!r}, not the requested track")
     elif ui.track:
-        if (
-            name != ui.track
-            or sum(_label(h).endswith((f"„{name}“", f"“{name}”", f'"{name}"')) for h in headers)
-            != 1
-        ):
+        # Muting adds a suffix outside the quotes. Include muted duplicates too.
+        matching = sum(
+            _identity(h)[1] == name for h in headers if _label(h).startswith(("Spur ", "Track "))
+        )
+        if name != ui.track or matching != 1:
             raise ValueError("Selected track changed or name is ambiguous; provide track_number")
     return number, name, selected
 
