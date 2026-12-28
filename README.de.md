@@ -661,6 +661,8 @@ Time Machine schreibt den Ausschlussstatus einer Datei in einen neuen Bericht. V
 
 Unity Hub prüft den benötigten Editor anhand der ProjectVersion.txt ohne Start oder Installation.
 
+Velvet liest Parameterbereiche und Standardwerte aus der installierten Audio-Unit-Tabelle nach Nummer oder exaktem Namen.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
