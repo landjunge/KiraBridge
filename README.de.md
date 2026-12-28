@@ -619,6 +619,8 @@ LyricsX zählt führende Zeitmarken, Duplikate und Rücksprünge in LRC und LRCX
 
 MAMP vergleicht Upload- und POST-Grenzen einer php.ini ohne Dienststart.
 
+Motion Designer liest die Dauer einzelner oder aller integrierten Videoeffekte ohne Wiedergabe.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
