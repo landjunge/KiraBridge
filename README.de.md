@@ -536,7 +536,7 @@ der `pathway` mitbringt: `appcard.run` nimmt auch `app` und `intent`, akzeptiert
 Änderung zurück, bevor sie als bestätigt gilt; Ändern und Löschen verlangen immer ein genanntes Ziel.
 Beim Lesen über den Finder genügt ein eindeutiger Dateiname, und Kartenaufrufe werden deutlich schneller
 vorbereitet. Die Mac-App führt auch Finder und Dock als laufende Apps.
-Bei System-Apps wie TextEdit prüft KiraBridge die Bundle-ID und Version am üblichen Systempfad, bevor es Spotlight abfragt.
+Bei System-Apps wie TextEdit, ColorSync-Dienstprogramm und System Events prüft KiraBridge die Bundle-ID und Version am üblichen Systempfad, bevor es Spotlight abfragt.
 Bei System Events prüft KiraBridge neu angelegte Dateien und Ordner am Ziel. Nach Umbenennen oder Verschieben prüft sie, ob dort dasselbe Objekt liegt.
 
 Finder prüft neue Ordner am Zielpfad. Beim Umbenennen und Verschieben auf demselben Volume prüft KiraBridge zusätzlich die Dateiidentität. Bei `not_confirmed` zuerst den Zielpfad kontrollieren, bevor ein weiterer Auftrag erteilt wird.

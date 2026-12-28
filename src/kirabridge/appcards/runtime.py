@@ -300,21 +300,38 @@ def language() -> str | None:
 
 _bundles: dict[str, str] = {}
 _SYSTEM_APPS = {
+    "com.apple.ActivityMonitor": "/System/Applications/Utilities/Activity Monitor.app",
     "com.apple.AddressBook": "/System/Applications/Contacts.app",
+    "com.apple.CertificateAssistant": "/System/Library/CoreServices/Certificate Assistant.app",
+    "com.apple.ColorSyncUtility": "/System/Applications/Utilities/ColorSync Utility.app",
     "com.apple.Dictionary": "/System/Applications/Dictionary.app",
+    "com.apple.DirectoryUtility": "/System/Library/CoreServices/Applications/Directory Utility.app",
     "com.apple.FontBook": "/System/Applications/Font Book.app",
     "com.apple.Music": "/System/Applications/Music.app",
     "com.apple.Notes": "/System/Applications/Notes.app",
     "com.apple.Photos": "/System/Applications/Photos.app",
     "com.apple.Preview": "/System/Applications/Preview.app",
     "com.apple.QuickTimePlayerX": "/System/Applications/QuickTime Player.app",
+    "com.apple.Spotlight": "/System/Library/CoreServices/Spotlight.app",
+    "com.apple.SystemProfiler": "/System/Applications/Utilities/System Information.app",
     "com.apple.TV": "/System/Applications/TV.app",
+    "com.apple.Terminal": "/System/Applications/Utilities/Terminal.app",
     "com.apple.TextEdit": "/System/Applications/TextEdit.app",
+    "com.apple.archiveutility": "/System/Library/CoreServices/Applications/Archive Utility.app",
+    "com.apple.audio.AudioMIDISetup": "/System/Applications/Utilities/Audio MIDI Setup.app",
+    "com.apple.finder": "/System/Library/CoreServices/Finder.app",
     "com.apple.iCal": "/System/Applications/Calendar.app",
+    "com.apple.imageevents": "/System/Library/CoreServices/Image Events.app",
+    "com.apple.installer": "/System/Library/CoreServices/Installer.app",
     "com.apple.mail": "/System/Applications/Mail.app",
+    "com.apple.printcenter": "/System/Applications/Utilities/Print Center.app",
     "com.apple.reminders": "/System/Applications/Reminders.app",
     "com.apple.shortcuts": "/System/Applications/Shortcuts.app",
+    "com.apple.systemevents": "/System/Library/CoreServices/System Events.app",
     "com.apple.systempreferences": "/System/Applications/System Settings.app",
+    "com.apple.wifi.diagnostics": (
+        "/System/Library/CoreServices/Applications/Wireless Diagnostics.app"
+    ),
 }
 
 
