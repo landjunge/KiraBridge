@@ -179,6 +179,11 @@ def document(card: dict, action: dict, entry: dict) -> dict:
             intents.append("Stichwort Stichwörter Suchbegriff nach durchsuchen suchen finden")
         elif route["operation"] == "edit":
             intents.append("bearbeiten ändern")
+    if card["app"]["id"] == "com.apple.iCal":
+        if route.get("class") == "event":
+            intents.append("Ereignis")
+        if route.get("command") == "exists":
+            intents.append("existiert vorhanden")
     thing = [route.get("class", ""), route.get("property", ""), route.get("tool", "")]
     thing += words.THINGS.get(route.get("class"), ())
     thing += words.PROPERTIES.get(route.get("property"), ())
@@ -314,6 +319,8 @@ def find(
     chosen = fold(app) if app else ""
     if chosen in {"notizen", "apple notizen", "apple notes"}:
         chosen = "com.apple.notes"
+    elif chosen in {"kalender", "apple kalender", "apple calendar"}:
+        chosen = "com.apple.ical"
     cards = [
         (item, docs)
         for item, docs in cards
@@ -332,10 +339,24 @@ def find(
     if not wanted and not chosen and not effect:
         return {"apps": apps, "total": sum(a["actions"] for a in apps), "results": []}
     terms = [(token, expansions(token)) for token in wanted]
+    # Calendar appears in the keywords of every event. Never infer a
+    # calendar mutation from an event request, or the reverse.
+    calendar_target = None
+    if wanted.keys() & {"termin", "event", "ereignis"}:
+        calendar_target = "event"
+    elif wanted.keys() & {"kalender", "calendar"}:
+        calendar_target = "calendar"
     scored = []
     for item, docs in cards:
         candidates = docs.scores(terms) if terms else ((d, 0.0, 0, []) for d in docs)
         for doc, total, matched, why in candidates:
+            if (
+                calendar_target
+                and item["card"]["app"]["id"] == "com.apple.iCal"
+                and doc["action"]["routes"][0].get("class") != calendar_target
+                and doc["action"]["routes"][0].get("command") in {"delete", "exists", "make"}
+            ):
+                continue
             if read_property and doc["action"].get("effect", "read") != "read":
                 continue
             if effect and doc["action"].get("effect", "read") != effect:

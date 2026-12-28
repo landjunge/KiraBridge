@@ -523,6 +523,13 @@ der `pathway` mitbringt: `appcard.run` nimmt auch `app` und `intent`, akzeptiert
 Änderung zurück, bevor sie als bestätigt gilt; Ändern und Löschen verlangen immer ein genanntes Ziel.
 Beim Lesen über den Finder genügt ein eindeutiger Dateiname, und Kartenaufrufe werden deutlich schneller
 vorbereitet. Die Mac-App führt auch Finder und Dock als laufende Apps.
+Für Kalender findet `appcard.find` mit `app="Kalender"` und `query="Ereignis erstellen"` die Aktion
+`script.make.event`. Sie benötigt den Kalendernamen in `container`, den Titel in `summary` und
+die Zeitpunkte `start` und `end` im ISO-8601-Format. Die Prüfung verwendet die zurückgegebene
+Termin-UID im Zielkalender. Bei `not_confirmed` zuerst mit `script.exists.event` nachsehen.
+Dazu den Kalendernamen als `calendar` und die UID als `object` angeben. Ein erneutes Anlegen
+kann einen doppelten Termin erzeugen.
+
 Notizen lassen sich per Titel anlegen, suchen, lesen, ergänzen, ersetzen, umbenennen, verschieben und löschen.
 Mit der Textkarte v2 lassen sich auch Ordner erstellen und umbenennen, deren Notizen auflisten, Accounts und Anhangnamen anzeigen und leere Ordner mit ID und passendem Namen löschen.
 In keinem veröffentlichten Release enthalten. Details: [App-Karten](docs/APP-CARDS.md). Jede App und jeder Treffer in der Liste beginnt mit dem Icon der installierten App; Systemwerkzeuge teilen sich ein Symbol, und fehlt ein Icon, steht dort ein Platzhalter mit dem Anfangsbuchstaben (noch nicht installiert).

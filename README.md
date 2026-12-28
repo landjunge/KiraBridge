@@ -502,6 +502,12 @@ over from a chosen folder. In source only, with an App Atlas that ships `pathway
 also takes `app` and `intent`, accepts object names, and reads a change back before calling it
 confirmed; changing or deleting always needs a named target. For Finder reads a unique file name is
 enough, and card calls are prepared noticeably faster. The Mac app also lists Finder and Dock as running apps.
+For Calendar, search with `appcard.find`, `app="Kalender"` and `query="Ereignis erstellen"` to find
+`script.make.event`. Supply the calendar name as `container`, the title as `summary` and ISO 8601
+timestamps as `start` and `end`. The check uses the returned event UID in the target calendar.
+If you see `not_confirmed`, first use `script.exists.event` with the calendar name as `calendar`
+and the UID as `object`. Creating the event again can leave a duplicate.
+
 Notes can be created, found, read, appended to, replaced, renamed, moved and deleted by title. With Notes text card v2, you can also create and rename folders, list their notes, view accounts and attachment names, and remove an empty folder by ID and matching name.
 Not part of any published release. Details:
 [App cards](docs/APP-CARDS.md). Each app and result in the list starts with the icon of the installed app; system tools share one symbol, and a placeholder with the initial stands in when no icon is available (not installed yet).

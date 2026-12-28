@@ -163,3 +163,40 @@ def test_an_output_file_counts_only_if_this_run_wrote_it(tmp_path):
     target.write_text("new content")
     assert execute.written_files(built, old) == "output_file"
     assert execute.written_files({"action": {"params": {}}, "targets": {}}, {}) is None
+
+
+def test_calendar_creation_checks_returned_uid_in_original_calendar():
+    def verify(card, subject, route, values, reply, execute, before):
+        assert values["calendar"] == "Test"
+        assert reply["value"] == "E1"
+        return "exists", True
+
+    subject = action("make", "write", "container")
+    subject["routes"][0]["class"] = "event"
+    built, calls = plan(subject, {"container": "Test"}, answers, verify=verify)
+    built["card"]["app"]["id"] = "com.apple.iCal"
+    result = {"ref": "kbref:opaque", "value": {"id": "E1"}}
+    assert optimal.confirm(built, result) == {"verification": "exists"}
+    assert built["values"] == {"container": "Test"}
+    assert not calls
+
+
+@pytest.mark.parametrize("old,expected", [(True, "not_confirmed"), (False, "readback")])
+def test_calendar_rename_checks_both_names(old, expected):
+    def verify(card, subject, route, values, reply, execute, before):
+        assert values == {"object": "New", "value": "New"}
+        return "readback", True
+
+    def app(operation, params):
+        assert params == {"object": "Old"}
+        return "ok", {"value": old}, None
+
+    subject = action("set", "write", "object", "value")
+    subject["id"] = "set.calendar.name"
+    exists = action("exists", "read", "object")
+    exists["id"] = "script.exists.calendar"
+    built, calls = plan(subject, {"object": "Old", "value": "New"}, app, verify=verify)
+    built["adapter"].operations["exists"] = "exists"
+    built["card"] = {"app": {"id": "com.apple.iCal"}, "actions": [exists, subject]}
+    assert optimal.confirm(built, {})["verification"] == expected
+    assert calls == ["exists"]
