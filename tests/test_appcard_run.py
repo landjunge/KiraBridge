@@ -351,3 +351,36 @@ def test_plist_array_lookup(tmp_path, fmt, part, valid):
     if not valid:
         assert reply["error"] == "invalid_plist_array_index"
     assert source.read_bytes() == raw and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("field", ["pixelWidth", "pixelHeight"])
+@pytest.mark.parametrize("answer", ["123", "<nil>", "0", "00", "-1", "3.5", "", "2\nextra", "１２"])
+def test_sips_dimension_requires_a_pixel_count(tmp_path, field, answer):
+    from pathlib import Path
+
+    source, target = tmp_path / "input", tmp_path / "report"
+    source.touch()
+    data = f"{source}\n  {field}: {answer}\n".encode()
+
+    def run(card, route, values, cwd):
+        output = Path(values["target"])
+        assert output.parent == cwd
+        output.write_bytes(data)
+        return {"accepted": True}
+
+    plan = {
+        "card": {},
+        "runner": SimpleNamespace(run=run),
+        "route": {"tool": "sips", "stdout": "{target}", "args": ["-g", field, "{source}"]},
+        "values": {"source": str(source), "target": str(target)},
+        "scope": PathScope([str(tmp_path)]),
+    }
+    result = execute.run_tool(plan)
+    if answer == "123":
+        assert result["success"] and target.read_bytes() == data
+    else:
+        assert result["error"] == "image_dimension_unavailable"
+        assert not target.exists()
+    target.write_bytes(b"keep")
+    assert execute.run_tool(plan)["outcome"] == "rejected"
+    assert target.read_bytes() == b"keep"

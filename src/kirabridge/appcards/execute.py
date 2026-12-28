@@ -356,6 +356,46 @@ def _spotlight_report(plan: dict, folder: Path) -> dict:
     return {"success": True, "value": reply.get("value")}
 
 
+def _sips_dimension(plan: dict, folder: Path) -> dict:
+    """sips can exit zero with a placeholder instead of a pixel count."""
+    route, values = plan["route"], plan["values"]
+    report = folder / "dimension"
+    target = values["target"]
+    conflict = {"success": False, "error": "target already exists", "outcome": "rejected"}
+    invalid = {"success": False, "error": "image_dimension_unavailable", "outcome": "failed"}
+    with plan["scope"].parent(target) as (parent, name):
+        try:
+            os.stat(name, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            return conflict
+        reply = plan["runner"].run(plan["card"], route, {**values, "target": str(report)}, folder)
+        if not reply["accepted"]:
+            return invalid
+        try:
+            data = report.read_bytes()
+        except OSError:
+            return invalid
+        lines = data.splitlines()
+        field = route["args"][1].encode() + b":"
+        if len(lines) != 2 or not lines[1].strip().startswith(field):
+            return invalid
+        count = lines[1].strip()[len(field) :].strip()
+        if not count.isdigit() or not count.strip(b"0"):
+            return invalid
+        try:
+            fd = os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=parent)
+        except FileExistsError:
+            return conflict
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+        except OSError:
+            raise UncertainExecution("appcard_outcome_unknown", "Check the output file") from None
+    return {"success": True, "value": reply.get("value")}
+
+
 def _invalid_plist_index(plan: dict) -> bool:
     """Check array steps only. Dictionary keys can be arbitrary strings."""
     path = plan["values"]["source"]
@@ -411,6 +451,13 @@ def run_tool(plan: dict) -> dict:
             return {"success": False, "error": "plist_unreadable", "outcome": "rejected"}
     with tempfile.TemporaryDirectory(prefix="kirabridge-card-") as folder:
         try:
+            if (
+                route.get("tool") == "sips"
+                and route.get("stdout") == "{target}"
+                and route.get("args")
+                in (["-g", "pixelWidth", "{source}"], ["-g", "pixelHeight", "{source}"])
+            ):
+                return _sips_dimension(plan, Path(folder))
             if (
                 route.get("tool") == "mdls"
                 and route.get("stdout") == "{target}"
