@@ -190,3 +190,16 @@ def test_fusion_summary_only():
     route["args"][0] = "extract"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+@pytest.mark.parametrize("mode", ["prefix", "contains", "exclude"])
+def test_automator_text_only(mode):
+    subject = preview()
+    action = subject["actions"][0]
+    action["params"]["term"] = {"type": "text"}
+    route = action["routes"][0]
+    route.update(tool="automator-filter", args=[mode, "{source}", "{term}"])
+    schema.validate(subject)
+    route["args"][0] = "workflow"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
