@@ -517,6 +517,7 @@ confirmed; changing or deleting always needs a named target. For Finder reads a 
 enough, and card calls are prepared noticeably faster. The Mac app also lists Finder and Dock as running apps.
 For built-in apps such as TextEdit, ColorSync Utility and System Events, KiraBridge checks the bundle ID and version at the standard system path before asking Spotlight.
 System Events checks newly created files and folders at their destination. After a rename or move, it checks that the original item reached the new path.
+With the A2M companion card, ChatGPT can save a list of MIDI note events from a 48 kHz mono or stereo WAV file up to 30 seconds long. The helper uses a separate offline Audio Unit instance and requires the Swift toolchain. Gate threshold, input gain and velocity gain apply only to that conversion.
 
 Finder checks newly created folders at the destination path. For renames and moves on the same volume, KiraBridge also checks file identity. If the result is `not_confirmed`, inspect the destination before issuing another command.
 

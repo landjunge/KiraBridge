@@ -60,3 +60,23 @@ def test_missing_or_non_executable_companion_is_not_available(tmp_path, monkeypa
     assert search.available({}, action) == (False, "app_helper_missing")
     monkeypatch.setattr(runtime.os, "access", lambda *args: True)
     assert search.available({}, action) == (True, None)
+
+
+def test_a2m_only_offline_events_from_file_to_fresh_target():
+    card = preview()
+    action = card["actions"][0]
+    for key in ("gate", "gain", "velocity"):
+        action["params"][key] = {"type": "integer"}
+    route = action["routes"][0]
+    valid = ["events", "{source}", "gate={gate}", "input={gain}", "velocity={velocity}"]
+    route.update(tool="atlas-a2m", args=valid)
+    schema.validate(card)
+    assert not runtime.tool_card(card)
+    for args in (["record"], valid + ["play"], valid[:-1]):
+        route["args"] = args
+        with pytest.raises(schema.CardError, match="unreviewed"):
+            schema.validate(card)
+    route["args"] = valid
+    action["params"]["source"] = {"type": "text"}
+    with pytest.raises(schema.CardError, match="expected file input"):
+        schema.validate(card)

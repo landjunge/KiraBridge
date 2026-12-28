@@ -538,6 +538,7 @@ Beim Lesen über den Finder genügt ein eindeutiger Dateiname, und Kartenaufrufe
 vorbereitet. Die Mac-App führt auch Finder und Dock als laufende Apps.
 Bei System-Apps wie TextEdit, ColorSync-Dienstprogramm und System Events prüft KiraBridge die Bundle-ID und Version am üblichen Systempfad, bevor es Spotlight abfragt.
 Bei System Events prüft KiraBridge neu angelegte Dateien und Ordner am Ziel. Nach Umbenennen oder Verschieben prüft sie, ob dort dasselbe Objekt liegt.
+Mit der A2M-Karte kann ChatGPT MIDI-Noten aus einer bis zu 30 Sekunden langen Mono- oder Stereo-WAV-Datei mit 48 kHz als Text speichern. Das Hilfsprogramm benötigt die Swift-Entwicklungswerkzeuge und nutzt eine separate Audio Unit offline. Gate-Schwelle, Eingangsverstärkung und Anschlagdynamik gelten nur für diese Umwandlung.
 
 Finder prüft neue Ordner am Zielpfad. Beim Umbenennen und Verschieben auf demselben Volume prüft KiraBridge zusätzlich die Dateiidentität. Bei `not_confirmed` zuerst den Zielpfad kontrollieren, bevor ein weiterer Auftrag erteilt wird.
 
