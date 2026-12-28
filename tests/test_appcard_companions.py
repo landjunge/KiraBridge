@@ -251,3 +251,14 @@ def test_boop_only_approved_text_operations():
     route["args"][0] = "EvalJavascript"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+@pytest.mark.parametrize("mode", ["check", "convert"])
+def test_boss_files_only(mode):
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="boss-wave", args=[mode, "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "transfer"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)

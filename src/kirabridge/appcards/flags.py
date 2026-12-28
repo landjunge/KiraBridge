@@ -178,6 +178,7 @@ REQUIRED.update({"grep": (None, "-e"), "xmllint": (None, "--nonet")})
 # Atlas tools/system and tools/native perform particular app operations without a
 # window. A flag list alone cannot constrain subcommands such as simctl's.
 APP_COMMANDS = {
+    "boss-wave": {"check {source}", "convert {source}"},
     "boop-text": {
         f"{name} {{source}}"
         for name in (
