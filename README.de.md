@@ -542,6 +542,7 @@ Mit der A2M-Karte kann ChatGPT MIDI-Noten aus einer bis zu 30 Sekunden langen Mo
 Bei Ableton Live 12 liest die Offline-Karte die Zahl der Spuren und Szenen sowie das manuelle Grundtempo. Eine Tempoänderung erzeugt eine eigene Set-Kopie. Die Tempoautomation bleibt erhalten. Das Öffnen in Live muss gesondert geprüft werden.
 Auf dem Mac fordert `apps.quit` die App einmal zum Beenden auf und prüft kurz, ob derselbe Prozess beendet wurde. Bei `termination_confirmed: false` den Prozess erneut prüfen. Ein Speicherdialog kann die App offen halten.
 Die Karte für Agent Authority nutzt die installierte Engine, um einen ausgewählten Ordner mit JSON-Beobachtungen oder JSONL-Workflow-Ereignissen zu prüfen. Sie schreibt einen neuen Text-, JSON- oder HTML-Bericht. Der Bericht bestätigt keine Identität oder Berechtigung.
+Die ALCOM-Karte liest Unity- und Paketversionen eines ausgewählten Projekts mit vrc-get 1.9.2 und schreibt eine neue JSON-Datei. Projekt und Paketquellen bleiben unverändert.
 
 Finder prüft neue Ordner am Zielpfad. Beim Umbenennen und Verschieben auf demselben Volume prüft KiraBridge zusätzlich die Dateiidentität. Bei `not_confirmed` zuerst den Zielpfad kontrollieren, bevor ein weiterer Auftrag erteilt wird.
 
