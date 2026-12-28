@@ -6,12 +6,15 @@ the caller's KiraBridge permissions do.
 
 import asyncio
 import inspect
+import json
 import os
+import plistlib
 import stat
 import tempfile
 import time
 import unicodedata
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 from pydantic import (
     BaseModel,
@@ -234,6 +237,7 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         return {
             **plan,
             "runner": modules[0],
+            "scope": scope,
             "card": card,
             "route": route,
             "values": values,
@@ -352,12 +356,61 @@ def _spotlight_report(plan: dict, folder: Path) -> dict:
     return {"success": True, "value": reply.get("value")}
 
 
+def _invalid_plist_index(plan: dict) -> bool:
+    """Check array steps only. Dictionary keys can be arbitrary strings."""
+    path = plan["values"]["source"]
+    key = plan["values"]["key"]
+    limit = 8 * 1024 * 1024
+    with plan["scope"].parent(path) as (parent, name):
+        fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise BridgeError("path_denied", "Expected a regular property list")
+            raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        return False
+    try:
+        if raw.lstrip().startswith((b"{", b"[")):
+            node = json.loads(raw)
+        else:
+            node = plistlib.loads(raw)
+    except (ValueError, TypeError, RecursionError, plistlib.InvalidFileException, ExpatError):
+        # Older OpenStep formats are handled by the system tool.
+        return False
+    for part in key.split("."):
+        if isinstance(node, dict):
+            node = node.get(part)
+        elif isinstance(node, list):
+            if not part.isascii() or not part.isdecimal() or len(part) > 18:
+                return True
+            index = int(part)
+            if index >= len(node):
+                return True
+            node = node[index]
+        else:
+            break
+    return False
+
+
 def run_tool(plan: dict) -> dict:
     """One program call through the tested runner, in an empty private folder."""
     runner = plan["runner"]
+    route = plan["route"]
+    if route.get("tool") == "plutil" and route.get("args", [])[:2] in (
+        ["-extract", "{key}"],
+        ["-type", "{key}"],
+    ):
+        try:
+            if _invalid_plist_index(plan):
+                return {
+                    "success": False,
+                    "error": "invalid_plist_array_index",
+                    "outcome": "rejected",
+                }
+        except OSError:
+            return {"success": False, "error": "plist_unreadable", "outcome": "rejected"}
     with tempfile.TemporaryDirectory(prefix="kirabridge-card-") as folder:
         try:
-            route = plan["route"]
             if (
                 route.get("tool") == "mdls"
                 and route.get("stdout") == "{target}"
