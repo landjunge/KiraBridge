@@ -200,3 +200,36 @@ def test_calendar_rename_checks_both_names(old, expected):
     built["card"] = {"app": {"id": "com.apple.iCal"}, "actions": [exists, subject]}
     assert optimal.confirm(built, {})["verification"] == expected
     assert calls == ["exists"]
+
+
+@pytest.mark.parametrize("prefix", [True, False])
+def test_cmp_accepts_only_fresh_empty_stdout(tmp_path, prefix):
+    target = tmp_path / "report"
+    args = (["-n", "{count}"] if prefix else []) + ["{source}", "{other}"]
+    route = {"tool": "cmp", "args": args, "stdout": "{target}"}
+    plan = {
+        "card_id": "macos.cmp",
+        "action_id": "identical-prefix" if prefix else "identical",
+        "action": {"params": {"target": {"type": "output_file"}}},
+        "route": route,
+        "targets": {"target": str(target)},
+    }
+    before = execute.output_files(plan)
+    assert execute.written_files(plan, before) == "not_confirmed"
+    target.touch()
+    assert execute.written_files(plan, before) == "output_file"
+    assert execute.written_files(plan, execute.output_files(plan)) == "not_confirmed"
+    for change in ({"tool": "diff"}, {"args": []}, {"stdout": "{other}"}):
+        assert (
+            execute.written_files(dict(plan, route={**route, **change}), before) == "not_confirmed"
+        )
+    assert execute.written_files(dict(plan, action_id="other"), before) == "not_confirmed"
+    assert execute.written_files(dict(plan, card_id="macos.diff"), before) == "not_confirmed"
+    target.write_bytes(b"unexpected")
+    assert execute.written_files(plan, before) == "not_confirmed"
+    old = execute.output_files(plan)
+    target.write_bytes(b"")
+    assert execute.written_files(plan, old) == "not_confirmed"
+    target.unlink()
+    target.mkdir()
+    assert execute.written_files(plan, before) == "not_confirmed"

@@ -523,6 +523,8 @@ Lokale Bezahlaufträge erfordern macOS, einen geprüften Reservierungsvertrag un
 
 Die sips-Abfragen für Breite und Höhe schreiben nur positive Pixelzahlen in einen neuen Bericht. Fehlende Maße ergeben image_dimension_unavailable.
 
+Nach erfolgreichem cmp-Vergleich prüft KiraBridge, ob eine neue, reguläre und leere Ausgabedatei vorliegt. Beim Präfixvergleich zählen nur die angeforderten Bytes.
+
 Bei plutil-Extraktion und Typabfragen prüft KiraBridge Listenindizes in lesbaren XML-, Binär- und JSON-Plists bis 8 MiB vor dem Aufruf. Ungültige Indizes liefern invalid_plist_array_index ohne Ausgabedatei.
 
 Die Spotlight-Karte prüft Namen und Bytezahl an der Quelldatei. Bei fehlenden oder veralteten Metadaten meldet sie einen Fehler und legt keine Ergebnisdatei an.
