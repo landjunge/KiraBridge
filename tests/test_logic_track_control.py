@@ -114,3 +114,34 @@ async def test_a_step_without_progress_stops_and_reports_the_value(ui_window):
     ui.stuck = True
     assert await ui.step_to({"element_token": "pan"}, 55) == 64
     assert ui.actions == ["decrement"]
+
+
+@pytest.mark.parametrize(
+    "description",
+    ["Spur 1 „Trap Heat“, stumm", "Track 1 “Trap Heat”, muted", 'Track 1 "Trap Heat"'],
+)
+async def test_selected_track_status_suffix_is_not_its_name(ui_window, description):
+    ui = ui_window(None, "Trap Heat")
+    header = {"selected": True, "description": description}
+    assert await logic_mixer.selected(ui, [header]) == (1, "Trap Heat", header)
+    header["description_truncated"] = True
+    with pytest.raises(ValueError, match="Unreadable"):
+        await logic_mixer.selected(ui, [header])
+
+
+async def test_muted_duplicate_still_requires_number(ui_window):
+    ui = ui_window(None, "Strings")
+    headers = [
+        {"selected": True, "description": "Spur 1 „Strings“"},
+        {"selected": False, "description": "Spur 2 „Strings“, stumm"},
+    ]
+    with pytest.raises(ValueError, match="ambiguous"):
+        await logic_mixer.selected(ui, headers)
+    ui.number = 1
+    assert await logic_mixer.selected(ui, headers) == (1, "Strings", headers[0])
+
+
+def test_mute_inside_quotes_is_part_of_the_name():
+    assert logic_mixer._identity({"description": "Spur 3 „Bass, stumm“"}) == (3, "Bass, stumm")
+    with pytest.raises(ValueError):
+        logic_mixer._identity({"description": "Spur 3 „Bass“, unrecognized"})

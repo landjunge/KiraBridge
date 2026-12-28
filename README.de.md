@@ -516,6 +516,8 @@ sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.
 
 Lokale Bezahlaufträge erfordern macOS, einen geprüften Reservierungsvertrag und ein eindeutiges Worker-Konto. Kataloghosts dürfen lokale Budgetgrenzen nicht ändern.
 
+Die Spurauswahl in Logic Pro erkennt stummgeschaltete Spuren. Bei gleichen Namen ist zusätzlich die Spurnummer nötig, auch wenn nur eine der beiden Spuren stumm ist.
+
 **App-Karten — ab RC94 privat erprobt.** Kartenpakete aus KiraBridge App Atlas lassen sich
 importieren, auflisten und ausführen: in der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole oder als
 Auftrag `appcard.run`, mit den normalen KiraBridge-Rechten. App-Aktionen brauchen die

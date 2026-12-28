@@ -496,6 +496,8 @@ from the work area. [ThreadDesk work area](docs/UI-SCHEMA.md#threaddesk-work-are
 
 Local paid execution requires macOS, a pinned reservation contract and an unambiguous worker account. Catalog hosts cannot change local budget limits.
 
+Logic Pro track selection recognises muted tracks. If two tracks share a name, supply the track number as well, even if only one is muted.
+
 **App cards — tried privately since RC94.** Card packages from KiraBridge App Atlas can be
 imported, listed and run: in the Mac app under **Tools → App cards**, in the console, or with the `appcard.run`
 operation, under the normal KiraBridge permissions. App actions need the separate KiraBridge
