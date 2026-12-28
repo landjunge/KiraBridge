@@ -398,6 +398,16 @@ def test_electric200_lookup_only():
         schema.validate(subject)
 
 
+def test_electric88_lookup_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="waves-scale", args=["electric88", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "play"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
+
+
 def test_grand80_lookup_only():
     subject = preview()
     route = subject["actions"][0]["routes"][0]

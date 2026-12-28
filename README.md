@@ -542,6 +542,8 @@ Electric Grand 80 can read local Waves V15 parameter scales without starting aud
 
 Electric200 can read local Waves V15 parameter scales without starting audio.
 
+Electric88 can read local Waves V15 parameter scales without starting audio.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
