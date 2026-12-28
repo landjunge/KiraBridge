@@ -157,8 +157,10 @@ def test_anytrans_local_wav_only():
     subject = preview()
     route = subject["actions"][0]["routes"][0]
     route.pop("stdout", None)
-    args = ("-nostdin -n -v error -protocol_whitelist file -f wav -i {source} -map "
-            "0:a:0 -map_metadata -1 -ac 1 -ar 16000 -c:a pcm_s16le -f wav {target}")
+    args = (
+        "-nostdin -n -v error -protocol_whitelist file -f wav -i {source} -map "
+        "0:a:0 -map_metadata -1 -ac 1 -ar 16000 -c:a pcm_s16le -f wav {target}"
+    )
     route.update(tool="anytrans-wav", args=args.split())
     schema.validate(subject)
     for old, new in (("file", "http"), ("-n ", "-y "), ("wav", "concat")):
