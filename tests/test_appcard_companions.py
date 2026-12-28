@@ -151,3 +151,17 @@ def test_ide_search_fixed_patterns(markers):
     route["args"][0] = "--pre"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_anytrans_local_wav_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.pop("stdout", None)
+    args = ("-nostdin -n -v error -protocol_whitelist file -f wav -i {source} -map "
+            "0:a:0 -map_metadata -1 -ac 1 -ar 16000 -c:a pcm_s16le -f wav {target}")
+    route.update(tool="anytrans-wav", args=args.split())
+    schema.validate(subject)
+    for old, new in (("file", "http"), ("-n ", "-y "), ("wav", "concat")):
+        route["args"] = args.replace(old, new).split()
+        with pytest.raises(schema.CardError, match="unreviewed"):
+            schema.validate(subject)
