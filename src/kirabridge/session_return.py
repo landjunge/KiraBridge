@@ -6,6 +6,7 @@ from contextlib import AsyncExitStack
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.cli_adapters import adapter_for
 from kirabridge.cli_adapters.editing import edit_state, same_field
+from kirabridge.platform_adapters.terminal_app import DRAFT_KEYS
 from kirabridge.visible_handoff import VisibleReadinessError
 
 
@@ -49,7 +50,7 @@ async def execute(bridge, task, args, running, progress):
             )
             current = edit_state(target, view["text"], binding, observed)
             if (
-                args.key in {"enter", "right"}
+                args.key in {"enter", "right", *DRAFT_KEYS}
                 and current
                 and current[0]
                 and not current[0].lstrip().startswith("/")
@@ -62,6 +63,57 @@ async def execute(bridge, task, args, running, progress):
                     )
                 edit = current
                 expected = view["text"]
+        if args.key in DRAFT_KEYS:
+            # A read cursor pins the captured view, not a caret position. Send
+            # exactly the requested physical key and never infer a text change.
+            if (
+                not target
+                or target == "kiros"
+                or edit is None
+                or edit.working
+                or len(edit.rows) != 1
+                or not edit.field.strip()
+                or edit.field.lstrip().startswith("[")
+                or captured != view["text"]
+                or observed.get("hidden_draft")
+            ):
+                raise BridgeError(
+                    "visible_navigation_unsupported", "Edit requires an exact idle agent draft"
+                )
+            approved = bridge.tasks.input_policy.dispatch(principal, args, task["id"])
+            await bridge.visible_handoffs.reconcile_target_reservations(
+                principal, target, binding, explicit_return_task_id=task["id"], explicit_edit=True
+            )
+            status = {
+                "evidence_type": "cli_navigation",
+                "terminal_input_attempted": True,
+                "pane_id": args.pane_id,
+                "expected_pid": args.expected_pid,
+                "agent_pid": args.expected_agent_pid,
+                "key": args.key,
+                "navigation_key_sent": False,
+                "return_sent": False,
+                "automatic_retry": False,
+            }
+            await bridge.sessions.return_key(
+                principal,
+                approved,
+                expected_screen=captured,
+                before_transport=lambda: running(status),
+                composer_only=target,
+            )
+            bridge.tasks.input_policy.sent(principal, task["id"])
+            result = {
+                **status,
+                "navigation_key_sent": True,
+                "input_kind": "navigation",
+                "semantic_action": "draft_key",
+                "submitted": False,
+                "paste_event_sent": False,
+                "execution_confirmed": False,
+            }
+            await progress(result)
+            return result
         if target == "claude" and args.key == "escape":
             from kirabridge.claude_escape import dismiss
 

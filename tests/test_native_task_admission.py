@@ -180,7 +180,8 @@ async def test_native_input_attempt_is_not_return_confirmation(bridge):
         await bridge.tasks.stop()
 
 
-async def test_slow_native_handoff_admits_once_after_43_seconds(bridge, monkeypatch):
+@pytest.mark.parametrize("elapsed", [43, 75])
+async def test_slow_native_handoff_admits_once(bridge, monkeypatch, elapsed):
     setup_native(bridge)
     calls = []
     ready = asyncio.Event()
@@ -198,10 +199,10 @@ async def test_slow_native_handoff_admits_once_after_43_seconds(bridge, monkeypa
     try:
         task = enqueue(bridge, "slow-start")
         await tick_until(lambda: bool(calls))
-        # Advance the real admission watchdog past its former 30-second limit.
+        # Advance the real admission watchdog past the former 30s and 60s limits.
         loop = asyncio.get_running_loop()
         clock = loop.time
-        monkeypatch.setattr(loop, "time", lambda: clock() + 43)
+        monkeypatch.setattr(loop, "time", lambda: clock() + elapsed)
         await asyncio.sleep(0.01)
         assert enqueue(bridge, "slow-start")["id"] == task["id"]
         ready.set()

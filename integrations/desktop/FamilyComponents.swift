@@ -29,13 +29,83 @@ enum FamilyLayout {
     static let pad: CGFloat = 16
 }
 
+/// Shared center column. The split view owns its size, the product owns
+/// its content. Web content applies the same insets inside its scroll view.
+final class FamilyMainFrame: LayoutView {
+    static let horizontal = FamilyLayout.pad
+    static let vertical: CGFloat = 12
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        color = Palette.surface
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func pinContent(_ child: NSView) {
+        child.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(child)
+        NSLayoutConstraint.activate([
+            child.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.horizontal),
+            child.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.horizontal),
+            child.topAnchor.constraint(equalTo: topAnchor, constant: Self.vertical),
+            child.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.vertical)
+        ])
+    }
+}
+
+/// Center a wrapped message and the actions supplied by the owning product.
+final class FamilyMainNotice: SurfaceView {
+    let label = wrapping("", size: 13)
+    private let actions: [NSButton]
+
+    init(message: String, actions: [NSButton]) {
+        self.actions = actions
+        super.init(frame: .zero)
+        label.alignment = .center
+        label.stringValue = message
+        addSubview(label)
+        for button in actions {
+            button.imageHugsTitle = true
+            addSubview(button)
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func update(message: String, failed: Bool, allowsRetry: Bool) {
+        label.stringValue = message
+        label.textColor = failed ? Palette.risk : Palette.muted
+        actions.forEach { $0.isHidden = !allowsRetry }
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let width = min(420, max(0, bounds.width - 2 * FamilyMainFrame.horizontal))
+        guard width > 0 else { return }
+        let text = NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)
+        let height = max(18, ceil(label.cell?.cellSize(forBounds: text).height ?? 18))
+        let visible = actions.filter { !$0.isHidden }
+        let pitch = FamilyLayout.buttonHeight + 10
+        let total = height + CGFloat(visible.count) * pitch
+        label.frame = NSRect(x: floor((bounds.width - width) / 2), y: max(0, floor((bounds.height - total) / 2)),
+                             width: width, height: height)
+        for (index, button) in visible.enumerated() {
+            let w = min(width, max(120, ceil(button.fittingSize.width) + 24))
+            button.frame = NSRect(x: floor((bounds.width - w) / 2), y: label.frame.maxY + 10 + CGFloat(index) * pitch,
+                                  width: w, height: FamilyLayout.buttonHeight)
+        }
+    }
+}
+
 final class CompactActionButton: NSButton {
     var selectedBorder: NSColor? { didSet { needsDisplay = true } }
     private var hovering = false
     private var hoverArea: NSTrackingArea?
-    private static let normal = Palette.adaptive("25282e", "dce1e8")
+    fileprivate static let normal = Palette.adaptive("25282e", "dce1e8")
     private static let hover = Palette.adaptive("353940", "c3cad4")
-    private static let outline = Palette.adaptive("808996", "687381")
+    fileprivate static let outline = Palette.adaptive("808996", "687381")
     private static let focus = Palette.adaptive("edf0f4", "174ea6")
 
     override func draw(_ dirtyRect: NSRect) {
@@ -43,13 +113,15 @@ final class CompactActionButton: NSButton {
         let fill = isEnabled && (hovering || cell?.isHighlighted == true) ? Self.hover : Self.normal
         (isEnabled ? fill : fill.withAlphaComponent(0.45)).setFill()
         bezel.fill()
-        if let selectedBorder {
-            selectedBorder.withAlphaComponent(0.18).setFill()
-            bezel.fill()
-        }
-        (selectedBorder ?? (isEnabled ? Self.outline : Self.outline.withAlphaComponent(0.45))).setStroke()
+        let outline = isEnabled ? Self.outline : Self.outline.withAlphaComponent(0.45)
+        (selectedBorder?.withAlphaComponent(0.5) ?? outline).setStroke()
         bezel.stroke()
-        super.draw(dirtyRect)
+        if image != nil, imagePosition == .imageLeading, !title.isEmpty, let cell {
+            let inset = min(8, max(0, (bounds.width - cell.cellSize.width) / 2))
+            cell.drawInterior(withFrame: bounds.insetBy(dx: inset, dy: 0), in: self)
+        } else {
+            super.draw(dirtyRect)
+        }
         if isEnabled && window?.firstResponder === self {
             Self.focus.setStroke()
             let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 4, yRadius: 4)
@@ -83,4 +155,30 @@ func compactButton(_ title: String, target: AnyObject?, action: Selector, symbol
     }
     b.toolTip = title
     return b
+}
+
+
+/// Equal-width text segments keep AppKit tracking, keyboard and accessibility.
+/// Draw only the selection outline in the workspace accent.
+final class FamilyActionSegments: NSSegmentedControl {
+    override func draw(_ dirtyRect: NSRect) {
+        guard segmentCount > 0 else { return }
+        let width = bounds.width / CGFloat(segmentCount)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: isEnabled ? NSColor.labelColor : NSColor.disabledControlTextColor
+        ]
+        for index in 0..<segmentCount {
+            let frame = NSRect(x: CGFloat(index) * width, y: 0, width: width, height: bounds.height)
+            let path = NSBezierPath(roundedRect: frame.insetBy(dx: 2, dy: 0.5), xRadius: 5, yRadius: 5)
+            CompactActionButton.normal.setFill()
+            path.fill()
+            let accent = isSelected(forSegment: index) ? selectedSegmentBezelColor : nil
+            (accent?.withAlphaComponent(0.5) ?? CompactActionButton.outline).setStroke()
+            path.stroke()
+            let text = NSAttributedString(string: label(forSegment: index) ?? "", attributes: attributes)
+            let size = text.size()
+            text.draw(at: NSPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
+        }
+    }
 }

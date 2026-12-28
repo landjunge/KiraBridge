@@ -21,7 +21,7 @@ struct InboxItem: Equatable {
 }
 
 enum FamilyServiceStatus: Equatable {
-    case checking, unknown, ready, working, paused, maintenance, failed
+    case checking, unknown, ready, working, agentWorking, paused, maintenance, failed
 
     var presentation: (String, NSColor) {
         let key: String, color: NSColor
@@ -29,6 +29,7 @@ enum FamilyServiceStatus: Equatable {
         case .checking: key = "status.loading"; color = Palette.muted
         case .unknown: key = "status.unknown"; color = Palette.muted
         case .ready: key = "status.running"; color = Palette.green
+        case .agentWorking: key = "status.agentWorking"; color = Palette.green
         case .working: key = "status.working"; color = Palette.green
         case .paused: key = "status.inactive"; color = Palette.amber
         case .maintenance: key = "status.maintenance"; color = Palette.amber
@@ -48,6 +49,7 @@ enum FamilyServiceStatus: Equatable {
         guard let active = bridge["dispatcher_active"] as? Bool else { self = .unknown; return }
         if !active { self = .paused; return }
         let busy = snapshot["busy"] as? [String: Int] ?? [:]
+        if busy["agent_running", default: 0] > 0 { self = .agentWorking; return }
         self = ["tasks", "message_jobs", "team_work"].contains { busy[$0, default: 0] > 0 } ? .working : .ready
     }
 }
@@ -91,6 +93,7 @@ final class ListPage: LayoutView {
     let scroll = NSScrollView(), document = SurfaceView(frame: .zero)
     private var lines: [NSTextField] = [], dots: [SurfaceView?] = []
     private var dotted = false
+    private var noticeOnly = false
     override init(frame: NSRect) {
         super.init(frame: frame); color = Palette.surface
         scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
@@ -98,12 +101,14 @@ final class ListPage: LayoutView {
         addSubview(scroll)
     }
     required init?(coder: NSCoder) { fatalError() }
-    func setLines(_ items: [(String, NSColor)], dots colors: [NSColor?] = []) {
+    func setLines(_ items: [(String, NSColor)], dots colors: [NSColor?] = [], noticeOnly: Bool = false) {
+        self.noticeOnly = noticeOnly
         lines.forEach { $0.removeFromSuperview() }
         dots.forEach { $0?.removeFromSuperview() }
         lines = items.map { text, color in
             let f = NSTextField(labelWithString: text)
-            f.font = .systemFont(ofSize: 12); f.textColor = color; f.lineBreakMode = .byWordWrapping
+            f.alignment = noticeOnly ? .center : .natural
+            f.font = .systemFont(ofSize: noticeOnly ? 13 : 12); f.textColor = color; f.lineBreakMode = .byWordWrapping
             f.cell?.wraps = true
             f.cell?.usesSingleLineMode = false
             f.maximumNumberOfLines = 0
@@ -128,7 +133,8 @@ final class ListPage: LayoutView {
             let size = NSSize(width: textWidth, height: .greatestFiniteMagnitude)
             let height = max(18, ceil(f.cell?.cellSize(forBounds: NSRect(origin: .zero, size: size)).height ?? 18))
             dots[i]?.frame = NSRect(x: 0, y: y + 11, width: 7, height: 7)
-            f.frame = NSRect(x: inset, y: y + 6, width: textWidth, height: height)
+            let top = noticeOnly ? max(0, floor((rect.height - height) / 2)) : y + 6
+            f.frame = NSRect(x: noticeOnly ? (width - textWidth) / 2 : inset, y: top, width: textWidth, height: height)
             y += max(FamilyLayout.rowPitch, height + 12)
         }
         document.frame = NSRect(x: 0, y: 0, width: width, height: max(y, rect.height))
@@ -140,7 +146,7 @@ final class CenterViewController: NSViewController {
     let webView: WKWebView
     var api: ConsoleAPI?
     private let heading = NSTextField(labelWithString: "")
-    private let tabs = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: nil, action: nil)
+    private let tabs = FamilyActionSegments()
     let toolsMenu = NSPopUpButton(frame: .zero, pullsDown: true)
     private let inboxPicker = NSPopUpButton(frame: .zero, pullsDown: false)
     private var previewTeam: String?
@@ -151,12 +157,13 @@ final class CenterViewController: NSViewController {
     private var webRetry: NSButton!
     private var cards: [MetricCard] = []
     private let agentList = ListPage(frame: .zero), inboxList = ListPage(frame: .zero)
-    private let workspaceSurface = LayoutView()
+    private let workspaceSurface = FamilyMainFrame(frame: .zero)
     private var terminalSurface: NSView?
     private let webHost = SurfaceView(frame: .zero)
-    private let webFallback = SurfaceView(frame: .zero)
-    private let webNotice = wrapping("")
-    private var consoleState: ConsolePageState = .loading
+    private lazy var webFallback = FamilyMainNotice(message: "", actions: [webRetry])
+    private(set) var consoleState: ConsolePageState = .loading
+    var serviceState: FamilyServiceStatus { state.bridge }
+    var onStatusChanged: (() -> Void)?
     private var state = OverviewState()
     private(set) var page: Page = .workspace
     private var timer: Timer?
@@ -172,12 +179,12 @@ final class CenterViewController: NSViewController {
 
     override func loadView() {
         let root = workspaceSurface
-        root.color = Palette.surface
         let mount = NSView()
         view = mount
         root.frame = mount.bounds
         root.autoresizingMask = [.width, .height]
         mount.addSubview(root)
+        tabs.trackingMode = .selectOne
         tabs.segmentCount = 3; tabs.controlSize = .small; tabs.segmentStyle = .rounded
         tabs.target = self; tabs.action = #selector(tabChanged)
         tabs.selectedSegment = 0
@@ -201,8 +208,6 @@ final class CenterViewController: NSViewController {
         webView.autoresizingMask = [.width, .height]
         webHost.addSubview(webView)
         webRetry = compactButton(L("center.retryConsole"), target: self, action: #selector(retryConsole), symbol: "arrow.clockwise")
-        webFallback.addSubview(webNotice)
-        webFallback.addSubview(webRetry)
         inboxPicker.target = self
         inboxPicker.action = #selector(pickInbox)
         for v in [heading, tabs, toolsMenu, refreshButton, inboxPicker, agentList, inboxList, webHost, webFallback] as [NSView] { root.addSubview(v) }
@@ -238,21 +243,43 @@ final class CenterViewController: NSViewController {
         terminalSurface = nil
     }
 
+    // Standalone center views keep their local controls. A Family window
+    // moves the same instances and their targets into the full-width row.
+    lazy var windowActions: NSStackView = {
+        _ = view
+        let group = NSStackView(views: [tabs, refreshButton, toolsMenu])
+        group.orientation = .horizontal
+        group.alignment = .centerY
+        group.spacing = 6
+        tabs.segmentDistribution = .fillEqually
+        tabs.selectedSegmentBezelColor = Palette.brand
+        NSLayoutConstraint.activate([
+            tabs.widthAnchor.constraint(equalToConstant: 360),
+            tabs.heightAnchor.constraint(equalToConstant: FamilyLayout.fieldHeight),
+            toolsMenu.widthAnchor.constraint(equalToConstant: 160),
+            refreshButton.widthAnchor.constraint(equalToConstant: 124),
+            refreshButton.heightAnchor.constraint(equalToConstant: FamilyLayout.fieldHeight)
+        ])
+        workspaceSurface.needsLayout = true
+        return group
+    }()
+
     private func arrange(_ r: NSRect) {
-        let pad = FamilyLayout.pad, w = max(0, r.width - 2 * pad)
-        tabs.frame = NSRect(x: pad, y: 12, width: min(360, w), height: FamilyLayout.fieldHeight)
-        let compact = w < 650
-        let toolsY: CGFloat = compact ? 16 + FamilyLayout.fieldHeight : 11
-        let toolsWidth: CGFloat = 160
-        toolsMenu.frame = NSRect(x: r.width - pad - toolsWidth, y: toolsY, width: toolsWidth, height: FamilyLayout.buttonHeight)
-        refreshButton.frame = NSRect(x: toolsMenu.frame.minX - 132, y: toolsY, width: 124, height: FamilyLayout.buttonHeight)
-        var top = toolsY + FamilyLayout.buttonHeight + 12
+        let pad = FamilyMainFrame.horizontal, w = max(0, r.width - 2 * pad)
+        var top: CGFloat = page == .workspace ? 0 : FamilyMainFrame.vertical
+        if tabs.superview === workspaceSurface {
+            tabs.frame = NSRect(x: pad, y: 12, width: min(360, w), height: FamilyLayout.fieldHeight)
+            let compact = w < 650
+            let toolsY: CGFloat = compact ? 16 + FamilyLayout.fieldHeight : 11
+            let toolsWidth: CGFloat = 160
+            toolsMenu.frame = NSRect(x: r.width - pad - toolsWidth, y: toolsY, width: toolsWidth, height: FamilyLayout.buttonHeight)
+            refreshButton.frame = NSRect(x: toolsMenu.frame.minX - 132, y: toolsY, width: 124, height: FamilyLayout.buttonHeight)
+            top = toolsY + FamilyLayout.buttonHeight + 12
+        }
         if page == .workspace {
             webHost.frame = NSRect(x: 0, y: top, width: r.width, height: max(0, r.height - top))
             webView.frame = webHost.bounds
             webFallback.frame = webHost.frame
-            webNotice.frame = NSRect(x: pad, y: 18, width: w, height: 40)
-            webRetry.frame = NSRect(x: pad, y: 62, width: webRetry.fittingSize.width, height: FamilyLayout.buttonHeight)
             return
         }
         heading.frame = NSRect(x: pad, y: top, width: w, height: 22)
@@ -270,12 +297,13 @@ final class CenterViewController: NSViewController {
             c.frame = NSRect(x: pad + CGFloat(i) * (cw + gap), y: top, width: cw, height: cardHeight)
         }
         let listTop = top + cardHeight + 10
-        let list = NSRect(x: pad, y: 0, width: w, height: max(0, r.height - listTop - pad))
-        agentList.frame = NSRect(x: 0, y: listTop, width: r.width, height: list.height + pad)
+        let bottom = FamilyMainFrame.vertical
+        let list = NSRect(x: pad, y: 0, width: w, height: max(0, r.height - listTop - bottom))
+        agentList.frame = NSRect(x: 0, y: listTop, width: r.width, height: list.height + bottom)
         agentList.place(in: NSRect(x: pad, y: 0, width: w, height: list.height))
         inboxPicker.frame = NSRect(x: pad, y: top, width: w, height: FamilyLayout.buttonHeight)
         let inboxTop = top + (unlinked ? FamilyLayout.buttonHeight + gap : 0)
-        inboxList.frame = NSRect(x: 0, y: inboxTop, width: r.width, height: max(0, r.height - inboxTop - pad))
+        inboxList.frame = NSRect(x: 0, y: inboxTop, width: r.width, height: max(0, r.height - inboxTop - bottom))
         inboxList.place(in: NSRect(x: pad, y: 0, width: w, height: inboxList.frame.height))
     }
 
@@ -319,7 +347,7 @@ final class CenterViewController: NSViewController {
     }
     func showWorkspaceDestination(_ destination: ConsoleDestination?) {
         let title = destination.flatMap {
-            ConsoleDestination.tools.contains($0) ? $0.label : nil
+            $0 != .overview && ConsoleDestination.tools.contains($0) ? $0.label : nil
         } ?? L("workspace.tools")
         // Diagnostics belong to Status; its segment leads back there.
         if destination == .doctor { tabs.selectedSegment = Page.status.rawValue }
@@ -369,12 +397,16 @@ final class CenterViewController: NSViewController {
         let bridgeChange = s.bridge != state.bridge
         state = s
         if agentChange { onAgents?(s.agents) }
-        if bridgeChange { onBridge?(s.bridge) }
+        if bridgeChange {
+            onBridge?(s.bridge)
+            onStatusChanged?()
+        }
         render()
     }
 
     func setConsoleState(_ state: ConsolePageState, newPage: Bool = false) {
         consoleState = state
+        onStatusChanged?()
         if newPage {
             refreshID = nil
             if state == .unavailable {
@@ -392,13 +424,15 @@ final class CenterViewController: NSViewController {
         guard isViewLoaded else { return }
         webHost.isHidden = page != .workspace || consoleState != .ready
         webFallback.isHidden = page != .workspace || consoleState == .ready
-        webRetry.isHidden = consoleState == .loading
+        let message: String
         switch consoleState {
-        case .loading: webNotice.stringValue = L("center.consoleLoading")
-        case .ready: webNotice.stringValue = ""
-        case .unavailable: webNotice.stringValue = L("center.consoleUnavailable")
-        case .destinationUnavailable: webNotice.stringValue = L("center.destinationUnavailable")
+        case .loading: message = L("center.consoleLoading")
+        case .ready: return
+        case .unavailable: message = L("center.consoleUnavailable")
+        case .destinationUnavailable: message = L("center.destinationUnavailable")
         }
+        let failed = consoleState != .loading
+        webFallback.update(message: message, failed: failed, allowsRetry: failed)
     }
 
     private func metric<Value>(_ read: ConsoleRead<Value>, format: (Value) -> String) -> String {
@@ -419,9 +453,11 @@ final class CenterViewController: NSViewController {
                              in view: ListPage) {
         let values = read.value ?? []
         let notice = read.notice ?? (values.isEmpty ? L(empty) : nil)
-        let status: [(String, NSColor)] = notice.map { [($0, Palette.muted)] } ?? []
+        let noticeColor: NSColor
+        if case .unavailable = read { noticeColor = Palette.risk } else { noticeColor = Palette.muted }
+        let status: [(String, NSColor)] = notice.map { [($0, noticeColor)] } ?? []
         let dots: [NSColor?] = dot.map { color in status.map { _ in nil } + values.map { color($0) } } ?? []
-        view.setLines(status + values.map(row), dots: dots)
+        view.setLines(status + values.map(row), dots: dots, noticeOnly: values.isEmpty)
     }
 
     private func updateHeading() {
@@ -455,7 +491,8 @@ final class CenterViewController: NSViewController {
             else if inboxPicker.numberOfItems <= 1 { notice = "center.noInboxes" }
             else { notice = "center.unlinkedHint" }
             inboxPicker.isEnabled = notice == "center.unlinkedHint"
-            inboxList.setLines([(L(notice), Palette.muted)])
+            let failed = notice == "center.consoleUnavailable" || notice == "center.inboxCatalogUnavailable"
+            inboxList.setLines([(L(notice), failed ? Palette.risk : Palette.muted)], noticeOnly: true)
             workspaceSurface.needsLayout = true
             return
         }

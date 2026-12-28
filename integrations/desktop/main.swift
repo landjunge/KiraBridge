@@ -5,6 +5,18 @@ import Darwin
 import Cocoa
 import WebKit
 
+func readFamilyLink(home: URL, completion: @escaping (FamilyLinkSnapshot?) -> Void) {
+    DispatchQueue.global(qos: .utility).async {
+        guard let release = FamilyInstalledKirOS.forActiveRelease(home: home) else {
+            DispatchQueue.main.async { completion(nil) }
+            return
+        }
+        release.familyLink(["status"], input: nil) { data in
+            completion(data.flatMap { try? JSONDecoder().decode(FamilyLinkSnapshot.self, from: $0) })
+        }
+    }
+}
+
 struct DesktopSnapshotFailure: Error {
     let message: String
 }
@@ -120,7 +132,7 @@ final class DesktopFolderMenu: NSObject {
 }
 
 // MARK: Application delegate
-final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+final class KiraBridgeApp: NSObject, NSApplicationDelegate, FamilyToolbarActions, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     /// The full release version (for example 0.8.0rc41); the bundle short version is numeric only.
     private static func aboutPanelOptions(
         release: String?, sourceCommit: String?
@@ -156,7 +168,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     private var threadDeskFamilyView: ThreadDeskFamilyView?
     private let settingsPopover = NSPopover()
     private var windowMagnet: FamilyWindowMagnet?
-    private weak var magnetButton: NSButton?
+    private lazy var familyToolbar = FamilyWindowToolbar(target: self, showsPermissions: !FamilyHostProduct.isKirOS)
     var bootstrapInProgress = false
     var bootstrapCleanupUnknown = false
     var familySwitchInProgress = false
@@ -499,6 +511,11 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
                 return terminal
             }
             if snapshot == nil {
+                workspace?.serverJob = { arguments, input, done in
+                    guard let installed = Self.installedKirOS() else { done(nil); return }
+                    installed.familyLink(arguments, input: input, completion: done)
+                }
+                workspace?.manageHousekeeper = { [weak workspace] in workspace?.presentHousekeeper() }
                 workspace?.readTeamModels = { query, done in
                     guard let installed = Self.installedKirOS() else { done(nil); return }
                     installed.readTeamModels(query, completion: done)
@@ -515,9 +532,9 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         let content = FamilyContentController(split: split, kirosWorkspace: workspace)
         content.onOpenStandalone = { [weak self] target in self?.switchFamilyProduct(target) }
         if FamilyHostProduct.isKirOS {
-            content.header.products.onOpen = { [weak self] target in self?.openStandaloneFamilyProduct(target) }
+            content.header.navigation.onOpen = { [weak self] target in self?.openStandaloneFamilyProduct(target) }
         } else if workspace != nil {
-            content.header.products.onOpenKirOS = { [weak self] in
+            content.header.navigation.onOpenKirOS = { [weak self] in
                 self?.openStandaloneFamilyProduct("kiros")
                 return self != nil
             }
@@ -537,6 +554,11 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
             self?.refreshInspector()
         }
         split.main.onBridge = { [weak content] in content?.header.setBridgeStatus($0) }
+        if snapshot == nil {
+            content.header.startLinkPolling { done in
+                readFamilyLink(home: FileManager.default.homeDirectoryForCurrentUser, completion: done)
+            }
+        }
         split.main.onDestination = { [weak self] in self?.openConsoleView($0) }
         split.main.onProtocol = { [weak self] in self?.openProtocol() }
         split.onPanelsChanged = { [weak self] in self?.syncPanels() }
@@ -557,13 +579,8 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         window.contentViewController = content
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
-        let toolbar = NSToolbar(identifier: "KiraBridgeFamilyToolbar")
-        toolbar.delegate = self
-        toolbar.displayMode = .iconOnly
-        toolbar.centeredItemIdentifier = .init("toolbar.magnet")
-        window.toolbar = toolbar
-        window.toolbarStyle = .unifiedCompact
-        window.titleVisibility = .hidden
+        familyToolbar.install(window)
+        familyToolbar.updateMagnet(nil, preview: snapshot != nil)
         if snapshot == nil {
             let workArea = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? window.frame
             // Build 4 startup geometry: both side panels fit, bounded by the usable area.
@@ -579,8 +596,8 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
                                             hasPeers: FamilyHostProduct.isKirOS
                                                 && FamilyWindowMagnet.hasRunningPeers())
             windowMagnet = magnet
-            magnet.onStateChange = { [weak self] _ in self?.syncMagnetButton() }
-            syncMagnetButton()
+            magnet.onStateChange = { [weak self] state in self?.familyToolbar.updateMagnet(state?.enabled) }
+            familyToolbar.updateMagnet(magnet.state?.enabled)
             window.makeKeyAndOrderFront(nil)
         }
         mainSplit = split
@@ -599,16 +616,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         threadDeskFamilyView?.localize()
         mainSplit?.localize()
         familyContent?.kirosWorkspace?.localize()
-        for item in windows.first?.toolbar?.items ?? [] {
-            let title = L(item.itemIdentifier.rawValue)
-            item.label = title; item.paletteLabel = title; item.toolTip = title
-            item.image?.accessibilityDescription = title
-            if let button = item.view as? NSButton {
-                button.toolTip = title
-                button.setAccessibilityLabel(title)
-            }
-        }
-        syncMagnetButton()
+        familyToolbar.localize()
         syncConsoleLanguage(code)
         if mainSplit?.main.page == .workspace { mainSplit?.main.showWorkspaceDestination(workspaceDestination) }
         syncPanels()
@@ -770,64 +778,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
     }
 #endif
 
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        let common: [NSToolbarItem.Identifier] = [.flexibleSpace, .init("toolbar.magnet"), .flexibleSpace]
-        let permissions: [NSToolbarItem.Identifier] = FamilyHostProduct.isKirOS ? [] : [.init("toolbar.permissions")]
-        return common + permissions + [.init("toolbar.settings"), .init("toolbar.sidebar"), .init("toolbar.inspector")]
-    }
-
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
-    }
-
-    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
-                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        let item = NSToolbarItem(itemIdentifier: id)
-        item.label = L(id.rawValue); item.toolTip = L(id.rawValue); item.target = self
-        switch id.rawValue {
-        case "toolbar.sidebar":
-            item.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: item.label)
-            item.action = #selector(toggleSidebar)
-        case "toolbar.magnet":
-            let button = NSButton(image: FamilyWindowMagnet.icon, target: self,
-                                  action: #selector(toggleMagnet))
-            button.bezelStyle = .toolbar
-            button.setButtonType(.pushOnPushOff)
-            magnetButton = button
-            item.view = button
-            syncMagnetButton()
-        case "toolbar.permissions":
-            item.image = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: item.label)
-            item.action = #selector(openConsolePermissions)
-        case "toolbar.settings":
-            let button = NSButton(image: NSImage(systemSymbolName: "gearshape", accessibilityDescription: item.label)
-                                  ?? NSImage(), target: self, action: #selector(openConsoleSettings(_:)))
-            button.bezelStyle = .toolbar
-            button.toolTip = item.label
-            button.setAccessibilityLabel(item.label)
-            item.view = button
-        case "toolbar.inspector":
-            item.image = NSImage(systemSymbolName: "sidebar.right", accessibilityDescription: item.label)
-            item.action = #selector(toggleInspector)
-        default: return nil
-        }
-        return item
-    }
-
-    private func syncMagnetButton() {
-        guard let button = magnetButton else { return }
-        let enabled = windowMagnet?.state?.enabled ?? (snapshot != nil)
-        button.isEnabled = windowMagnet?.state != nil
-        button.state = enabled ? .on : .off
-        button.contentTintColor = enabled ? Palette.green : .secondaryLabelColor
-        button.toolTip = L(button.isEnabled ? (enabled ? "toolbar.magnetOn" : "toolbar.magnetOff")
-                                           : "toolbar.magnetUnavailable")
-        button.setAccessibilityLabel(L("toolbar.magnet"))
-        button.setAccessibilityHelp(button.toolTip)
-        button.setAccessibilityValue(L(enabled ? "toolbar.magnetEnabled" : "toolbar.magnetDisabled"))
-    }
-
-    @objc private func toggleMagnet() { windowMagnet?.toggle() }
+    @objc func toggleMagnet() { windowMagnet?.toggle() }
 
     @objc func toggleSidebar() {
         if let desk = activeThreadDeskFamily {
@@ -857,7 +808,7 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
 #endif
         openConsoleView(.permissions)
     }
-    @objc private func openConsoleSettings(_ button: NSButton) {
+    @objc func openConsoleSettings(_ button: NSButton) {
         if settingsPopover.isShown {
             settingsPopover.performClose(nil)
             return
@@ -895,21 +846,10 @@ final class KiraBridgeApp: NSObject, NSApplicationDelegate, NSToolbarDelegate, W
         guard let split = mainSplit else { return }
         familyContent?.updateKirOSTeamMenu()
         let desk = activeThreadDeskFamily
-        for item in windows.first?.toolbar?.items ?? [] {
-            let id = item.itemIdentifier.rawValue
-            guard id == "toolbar.sidebar" || id == "toolbar.inspector" else { continue }
-            let isSidebar = id == "toolbar.sidebar"
-            let isVisible = isSidebar ? (desk?.sidebarVisible ?? split.sidebarVisible)
-                                      : (desk?.inspectorVisible ?? split.inspectorVisible)
-            item.autovalidates = false
-            item.isEnabled = desk != nil || (isSidebar ? split.canToggleSidebar : split.canToggleInspector)
-            let key = desk == nil && split.main.terminalVisible
-                ? (isSidebar ? "toolbar.kirosSidebar" : "toolbar.kirosInspector")
-                : id
-            let title = L(key + (item.isEnabled ? (isVisible ? "Hide" : "Show") : "Narrow"))
-            item.label = title; item.toolTip = title
-            item.image?.accessibilityDescription = title
-        }
+        familyToolbar.updatePanels(
+            sidebar: (desk?.sidebarVisible ?? split.sidebarVisible, desk != nil || split.canToggleSidebar),
+            inspector: (desk?.inspectorVisible ?? split.inspectorVisible, desk != nil || split.canToggleInspector),
+            terminal: desk == nil && split.main.terminalVisible)
         if inspectorWasVisible != split.inspectorVisible {
             inspectorWasVisible = split.inspectorVisible
             syncWorkspaceAgent(focus: false)

@@ -123,6 +123,7 @@ def test_native_read_tail_bounds_complete_unicode_points(javascript):
     "change",
     [
         "stable",
+        "slow-echo",
         "switch",
         "reorder",
         "search",
@@ -162,7 +163,7 @@ async def test_last_buffer_read_cannot_redirect_native_input(javascript, operati
         const view={tty:()=>referenced,numberOfColumns:()=>80,history:()=>{
           if(change==='switch')selected=other;
           if(change==='reorder')referenced=other;
-          return sent?'prompt literal':'prompt ';
+          return sent && (change!=='slow-echo'||Date.now()>6000)?'prompt literal':'prompt ';
         }};
         const win={id:()=>123,tabs:()=>[{tty:()=>other},view],
           bounds:()=>({x:1,y:2,width:800,height:600}),selectedTab:()=>({tty:()=>selected})};
@@ -194,14 +195,16 @@ async def test_last_buffer_read_cannot_redirect_native_input(javascript, operati
              AXRole:change==='search'?'AXTextField':'AXTextArea'}[name];
           return 0;
         };
-        const delay=()=>{};
+        let clock=0;
+        Date.now=()=>clock;
+        const delay=seconds=>{clock+=seconds*1000;};
         try {eval("""
         + json.dumps(source)
         + """);} catch(e){error=e.message;}
         process.stdout.write(JSON.stringify({sent,error}));
         """
     )
-    if change in {"stable", "ended"}:
+    if change in {"stable", "ended", "slow-echo"}:
         assert observed == {"sent": 1, "error": None}
     else:
         assert observed["sent"] == 0
@@ -225,3 +228,38 @@ async def test_read_discards_history_when_positional_tab_moves(javascript):
 
     transport.native = native
     assert await transport.read("terminal:123:ttys004") == "Selected target identity changed"
+
+
+@pytest.mark.parametrize("key,code", [("left", 123), ("backspace", 51), ("delete", 117)])
+async def test_draft_key_requires_exact_native_guards(key, code):
+    from kirabridge.bridge_core.models import BridgeError
+
+    transport = TerminalAppTransport(asyncio.Lock())
+    transport.native = AsyncMock()
+    pane = "terminal:123:ttys004"
+    guards = dict(
+        composer_only="codex",
+        identity_guard={901: "owned"},
+        expected_screen="› Entwurf\n\n  GPT-6 high · ~",
+    )
+    for change in (
+        {"composer_only": False},
+        {"identity_guard": None},
+        {"expected_screen": None},
+        {"dialog_only": True},
+        {"shell_snapshot": {}},
+    ):
+        with pytest.raises(BridgeError):
+            await transport.press_key(pane, key, **{**guards, **change})
+    transport.native.assert_not_awaited()
+    await transport.press_key(pane, key, **guards)
+    transport.native.assert_awaited_once()
+    source = transport.native.await_args.args[0]
+    assert source.count("se.keyCode(") == 1
+    assert f"se.keyCode({code});" in source and "se.keyCode(36);" not in source
+    assert (
+        source.rindex("checkTargetIdentity();")
+        < source.rindex("Selected terminal input changed")
+        < source.rindex("checkFocus();")
+        < source.index("se.keyCode(")
+    )

@@ -1160,6 +1160,7 @@ class Bridge:
                 args.expected_pid,
                 before_transport=session_control_attempted,
                 **({"confirm_tab_close": True} if not focus and args.confirm_tab_close else {}),
+                **({"confirm_last_window": True} if not focus and args.confirm_last_window else {}),
                 **(
                     {"worker": args.model_dump(exclude_none=True)}
                     if focus and args.agent_pid is not None

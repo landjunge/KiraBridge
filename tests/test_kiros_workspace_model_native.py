@@ -120,3 +120,13 @@ def test_python_workspace_edit_preserves_native_access_assignments(model_binary,
     with host.edit(saved) as workspace:
         workspace["teams"][0]["name"] = "Read and saved via KirOS"
     checked([model_binary, "verify-access-assignments", saved])
+
+
+def test_server_worker_and_job_status_keep_host_and_task_binding(model_binary, tmp_path):
+    saved = tmp_path / "workspace.json"
+    checked([model_binary, "server-jobs", saved])
+    team = json.loads(saved.read_text())["workspace"]["teams"][0]
+    local, remote = team["members"]
+    assert "executionHost" not in local
+    assert remote["executionHost"] == "server"
+    assert "family-" not in saved.read_text()

@@ -489,7 +489,10 @@ async def test_task_observe_wait_is_clamped_to_remaining_global_budget(bridge, m
 
 async def test_actual_dedicated_and_cached_schema_alias_over_real_http(batch_http):
     _, endpoint = batch_http
-    calls = [{"tool": "bridge_health"}, {"tool": "clipboard_info"}]
+    calls = [
+        {"tool": name}
+        for name in ("bridge_health", "clipboard_info", "bridge_epoch", "queue_catalog")
+    ]
     async with MCPClientPool() as pool:
         await pool.connect(Peer("local", url=endpoint, token="local-batch-" + "a" * 40))
         for name, arguments in [
@@ -500,6 +503,8 @@ async def test_actual_dedicated_and_cached_schema_alias_over_real_http(batch_htt
             assert not response.isError, response.content
             result = response.structuredContent
             assert result["complete"] and result["all_succeeded"] and result["read_only"]
-            assert len(result["results"]) == 2
+            assert len(result["results"]) == len(calls)
             assert result["results"][1]["result"]["structuredContent"]["content_read"] is False
+            assert "discovery" in result["results"][2]["result"]["structuredContent"]
+            assert "queues" in result["results"][3]["result"]["structuredContent"]
             assert all(TIMING_KEY in row["result"]["_meta"] for row in result["results"])

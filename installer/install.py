@@ -1854,12 +1854,17 @@ def _family_registry_snapshot(release, config):
     )
 
 
-def _family_registry_path(release):
+def _family_registry_location(release, config):
+    # Older releases only issue proofs for already canonical registry paths.
     code = (
-        "import json;from kirabridge.paths import family_windows_file;"
-        "print(json.dumps(str(family_windows_file())))"
+        "import json,sys;from kirabridge import family_windows as family;"
+        "locate = getattr(family, 'installer_registry_location', None);"
+        "print(json.dumps(locate(sys.argv[1]) if locate else "
+        "{'path': str(family.registry_path()), 'alias': None}))"
     )
-    return Path(json.loads(run([python(release), "-I", "-B", "-c", code], capture=True, timeout=5)))
+    return json.loads(
+        run([python(release), "-I", "-B", "-c", code, config], capture=True, timeout=15)
+    )
 
 
 def _family_registry_bytes(path):
@@ -1941,7 +1946,7 @@ def _family_rebind_plan(args, release, backup, before, after):
                 raise ValueError("Family registry backup mismatch")
         else:
             atomic(saved, raw, 0o600, exact_mode=True, no_replace=True)
-        return path, raw, identity, updated
+        return path, raw, identity, updated, captured.get("alias")
     except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         _family_refresh_warning()
         return None
@@ -1972,11 +1977,12 @@ def write_config(args, text, *, release=None, backup=None, expected_before=None)
         before_replace=lambda: check_config(before),
     )
     if plan is not None:
-        path, raw, identity, updated = plan
+        path, raw, identity, updated, alias = plan
 
         def check_binding():
             check_config(after)
-            if _family_registry_path(release) != path or _family_registry_bytes(path) != (
+            location = _family_registry_location(release, args.config)
+            if location != {"path": str(path), "alias": alias} or _family_registry_bytes(path) != (
                 raw,
                 identity,
             ):

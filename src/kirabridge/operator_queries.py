@@ -35,11 +35,14 @@ class OperatorQueries:
     def busy(self):
         # Keep the existing response keys for cached local clients. The values
         # are supplied by each domain owner, never inferred from OS 'busy'.
-        return {
+        counts = {
             "tasks": self.tasks.operator_work_count(),
             "message_jobs": self.messages.operator_work_count(),
             "team_work": self.teams.operator_work_count(),
         }
+        if counts["tasks"] and self.tasks.operator_agent_running():
+            counts["agent_running"] = 1
+        return counts
 
     def pending(self):
         return self.tasks.operator_pending()

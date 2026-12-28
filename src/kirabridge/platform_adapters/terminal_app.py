@@ -20,6 +20,7 @@ from kirabridge.platform_adapters.clipboard_lease import clipboard_lease
 from kirabridge.platform_adapters.desktop import MacDesktop
 from kirabridge.timing import timed, timed_async
 
+DRAFT_KEYS = {"left": 123, "backspace": 51, "delete": 117}
 MAX_PROCESS_CATALOG_BYTES = 1024 * 1024
 
 
@@ -1368,7 +1369,7 @@ class TerminalAppTransport:
         checkClipboard(); checkFocus();
         paste.actions.byName("AXPress").perform();
         let echoed=false, clipped=false, screen, columns;
-        const echoDeadline=Date.now()+4000;
+        const echoDeadline=Date.now()+12000;
         while(Date.now()<echoDeadline) {
          delay(0.025); checkFocus();
          columns=Number(tab.numberOfColumns());
@@ -1468,6 +1469,7 @@ class TerminalAppTransport:
                     "tty": row["tty"],
                     "count": row["tab_count"],
                     "group": row["visual_window_id"],
+                    "lastWindow": proof.get("confirm_last_window") is True,
                 }
             )
             + r""";
@@ -1490,7 +1492,9 @@ class TerminalAppTransport:
             }
             function members(rows, rect) {
                 const group = rows.filter(r => r.rect === rect);
-                guard(expected.count > 1 && group.length === expected.count &&
+                guard(expected.lastWindow ? expected.count === 1 && rows.length === 1 :
+                    expected.count > 1);
+                guard(group.length === expected.count &&
                     Math.min(...group.map(r => r.id)) === expected.group);
                 guard(group.every(r => r.ttys.length === 1 &&
                     /^\/dev\/ttys[0-9]+$/.test(r.ttys[0]) &&
@@ -1504,10 +1508,13 @@ class TerminalAppTransport:
                 guard(w.subrole() === "AXStandardWindow" &&
                     JSON.stringify(w.position().concat(w.size())) === rect);
                 const groups = w.uiElements().filter(e => e.role() === "AXTabGroup");
-                guard(groups.length === 1);
-                const radios = groups[0].uiElements().filter(e => e.role() === "AXRadioButton");
-                guard(radios.length === expected.count &&
-                    radios.filter(r => r.value() === true).length === 1);
+                if (expected.lastWindow) guard(owner.windows().length === 1);
+                if (!expected.lastWindow || groups.length) {
+                    guard(groups.length === 1);
+                    const radios = groups[0].uiElements().filter(e => e.role() === "AXRadioButton");
+                    guard(radios.length === expected.count &&
+                        radios.filter(r => r.value() === true).length === 1);
+                }
                 guard(bounds(app.windows()[0]) === rect && app.windows()[0].frontmost());
             }
             function verifyTarget() {
@@ -1538,6 +1545,7 @@ class TerminalAppTransport:
                     targetWindow.close();
                     delay(0.3);
                     const left = inventory();
+                    if (expected.lastWindow && left.length !== 0) return {closed:false};
                     if (left.some(r => r.id === expected.id || r.ttys.includes(expected.tty)))
                         return {closed:false};
                     const peers = before.filter(r => r.id !== expected.id);
@@ -2344,6 +2352,15 @@ JSON.stringify(detach());
         composer_only=False,
         dialog_only=False,
     ):
+        draft_key = (
+            key in DRAFT_KEYS
+            and isinstance(composer_only, str)
+            and composer_only
+            and not dialog_only
+            and shell_snapshot is None
+            and identity_guard
+            and expected_screen
+        )
         queue_key = key in {"tab", "right"} and composer_only and identity_guard and expected_screen
         dialog_key = (
             key in {"up", "down"}
@@ -2352,9 +2369,17 @@ JSON.stringify(detach());
             and identity_guard
             and expected_screen
         )
-        if key not in {"enter", "escape"} and not queue_key and not dialog_key:
+        if key not in {"enter", "escape"} and not queue_key and not dialog_key and not draft_key:
             raise BridgeError("invalid_arguments", "Unsupported bound terminal key")
-        code = {"enter": 36, "escape": 53, "tab": 48, "right": 124, "up": 126, "down": 125}[key]
+        code = {
+            **DRAFT_KEYS,
+            "enter": 36,
+            "escape": 53,
+            "tab": 48,
+            "right": 124,
+            "up": 126,
+            "down": 125,
+        }[key]
         # Rebuild stale JXA references only while acquiring the keyboard target.
         # The single key dispatch is outside the observation loop.
         guards = (
@@ -2366,6 +2391,11 @@ JSON.stringify(detach());
             + self.native_screen_guard(expected_screen, composer_only=composer_only)
             + "\ncheckFocus();"
             + self.native_keyboard_guard()
+            + (
+                "\ncheckTargetIdentity();" + self.native_screen_guard(expected_screen)
+                if draft_key
+                else ""
+            )
             + "\ncheckFocus();"
         )
         if composer_only == "claude" and key == "enter":

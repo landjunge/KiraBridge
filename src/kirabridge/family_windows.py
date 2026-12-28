@@ -183,6 +183,47 @@ def validate_registry(value, expected_policy):
             raise BridgeError("family_registry_invalid", "Invalid fixed product registration")
 
 
+def installer_registry_location(config_path: str) -> dict:
+    """Bind the legacy directory alias only to the same private policy directory.
+
+    The registry file itself must never be a link. Return the canonical write
+    destination and the alias identity so a replacement invalidates the plan.
+    """
+    path = registry_path()
+    folder = path.parent
+    if not folder.is_symlink():
+        if not path.is_absolute() or folder.resolve() != folder:
+            raise BridgeError("family_registry_invalid", "Noncanonical registration directory")
+        return {"path": str(path), "alias": None}
+
+    policy = Path(config_path)
+    link = folder.lstat()
+    parent = folder.parent.lstat()
+    if (
+        path != Path.home() / ".config/kirabridge/family-windows.json"
+        or folder.parent.resolve(strict=True) != folder.parent
+        or parent.st_uid != os.getuid()
+        or parent.st_mode & 0o022
+        or link.st_uid != os.getuid()
+        or not stat.S_ISLNK(link.st_mode)
+        or not policy.is_absolute()
+        or policy.resolve(strict=True) != policy
+        or folder.parent / folder.readlink() != policy.parent
+    ):
+        raise BridgeError("family_registry_invalid", "Unverified registration directory alias")
+    directory = policy.parent.lstat()
+    if (
+        not stat.S_ISDIR(directory.st_mode)
+        or directory.st_uid != os.getuid()
+        or (directory.st_mode & 0o077)
+    ):
+        raise BridgeError("family_registry_invalid", "Registration directory must be private")
+    return {
+        "path": str(policy.parent / path.name),
+        "alias": [link.st_dev, link.st_ino, link.st_ctime_ns, directory.st_dev, directory.st_ino],
+    }
+
+
 def installer_registry_snapshot(config_path: str) -> dict | None:
     """Read-only proof for the installer, never a registration/grant creator.
 
@@ -191,7 +232,8 @@ def installer_registry_snapshot(config_path: str) -> dict | None:
     preserve the registry bytes and recheck this hash before replacing them.
     A previously stale registry cannot establish this proof.
     """
-    path = registry_path()
+    location = installer_registry_location(config_path)
+    path = Path(location["path"])
     try:
         raw, info = _private_file(path, 65536)
     except FileNotFoundError:
@@ -233,7 +275,7 @@ def installer_registry_snapshot(config_path: str) -> dict | None:
     current = load_config(config_path)
     current_raw, current_info = _private_file(path, 65536)
     if (
-        registry_path() != path
+        installer_registry_location(config_path) != location
         or current_raw != raw
         or (current_info.st_dev, current_info.st_ino) != (info.st_dev, info.st_ino)
         or stat.S_IMODE(current_info.st_mode) != 0o600
@@ -241,7 +283,7 @@ def installer_registry_snapshot(config_path: str) -> dict | None:
         or policy_snapshot(current, "local") != snapshot
     ):
         raise BridgeError("family_policy_changed", "Registration changed during snapshot")
-    return {"path": str(path), "sha256": digest, "policy_sha256": snapshot["sha256"]}
+    return {**location, "sha256": digest, "policy_sha256": snapshot["sha256"]}
 
 
 def authorize_registered_path(config, principal: str, registry: dict, target: str) -> dict:

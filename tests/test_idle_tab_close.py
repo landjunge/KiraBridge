@@ -38,6 +38,56 @@ def test_close_confirmation_is_explicit():
     assert not SessionClose(**ref).confirm_tab_close
     with pytest.raises(ValidationError):
         SessionClose(**ref, confirm_tab_close="true")
+    assert not SessionClose(**ref).confirm_last_window
+    with pytest.raises(ValidationError):
+        SessionClose(**ref, confirm_last_window="true")
+    with pytest.raises(ValidationError):
+        SessionClose(**ref, confirm_last_window=True, confirm_tab_close=True)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {},
+        {"busy": True},
+        {"process_owner_verified": False},
+        {"ui_window_count": 2},
+        {"ui_window_count": None},
+        {"tab_count": 2},
+        {"selection_ambiguous": None},
+    ],
+)
+async def test_last_window_requires_explicit_idle_proof(bridge, config, change):
+    config.principals["local"].capabilities.append("session.inspect")
+    row = dict(target(), tab_count=1, visual_window_id=102, selection_ambiguous=False)
+    native = SimpleNamespace(
+        available=True,
+        catalog=AsyncMock(return_value=[row]),
+        close_tab=AsyncMock(),
+        prepare_idle_close=AsyncMock(return_value={"surface": "fresh"}),
+        close_idle_tab=AsyncMock(return_value={"closed": True, "remaining": 0}),
+    )
+    bridge.sessions.terminal_app = native
+    close = bridge.sessions.close_tab
+    with pytest.raises(BridgeError, match="only visible"):
+        await close("local", row["pane_id"], 345)
+    row.update(selection_ambiguous=True)
+    row.update(change)
+    if change:
+        with pytest.raises(BridgeError):
+            await close("local", row["pane_id"], 345, confirm_last_window=True)
+        native.prepare_idle_close.assert_not_awaited()
+        native.close_idle_tab.assert_not_awaited()
+    else:
+        result = await close("local", row["pane_id"], 345, confirm_last_window=True)
+        assert result["closed"] and result["remaining"] == 0
+        native.prepare_idle_close.assert_awaited_once()
+        native.close_idle_tab.assert_awaited_once()
+        assert native.close_idle_tab.await_args.args[1] == {
+            "surface": "fresh",
+            "confirm_last_window": True,
+        }
+    native.close_tab.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -151,7 +201,8 @@ async def test_prepare_close_rechecks_idle_after_focus_and_rejects_replaced_shel
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node is required for JXA fixtures")
-async def test_exact_id_and_native_races():
+@pytest.mark.parametrize("last", [False, True])
+async def test_exact_id_and_native_races(last):
     transport = TerminalAppTransport(asyncio.Lock())
 
     # Exercise actual close JXA after the exact target was focused; a later
@@ -160,7 +211,7 @@ async def test_exact_id_and_native_races():
         assert mutation
         fixture = r"""
         function run(mode) {
-          let ids=[101,102,103], calls=[], reads=0;
+          let ids=LAST?[102]:[101,102,103], calls=[], reads=0;
           const rect={x:1,y:2,width:800,height:500};
           const tab=id=>({tty:()=>'/dev/ttys00'+(id-100),history:()=>mode==='typed'?'draft':'% ',
             busy:()=>mode==='busy' && ++reads>1});
@@ -175,10 +226,10 @@ async def test_exact_id_and_native_races():
           const group={role:()=>'AXTabGroup',uiElements:()=>ids.map(id=>({
             role:()=>'AXRadioButton',value:()=>id===front}))};
           const owner={frontmost:()=>true,windows:()=>[{subrole:()=>'AXStandardWindow',
-            position:()=>[1,2],size:()=>[800,500],uiElements:()=>[group]}]};
+            position:()=>[1,2],size:()=>[800,500],uiElements:()=>LAST?[]:[group]}]};
           function Application(){return {running:()=>true,windows,processes:{byName:()=>owner}};}
           Application.currentApplication=()=>({doShellScript:cmd=>{
-            if(cmd.includes('snapshot') && mode==='split')ids=[102];return 'ok';}});
+            if(cmd.includes('snapshot') && mode==='split')ids=LAST?[101,102]:[102];return 'ok';}});
           function delay(){}
           try{return [calls,JSON.parse(eval(SOURCE))]}catch(e){return [calls,e.message]}
         }
@@ -187,20 +238,29 @@ async def test_exact_id_and_native_races():
         results = json.loads(
             await asyncio.to_thread(
                 subprocess.check_output,
-                ["node", "-e", fixture.replace("SOURCE", json.dumps(source))],
+                [
+                    "node",
+                    "-e",
+                    fixture.replace("LAST", json.dumps(last)).replace("SOURCE", json.dumps(source)),
+                ],
                 text=True,
                 timeout=10,
             )
         )
         success, *rest = results
-        assert success == [[102], {"closed": True, "remaining": 2, "closed_window_id": 102}]
+        assert success == [
+            [102],
+            {"closed": True, "remaining": 0 if last else 2, "closed_window_id": 102},
+        ]
         for calls, reason in rest[:4]:
             assert not calls and reason in {
                 "Selected terminal is busy",
                 "Selected terminal input changed",
                 "Selected target identity changed",
             }
-        assert not rest[4][0] and rest[4][1].startswith("Selected terminal focus changed")
+        assert not rest[4][0] and rest[4][1].startswith(
+            "Selected target identity changed" if last else "Selected terminal focus changed"
+        )
         assert rest[5:] == [[[102], {"closed": False}]] * 2
         return rest[-1][1]
 
@@ -216,4 +276,5 @@ async def test_exact_id_and_native_races():
         },
     )
     with pytest.raises(UncertainExecution, match="unknown"):
-        await transport.close_idle_tab(target(), proof)
+        row = dict(target(), tab_count=1, visual_window_id=102) if last else target()
+        await transport.close_idle_tab(row, dict(proof, confirm_last_window=last))

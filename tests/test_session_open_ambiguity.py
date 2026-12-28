@@ -443,6 +443,7 @@ async def test_owned_launch_keeps_receipt_when_generation_is_unstable(
         "kirabridge.session_manager.fresh_generations", Mock(side_effect=[before, after])
     )
     receipt = Mock()
+    start = time.monotonic()
 
     result = await manager.open(
         "local",
@@ -451,6 +452,7 @@ async def test_owned_launch_keeps_receipt_when_generation_is_unstable(
         on_agent_observed=receipt,
     )
     assert result["lifecycle"]["agent_process"] == "started"
+    assert manager._confirm_started_agent.await_args.args[5] >= start + 60
     native.send_confirmed.assert_awaited_once()
     if stable:
         receipt.assert_called_once_with("codex", before[901])

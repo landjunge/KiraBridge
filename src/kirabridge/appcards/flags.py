@@ -174,3 +174,46 @@ FLAGS.update(
     }
 )
 REQUIRED.update({"grep": (None, "-e"), "xmllint": (None, "--nonet")})
+
+# Atlas tools/system and tools/native perform particular app operations without a
+# window. A flag list alone cannot constrain subcommands such as simctl's.
+APP_COMMANDS = {
+    "aa": {"list -i {source}", "archive -a raw -d {source} -o {target}"},
+    "compression_tool": {
+        "-encode -a zlib -i {source} -o {target}",
+        "-encode -a lzma -i {source} -o {target}",
+    },
+    "cupsfilter": {"{source}"},
+    "mdls": {"-raw -name kMDItemFSSize {source}", "-raw -name kMDItemFSName {source}"},
+    "pkgutil": {"--payload-files {source}", "--pkg-info-plist {package}", "--pkgs"},
+    "ps": {"-A -o pid,comm", "-p {pid} -o comm="},
+    "simctl": {"list -j devicetypes", "list -j runtimes"},
+    "system_profiler": {
+        f"-json SP{topic}DataType"
+        for topic in (
+            "Software",
+            "Hardware",
+            "Storage",
+            "Displays",
+            "Network",
+            "InstallHistory",
+            "Audio",
+            "AirPort",
+        )
+    },
+    "vm_stat": {"-c 1"},
+    "xar": {"-tf {source}"},
+    "atlas-accounts": {"user {uid}", "group {gid}"},
+    "atlas-certificate": {"subject {source}"},
+    "atlas-colorsync": {"name {source}", "model {source}", "components {source}"},
+    "atlas-dictionary": {"define {word}"},
+    "atlas-fonts": {"families", "faces {family}", "family-of {font}", "file-of {font}"},
+    "atlas-pdf": {
+        "page-count {source}",
+        "page-text {source} {page}",
+        "merge {first} {second} {target}",
+        "extract {source} {first_page} {last_page} {target}",
+        "rotate {source} {page} {degrees} {target}",
+        "render {source} {page} {width} {target}",
+    },
+}

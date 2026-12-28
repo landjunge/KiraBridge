@@ -25,7 +25,11 @@ from kirabridge.bridge_core.models import BridgeError, Input, UncertainExecution
 from kirabridge.cli_adapters import PROCESS_ALIASES
 from kirabridge.filesystem_manager import PathScope
 from kirabridge.platform_adapters.linux.owned_terminal import LinuxOwnedTerminal
-from kirabridge.platform_adapters.terminal_app import TerminalAppTransport, terminal_close_refusal
+from kirabridge.platform_adapters.terminal_app import (
+    DRAFT_KEYS,
+    TerminalAppTransport,
+    terminal_close_refusal,
+)
 from kirabridge.platform_adapters.tmux import TmuxTransport
 from kirabridge.process_lifecycle import fresh_generations, same_generation
 from kirabridge.session_ports import SessionPorts, SessionTransport, TerminalAppPort
@@ -86,6 +90,9 @@ def launch_command(principal, launched_agent, argv, *, selected_profile=False):
 
 
 SessionCatalogTransport = Literal["terminal_app", "tmux", "linux", "kiros"]
+# Observation only. Neither deadline permits a second launch or input.
+_CLI_PROCESS_TIMEOUT = 60.0
+_CLI_PROMPT_TIMEOUT = 60.0
 _CONTROLLED_PANE = (
     r"^(%[0-9]+|terminal:[0-9]+:ttys[0-9]+|linux:[1-9][0-9]*"
     r"|kiros:[a-z][a-z0-9_-]{0,40}#[1-9][0-9]{0,6})$"
@@ -153,9 +160,16 @@ class SessionFocus(SessionSelect):
 
 
 class SessionClose(SessionSelect):
-    """Explicit opt-in targets a single idle tab within a shared Mac window."""
+    """Opt in to one idle shared tab or the sole idle Terminal.app window."""
 
     confirm_tab_close: bool = Field(default=False, strict=True)
+    confirm_last_window: bool = Field(default=False, strict=True)
+
+    @model_validator(mode="after")
+    def single_close_mode(self):
+        if self.confirm_tab_close and self.confirm_last_window:
+            raise ValueError("Choose only one close mode")
+        return self
 
 
 class SessionInput(SessionReference):
@@ -173,7 +187,10 @@ class SessionInput(SessionReference):
     intent: Literal["literal", "interim", "codex_model", "opencode_model", "claude_dialog"] = (
         "literal"
     )
-    key: Literal["enter", "escape", "up", "down", "right", "session"] | None = None
+    key: (
+        Literal["enter", "escape", "up", "down", "right", "left", "backspace", "delete", "session"]
+        | None
+    ) = None
     expected_cursor: str = Field(default="", pattern=r"^$|^[0-9a-f]{64}$")
     expected_agent_pid: int | None = Field(default=None, gt=0)
 
@@ -253,7 +270,7 @@ class SessionInput(SessionReference):
                 "properties": {
                     **literal,
                     "pane_id": native,
-                    "key": {"const": "right"},
+                    "key": {"enum": ["right", *DRAFT_KEYS]},
                     "text": empty,
                     "submit": {"const": False},
                     "expected_cursor": cursor,
@@ -397,7 +414,7 @@ class SessionInput(SessionReference):
             if not self.pane_id.startswith("terminal:") or self.require_idle:
                 raise ValueError("Interim input requires a native terminal and require_idle=false")
             return self
-        if self.key == "right":
+        if self.key in {"right", *DRAFT_KEYS}:
             if (
                 self.text
                 or self.submit
@@ -405,7 +422,7 @@ class SessionInput(SessionReference):
                 or self.expected_agent_pid is None
                 or not self.pane_id.startswith("terminal:")
             ):
-                raise ValueError("Right requires a bound native view and submit=false")
+                raise ValueError("Draft navigation requires a bound native view and submit=false")
             return self
         if self.key is not None:
             if self.text or not self.submit or not self.expected_cursor:
@@ -1380,10 +1397,13 @@ class SessionManager:
         self.authorization.principal(principal, "terminal.execute")
         dialog = args.intent == "claude_dialog"
         if (
-            args.key not in ({"enter", "up", "down"} if dialog else {"enter", "escape", "right"})
+            args.key
+            not in (
+                {"enter", "up", "down"} if dialog else {"enter", "escape", "right", *DRAFT_KEYS}
+            )
             or args.text
             or args.submit != (args.key in {"enter", "escape"})
-            or (args.key == "right" and not composer_only)
+            or (args.key in {"right", *DRAFT_KEYS} and not composer_only)
             or (dialog and (composer_only or not expected_screen))
         ):
             raise BridgeError("invalid_arguments", "A standalone key requires explicit bound mode")
@@ -1393,6 +1413,10 @@ class SessionManager:
                     "visible_terminal_required", "Return requires a visible native tab"
                 )
             target = self.assigned_agent(selected)
+            if args.key in DRAFT_KEYS and (
+                not target or target != composer_only or not expected_screen
+            ):
+                raise BridgeError("visible_target_changed", "Edit requires the observed agent")
             if dialog and target != "claude":
                 raise BridgeError(
                     "visible_target_changed", "Claude dialog requires the selected Claude agent"
@@ -1434,7 +1458,7 @@ class SessionManager:
         return {
             "paste_event_sent": False,
             "return_sent": args.key == "enter",
-            "navigation_key_sent": args.key in {"escape", "right", "up", "down"},
+            "navigation_key_sent": args.key in {"escape", "right", "up", "down", *DRAFT_KEYS},
             "agent_confirmed": False,
         }
 
@@ -1661,12 +1685,21 @@ class SessionManager:
         }
 
     async def close_tab(
-        self, principal, pane_id, expected_pid, *, before_transport=None, confirm_tab_close=False
+        self,
+        principal,
+        pane_id,
+        expected_pid,
+        *,
+        before_transport=None,
+        confirm_tab_close=False,
+        confirm_last_window=False,
     ):
         async with self.lock:
             self.authorization.principal(principal, "session.input")
             selected = await self.selected(principal, pane_id, expected_pid)
-            if confirm_tab_close and not pane_id.startswith("terminal:"):
+            if type(confirm_last_window) is not bool:
+                raise BridgeError("invalid_arguments", "Explicit last-window confirmation required")
+            if (confirm_tab_close or confirm_last_window) and not pane_id.startswith("terminal:"):
                 raise BridgeError("invalid_arguments", "Tab close requires Terminal.app")
             if pane_id.startswith("linux:"):
                 if before_transport is not None:
@@ -1679,6 +1712,14 @@ class SessionManager:
                 or type(selected.get("tab_count")) is not int
                 or selected["tab_count"] < 1
                 or (selected["tab_count"] > 1) != confirm_tab_close
+                or (
+                    confirm_last_window
+                    and (
+                        selected["tab_count"] != 1
+                        or type(selected.get("ui_window_count")) is not int
+                        or selected["ui_window_count"] != 1
+                    )
+                )
                 or selected.get("identity_ambiguous") is not False
                 or selected.get("duplicate_view") is True
                 # The foreground tab can be unknown even when the requested
@@ -1686,20 +1727,27 @@ class SessionManager:
                 # closure acquires and re-proves that exact focus below.
                 or (
                     selected.get("selection_ambiguous") is not False
-                    and not (confirm_tab_close and selected.get("selection_ambiguous") is True)
+                    and not (
+                        (confirm_tab_close or confirm_last_window)
+                        and selected.get("selection_ambiguous") is True
+                    )
                 )
             ):
                 raise BridgeError(
                     "terminal_window_unsupported",
                     "Close requires an unambiguous surface matching the requested close mode",
                 )
-            if selected.get("tab_count", 1) < 2 and selected.get("ui_window_count", 1) < 2:
+            if (
+                not confirm_last_window
+                and selected.get("tab_count", 1) < 2
+                and selected.get("ui_window_count", 1) < 2
+            ):
                 raise BridgeError(
                     "terminal_window_required", "Refusing to close the only visible terminal"
                 )
             if not pane_id.startswith("terminal:"):
                 raise BridgeError("visible_terminal_required", "Close requires a Terminal.app tab")
-            if confirm_tab_close:
+            if confirm_tab_close or confirm_last_window:
                 if (
                     selected.get("busy") is not False
                     or selected.get("miniaturized") is not False
@@ -1726,8 +1774,10 @@ class SessionManager:
                     error.code, str(error), provider_error=provider_error
                 )
             else:
-                if confirm_tab_close:
-                    result = await self.terminal_app.close_idle_tab(selected, proof)
+                if confirm_tab_close or confirm_last_window:
+                    result = await self.terminal_app.close_idle_tab(
+                        selected, {**proof, "confirm_last_window": confirm_last_window}
+                    )
                 else:
                     result = await self.terminal_app.close_tab(pane_id)
         if result.get("success") is False:
@@ -2235,7 +2285,7 @@ class SessionManager:
                                 ),
                             )
                             command_submitted = bool(argv)
-                            launch_deadline = time.monotonic() + 15
+                            launch_deadline = time.monotonic() + _CLI_PROCESS_TIMEOUT
                         opened_session = {
                             **selected,
                             "opened": True,
@@ -2295,7 +2345,7 @@ class SessionManager:
                                 binding_state = bound.get("state", "unknown")
                             readiness_state = "unknown"
                             if self.readiness and binding_state in {"bound", "unchanged"}:
-                                ready_deadline = time.monotonic() + 30
+                                ready_deadline = time.monotonic() + _CLI_PROMPT_TIMEOUT
                                 while time.monotonic() < ready_deadline:
                                     try:
                                         observed = await asyncio.wait_for(

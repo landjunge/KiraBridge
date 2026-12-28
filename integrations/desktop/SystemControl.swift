@@ -35,11 +35,24 @@ enum SystemControl {
     static func integer(_ args: [String: Any], _ key: String, _ fallback: Int) -> Int {
         (args[key] as? NSNumber)?.intValue ?? fallback
     }
+    // Finder and Dock are started by the system, not by LaunchServices: they have no
+    // launchDate. The kernel knows the start of every process and keeps it for its lifetime,
+    // so it identifies them just as well against a reused PID.
+    static func startTime(_ app: NSRunningApplication) -> TimeInterval? {
+        if let date = app.launchDate { return date.timeIntervalSince1970 }
+        var query: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, app.processIdentifier]
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&query, u_int(query.count), &info, &size, nil, 0) == 0, size > 0,
+              info.kp_proc.p_pid == app.processIdentifier else { return nil }
+        let started = info.kp_proc.p_starttime
+        return TimeInterval(started.tv_sec) + TimeInterval(started.tv_usec) / 1_000_000
+    }
     static func appIdentity(_ app: NSRunningApplication) throws -> [String: Any] {
-        guard !app.isTerminated, let started = app.launchDate else {
+        guard !app.isTerminated, let started = startTime(app) else {
             throw failure("macos_target_changed", "Application start identity is unavailable")
         }
-        return ["pid": Int(app.processIdentifier), "started_at": started.timeIntervalSince1970,
+        return ["pid": Int(app.processIdentifier), "started_at": started,
                 "bundle_id": app.bundleIdentifier ?? "", "name": app.localizedName ?? "",
                 "app_path": app.bundleURL?.path ?? "", "executable": app.executableURL?.path ?? "",
                 "active": app.isActive, "hidden": app.isHidden,
@@ -50,8 +63,8 @@ enum SystemControl {
               number.doubleValue == Double(number.int64Value),
               let started = args["expected_started_at"] as? NSNumber,
               let app = NSRunningApplication(processIdentifier: pid_t(number.intValue)),
-              !app.isTerminated, let actualStart = app.launchDate,
-              actualStart.timeIntervalSince1970 == started.doubleValue else {
+              !app.isTerminated, let actualStart = startTime(app),
+              actualStart == started.doubleValue else {
             throw failure("macos_target_changed", "Application PID/start identity no longer matches")
         }
         guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
@@ -92,6 +105,71 @@ enum SystemControl {
                 URL(fileURLWithPath: executable).lastPathComponent.lowercased()]
             .contains { $0.range(of: pattern, options: .regularExpression) != nil }
     }
+    // TollGate launches its server with an external Python interpreter. Only
+    // inspect a single direct, same-user, non-terminal child of the installed
+    // host. Never expose the command line in process inventories or errors.
+    static let tollGateBundle = "/Applications/TollGate.app"
+    static func tollGateBackend(_ child: SystemServices.Record, parent: pid_t,
+                                interpreter: String, launch: (pid_t) -> Data?) -> Bool {
+        guard parent > 1, child.pid > 1, child.parent == parent, child.pid != parent,
+              child.uid == getuid(), child.realUID == getuid(), child.savedUID == getuid(),
+              !child.tty, child.terminalDevice == -1,
+              child.name.lowercased().range(of: "^python([0-9]+(\\.[0-9]+)*)?$", options: .regularExpression) != nil,
+              let path = child.path.flatMap(canonicalExecutablePath),
+              let runtime = canonicalExecutablePath(interpreter) else { return false }
+        // A macOS framework launcher execs its sibling Python.app.
+        let bin = URL(fileURLWithPath: runtime).deletingLastPathComponent()
+        let framework = bin.deletingLastPathComponent()
+        let frameworkPython = framework.appendingPathComponent("Resources/Python.app/Contents/MacOS/Python").path
+        guard path == runtime || (bin.lastPathComponent == "bin" &&
+            framework.path.contains("/Python.framework/Versions/") && path == frameworkPython) else { return false }
+        let expected = path + " -I -B " + tollGateBundle + "/Contents/Resources/backend/backend_host.py --serve-inherited\n"
+        return launch(child.pid) == Data(expected.utf8)
+    }
+
+    private static func backendLaunch(_ pid: pid_t) -> Data? {
+        let task = Process(), output = Pipe(), done = DispatchSemaphore(value: 0)
+        task.executableURL = URL(fileURLWithPath: "/bin/ps")
+        task.arguments = ["-ww", "-p", String(pid), "-o", "command="]
+        task.environment = ["LC_ALL": "C"]
+        task.standardInput = FileHandle.nullDevice
+        task.standardOutput = output
+        task.standardError = FileHandle.nullDevice
+        task.terminationHandler = { _ in done.signal() }
+        defer { try? output.fileHandleForReading.close() }
+        do {
+            try task.run()
+            guard done.wait(timeout: .now() + 1) == .success, task.terminationStatus == 0 else { return nil }
+            return try output.fileHandleForReading.read(upToCount: 4096)
+        } catch { return nil }
+    }
+
+    private static func verifiedTollGateBackend(_ child: SystemServices.Record, targetPID: pid_t,
+                                                bundle: String, executable: String) -> Bool {
+        var guest: SecCode?
+        var requirement: SecRequirement?
+        let attributes = [kSecGuestAttributePid as String: NSNumber(value: targetPID)] as CFDictionary
+        guard bundle == tollGateBundle, executable == bundle + "/Contents/MacOS/TollGateHost",
+              canonicalExecutablePath(executable) == executable,
+              let app = NSRunningApplication(processIdentifier: targetPID),
+              app.bundleIdentifier == "de.netzwerkpunkt.tollgate",
+              app.executableURL?.path == executable,
+              SecRequirementCreateWithString("identifier \"de.netzwerkpunkt.tollgate\"" as CFString,
+                  [], &requirement) == errSecSuccess, let requirement,
+              SecCodeCopyGuestWithAttributes(nil, attributes, [], &guest) == errSecSuccess, let guest,
+              SecCodeCheckValidity(guest, [], requirement) == errSecSuccess,
+              let home = getpwuid(getuid()).map({ String(cString: $0.pointee.pw_dir) }),
+              let runtime = try? String(contentsOfFile: bundle + "/Contents/Resources/runtime-python.txt",
+                                        encoding: .utf8).trimmingCharacters(in: .newlines),
+              runtime == "~/tollgate/.venv/bin/python" || runtime.hasPrefix("/") else { return false }
+        let interpreter = runtime.hasPrefix("/") ? runtime : home + String(runtime.dropFirst())
+        guard FileManager.default.isExecutableFile(atPath: interpreter),
+              tollGateBackend(child, parent: targetPID, interpreter: interpreter, launch: backendLaunch),
+              let current = try? SystemServices.read(child.pid, applications: [child.pid]),
+              current == child, !app.isTerminated else { return false }
+        return true
+    }
+
     /// A descendant that still requires the guarded terminal route. The broad
     /// agent classification remains intact; only the exact target's own helpers
     /// are exempted, and only with a complete no-TTY identity.
@@ -146,6 +224,16 @@ enum SystemControl {
             requiresGuardedRoute($0, targetPID: targetPID, targetBundlePath: targetBundlePath,
                 targetExecutablePath: targetExecutablePath)
         }) {
+            if blocking.count == 1, descendants.count == 2,
+               verifiedTollGateBackend(blocking[0], targetPID: targetPID,
+                   bundle: targetBundlePath, executable: targetExecutablePath) {
+                let fresh = try SystemServices.guardedSnapshot(targetPID: targetPID,
+                    workerPID: getpid(), corePID: getppid())
+                let branch = fresh.records.filter { descendants.contains($0.parent) }
+                if fresh.unavailable.isEmpty, branch.map({ $0.kernel }) == [blocking[0].kernel],
+                   fresh.records.first(where: { $0.pid == targetPID }) ==
+                    observation.records.first(where: { $0.pid == targetPID }) { return }
+            }
             throw failure("macos_agent_route_required", "Application hosts an active terminal/agent process; its guarded session route is required")
         }
     }
@@ -270,17 +358,17 @@ enum SystemControl {
         }
         elements = elements.filter { $0.value.expires > Date() }
         if let found = elements.first(where: {
-            $0.value.pid == app.processIdentifier && $0.value.started == app.launchDate?.timeIntervalSince1970 && $0.value.principal == SystemBridgeRuntime.principal && CFEqual($0.value.element, element)
+            $0.value.pid == app.processIdentifier && $0.value.started == startTime(app) && $0.value.principal == SystemBridgeRuntime.principal && CFEqual($0.value.element, element)
         }) {
             elements[found.key]?.expires = Date().addingTimeInterval(300)
             return found.key
         }
-        guard elements.count < 4096, let date = app.launchDate else {
+        guard elements.count < 4096, let date = startTime(app) else {
             throw failure("macos_resource_limit", "Accessibility reference budget exhausted")
         }
         let token = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         elements[token] = ElementRecord(element: element, pid: app.processIdentifier,
-            started: date.timeIntervalSince1970, principal: SystemBridgeRuntime.principal,
+            started: date, principal: SystemBridgeRuntime.principal,
             expires: Date().addingTimeInterval(300))
         return token
     }
@@ -290,7 +378,7 @@ enum SystemControl {
               args["worker_generation"] as? String == String(describing: SystemBridgeRuntime.generation),
               let record = elements[token], record.expires > Date(),
               record.principal == SystemBridgeRuntime.principal,
-              record.pid == app.processIdentifier, record.started == app.launchDate?.timeIntervalSince1970 else {
+              record.pid == app.processIdentifier, record.started == startTime(app) else {
             throw failure("macos_element_expired", "Element reference is expired, foreign or belongs to another native worker")
         }
         var actual: pid_t = 0
@@ -1104,7 +1192,7 @@ enum SystemControl {
                     "removable": value.volumeIsRemovable ?? false, "local": value.volumeIsLocal ?? false]
             }, "effect": "none"]
         case "apps.list":
-            let all = try NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && $0.launchDate != nil }
+            let all = try NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && startTime($0) != nil }
                 .sorted { $0.processIdentifier < $1.processIdentifier }.map { try appIdentity($0) }
             return try applicationPage(all, args: args)
         case "apps.inspect":

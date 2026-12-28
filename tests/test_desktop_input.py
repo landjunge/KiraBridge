@@ -77,3 +77,14 @@ async def test_inner_timeout_is_preserved_and_cancellation_releases_own_lock():
     with pytest.raises(asyncio.CancelledError):
         await task
     assert not input.lock.locked()
+
+
+async def test_lock_wait_preserves_full_effect_budget():
+    lock = asyncio.Lock()
+    desktop = DesktopInput(lock, timeout=0.3)
+    await lock.acquire()
+    asyncio.get_running_loop().call_later(0.18, lock.release)
+    async with desktop.transaction() as turn:
+        turn.mark_attempted()
+        await asyncio.sleep(0.18)
+    assert not lock.locked()

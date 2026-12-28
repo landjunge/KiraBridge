@@ -6,6 +6,7 @@ struct WorkspaceModelFixture {
         let store = KirOSWorkspaceStore(url: URL(fileURLWithPath: CommandLine.arguments[2]))
         switch CommandLine.arguments[1] {
         case "roundtrip": try roundtrip(store)
+        case "server-jobs": try serverJobs(store)
         case "reject-invalid": try rejectInvalid(store)
         case "preserve-file": try preserveFile(store)
         case "stale-writers": try staleWriters(store)
@@ -16,6 +17,35 @@ struct WorkspaceModelFixture {
             precondition(members.map { $0.accessReference?.accessID } == ["a", "a", "b", "b", "a"])
         default: fatalError("Unknown test")
         }
+    }
+
+    static func serverJobs(_ store: KirOSWorkspaceStore) throws {
+        let local = KirOSMember(cli: .codex, model: "local-model")
+        precondition(local.executionHost == nil && local.host == .mac)
+        var server = KirOSMember(cli: .claude, model: "remote-model")
+        server.executionHost = .server
+        let team = KirOSTeam(name: "Split", members: [local, server])
+        try store.save(KirOSWorkspace(teams: [team]), expected: KirOSWorkspace())
+        let restored = try store.load().teams[0].members
+        precondition(restored == [local, server])
+        precondition(KirOSJobRequest(member: local)?.arguments == ["latest", "mac", local.id.uuidString.lowercased()])
+        let target = server.id.uuidString.lowercased()
+        precondition(KirOSJobRequest(member: server)?.arguments == ["latest", "server", target])
+        precondition(KirOSJobRequest(member: server, prompt: "   ") == nil)
+        precondition(KirOSJobRequest(member: server, prompt: String(repeating: "ä", count: 8001)) == nil)
+        let text = String(repeating: "ä", count: 8000)
+        let request = KirOSJobRequest(member: server, prompt: text)!
+        let id = request.taskID!
+        precondition(id.hasPrefix("family-") && UUID(uuidString: String(id.dropFirst(7))) != nil)
+        precondition(request.arguments == ["submit", "server", target, "claude", "remote-model", id])
+        precondition(request.input == Data(text.utf8))
+        for state in ["running", "queued", "unknown", "idle", "completed", "failed", "cancelled"] {
+            let frame = KirOSJobReceipt(state: state, task_id: id, result: nil, error: nil)
+            precondition(!frame.permitsNewJob(waitingFor: "another"))
+            precondition(frame.permitsNewJob(waitingFor: id) == ["completed", "failed", "cancelled"].contains(state))
+        }
+        let noJob = KirOSJobReceipt(state: "idle", task_id: nil, result: nil, error: nil)
+        precondition(noJob.permitsNewJob(waitingFor: nil) && !noJob.permitsNewJob(waitingFor: id))
     }
 
     static func roundtrip(_ store: KirOSWorkspaceStore) throws {

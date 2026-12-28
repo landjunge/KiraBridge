@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 
-from .flags import FLAGS, REQUIRED
+from .flags import APP_COMMANDS, FLAGS, REQUIRED
 
 FORMAT = "kb-appcard/1"
 PLATFORMS = ("macos", "windows", "linux")
@@ -24,6 +24,31 @@ ROUTES = {
 # Library adapter operations a card may name: (effect, required, optional parameters).
 # Anything else is rejected; asking for a permission is never a card action.
 ADAPTER_OPS = {
+    # Notes by name; App Atlas reads every change back. Appending rewrites the whole note.
+    "macos.notes": {
+        "folders": ("read", (), ()),
+        "list": ("read", (), ()),
+        "find": ("read", ("query",), ()),
+        "read": ("read", ("note",), ()),
+        "create": ("write", ("text",), ()),
+        "create_in": ("write", ("folder", "text"), ()),
+        "append": ("destructive", ("note", "text"), ("formatting",)),
+        "edit": ("destructive", ("note", "old", "new"), ("formatting",)),
+        "replace": ("destructive", ("note", "text"), ()),
+        "rename": ("destructive", ("note", "title"), ("formatting",)),
+        "move": ("write", ("note", "folder"), ()),
+        "delete": ("destructive", ("note",), ()),
+    },
+    # Safari tabs; App Atlas reads every change back.
+    "macos.safari": {
+        "tabs": ("read", (), ()),
+        "find": ("read", ("query",), ()),
+        "read": ("read", ("tab",), ()),
+        "open": ("write", ("url",), ()),
+        "navigate": ("write", ("tab", "url"), ()),
+        "select": ("write", ("tab",), ()),
+        "close": ("destructive", ("tab",), ()),
+    },
     "macos.photos": {
         "status": ("read", (), ()),
         "album_assets": ("read", ("album",), ("limit",)),
@@ -50,6 +75,72 @@ ADAPTER_OPS = {
             "missing_files",
             "track_list",
         )
+    },
+    # The open Logic project through Accessibility; App Atlas reads back every write.
+    "macos.logic.live": {
+        "tracks": ("read", ("project",), ()),
+        "mixer": ("read", ("project",), ()),
+        "transport": ("read", ("project",), ()),
+        "parameters": ("read", ("window", "plugin"), ()),
+        "set_parameter": ("write", ("window", "plugin", "parameter", "raw"), ()),
+        "set_strip": ("write", ("project", "strip", "name", "control", "value"), ()),
+        "set_bypass": ("write", ("project", "strip", "name", "slot", "plugin", "bypassed"), ()),
+        "insert_effect": ("write", ("project", "strip", "name", "path"), ()),
+        "remove_effect": ("destructive", ("project", "strip", "name", "slot", "plugin"), ()),
+        "regions": ("read", ("project",), ()),
+        "split_region": ("write", ("project", "track", "name", "region", "start", "bar"), ()),
+        "move_region": ("write", ("project", "track", "name", "region", "start", "bar"), ()),
+        "delete_region": ("destructive", ("project", "track", "name", "region", "start"), ()),
+        "markers": ("read", ("project",), ()),
+        "create_marker": ("write", ("project", "bar"), ()),
+        "delete_marker": ("destructive", ("project", "bar"), ()),
+        "set_playhead": ("write", ("project", "bar", "beat"), ()),
+        "set_cycle": ("write", ("project", "on"), ()),
+        "set_playback": ("write", ("project", "playing"), ()),
+        "dialogs": ("read", (), ()),
+        "answer_dialog": ("destructive", ("title", "button"), ()),
+        "export_midi": ("write", ("project", "file_name"), ()),
+        "export_track": ("write", ("project", "track", "name"), ()),
+        "bounce_project": ("write", ("project", "file_name", "end_bar"), ()),
+        "bounce_track": ("write", ("project", "track", "name", "new_name"), ()),
+        "insert_effect_at": ("write", ("project", "strip", "name", "path", "position"), ()),
+        "replace_effect": (
+            "destructive",
+            ("project", "strip", "name", "slot", "plugin", "path"),
+            (),
+        ),
+        "move_effect": ("destructive", ("project", "strip", "name", "slot", "plugin", "to"), ()),
+        "open_effect_window": ("write", ("project", "strip", "name", "slot", "plugin"), ()),
+        "presets": ("read", ("window", "plugin"), ()),
+        "load_preset": ("write", ("window", "plugin", "preset"), ()),
+        "add_send": ("write", ("project", "strip", "name", "bus"), ()),
+        "remove_send": ("destructive", ("project", "strip", "name", "slot", "bus"), ()),
+        "set_send_level": ("write", ("project", "strip", "name", "slot", "bus", "level_db"), ()),
+        "set_send_bypass": ("write", ("project", "strip", "name", "slot", "bus", "bypassed"), ()),
+        "set_send_mode": ("write", ("project", "strip", "name", "slot", "bus", "mode"), ()),
+        "set_output": ("write", ("project", "strip", "name", "output"), ()),
+        "set_input": ("write", ("project", "strip", "name", "source"), ()),
+        "open_window": ("write", ("project", "strip", "name"), ()),
+        "save_project": ("write", ("project",), ()),
+        "save_project_as": ("write", ("project", "new_name"), ()),
+        "close_project": ("write", ("project",), ()),
+        "open_project": ("write", ("path",), ()),
+        "add_track": ("write", ("project",), ()),
+        "rename_track": ("write", ("project", "track", "name", "new_name"), ()),
+        "delete_track": ("destructive", ("project", "track", "name"), ()),
+        "automation_points": ("read", ("project", "track", "name"), ()),
+        "create_automation": ("write", ("project", "track", "name"), ()),
+        "set_automation_value": (
+            "write",
+            ("project", "track", "name", "parameter", "position", "value"),
+            (),
+        ),
+        "move_automation_point": (
+            "write",
+            ("project", "track", "name", "parameter", "position", "to"),
+            (),
+        ),
+        "clear_automation": ("destructive", ("project", "track", "name"), ()),
     },
 }
 # Optional fields per kind. Apple events are limited to these verbs; no script text anywhere.
@@ -295,6 +386,26 @@ def validate_action(action, layers, second=False):
                     f"{where}: literal path in argument {arg!r}",
                 )
             tool = route["tool"]
+            if tool in APP_COMMANDS:
+                args = route["args"]
+                need(
+                    any(args == pattern.split() for pattern in APP_COMMANDS[tool]),
+                    f"{where}: unreviewed app command for {tool}",
+                )
+                need(
+                    second
+                    and action["effect"] == "write"
+                    and action.get("on_existing") == "fail"
+                    and action["params"].get("target", {}).get("type") == "output_file"
+                    and route.get("stdout") == (None if "{target}" in args else "{target}"),
+                    f"{where}: app command requires a fresh output file",
+                )
+                for name in ("source", "first", "second"):
+                    if "{" + name + "}" in args:
+                        need(
+                            action["params"][name]["type"] == "input_file",
+                            f"{where}: expected file input",
+                        )
             if tool in FLAGS:
                 for arg in route["args"]:
                     need(

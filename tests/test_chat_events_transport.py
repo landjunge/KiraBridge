@@ -7,11 +7,14 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from kirabridge.task_manager.direct import NativeAdmission
+from kirabridge.task_observation import MAX_WAIT_SECONDS
 
 
+@pytest.mark.parametrize("endpoint", ["task_submit", "task_request"])
 @pytest.mark.parametrize("failure", [httpx.ReadTimeout, httpx.RemoteProtocolError])
-async def test_backend_allows_native_admission_and_never_retries(monkeypatch, failure):
+async def test_backend_allows_submission_observation_and_never_retries(
+    monkeypatch, failure, endpoint
+):
     path = Path(__file__).parents[1] / "integrations/chat-events/serve.py"
     spec = importlib.util.spec_from_file_location("chat_transport_test", path)
     adapter = importlib.util.module_from_spec(spec)
@@ -34,8 +37,10 @@ async def test_backend_allows_native_admission_and_never_retries(monkeypatch, fa
     backend = adapter.Backend(config, "chatgpt")
     async with backend.client:
         with pytest.raises(failure, match="response lost"):
-            await backend.call("task_submit", {})
+            await backend.call(endpoint, {})
     assert len(attempts) == 1
     timeout = attempts[0].extensions["timeout"]
-    assert NativeAdmission.timeout < timeout["read"] <= 90
+    # Both task endpoints bound observe_submitted_task by MAX_WAIT_SECONDS.
+    # A shielded native attempt can outlive that HTTP response.
+    assert MAX_WAIT_SECONDS < timeout["read"] <= 90
     assert timeout["connect"] <= 5 and timeout["pool"] <= 5

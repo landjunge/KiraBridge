@@ -31,7 +31,7 @@ final class FamilyCollectionBar: LayoutView {
     private let preferences: UserDefaults?
     private let onSelect: (FamilyCollection) -> Void
     private let onOpenOriginal: () -> Void
-    private let segments = NSSegmentedControl()
+    private let segments = FamilyActionSegments()
     private let choose = NSPopUpButton(frame: .zero, pullsDown: true)
     private let original = NSButton()
     private let rule = SurfaceView(frame: .zero)
@@ -53,7 +53,7 @@ final class FamilyCollectionBar: LayoutView {
         let previous = (saved?["active"] as? String).flatMap(FamilyCollection.init(rawValue:))
         selected = previous.flatMap { available.contains($0) ? $0 : nil } ?? available[0]
         super.init(frame: .zero)
-        color = Palette.background
+        color = Palette.surface
         rule.color = Palette.border
         segments.controlSize = .small
         segments.segmentStyle = .rounded

@@ -114,3 +114,21 @@ def test_invalid_input_reports_only_the_invalid_field():
     assert error.value.code == "invalid_arguments"
     assert "expected_cursor" in str(error.value)
     assert "private" not in str(error.value)
+
+
+@pytest.mark.parametrize("key", ["left", "backspace", "delete"])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {},
+        {"submit": True},
+        {"text": "x"},
+        {"expected_cursor": ""},
+        {"expected_agent_pid": None},
+        {"pane_id": "%1"},
+    ],
+)
+def test_draft_key_contract(key, change):
+    fields = dict(key=key, expected_cursor=CURSOR, expected_agent_pid=43, submit=False)
+    fields.update(change)
+    test_catalog_expresses_mode_constraints(fields, not change)

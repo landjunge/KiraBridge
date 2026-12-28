@@ -260,10 +260,36 @@ func appOwnedHelperFixture() throws {
 }
 
 @MainActor
+func tollGateFixture() throws {
+    let runtime = "/opt/test/Python.framework/Versions/3.11/bin/python3.11"
+    let path = "/opt/test/Python.framework/Versions/3.11/Resources/Python.app/Contents/MacOS/Python"
+    let args = " -I -B /Applications/TollGate.app/Contents/Resources/backend/backend_host.py --serve-inherited\n"
+    func match(_ command: String?, _ executable: String? = nil, parent: pid_t = 20,
+               tty: Bool = false, name: String = "Python", uid: uid_t = getuid()) -> Bool {
+        var child = row(30, parent: parent, uid: uid, name: name, path: executable ?? path, tty: tty)
+        child.terminalDevice = tty ? 5 : -1
+        return SystemControl.tollGateBackend(child, parent: 20, interpreter: runtime) { pid in
+            guard pid == 30, let command else { return nil }
+            return Data(command.utf8)
+        }
+    }
+    try check(match(path + args), "framework backend rejected")
+    try check(match(runtime + args, runtime), "direct backend rejected")
+    try check(!match(nil) && !match(path + args, tty: true), "unconfirmed or TTY child")
+    try check(!match(path + args, parent: 21), "unrelated parent")
+    try check(!match(path + args, name: "codex"), "agent child")
+    try check(!match(path + args, uid: getuid() + 1), "different user")
+    try check(!match("/tmp/python" + args, "/tmp/python"), "foreign interpreter")
+    try check(!match(path + " -I -B /tmp/backend_host.py --serve-inherited\n"), "foreign script")
+    try check(!match(path + args + "extra") && !match(path + " -m agent\n"), "other Python invocation")
+}
+
+@MainActor
 func runFixture() throws {
     try acquisitionFixture()
     try guardedAcquisitionFixture()
     try appOwnedHelperFixture()
+    try tollGateFixture()
     let worker = row(10, parent: 11, name: "KiraBridge", path: "/private/KiraBridge")
     let core = row(11, parent: 12, name: "Python", path: "/opt/python3")
     let ancestor = row(12, name: "Supervisor", path: "/private/Supervisor")

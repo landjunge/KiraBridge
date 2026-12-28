@@ -19,6 +19,7 @@ class TerminalQueries:
         self.security, self.sessions, self.store = security, sessions, store
         self.slots = slots
         self.active = 0
+        self._released = asyncio.Event()
         self._worker_reads = TerminalInventory()
         self._native_reads = {}
         self._worker_task = None
@@ -49,21 +50,7 @@ class TerminalQueries:
             raise BridgeError(
                 "invalid_arguments", "Arguments do not match the operation schema"
             ) from None
-        decision = self.security.authorize(principal, operation)
-        if task_id is None:
-            if decision["approval_required"]:
-                raise BridgeError(
-                    "approval_required",
-                    "Terminalabfrage benötigt Erlaubnis; über task_request einreichen",
-                )
-        else:
-            task = self.store.get(task_id, principal)
-            if (
-                task["operation"] != operation
-                or task["args"] != arguments
-                or task["state"] not in {"accepted", "running"}
-            ):
-                raise BridgeError("query_context_conflict", "No matching dispatched terminal read")
+        self._authorize_read(principal, operation, arguments, task_id)
         if (
             operation == "session.catalog"
             and args.transport == "terminal_app"
@@ -80,7 +67,7 @@ class TerminalQueries:
                 self.sessions.lock.generation,
                 lambda: self._run(principal, operation, args, None),
             )
-        return await self._run(principal, operation, args, projection)
+        return await self._run(principal, operation, args, projection, arguments, task_id)
 
     async def _run_workers(self, projection):
         # Worker cards are best-effort display metadata, not input authority.
@@ -111,17 +98,25 @@ class TerminalQueries:
             if self._worker_task is task:
                 self._worker_task = None
 
-    async def _run(self, principal, operation, args, projection):
+    async def _run(self, principal, operation, args, projection, arguments=None, task_id=None):
         # Bound explicit reads as before. Worker sweeps do not consume these
         # slots, but never run alongside explicit reads: cancel and reap any
         # outstanding observational work before starting another native call.
+        deadline = asyncio.get_running_loop().time() + TERMINAL_QUERY_SECONDS
         if self.active >= self.slots:
-            raise BridgeError(
-                "terminal_read_busy", "Terminal-Leseplätze belegt; später erneut lesen"
-            )
+            try:
+                async with asyncio.timeout_at(min(deadline, asyncio.get_running_loop().time() + 1)):
+                    while self.active >= self.slots:
+                        self._released.clear()
+                        await self._released.wait()
+            except TimeoutError:
+                raise BridgeError(
+                    "terminal_read_busy", "Terminal-Leseplätze belegt; später erneut lesen"
+                ) from None
+            self._authorize_read(principal, operation, arguments, task_id)
         self.active += 1
         try:
-            async with asyncio.timeout(TERMINAL_QUERY_SECONDS) as budget:
+            async with asyncio.timeout_at(deadline) as budget:
                 if (task := self._worker_task) is not None and not task.done():
                     if not task.cancelling():
                         task.cancel()
@@ -133,6 +128,7 @@ class TerminalQueries:
             ) from None
         finally:
             self.active -= 1
+            self._released.set()
 
     async def _query(self, principal, operation, args, projection):
         async with asyncio.timeout(TERMINAL_QUERY_SECONDS) as budget:
@@ -151,3 +147,20 @@ class TerminalQueries:
             max_bytes=args.max_bytes,
             since=args.since,
         )
+
+    def _authorize_read(self, principal, operation, arguments, task_id):
+        decision = self.security.authorize(principal, operation)
+        if task_id is None:
+            if decision["approval_required"]:
+                raise BridgeError(
+                    "approval_required",
+                    "Terminalabfrage benötigt Erlaubnis; über task_request einreichen",
+                )
+        else:
+            task = self.store.get(task_id, principal)
+            if (
+                task["operation"] != operation
+                or task["args"] != arguments
+                or task["state"] not in {"accepted", "running"}
+            ):
+                raise BridgeError("query_context_conflict", "No matching dispatched terminal read")

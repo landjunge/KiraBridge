@@ -347,3 +347,20 @@ def test_invalid_additional_rate_cannot_disappear():
     payload["matches"][0]["prices"].append({"component": "input", "amount": 1})
     with pytest.raises(ValueError, match="Invalid catalogue price"):
         _project_catalog(payload, ["particle-ai/particle-1:free"])
+
+
+async def test_package_mismatch_has_a_specific_diagnostic():
+    from types import SimpleNamespace
+
+    from kirabridge.agent_manager.tollgate_catalog import TollGateModelCatalogReader
+    from kirabridge.agent_manager.tollgate_gate import TollGatePackageMismatch
+
+    def rejected(settings):
+        raise TollGatePackageMismatch("private detail")
+
+    reader = TollGateModelCatalogReader(
+        SimpleNamespace(source_commit="a", source_package_sha256="b"), loader=rejected
+    )
+    result = await reader.read_provider("codex", ["model"])
+    assert result["status"] == "unavailable" and result["reason"] == "tollgate_package_mismatch"
+    assert "private detail" not in str(result)

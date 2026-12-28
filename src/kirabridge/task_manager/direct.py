@@ -9,8 +9,9 @@ _SELECTION = ("visible-shell-selection",)
 
 
 class NativeAdmission:
-    # Terminal selection and verification alone can take over 40s on a busy Mac.
-    timeout = 60.0
+    # Outer safety limit for a single attempt. Selection, focus, launch and
+    # prompt verification have separate bounded waits and can exceed 60s together.
+    timeout = 240.0
     managed_spawn_timeout = 30.0
 
     def __init__(self, manager):
@@ -336,6 +337,8 @@ class NativeAdmission:
                 timeout = min(timeout, self.managed_spawn_timeout)
             await asyncio.wait_for(event.wait(), timeout)
         except TimeoutError:
+            if event.is_set() or execution.done():
+                return
             self.expired.add(task_id)
             self.status[task_id] = "confirmation_unknown"
             execution.cancel()

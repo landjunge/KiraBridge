@@ -4,6 +4,19 @@ This document records the current source contract for the macOS app and the stan
 
 ## Layout and ownership
 
+KiraBridge and KirOS build the same AppKit header from the desktop sources.
+`FamilyProductStatus` supplies the installation and release state for the six icons,
+the host version and the name buttons. `FamilyProductNavigation` owns the six
+navigation targets. Its selection follows the visible workspace independently of
+the host's version. `FamilyHeaderNotice` displays and announces short messages
+without changing the width of the icon row.
+
+`FamilyServiceControls` presents the status and optional restart action inside
+`FamilyHeaderIdentity`. KiraBridge supplies its service state and confirmation
+handler. KirOS omits both controls. `FamilyWindowToolbar` uses the window's
+own actions for the magnet, settings, sidebar and inspector. Only KiraBridge
+provides a permissions button. Window placement remains with `FamilyWindowMagnet`.
+
 The native header reads authenticated `GET /api/control/status?view=header` on refresh.
 It checks the dispatcher independently of the process inventory and counts all pending
 approvals. Failed checks remain visible until a later observation succeeds. The browser
@@ -12,8 +25,8 @@ console keeps the full status response. A running dispatcher does not imply work
 | Surface | Structure and owner |
 | --- | --- |
 | Mac archive setup | Finder opens `KiraBridge.command` in Terminal. The German or English prompt defaults to cancel. Explicit consent starts the existing visible desktop installer once. |
-| Family header | The 100-point AppKit header centers six 44 × 44-point product icons and a row of six equal-width name buttons. Both rows use the same product actions. The name buttons use a gray surface, 12-point text, and a 25-point height. A thin product-colored border marks the active workspace. A 28-point wordmark is vertically centered, with a square service indicator and icon-only restart immediately after it. |
-| Title bar and settings | The toolbar centers the Magnet button alone. The shared KiraBridge and KirOS header places the full bundle release directly below the wordmark in 11-point type. The standalone console uses the running service version in the same position. Build identifiers remain available in About. Both sidebar toggles sit together on the right beside settings and the optional permissions control. The gear opens a native popover over the active view. Language and appearance apply to the native window and authenticated embedded console without switching products or closing sessions. **Open KiraBridge data folder** uses the local directory resolver and opens the returned existing folder in Finder. **Reset sidebars** restores sidebar visibility for the current KiraBridge or KirOS workspace. The action is absent in product views. The standalone browser console retains its own settings. |
+| Family header | The 100-point AppKit header centers six 44 × 44-point product icons and a row of six equal-width name buttons. Both hosts center a 36 × 36-point square in every slot. Each product uses the same 32 × 32-point interior and solid 2-point frame. The source rectangles in ProductHeaderView account for the original lettering margins. The TollGate G uses the same brand orange (#e77745) as its installed frame. Status colors affect only the frame. The installation and sync layers use the same frame geometry. A gray border indicates a missing app. Installed apps in /Applications retain their brand border. An orange border signals a newer compatible GitHub release and gently pulses every 3.2 seconds unless Reduce Motion is on. A successful ThreadDesk server sync or TollGate catalog sync briefly overlays the product border in green for 1.2 seconds. With Reduce Motion it stays solid for that interval. Each host checks fresh local completion markers every three seconds while visible. Check release metadata on opening the header and hourly. Double-click an icon with an orange border to confirm the update. Single clicks do nothing. Double-click checks published GitHub releases (including release candidates) and offers a compatible newer desktop app. Only explicit confirmation downloads and installs the package. Verify the GitHub SHA-256 digest, bundle identifier, version, architecture and code signature before replacement. Keep the previous app for recovery and never start or quit a product. Only the name buttons navigate. The name buttons use a gray surface, 12-point text, and a 25-point height. A thin product-colored border marks the active workspace. The separate AppKit component `FamilyHeaderIdentity` groups the 28-point wordmark, version, status indicator and optional restart button. Only the pink “Bridge” in the KiraBridge wordmark has a white 0.7-point outline. The host supplies the styled name, version, localized status and restart action. Confirmation and service control stay in the host. |
+| Title bar and settings | The toolbar centers the Magnet button alone. The shared KiraBridge and KirOS header places the full bundle release directly below the wordmark in 11-point type. The independent `FamilyVersionLabel` keeps the running version visible. It turns orange only for an available host update, using the same release check as the host icon. The standalone console uses the running service version in the same position. Build identifiers remain available in About. Both sidebar toggles sit together on the right beside settings and the optional permissions control. The gear opens a native popover over the active view. Language and appearance apply to the native window and authenticated embedded console without switching products or closing sessions. **Open KiraBridge data folder** uses the local directory resolver and opens the returned existing folder in Finder. **Reset sidebars** restores sidebar visibility for the current KiraBridge or KirOS workspace. The action is absent in product views. The standalone browser console retains its own settings. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens App cards, Apple apps, Terminals, or Keyboard; Status has buttons for Diagnostics and the Activity log, and agent sessions open from its team card. Returning from Status or Inbox restores the previous Workspace destination. |
 | ThreadDesk in AppKit | Entry rows and link targets use a 3 × 14-point stripe derived from object kind and ID. Tinted rows indent the label 10 points, other rows 5 points. The selected document title uses its identity color, falling back to the accent when there is no selection. Titles and detail text remain visible. |
 | Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
@@ -29,13 +42,14 @@ console keeps the full status response. A running dispatcher does not imply work
 | Tool views and Status (web and native) | App cards, Apple apps, Terminals, Agent sessions, Keyboard and Permissions are views of their own with **Back to overview** at the top. Diagnostics and Activity log belong to Status (web: buttons on the Status view, no header button or Doctor tab; native: buttons on the Status page); Diagnostics has **Back to status**. Agent properties: the summary links to the terminal, settings and rights; **Configuration** shows configured model, effort, CLI sandbox, program, configured provider tools and the choices for the next launch; **Rights & capabilities** shows approval level, capabilities and folders of the accounts bound to the profile, or says that none is bound. Permanent values are displayed, not edited. |
 | Activity log | Tools opens the fixed local activity-log route in a separate window on the same console data store. The standalone console offers its own log link. |
 
-The accessible service indicator is a 5 × 5 point square on Mac and 5 × 5 CSS
+The accessible service indicator measures 14.5 × 15 points on Mac and 5 × 5 CSS
 pixels on the web. It is gray while the state is unknown, yellow during maintenance
-or paused admission, and red when the service reports an error. Solid green
-indicates readiness and pulsing green indicates work in progress, using the
+or paused admission, and red when the service reports an error. The circular Mac lamp pulses
+green every 3.2 seconds when ready. The web indicator stays solid when ready.
+During work the Mac pulse accelerates to a 1.7-second cycle, using the
 existing task, message and team-work counts. Reduced-motion mode uses a solid
-indicator. The status has a tooltip and accessible text. Restart keeps its existing
-confirmation and uses the existing restart path in each host.
+indicator. The status has a tooltip and accessible text. The native restart arrow is centered on the indicator in its 26 × 28-point button.
+Restart keeps its existing confirmation and uses the existing restart path in each host.
 
 ## ChatGPT return channel
 
@@ -85,13 +99,29 @@ hidden. The local `/showbox-panel` route serves the same player to compatible
 native Family hosts with validated app/side query values.
 
 Native app (family decision 09.12.2026, work plan `7bb627e45ec3`, overall design
-ID `d08b73529010`, #811): each Family sidebar, left and right, carries a segmented
-tab row directly under the header with its regular content (Agents, Details) and
-its Showbox. Both segments have equal width. The selected segment uses the
-KirOS brand color in the KirOS bundle and the KiraBridge brand color otherwise.
-The row is optional per side: **Settings → Showbox tabs** hides it,
-the regular content then fills the column without a gap, and the choice is stored
-per side. The selected tab is stored per side. The player is the `/showbox-panel`
+ID `d08b73529010`, #811): each sidebar has a 34-point `FamilySidebarBar` at the
+top of its column. Two equal 25-point buttons switch the panel independently.
+KiraBridge uses Agents on the left and Details on the right. KirOS uses Teams
+and Team details. The second button reads Showbox on both sides, with the
+side identified in the tooltip and accessibility label. The active button
+uses the current workspace accent only for a 1-point outline at 50% opacity.
+The fill stays neutral. Product names, action segments and collection buttons
+use the same rule. Icon status frames retain their independent colors.
+
+**Settings → Showbox tabs** hides the row for the active workspace and side
+and restores the regular content without a gap. Each host stores row visibility
+and selection under `family.showbox.<app>.<side>.enabled` and `.selected`.
+Existing side-only settings remain read-only defaults. With no saved choice,
+the first visit still shows the introduction. Collapsing the sidebar preserves
+the selection. Changing workspace restores its choice and unloads the previous
+player before loading a new one.
+
+Wait for a nonempty sidebar layout before loading the player. If the document
+still has no visible text one second after loading, reload the panel once. A persistent
+empty page, navigation failure or terminated WebKit process offers a local
+retry in that sidebar. Compact buttons inset leading symbols by up to 8 points. The Tools menu keeps its name on the workspace overview.
+
+The player is the `/showbox-panel`
 page on the `localhost` panel origin (query `app` = `kirabridge`, or `kiros` while
 the KirOS panels are active, plus `seite`, `lang` and `theme`) in a WebKit view that
 refuses any other navigation. It exists only while its tab is selected and its
@@ -116,7 +146,7 @@ loading or unavailable. The WebKit bridge continues to bind its request and
 response to the owned console document. The broker opens the exact registered
 bundle on a cold start and focuses the same process when it is already running.
 
-The TollGate icon uses the broker by default. For the macOS pilot, set
+The TollGate name button uses the broker by default. For the macOS pilot, set
 `KIRABRIDGE_TOLLGATE_PILOT_HOME` to a canonical, private test home outside
 the account home. Place an owner-only `family-tollgate.json` alongside the
 test home's Family registry with schema `kirabridge.tollgate-embedding.pilot.v1`
@@ -136,6 +166,101 @@ or loss of its WebKit content process releases the helper and restores
 KiraBridge when the dashboard was visible. Quitting KiraBridge closes the
 helper's lifetime pipe.
 
+### Shared window layout contract
+
+The [interactive layout reference](family-window.html) models KiraBridge and
+KirOS with sample data. Open it locally from the checkout. The other four
+targets are inactive. No service, installer, session or application is invoked.
+
+The reference uses logical units (points on macOS, device-independent pixels
+on Windows). Keep native window controls on their platform. Below the toolbar,
+reserve the 100-unit Family header and a single 34-unit application action row.
+Center the action group on the full content width, independently of either
+sidebar. Each product supplies its own localized actions, selection and
+handlers. The sample labels illustrate placement only. Keep contextual
+commands with their content. A collection selector can occupy the same row.
+
+Each visible sidebar starts with its own 34-unit row of two equal buttons.
+The first restores that product's regular panel (Agents and Details for
+KiraBridge, Teams and Team details in the KirOS example). The second
+selects Showbox for that product and side. The reference keeps each choice
+for the lifetime of the page, including across product switches and panel
+collapse. Switching either side leaves the main view and opposite side intact.
+The example cards are local. Native player behavior is described above.
+
+The navigation sidebar, main view and inspector start at the same vertical
+position below the action row. Reserve 670 units for the main view and 292
+per panel plus the platform divider. Fit the left panel first, then the right.
+Temporary collapse must preserve the user's panel choices. When switching by
+name, restore the destination's selection and panel choices together, preserve
+live sessions and retain the outer frame in Magnet mode. Icons keep their
+independent installation and update behavior.
+
+The macOS AppKit host uses `FamilyActionBar` for one centered control group
+below the header. Switching groups preserves the owning controllers, their
+selection and their action targets. Placement is independent of panel width.
+The window controls and header remain available while the group changes.
+
+| Surface | Actions in the row | Controls kept with their content |
+| --- | --- | --- |
+| KiraBridge | Workspace, Status, Inbox, contextual Refresh and Tools | Diagnostics, activity log and inbox filters |
+| KirOS | Team selection, New session and available launcher or original-view actions | Terminal tabs, layout, pane actions and profile properties |
+| Embedded ThreadDesk | The existing collection bar occupies the same row | Thread and document controls |
+| Embedded TollGate | The dashboard supplies its own navigation. No extra row is reserved. | Dashboard controls |
+
+Standalone app windows still own their own user interface. The layout contract
+is independent of AppKit. A native, web or Windows implementation can use its
+own controls and localization. Keep authentication, account state, data
+access and action handlers in the owning app. Do not copy a product's actions
+into a shared dispatcher. Standalone KirOS workspace embeddings without the
+Family window (including Tauri) retain their inline tools.
+
+### Main frame
+
+In KiraBridge and KirOS, `FamilyMainFrame` uses the adaptive surface color
+and reserves 16 points at each side and 12 above and below the content.
+The split view controls the available width. The embedded console fills the
+column and applies the same padding once within the scrolling web content.
+A standalone browser keeps its own layout.
+
+`FamilyMainNotice` centers the console loading and error messages and the
+empty KirOS canvas. The host supplies localized actions. Retry appears after
+a console failure. Empty lists center their notice, while a failed refresh
+with cached data keeps the rows visible beneath a warning. Terminal failures
+remain inline so the user can still work in other panes. The host retains
+the existing web view, page selection, profile and terminal sessions across
+workspace and sidebar changes.
+
+### Shared window surface
+
+Use the same adaptive surface for the header, action and collection bars, both
+sidebar bars, main frame and footer (dark #1A1C20, light #FFFFFF). Both side
+columns use regular split view items. A macOS sidebar material on only one
+side changes the button fills and text contrast. Compare like selection and
+hover states on the left and right. Keep the system title bar native.
+
+### Window status bar
+
+`FamilyStatusBar` reserves 26 points across the bottom of the native window,
+below the three columns. Its center stays aligned to the window as panels
+collapse. KiraBridge shows the local console endpoint on the left. The center
+reports console loading or errors, then the existing dispatcher state once
+the console is ready. KirOS shows the selected team or single-user mode and
+summarizes the selected profile's observed local processes. A running process
+does not imply model activity. Embedded product views supply their own title
+and leave the activity field blank when no status is available.
+
+The right field starts empty. It shows the newest successful sync marker
+observed by the existing icon monitor during this window session. ThreadDesk
+uses the status file modification time and TollGate uses the catalog's
+`last_ok_at`. Hover for the full date and time. No additional polling,
+network calls or history storage are required. The HTML reference displays
+example values only.
+
+Run `python -m pytest -q tests/test_family_terminal_host_native.py::test_family_layout_offscreen`
+on macOS to check layout without opening a window or starting a terminal.
+The separate terminal integration test opens a visible window.
+
 ### Native window geometry and Magnet mode
 
 The primary macOS window opens centered in the main display's usable area, using
@@ -153,10 +278,10 @@ The centered toolbar icon is green while Magnet mode is on. The default is on.
 While it is on, only the foreground primary window publishes moves and resizes;
 each participating Mac app applies the shared outer frame to its own window.
 Turning the mode off allows separate geometry. Turning it on publishes the
-frame of the window whose title bar received the click. The native icon row
-and the named buttons share one action: they open the available in-window work
-areas, such as the native ThreadDesk work area below the Family header, and
-otherwise open or focus the matching Family bundle through Launch Services
+frame of the window whose title bar received the click.
+KiraBridge can show the native ThreadDesk work area below the Family header.
+For external targets, KiraBridge and KirOS use the name buttons to open or
+focus the matching Family bundle through Launch Services
 without hiding or repositioning other windows. KirOS opens its standalone
 app; without one the Tauri Dock shows a notice. The authenticated WebKit switch continues
 using its existing request contract.
@@ -207,10 +332,9 @@ The players load `/showbox-panel` from the same `localhost` panel origin as the
 AppKit tabs, separate from the authenticated `127.0.0.1` console, and use the
 persistent default WebKit store. Only the owning top-level document can open
 the side's ZIP chooser. The Showbox views carry no native command capability.
-Unlike the AppKit tabs, whose visibility and selection are stored per side,
-the Tauri selectors keep their own per-product, per-side preferences
-(`family.showbox.<app>.<side>.visible` and `.open`); the two hosts do not share
-these settings yet.
+The Tauri selectors keep their own per-product, per-side preferences
+(`family.showbox.<app>.<side>.visible` and `.open`). The AppKit host uses
+separate keys for the same two choices.
 
 An open Showbox in the Tauri window takes the place of the regular panel on
 its side. The other panel follows its own preference. The normal panel control
@@ -326,7 +450,7 @@ In the Team editor, a saved member’s model menu uses that workspace and member
 
 KiraBridge uses the same workspace for voice or text. The linked-team read returns the KirOS workspace ID, revision and saved model per profile. Voice and text can read the same TollGate choices as the editor. Team setup requires stable workspace and profile IDs and an explicit roster. Creating or adding a profile through MCP requires a confirmed free model for an unbound profile. A team owner can add a named OpenRouter access to a KirOS profile by supplying the approved account ID and expected price. Before saving, the owner can call `team_kiros_models` with `workspace_id`, an unused `member_id` and `account_id` to quote that proposed KirOS access. For an existing worker, omit `account_id` to read the saved access. KiraBridge checks the exact workspace and member against the existing route before saving. The request creates neither a provider call nor a budget increase. Adding a profile uses the revision read before the request. A newer edit in KirOS requires a fresh read. Requests to create a team or add a profile return saved metadata. A terminal start and acceptance by the target session are separate actions. On macOS, the linked-team read supplies stable Accessibility identifiers for the profile row, its session tab control and the existing start button when the profile has a saved model. The start identifier binds the selected CLI, role and model. A caller reads the selected workspace and exact member ID before opening the profile’s session controls. The authorized macOS Accessibility operation can press the matching control once. KirOS checks the saved profile again before proceeding and requires the visible terminal. Read the session ID back separately. If a save or start is uncertain, read the assigned IDs before any further action. A repeated save can confirm an unchanged object while it exists. An explicit deletion changes the scope and requires a new user request.
 
-The KirOS icon and name button focus the running standalone KirOS when present. Otherwise they open the standalone app from the active versioned release. Standalone KirOS has one owner per macOS user across release folders. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts. A worker start reuses its existing pane when possible. Before preparing and immediately before launching the CLI, the terminal must be visible in the foreground workspace.
+The KirOS name button focuses the running standalone KirOS when present. Otherwise it opens the standalone app from the active versioned release. Standalone KirOS has one owner per macOS user across release folders. The retained workspace can also open inside KiraBridge. Both use the same saved teams and layouts. A worker start reuses its existing pane when possible. Before preparing and immediately before launching the CLI, the terminal must be visible in the foreground workspace.
 Opening it displays the saved teams and pane slots. The target uses the existing
 KirOS artwork, active-installation receipts, bundled launcher and xterm.js.
 The native app verifies the active release again before each explicit CLI start. The standalone app skips console login and opens directly in KirOS.
@@ -344,7 +468,7 @@ KirOS bundle available with it.
 
 | Control | Behavior |
 | --- | --- |
-| Team menu on the left | Switch teams or choose **New team**. The center selector stays visible with either sidebar tab and in properties. Teams with matching names after trimming and case folding use numbered menu labels. Their saved names and identities are preserved. |
+| Team menu on the left | Switch teams or choose **New team**. The selector in the Family action row stays visible with either sidebar tab and in properties. Teams with matching names after trimming and case folding use numbered menu labels. Their saved names and identities are preserved. |
 | Single-user mode | The empty workspace offers **Add solo worker** and **New team**. The selector lists saved solo workers. **Edit profile** changes the selected worker in place. Confirming CLI and model saves a local worker card. The card opens properties with a separate visible start action. The center workspace selector switches between single-user mode and teams. |
 | Paste into a visible terminal | **⌘V** inserts clipboard text into the active terminal. Sending the input is a separate action. Multiline text requires bracketed paste support in the foreground CLI. |
 | Team editor | **Add worker** adds a profile with a CLI, model and role. The model column has a fixed width. **Show costs** reveals pricing below it. Availability guidance appears next to the picker. A worker can be assigned as coordinator. **Show optional links** reveals the existing ThreadDesk and KiraBridge link fields. A running pane retains its CLI launch settings. |
@@ -701,3 +825,40 @@ ist ein weiterer Integrationsschritt.
 ## RC101 desktop and observation updates
 
 The KiraBridge File menu opens work, data and backup directories from the installed paths contract. Settings uses the same data resolver. Invalid paths and failed opens show an error. When discovery fails, retain agent identities and mark observations unknown. A later successful foreground poll may refresh discovery once. Only confirmed observations enable launch decisions.
+
+### RC106 · Dienste, Einsatzort und Hausmeister
+
+Der gemeinsame Header trennt Mac und Debian mit Namen, Versionshinweis und
+eigenen Zuständen. Ohne Betreiberkonfiguration bleibt Debian unbekannt.
+Die private Betreiberverbindung liest ausschließlich Zustand und Profilübersicht.
+Eine grüne Leuchte belegt Erreichbarkeit. Sie sagt nichts über eine Jobfreigabe aus.
+
+KirOS speichert Mac oder Server im jeweiligen Mitglied. Alte Profile bleiben lokal.
+Serverprofile öffnen den Auftragsdialog und starten auch bei Fehlern kein lokales
+Terminal. Die Hausmeisterauswahl liegt außerhalb der Teams und speichert Ort,
+CLI und Modell als lokale Einstellung. Der Dialog zeigt die auf Debian fehlenden
+Profile und Rechte. Die Wahl erteilt keine globale Sitzungsberechtigung.
+
+Der geplante Google-Pilot umfasst 20 eingeladene Personen. Alle wählen eigene
+CLIs und Budgets. Jede CLI einschließlich Kindprozessen muss innerhalb des
+jeweiligen Benutzerraums bleiben. Auch umfassende Rechte im eigenen Bereich
+erlauben keinen Zugriff auf das Hostsystem oder fremde Bereiche. Bis diese
+Bindung nachgewiesen ist, bleibt der Serverauftrag für alle gesperrt.
+
+### RC107 · Ortsbezeichnungen
+
+Beide Statusleuchten, ihre Hilfetexte und VoiceOver, die Agentenwahl und das
+Hausmeisterprofil verwenden „Lokal“ und „Server“ (englisch „Local“ und
+„Server“). Die gespeicherten Werte bleiben `mac` und `server`.
+
+### RC108 · Agentenaktivität
+
+Die Leuchten „Lokal“ und „Server“ pulsieren unabhängig voneinander abwechselnd
+grün und blau, wenn KiraBridge für den jeweiligen Ort einen laufenden
+Agentenauftrag meldet. Jeder Farbton bleibt einen Puls lang sichtbar (1,7 s).
+Der Wechsel erfolgt beim Abdunkeln. Bei reduzierter Bewegung steht die
+Leuchte statisch auf Blau. VoiceOver und Hilfetext melden „Agent arbeitet“.
+Der normale Bereitschaftspuls, sonstige Auftragsaktivität sowie Fehler-,
+Pausen- und Wartungszustände behalten ihre Darstellung.
+Der Status ist eine Momentaufnahme. Kurze Aufträge zwischen Abfragen
+können unsichtbar bleiben. Offene Terminals allein lösen keinen Wechsel aus.

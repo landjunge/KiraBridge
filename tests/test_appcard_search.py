@@ -238,3 +238,22 @@ def test_catalog_requires_requested_product_and_whole_words(tmp_path, monkeypatc
     partial = find("Zeige mir die Dateigröße im Finder")
     assert partial["partial_match"] and partial["total"] == 1
     assert partial["results"][0]["app"] == "Finder"
+
+
+def test_notes_keyword_search_is_specific_to_find(tmp_path, monkeypatch):
+    docs = []
+    card = {"id": "macos.com.apple.notes.text", "app": {"id": "com.apple.Notes", "name": "Notes"}}
+    for op in ("find", "delete"):
+        action = {
+            "id": op,
+            "title": op,
+            "params": {},
+            "effect": "read" if op == "find" else "destructive",
+            "routes": [{"kind": "adapter", "adapter": "macos.notes", "operation": op}],
+        }
+        docs.append(search.document(card, action, {}))
+    monkeypatch.setattr(search, "index", lambda root: [({"card": card}, search.Documents(docs))])
+    for query in ("Notizen nach einem Stichwort durchsuchen", "Notiz nach Suchbegriff finden"):
+        found = search.find(tmp_path, query, app="Notizen", catalog_only=True)
+        assert [row["action_id"] for row in found["results"]] == ["find"]
+        assert not found["partial_match"]

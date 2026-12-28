@@ -25,6 +25,8 @@ MAX_DEADLINE_SECONDS = 12.0
 READ_TOOLS = frozenset(
     {
         "bridge_health",
+        "bridge_epoch",
+        "queue_catalog",
         "clipboard_info",
         "operation_catalog",
         "task_get",
