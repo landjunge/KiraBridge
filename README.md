@@ -501,6 +501,8 @@ Double-clicking the icon still checks for updates.
 
 Local paid execution requires macOS, a pinned reservation contract and an unambiguous worker account. Catalog hosts cannot change local budget limits.
 
+The sips width and height actions only create a report when the requested dimension is a positive pixel count. Missing dimensions return image_dimension_unavailable.
+
 For plutil extraction and type queries, KiraBridge checks array indices in readable XML, binary and JSON property lists up to 8 MiB before invoking the tool. Invalid indices return invalid_plist_array_index without output.
 
 Spotlight file reports check the name or byte count against the source before writing a new file. Missing or stale metadata produces an error.
