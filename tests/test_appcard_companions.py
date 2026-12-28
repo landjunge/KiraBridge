@@ -966,3 +966,13 @@ def test_videoeraser_only_looks_up_entries():
     route["args"][0] = "install"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_vlc_only_inspects_duration():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="vlc-index", args=["inspect", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "install"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)

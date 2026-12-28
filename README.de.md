@@ -667,6 +667,8 @@ VideoEraser zählt Katalogeinträge nach Namen in der lokalen Effekt- oder Beweg
 
 Visual Studio Code sucht in einer Datei mit dem mitgelieferten ripgrep nach TODO, FIXME und Git-Konfliktmarkern mit Zeilennummern.
 
+VLC bestimmt die Dauer lokaler WAV-, FLAC-, MP4- und MOV-Dateien bis 512 MiB in Millisekunden anhand einer temporären Kopie ohne Wiedergabe.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.

@@ -235,6 +235,7 @@ APP_COMMANDS = {
     "unityhub-index": {"inspect {source}"},
     "velvet-info": {"lookup {source}"},
     "videoeraser-info": {"lookup {source}"},
+    "vlc-index": {"inspect {source}"},
     "spkg-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
