@@ -167,3 +167,16 @@ def test_anytrans_local_wav_only():
         route["args"] = args.replace(old, new).split()
         with pytest.raises(schema.CardError, match="unreviewed"):
             schema.validate(subject)
+
+
+@pytest.mark.parametrize("mode", ["version", "nyquist"])
+def test_audacity_diagnostics_only(mode):
+    subject = preview()
+    action = subject["actions"][0]
+    action["params"].pop("source")
+    route = action["routes"][0]
+    route.update(tool="audacity-check", args=[mode])
+    schema.validate(subject)
+    route["args"] = ["register"]
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)

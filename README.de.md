@@ -543,6 +543,8 @@ Bei Ableton Live 12 liest die Offline-Karte die Zahl der Spuren und Szenen sowie
 Auf dem Mac fordert `apps.quit` die App einmal zum Beenden auf und prüft kurz, ob derselbe Prozess beendet wurde. Bei `termination_confirmed: false` den Prozess erneut prüfen. Ein Speicherdialog kann die App offen halten.
 Die Karte für Agent Authority nutzt die installierte Engine, um einen ausgewählten Ordner mit JSON-Beobachtungen oder JSONL-Workflow-Ereignissen zu prüfen. Sie schreibt einen neuen Text-, JSON- oder HTML-Bericht. Der Bericht bestätigt keine Identität oder Berechtigung.
 Die ALCOM-Karte liest Unity- und Paketversionen eines ausgewählten Projekts mit vrc-get 1.9.2 und schreibt eine neue JSON-Datei. Projekt und Paketquellen bleiben unverändert.
+Die Audacity-Karte liest Build und Qt-Version aus und prüft die Nyquist-Initialisierung mit dem eingebauten Selbsttest. Die Ergebnisse werden in neuen Textdateien gespeichert.
+
 AnyTrans 8.9 kann über das integrierte FFmpeg eine lokale WAV-Datei als neue Mono-WAV-Datei mit 16 kHz und 16 Bit speichern. Dafür ist kein Mobilgerät erforderlich.
 
 Antigravity IDE kann mit dem integrierten ripgrep eine einzelne Datei nach TODO und FIXME oder Git-Konfliktmarkern durchsuchen. Treffer landen mit Zeilennummern in einer neuen Datei. Ohne Treffer entsteht kein Bericht.

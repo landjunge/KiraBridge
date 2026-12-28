@@ -522,6 +522,8 @@ For Ableton Live 12 sets the offline companion reports track and scene counts an
 On macOS, `apps.quit` requests a graceful quit once and briefly checks the same process for termination. If `termination_confirmed` is false, check the process again. A save dialog can keep the app open.
 The Agent Authority companion uses the installed engine to inspect a selected local directory of JSON observations or JSONL workflow events. It writes one new text, JSON or HTML report. Reports do not authenticate the claims they describe.
 The ALCOM companion reads Unity and package versions from a selected project using vrc-get 1.9.2. It creates a new JSON file without updating repositories or changing the project.
+The Audacity card reports the build and Qt version and checks Nyquist initialization with the built-in self-test. Both diagnostics write new text files.
+
 AnyTrans 8.9 can use its bundled FFmpeg to save a local WAV file as a new 16 kHz, 16-bit mono WAV file without connecting a mobile device.
 
 Antigravity IDE can use its bundled ripgrep to find TODO and FIXME lines or Git conflict markers in a single file. Matches and line numbers go to a new file. No report is created on an empty result.
