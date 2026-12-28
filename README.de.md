@@ -601,6 +601,8 @@ IDLE prüft Syntax und Einrückung von UTF-8-Modulen offline im Grammatikmodus 3
 
 iMazing liest Titel, Domäne und Feldanzahl eines mitgelieferten Profilmanifests ohne Backupzugriff oder Profilinstallation.
 
+iMovie liest Größe, Dauer, nominale Bildrate und NTSC-Flag aus lokalen Motion-Vorlagen.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.

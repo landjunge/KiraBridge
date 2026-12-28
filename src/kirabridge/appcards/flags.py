@@ -208,6 +208,7 @@ APP_COMMANDS = {
     "icontrols-index": {"inspect {source}"},
     "idle-index": {"inspect {source}"},
     "imazing-index": {"inspect {source}"},
+    "imovie-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
