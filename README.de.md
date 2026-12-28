@@ -575,6 +575,8 @@ FL Studio 20 kann lokale FLP-Kopfdaten ohne Sitzungsstart prüfen. Die Bundle-Ve
 
 Flow Motion kann lokale Waves-V15-Parameterskalen ohne Audioausgabe lesen.
 
+GarageBand kann Tempo, Takt, Tonart, Abtastrate und Spurenanzahl aus einer gewählten MetaData.plist lesen.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.

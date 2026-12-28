@@ -195,6 +195,7 @@ APP_COMMANDS = {
     "eos-default": {"lookup {source}"},
     "ezmix-check": {"check {source}"},
     "flp-header": {"header {source}"},
+    "band-info": {"info {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
