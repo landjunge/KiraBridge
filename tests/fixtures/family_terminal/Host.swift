@@ -13,6 +13,11 @@ func fixtureValue<T>(_ value: T?, line: Int = #line) -> T {
     return value
 }
 
+// Exercise the real capture guard. An oversized timeout rejects even a valid launch.
+let auditProbe = try DesktopBootstrap.runCapture(
+    executable: URL(fileURLWithPath: "/usr/bin/true"), arguments: [], environment: [:],
+    timeout: FamilyInstalledKirOS.linkTimeout("housekeeper"))
+fixtureCheck(auditProbe.status == 0)
 let layoutOnly = CommandLine.arguments.last == "--layout-only"
 let inheritedColors = ["NO_COLOR": "1", "COLORTERM": "", "TERM": "dumb"]
 for cli in KirOSCLI.allCases {
