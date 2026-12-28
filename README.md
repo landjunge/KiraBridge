@@ -648,6 +648,8 @@ Visual Studio Code uses bundled ripgrep to find TODO, FIXME and Git conflict mar
 
 VLC reads media duration in milliseconds from a temporary copy of a local WAV, FLAC, MP4 or MOV up to 512 MiB without playback.
 
+VMware Fusion compares two declared capacity fields in a local monolithicSparse VMDK without mounting the disk.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.

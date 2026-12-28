@@ -976,3 +976,13 @@ def test_vlc_only_inspects_duration():
     route["args"][0] = "install"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_vmware_only_inspects_capacity():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="vmware-index", args=["inspect", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "install"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)

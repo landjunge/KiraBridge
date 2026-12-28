@@ -236,6 +236,7 @@ APP_COMMANDS = {
     "velvet-info": {"lookup {source}"},
     "videoeraser-info": {"lookup {source}"},
     "vlc-index": {"inspect {source}"},
+    "vmware-index": {"inspect {source}"},
     "spkg-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
