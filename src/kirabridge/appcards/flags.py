@@ -185,6 +185,7 @@ APP_COMMANDS = {
     "resolve-lut": {"check {source}"},
     "disk-image-info": {"report {source}"},
     "djay-mapping": {"search {source}"},
+    "waves-scale": {"grand80 {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},

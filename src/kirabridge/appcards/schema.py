@@ -249,11 +249,15 @@ def validate(card):
     need(type(card["version"]) is int and card["version"] >= 1, "version: integer >= 1")
     need(card["platform"] in PLATFORMS, "platform: unsupported")
     keys(card["app"], ("id", "name"), where="app")
-    # Waves ships this exact bundle identifier with a space. Keep all other IDs strict.
-    if not (
-        card["platform"] == "macos"
-        and card["id"] == "macos.com.wavesaudio.cr8-sampler"
-        and card["app"]["id"] == "com.WavesAudio.CR8 Sampler"
+    # Only the listed macOS card and bundle pairs may contain spaces in the bundle ID.
+    spaced = {
+        "macos.com.wavesaudio.cr8-sampler": "com.WavesAudio.CR8 Sampler",
+        "macos.com.wavesaudio.electric-grand-80": "com.WavesAudio.Electric Grand 80",
+    }
+    if (
+        card["platform"] != "macos"
+        or card["id"] not in spaced
+        or card["app"]["id"] != spaced[card["id"]]
     ):
         ident(card["app"]["id"], "app.id")
     text(card["app"]["name"], "app.name")
