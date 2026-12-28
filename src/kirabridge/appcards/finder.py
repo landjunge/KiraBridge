@@ -71,3 +71,56 @@ def by_name(action: dict, values: dict, scope: PathScope, allowed) -> dict:
             raise BridgeError("ambiguous_target", f"mehrdeutig: {', '.join(found[:SHOWN])}{more}")
         result[n] = found[0]
     return result
+
+
+def observe_change(action_id, values, allowed):
+    """Prepare a separate filesystem check for a change in a single directory."""
+    if action_id not in {
+        "script.make.folder",
+        "set.file.name",
+        "set.folder.name",
+        "set.file.name-extension",
+        "script.move",
+    }:
+        return None
+
+    def identity(path):
+        value = path.lstat()
+        return value.st_dev, value.st_ino
+
+    try:
+        create = action_id == "script.make.folder"
+        move = action_id == "script.move"
+        source = None if create else Path(values["object"])
+        parent = Path(values["container"]) if create or move else source.parent
+        name = values["name"] if create else source.name if move else values["value"]
+        if not name or name in (".", "..") or "/" in name or ":" in name or "\0" in name:
+            return None
+        if not parent.is_absolute() or parent.is_symlink() or not parent.is_dir():
+            return None
+        target = parent / name
+        if action_id == "set.file.name-extension":
+            target = source.with_suffix("." + name)
+        if not allowed(str(target)) or target.is_symlink() or target.exists():
+            return None
+        directory = identity(parent)
+        if source is not None:
+            if source.is_symlink() or not allowed(str(source)):
+                return None
+            previous = identity(source)
+
+        def verified():
+            try:
+                if not allowed(str(target)) or identity(parent) != directory or target.is_symlink():
+                    return False
+                if create:
+                    return target.is_dir()
+                return (
+                    not source.exists() and not source.is_symlink() and identity(target) == previous
+                )
+            except (OSError, ValueError, BridgeError):
+                return False
+
+        return verified
+    except (OSError, ValueError, KeyError, TypeError, BridgeError):
+        return None

@@ -145,3 +145,82 @@ def test_an_intent_never_becomes_another_action_that_fits_the_parameters(monkeyp
     assert optimal.identify("Notes", "edit", ["note", "text"]) == ("notes", "edit")
     # Said in unknown words, parameters that only one action takes are clear.
     assert optimal.identify("Notes", "zurechtrücken", ["note", "old", "new"]) == ("notes", "edit")
+
+
+@pytest.mark.parametrize("kind", ["file", "folder"])
+def test_verify_rename_tracks_original_identity(tmp_path, kind):
+    old = tmp_path / "old"
+    old.mkdir() if kind == "folder" else old.touch()
+    check = finder.observe_change(
+        f"set.{kind}.name", {"object": str(old), "value": "new"}, lambda p: True
+    )
+    assert not check()
+    old.rename(tmp_path / "new")
+    assert check()
+    old.touch()
+    assert not check()
+
+
+def test_folder_creation_only_observes_new_allowed_directory(tmp_path):
+    def observe(name, allowed=True):
+        return finder.observe_change(
+            "script.make.folder", {"container": str(tmp_path), "name": name}, lambda p: allowed
+        )
+
+    for name in ("..", ".", "../outside", "a/b", "/absolute", "a:b"):
+        assert observe(name) is None
+    assert observe("new", False) is None
+    check = observe("new")
+    assert not check()
+    (tmp_path / "new").mkdir()
+    assert check()
+    assert observe("new") is None
+    link = observe("link")
+    (tmp_path / "link").symlink_to(tmp_path / "new")
+    assert not link()
+
+
+def test_file_extension_and_move_preserve_identity(tmp_path):
+    source = tmp_path / "A.txt"
+    source.touch()
+    check = finder.observe_change(
+        "set.file.name-extension", {"object": str(source), "value": "md"}, lambda p: True
+    )
+    source = source.rename(source.with_suffix(".md"))
+    assert check()
+    dest = tmp_path / "B"
+    dest.mkdir()
+    moved = finder.observe_change(
+        "script.move", {"object": str(source), "container": str(dest)}, lambda p: True
+    )
+    source.rename(dest / source.name)
+    assert moved()
+
+
+def test_folder_creation_is_checked_after_a_single_dispatch(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+    plan = {
+        "card": {"app": {"id": "com.apple.finder"}},
+        "action": {"id": "script.make.folder", "params": {}},
+        "values": {"container": str(tmp_path), "name": "Ziel"},
+        "pathway": SimpleNamespace(stamps=lambda *args: {}),
+        "targets": {},
+        "finder_allowed": lambda path: execute.allowed_path(path, PathScope([str(tmp_path)])),
+    }
+    plan["action"]["params"] = {
+        "container": {"type": "app_object"},
+        "name": {"type": "text"},
+    }
+
+    def dispatch(p):
+        calls.append(p)
+        (tmp_path / "Ziel").mkdir()
+        return {"success": True, "value": {"stable": False}}
+
+    monkeypatch.setattr(execute, "dispatch", dispatch)
+    monkeypatch.setattr(execute.optimal, "resolve_targets", lambda plan: None)
+    result = execute.run_apple(plan)
+    assert result["verification"] == "readback"
+    assert calls == [plan]
