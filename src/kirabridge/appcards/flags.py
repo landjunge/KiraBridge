@@ -183,6 +183,7 @@ APP_COMMANDS = {
     "crossover-cab": {"list {source}"},
     "cuemix-layout": {"lookup {source}"},
     "resolve-lut": {"check {source}"},
+    "disk-image-info": {"report {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
