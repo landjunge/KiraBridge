@@ -611,6 +611,8 @@ RX 12 prüft XML-Presets und JSON-Modulketten ohne Start der Audioengine.
 
 Keka-kompatible XZ-Kompression per Systemwerkzeug. Einzelne XZ-Datenströme bis 16 MiB je Ein- und Ausgabe in eine neue Datei entpacken.
 
+KieselWesen exportiert Knoten-IDs und gewichtete Kanten aus einer Laufdatei ohne Ereignisprotokoll.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.

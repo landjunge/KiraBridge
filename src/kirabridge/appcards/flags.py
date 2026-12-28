@@ -213,6 +213,7 @@ APP_COMMANDS = {
     "iterm-index": {"inspect {source}"},
     "rx12-index": {"inspect {source}"},
     "keka-xz": {"unpack {source}"},
+    "kiesel-graph": {"export {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
