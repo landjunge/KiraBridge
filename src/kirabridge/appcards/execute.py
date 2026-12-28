@@ -10,6 +10,7 @@ import os
 import stat
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 from pydantic import (
@@ -316,11 +317,57 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
     }
 
 
+def _spotlight_report(plan: dict, folder: Path) -> dict:
+    """Only publish a Spotlight answer that matches the actual file."""
+    route, values = plan["route"], plan["values"]
+    report = folder / "metadata"
+    target = Path(values["target"])
+    if target.exists() or target.is_symlink():
+        return {"success": False, "error": "target already exists", "outcome": "rejected"}
+    reply = plan["runner"].run(plan["card"], route, {**values, "target": str(report)}, folder)
+    if not reply["accepted"]:
+        return {"success": False, "error": "spotlight_lookup_failed", "outcome": "failed"}
+    try:
+        source = Path(values["source"])
+        info = source.stat(follow_symlinks=False)
+        expected = source.name if route["args"][2] == "kMDItemFSName" else str(info.st_size)
+        answer = report.read_bytes().decode("utf-8")
+        if not stat.S_ISREG(info.st_mode) or unicodedata.normalize(
+            "NFC", answer
+        ) != unicodedata.normalize("NFC", expected):
+            return {
+                "success": False,
+                "error": "spotlight_metadata_unconfirmed",
+                "outcome": "failed",
+            }
+    except (OSError, UnicodeError):
+        return {"success": False, "error": "spotlight_metadata_unavailable", "outcome": "failed"}
+    try:
+        with target.open("xb") as handle:
+            handle.write(answer.encode("utf-8"))
+    except FileExistsError:
+        return {"success": False, "error": "target already exists", "outcome": "rejected"}
+    except OSError:
+        raise UncertainExecution("appcard_outcome_unknown", "Check the output file") from None
+    return {"success": True, "value": reply.get("value")}
+
+
 def run_tool(plan: dict) -> dict:
     """One program call through the tested runner, in an empty private folder."""
     runner = plan["runner"]
     with tempfile.TemporaryDirectory(prefix="kirabridge-card-") as folder:
         try:
+            route = plan["route"]
+            if (
+                route.get("tool") == "mdls"
+                and route.get("stdout") == "{target}"
+                and route.get("args")
+                in (
+                    ["-raw", "-name", "kMDItemFSName", "{source}"],
+                    ["-raw", "-name", "kMDItemFSSize", "{source}"],
+                )
+            ):
+                return _spotlight_report(plan, Path(folder))
             reply = runner.run(plan["card"], plan["route"], plan["values"], Path(folder))
         except runner.Uncertain:
             raise UncertainExecution(

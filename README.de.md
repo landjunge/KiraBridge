@@ -521,6 +521,8 @@ Ansicht. Ein Doppelklick auf das Symbol prüft weiterhin auf Updates.
 
 Lokale Bezahlaufträge erfordern macOS, einen geprüften Reservierungsvertrag und ein eindeutiges Worker-Konto. Kataloghosts dürfen lokale Budgetgrenzen nicht ändern.
 
+Die Spotlight-Karte prüft Namen und Bytezahl an der Quelldatei. Bei fehlenden oder veralteten Metadaten meldet sie einen Fehler und legt keine Ergebnisdatei an.
+
 Die Simulator-Karte kann mit `simctl list -j devices` den Gerätestatus exportieren. Die gewählte JSON-Datei enthält lokale Namen, Kennungen und Pfade.
 
 Die Spurauswahl in Logic Pro erkennt stummgeschaltete Spuren. Bei gleichen Namen ist zusätzlich die Spurnummer nötig, auch wenn nur eine der beiden Spuren stumm ist.

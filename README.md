@@ -501,6 +501,8 @@ Double-clicking the icon still checks for updates.
 
 Local paid execution requires macOS, a pinned reservation contract and an unambiguous worker account. Catalog hosts cannot change local budget limits.
 
+Spotlight file reports check the name or byte count against the source before writing a new file. Missing or stale metadata produces an error.
+
 Simulator cards can export device states with `simctl list -j devices`. The chosen JSON file includes local names, IDs and paths.
 
 Logic Pro track selection recognises muted tracks. If two tracks share a name, supply the track number as well, even if only one is muted.
