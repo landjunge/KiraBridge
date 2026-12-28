@@ -219,6 +219,7 @@ APP_COMMANDS = {
     "motiondesigner-index": {"inspect {source}"},
     "moviemator-index": {"inspect {source}"},
     "mpcbeats-index": {"inspect {source}"},
+    "mpcexpansion-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
