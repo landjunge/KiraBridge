@@ -574,6 +574,8 @@ Hybrid reads VST ranges, units and defaults by number or unique name from the in
 
 Hype4 can report container IDs and linked scripts in exported HTML without running JavaScript.
 
+iControls Pro Mapper reports all four layers from a mapping file without MIDI transfers.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.

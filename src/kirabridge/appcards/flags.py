@@ -205,6 +205,7 @@ APP_COMMANDS = {
     "guide-time": {"duration {source}"},
     "hybrid-info": {"lookup {source}"},
     "hype-index": {"inspect {source}"},
+    "icontrols-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
