@@ -34,9 +34,12 @@ def test_companions_require_reviewed_commands_and_file_parameters():
     route = action["routes"][0]
     route.update(tool="simctl", args=["list", "-j", "runtimes"])
     schema.validate(subject)
-    route["args"] = ["erase", "all"]
-    with pytest.raises(schema.CardError, match="unreviewed"):
-        schema.validate(subject)
+    route["args"] = ["list", "-j", "devices"]
+    schema.validate(subject)
+    for args in (["erase", "all"], ["boot", "booted"], ["list", "-j", "devices", "available"]):
+        route["args"] = args
+        with pytest.raises(schema.CardError, match="unreviewed"):
+            schema.validate(subject)
     route.update(tool="cupsfilter", args=["{source}"])
     action["params"]["source"] = {"type": "text"}
     with pytest.raises(schema.CardError, match="expected file input"):
