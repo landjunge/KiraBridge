@@ -543,6 +543,8 @@ Bei Ableton Live 12 liest die Offline-Karte die Zahl der Spuren und Szenen sowie
 Auf dem Mac fordert `apps.quit` die App einmal zum Beenden auf und prüft kurz, ob derselbe Prozess beendet wurde. Bei `termination_confirmed: false` den Prozess erneut prüfen. Ein Speicherdialog kann die App offen halten.
 Die Karte für Agent Authority nutzt die installierte Engine, um einen ausgewählten Ordner mit JSON-Beobachtungen oder JSONL-Workflow-Ereignissen zu prüfen. Sie schreibt einen neuen Text-, JSON- oder HTML-Bericht. Der Bericht bestätigt keine Identität oder Berechtigung.
 Die ALCOM-Karte liest Unity- und Paketversionen eines ausgewählten Projekts mit vrc-get 1.9.2 und schreibt eine neue JSON-Datei. Projekt und Paketquellen bleiben unverändert.
+beaTunes5 liest lokale WAV-Dateiköpfe ohne Mediathekszugriff. Der Adapter nutzt die installierte beaTunes-Laufzeit und den Java-Compiler von Android Studio 2020.3.
+
 Automator filtert nichtleere UTF-8-Textzeilen nach Anfang, enthaltenem oder ausgeschlossenem Text. Die Karte nutzt die Systemaktion direkt und führt keine übergebenen Workflows aus.
 
 Der lokale Fusion-360-Bericht zählt Datenstrompaare und PNG-Vorschauen in unterstützten F3D-Archiven bis 64 MiB. Er prüft keine Modellgeometrie.
