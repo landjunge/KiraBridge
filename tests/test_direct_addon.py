@@ -2,10 +2,17 @@
 
 import subprocess
 import tarfile
+from pathlib import Path
 
 import pytest
 
-from scripts import build_direct_addon as addon
+
+@pytest.fixture
+def addon(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    import build_direct_addon
+
+    return build_direct_addon
 
 
 def source(tmp_path, name, files):
@@ -39,7 +46,7 @@ def source(tmp_path, name, files):
     return root, git("rev-parse", "HEAD")
 
 
-def test_portable_addon_is_pinned_reproducible_and_verified(tmp_path):
+def test_portable_addon_is_pinned_reproducible_and_verified(tmp_path, addon):
     kiros, k = source(tmp_path, "kiros", [addon.STAGE, "src/kiros/direct.py"])
     td, t = source(tmp_path, "td", ["src/threaddesk/services/commands/worker.py"])
     pins = {"KIROS": k, "THREADDESK": t, "version": "1.0.0"}
@@ -59,7 +66,7 @@ def test_portable_addon_is_pinned_reproducible_and_verified(tmp_path):
         addon.verify(first, pins)
 
 
-def test_refuse_source_symlink(tmp_path):
+def test_refuse_source_symlink(tmp_path, addon):
     root, _ = source(tmp_path, "td", ["src/module.py"])
     (root / "src/alias").symlink_to("module.py")
     subprocess.run(["git", "-C", str(root), "add", "src/alias"], check=True)
