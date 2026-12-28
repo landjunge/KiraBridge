@@ -229,3 +229,15 @@ def test_blender_solids_only(spec):
     route["args"][0] = "script"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_books_local_export_only():
+    subject = preview()
+    action = subject["actions"][0]
+    action["params"]["book_title"] = {"type": "text"}
+    route = action["routes"][0]
+    route.update(tool="books-epub", args=["create", "{source}", "{book_title}"])
+    schema.validate(subject)
+    route["args"][0] = "import"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
