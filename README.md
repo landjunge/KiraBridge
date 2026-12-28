@@ -501,6 +501,8 @@ Double-clicking the icon still checks for updates.
 
 Local paid execution requires macOS, a pinned reservation contract and an unambiguous worker account. Catalog hosts cannot change local budget limits.
 
+For textutil conversions with an explicit output file, a missing result returns textutil_output_missing even when the command exits successfully.
+
 The sips width and height actions only create a report when the requested dimension is a positive pixel count. Missing dimensions return image_dimension_unavailable.
 
 After a successful cmp comparison, KiraBridge verifies that the new report is a regular, empty file. Prefix comparisons cover only the requested bytes.

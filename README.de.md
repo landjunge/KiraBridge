@@ -521,6 +521,8 @@ Ansicht. Ein Doppelklick auf das Symbol prüft weiterhin auf Updates.
 
 Lokale Bezahlaufträge erfordern macOS, einen geprüften Reservierungsvertrag und ein eindeutiges Worker-Konto. Kataloghosts dürfen lokale Budgetgrenzen nicht ändern.
 
+Bei textutil-Konvertierungen mit Ausgabedatei meldet KiraBridge textutil_output_missing, wenn das Programm ohne Fehlercode endet und die Datei fehlt.
+
 Die sips-Abfragen für Breite und Höhe schreiben nur positive Pixelzahlen in einen neuen Bericht. Fehlende Maße ergeben image_dimension_unavailable.
 
 Nach erfolgreichem cmp-Vergleich prüft KiraBridge, ob eine neue, reguläre und leere Ausgabedatei vorliegt. Beim Präfixvergleich zählen nur die angeforderten Bytes.

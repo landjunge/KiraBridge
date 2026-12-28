@@ -477,6 +477,19 @@ def run_tool(plan: dict) -> dict:
             return {"success": False, "error": str(exc), "outcome": "rejected"}
     if not reply["accepted"]:
         return {"success": False, "error": reply.get("error"), "outcome": "failed"}
+    if route.get("tool") == "textutil" and "-output" in route.get("args", []):
+        # textutil exits zero for some missing and malformed inputs.
+        for key, spec in plan["action"]["params"].items():
+            if spec["type"] != "output_file" or key not in plan["targets"]:
+                continue
+            try:
+                os.stat(plan["targets"][key], follow_symlinks=False)
+            except FileNotFoundError:
+                return {"success": False, "error": "textutil_output_missing", "outcome": "failed"}
+            except OSError:
+                raise UncertainExecution(
+                    "appcard_outcome_unknown", "Check the output file"
+                ) from None
     return {"success": True, "value": reply.get("value")}
 
 
