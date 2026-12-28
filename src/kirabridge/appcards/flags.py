@@ -222,6 +222,7 @@ APP_COMMANDS = {
     "mpcexpansion-index": {"inspect {source}"},
     "mylio-index": {"inspect {source}"},
     "notability-index": {"inspect {source}"},
+    "orbstack-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
