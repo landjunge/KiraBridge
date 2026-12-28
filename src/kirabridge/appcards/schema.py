@@ -256,6 +256,7 @@ def validate(card):
         "macos.com.wavesaudio.grand-rhapsody": "com.WavesAudio.Grand Rhapsody",
         "macos.com.wavesaudio.gtr-3.5": "com.WavesAudio.GTR 3.5",
         "macos.com.wavesaudio.gtrsolo-3.5": "com.WavesAudio.GTRSolo 3.5",
+        "macos.com.wavesaudio.prs-archon": "com.WavesAudio.PRS Archon",
         "macos.com.wavesaudio.flow-motion": "com.WavesAudio.Flow Motion",
     }
     if (
