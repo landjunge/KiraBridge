@@ -182,6 +182,7 @@ APP_COMMANDS = {
     "cr8-parameter": {"lookup {source}"},
     "crossover-cab": {"list {source}"},
     "cuemix-layout": {"lookup {source}"},
+    "resolve-lut": {"check {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
