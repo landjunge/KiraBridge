@@ -223,6 +223,7 @@ APP_COMMANDS = {
     "mylio-index": {"inspect {source}"},
     "notability-index": {"inspect {source}"},
     "orbstack-index": {"inspect {source}"},
+    "ovox-scale": {"lookup {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
