@@ -682,10 +682,38 @@ def output_files(plan: dict) -> dict:
 
 
 def written_files(plan: dict, before: dict) -> str | None:
-    """Every file the action was to write is there, not empty, and differs from before."""
+    """Verify changed outputs after a successful runner response."""
     after = output_files(plan)
     if not after:
         return None
+    if plan.get("card_id") == "macos.cmp":
+        # cmp exits successfully with empty stdout only for a matching comparison.
+        route = plan.get("route", {})
+        args = {
+            "identical": ["{source}", "{other}"],
+            "identical-prefix": ["-n", "{count}", "{source}", "{other}"],
+        }.get(plan.get("action_id"))
+        if (
+            args is None
+            or route.get("tool") != "cmp"
+            or route.get("args") != args
+            or route.get("stdout") != "{target}"
+            or before != {"target": None}
+            or set(after) != {"target"}
+            or after["target"] is None
+        ):
+            return "not_confirmed"
+        try:
+            fresh = os.stat(plan["targets"]["target"], follow_symlinks=False)
+        except OSError:
+            return "not_confirmed"
+        if (
+            stat.S_ISREG(fresh.st_mode)
+            and after["target"] == (fresh.st_ino, 0, fresh.st_mtime_ns)
+            and fresh.st_size == 0
+        ):
+            return "output_file"
+        return "not_confirmed"
     for name, state in after.items():
         if state is None or state == before.get(name):
             return "not_confirmed"
