@@ -586,6 +586,8 @@ IntroMate reports the duration of one or all built-in movie effects without play
 
 iTerm reads built-in preset colors without opening a shell or changing any profiles.
 
+RX 12 inspects XML presets and JSON module chains without starting the audio engine.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
