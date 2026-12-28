@@ -384,3 +384,31 @@ def test_sips_dimension_requires_a_pixel_count(tmp_path, field, answer):
     target.write_bytes(b"keep")
     assert execute.run_tool(plan)["outcome"] == "rejected"
     assert target.read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize("fmt", ["rtf", "txt"])
+@pytest.mark.parametrize("written", [True, False])
+def test_textutil_requires_result_even_on_zero_exit(tmp_path, fmt, written):
+    target = tmp_path / ("result." + fmt)
+    calls = []
+
+    def run(card, route, values, cwd):
+        calls.append(route["tool"])
+        if written:
+            target.write_bytes(b"fixture")
+        return {"accepted": True}
+
+    plan = {
+        "card": {},
+        "runner": SimpleNamespace(run=run),
+        "route": {"tool": "textutil", "args": ["-convert", fmt, "-output", "{target}", "{source}"]},
+        "values": {"source": str(tmp_path / "input"), "target": str(target)},
+        "targets": {"target": str(target)},
+        "action": {"params": {"target": {"type": "output_file"}}},
+    }
+    result = execute.run_tool(plan)
+    assert calls == ["textutil"]
+    assert result["success"] is written
+    assert target.exists() is written
+    if not written:
+        assert result["error"] == "textutil_output_missing"
