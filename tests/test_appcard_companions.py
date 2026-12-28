@@ -946,3 +946,13 @@ def test_unity_hub_only_checks_editor():
     route["args"][0] = "install"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_velvet_only_looks_up_parameters():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="velvet-info", args=["lookup", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "install"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)

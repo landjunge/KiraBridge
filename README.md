@@ -640,6 +640,8 @@ Time Machine reports the exclusion status of one file in a new text file. This d
 
 Unity Hub verifies the required editor from ProjectVersion.txt without launching or installing it.
 
+Velvet reads parameter ranges and defaults from the installed Audio Unit table by number or exact name.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
