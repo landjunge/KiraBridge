@@ -514,3 +514,13 @@ def test_garageband_info_only():
     route["args"][0] = "send"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_desktop_stats_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="desktop-patch", args=["stats", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "send"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)

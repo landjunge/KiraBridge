@@ -577,6 +577,8 @@ Flow Motion kann lokale Waves-V15-Parameterskalen ohne Audioausgabe lesen.
 
 GarageBand kann Tempo, Takt, Tonart, Abtastrate und Spurenanzahl aus einer gewählten MetaData.plist lesen.
 
+GitHub Desktop kann Änderungen je Datei in einem lokalen Patch auswerten, ohne ihn anzuwenden.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
