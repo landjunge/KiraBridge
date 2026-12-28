@@ -556,6 +556,16 @@ def test_prsv9_bundle_id_requires_exact_card():
         schema.validate(subject)
 
 
+def test_studioverse_bundle_id_requires_exact_card():
+    subject = preview()
+    subject["app"]["id"] = "com.WavesAudio.StudioVerse Instruments"
+    subject["id"] = "macos.com.wavesaudio.studioverse-instruments"
+    schema.validate(subject)
+    subject["id"] = "macos.com.wavesaudio.cr8-sampler"
+    with pytest.raises(schema.CardError, match="invalid identifier"):
+        schema.validate(subject)
+
+
 def test_flow_bundle_id_requires_exact_card():
     subject = preview()
     subject["app"]["id"] = "com.WavesAudio.Flow Motion"
@@ -882,5 +892,15 @@ def test_shapr3d_inspect_only():
     route.update(tool="shapr3d-index", args=["inspect", "{source}"])
     schema.validate(subject)
     route["args"][0] = "send"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
+
+
+def test_studioverse_lookup_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="studioverse-scale", args=["lookup", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "play"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)

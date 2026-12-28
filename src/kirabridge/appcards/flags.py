@@ -227,6 +227,7 @@ APP_COMMANDS = {
     "prssupermodels-scale": {"lookup {source}"},
     "qlmarkdown-render": {"render {source}"},
     "shapr3d-index": {"inspect {source}"},
+    "studioverse-scale": {"lookup {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
