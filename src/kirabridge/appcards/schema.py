@@ -253,6 +253,7 @@ def validate(card):
     spaced = {
         "macos.com.wavesaudio.cr8-sampler": "com.WavesAudio.CR8 Sampler",
         "macos.com.wavesaudio.electric-grand-80": "com.WavesAudio.Electric Grand 80",
+        "macos.com.wavesaudio.flow-motion": "com.WavesAudio.Flow Motion",
     }
     if (
         card["platform"] != "macos"
