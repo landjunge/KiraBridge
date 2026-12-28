@@ -593,6 +593,8 @@ HTML5 and CSS QuickLook Guide kann die Dauer einzelner oder aller Lektionen ohne
 
 Hybrid liest VST-Bereiche, Einheiten und Standardwerte anhand der Nummer oder eines eindeutigen Namens aus der installierten Komponente.
 
+Hype4 kann Container-IDs und Skriptadressen in exportiertem HTML ohne JavaScript-Ausführung prüfen.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
