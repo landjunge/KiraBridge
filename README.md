@@ -620,6 +620,8 @@ Waves PRS Archon reports numeric ranges and missing scales from its installed V1
 
 Waves PRS Dallas reports numeric ranges and missing scales from its installed V15 parameter table.
 
+Waves PRS V9 reports numeric ranges and missing scales from its installed V15 parameter table.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.

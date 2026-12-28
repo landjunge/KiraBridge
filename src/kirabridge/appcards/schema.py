@@ -258,6 +258,7 @@ def validate(card):
         "macos.com.wavesaudio.gtrsolo-3.5": "com.WavesAudio.GTRSolo 3.5",
         "macos.com.wavesaudio.prs-archon": "com.WavesAudio.PRS Archon",
         "macos.com.wavesaudio.prs-dallas": "com.WavesAudio.PRS Dallas",
+        "macos.com.wavesaudio.prs-v9": "com.WavesAudio.PRS V9",
         "macos.com.wavesaudio.flow-motion": "com.WavesAudio.Flow Motion",
     }
     if (
