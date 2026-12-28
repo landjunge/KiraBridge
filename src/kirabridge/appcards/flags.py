@@ -231,6 +231,7 @@ APP_COMMANDS = {
     "tabify-index": {
         f"{mode}-{width} {{source}}" for mode in ("spaces", "tabs") for width in (2, 4, 8)
     },
+    "timemachine-index": {"inspect {source}"},
     "spkg-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
