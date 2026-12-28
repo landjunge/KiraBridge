@@ -198,6 +198,7 @@ APP_COMMANDS = {
     "band-info": {"info {source}"},
     "desktop-patch": {"stats {source}"},
     "rhapsody-scale": {"lookup {source}"},
+    "grapher-form": {"lookup {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
