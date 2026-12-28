@@ -208,7 +208,7 @@ struct FamilyInstalledKirOS {
             if let launch = self.resolve(), let python = launch.interpreter,
                let result = try? DesktopBootstrap.runCapture(executable: python,
                    arguments: ["-I", "-B", "-m", "kirabridge.family_link"] + arguments,
-                   environment: environment, timeout: ["status", "latest"].contains(arguments.first ?? "") ? 15 : 35,
+                   environment: environment, timeout: arguments.first == "housekeeper" ? 90 : (["status", "latest"].contains(arguments.first ?? "") ? 15 : 35),
                    maxStdoutBytes: 512 * 1024,
                    maxStderrBytes: 4096, input: input), self.resolve() == launch {
                 frame = result.data
@@ -307,6 +307,13 @@ private final class HousekeeperPreferences: NSObject {
         let missing_capabilities: [String]?
         let reason: String?
     }
+    private struct Audit: Decodable {
+        let role, status, prompt, thread_id, finding: String
+        let revision, pid: Int
+    }
+    private let thread = NSTextField()
+    private let start = NSButton()
+    private let result = NSTextField(wrappingLabelWithString: "")
     private let storage = "KirOS.globalHousekeeper.v1"
     private let alert = NSAlert()
     private let site = NSPopUpButton()
@@ -342,11 +349,11 @@ private final class HousekeeperPreferences: NSObject {
             field.target = self
             field.action = #selector(reload)
         }
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: 410, height: 224))
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 460, height: 440))
         let titles = [workspaceText("Einsatzort", "Location"), "CLI", workspaceText("KI-Modell", "Model")]
         for (index, field) in [site, cli, model].enumerated() {
             let label = NSTextField(labelWithString: titles[index])
-            let y = 192 - CGFloat(index) * 34
+            let y = 408 - CGFloat(index) * 34
             label.frame = NSRect(x: 0, y: y + 3, width: 98, height: 21)
             field.frame = NSRect(x: 98, y: y, width: 312, height: 28)
             field.setAccessibilityLabel(titles[index])
@@ -354,7 +361,27 @@ private final class HousekeeperPreferences: NSObject {
             box.addSubview(field)
         }
         info.font = .systemFont(ofSize: 12)
-        info.frame = NSRect(x: 0, y: 0, width: 410, height: 115)
+        info.frame = NSRect(x: 0, y: 220, width: 455, height: 115)
+        let title = NSTextField(labelWithString: workspaceText("Lokaler ThreadDesk-Auftrag · nur lesen · ohne KI-Modell",
+                                                                "Local ThreadDesk audit · read only · no AI model"))
+        title.font = .boldSystemFont(ofSize: 13)
+        title.frame = NSRect(x: 0, y: 193, width: 460, height: 22)
+        box.addSubview(title)
+        thread.placeholderString = "Thread-ID"
+        thread.setAccessibilityLabel("ThreadDesk Thread-ID")
+        thread.frame = NSRect(x: 0, y: 153, width: 235, height: 26)
+        box.addSubview(thread)
+        start.title = workspaceText("Hausmeister starten", "Start housekeeper")
+        start.bezelStyle = .rounded
+        start.target = self
+        start.action = #selector(runAudit)
+        start.frame = NSRect(x: 240, y: 148, width: 220, height: 34)
+        box.addSubview(start)
+        result.frame = NSRect(x: 0, y: 0, width: 455, height: 142)
+        result.isSelectable = true
+        result.stringValue = workspaceText("Prüft Konflikte, Projekt und Spiegel im angegebenen Thread. Die Profilwahl oben bleibt unverändert.",
+                                            "Checks conflicts, project and mirror for the given thread. The profile above is unchanged.")
+        box.addSubview(result)
         box.addSubview(info)
         alert.accessoryView = box
         reload()
@@ -368,6 +395,31 @@ private final class HousekeeperPreferences: NSObject {
                       let data = try? JSONEncoder().encode(Profile(host: host, cli: selected, model: choice)) {
                 UserDefaults.standard.set(data, forKey: storage)
             }
+        }
+    }
+
+    @objc private func runAudit() {
+        let id = thread.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard id.range(of: #"\A[A-Za-z0-9_-]{1,128}\z"#, options: .regularExpression) != nil else {
+            result.stringValue = workspaceText("Bitte die vollständige Thread-ID eingeben.", "Enter the full thread ID.")
+            return
+        }
+        guard start.isEnabled else { return }
+        start.isEnabled = false
+        thread.isEnabled = false
+        result.stringValue = workspaceText("Hausmeister prüft Thread ", "Housekeeper checking thread ") + id + " …"
+        transport(["housekeeper", "mac", id], nil) { [weak self] data in
+            guard let self else { return }
+            self.start.isEnabled = true
+            self.thread.isEnabled = true
+            guard let data, let audit = try? JSONDecoder().decode(Audit.self, from: data),
+                  audit.status == "ok", audit.role == "housekeeper", audit.thread_id == id,
+                  audit.pid > 0, audit.revision >= 0, !audit.prompt.isEmpty, !audit.finding.isEmpty else {
+                self.result.stringValue = workspaceText("Kein bestätigtes Ergebnis. Thread-ID und lokalen ThreadDesk-Zugriff prüfen.",
+                                                        "No verified result. Check the thread ID and local ThreadDesk access.")
+                return
+            }
+            self.result.stringValue = "housekeeper · PID \(audit.pid) · ThreadDesk \(id) · Rev. \(audit.revision)\n\(audit.prompt)\n\(audit.finding)"
         }
     }
 

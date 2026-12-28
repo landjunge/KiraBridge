@@ -869,3 +869,13 @@ An unbound owner sees session_required for a protected profile. The saved
 member quote can disclose worker_access with model, profile and tool support.
 The live inventory shows verified only for a matching process, account,
 executor and fresh model price. Generic paid choices remain blocked.
+
+### Local housekeeper and server inventory
+
+The KirOS launch bar opens a read-only Server agents sheet for confirmed
+profiles on the linked host. Profile state does not establish work or ownership.
+The Housekeeper sheet keeps profile selection separate from a local audit.
+Enter the exact ThreadDesk ID and choose Start housekeeper. A separate local
+process checks metadata under existing read permissions. The result binds the
+role, process ID, thread and revision. No model, remote task or persistent
+role assignment is involved.

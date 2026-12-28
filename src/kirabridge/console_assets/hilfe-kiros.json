@@ -1,10 +1,33 @@
 {
   "app": "kiros",
   "name": "KirOS",
-  "kurz": "Die Teamarbeitsfläche für mehrere CLI-Sitzungen. Beschrieben ist die KirOS-Ansicht in der KiraBridge-Mac-App.",
-  "stand": "KiraBridge origin/main ca867fc8 (KirOSWorkspace.swift, center.js)",
+  "kurz": "Die Teamarbeitsfläche für mehrere CLI-Sitzungen. Die eigenständige Mac-App zeigt lokale Sitzungen und Serverprofile.",
+  "stand": "KirOS · Hausmeister und Server-Agenten · Dezember 2026",
   "quelle": "integrations/desktop/KirOSWorkspace.swift, KiraBridge console_assets/center.js",
   "gruppen": [
+    {
+      "titel": "Prüfen",
+      "eintraege": [
+        {
+          "name": "Hausmeister starten",
+          "ort": "Hausmeister · Lokaler ThreadDesk-Auftrag",
+          "zweck": "Prüft ohne Modell und ohne Änderungen Metadatenkonflikte sowie Projekt- und Spiegelzuordnung.",
+          "bedienung": "Vollständige Thread-ID eintragen und Hausmeister starten anklicken. Speichern betrifft nur die separate Profilwahl.",
+          "ergebnis": "Rolle, Prozess-ID, Thread, Revision, Auftrag und Befund erscheinen im Dialog.",
+          "status": "ok",
+          "beleg": "FamilyInstalledKirOS.swift · runAudit"
+        },
+        {
+          "name": "Server-Agenten",
+          "ort": "Startleiste",
+          "zweck": "Zeigt die bestätigten Profile der eigenen Teams auf dem Server.",
+          "bedienung": "Server-Agenten anklicken.",
+          "ergebnis": "Team, Profil, CLI, Modell und Profilstatus. Der Status allein belegt keinen laufenden Auftrag.",
+          "status": "ok",
+          "beleg": "KirOSWorkspace.swift · showServerAgents"
+        }
+      ]
+    },
     {
       "titel": "Team",
       "eintraege": [

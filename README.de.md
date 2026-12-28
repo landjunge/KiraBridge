@@ -82,6 +82,8 @@ Die [überarbeitete Kartensuche](docs/APP-CARDS.md) im Entwicklungsstand führt 
 
 Über KiraBridge gibst du den Auftrag in ChatGPT per Sprache oder Text. In KirOS stellst du ein Team aus CLIs wie Codex und Claude zusammen und bestimmst, welche davon die anderen koordiniert, auch über Anbietergrenzen hinweg. Der Koordinator teilt den Auftrag auf, gibt Teile an die anderen CLIs und führt die Ergebnisse zusammen. KirOS verwaltet die Terminal-Sitzungen selbst und zeigt sie nebeneinander. Du musst also nicht raten, welches von drei offenen Codex-Fenstern zu deinem Auftrag gehört.
 
+In KirOS zeigt **Server-Agenten** die Profile des verbundenen Servers. Unter **Hausmeister** lässt sich mit einer ThreadDesk-ID lokal prüfen, ob Metadatenkonflikte bestehen und ein Projekt oder Spiegel zugeordnet ist. Der Prüflauf liest nur und benötigt weder Modell noch dauerhafte Rollenzuweisung.
+
 Berechtigte Teammitglieder können mit `team_kiros_sessions` die KirOS-Sitzungen auf dem gewählten Rechner sehen. Auch mehrere Sitzungen derselben CLI bleiben unterscheidbar. Die Ansicht liest den Prozessstatus. Auf dem Mac kann sie ältere KirOS-Fenster über die ursprüngliche Startkennung zuordnen, solange die Bridge-Sitzung aktiv ist. Der Auftragsstatus braucht eine eigene Teamquittung. Der Events-Anschluss kann Fortschritt, Blocker und Abschluss eines eindeutig gebundenen Teamauftrags an den freigegebenen Chat melden. Siehe [Rückkanal für Teamaufträge](integrations/chat-events/README.md#direkter-rückruf-für-einen-gezielten-teamauftrag).
 
 ThreadDesk hält den Auftrag zusammen: von der ersten Idee über Entscheidungen bis zum Arbeitsstand. Wenn ein anderer Agent übernimmt, kann er dort nachsehen, was schon versucht wurde und wo es weitergeht.
