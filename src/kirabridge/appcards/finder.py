@@ -77,6 +77,15 @@ def observe_change(action_id, values, allowed):
     """Prepare a separate filesystem check for a change in a single directory."""
     if action_id not in {
         "script.make.folder",
+        "script.make.file",
+        "script.move.disk-item",
+        "script.move.folder",
+        "script.move.file",
+        "set.alias.name",
+        "set.disk-item.name",
+        "set.file-package.name",
+        "set.property-list-file.name",
+        "set.xml-file.name",
         "set.file.name",
         "set.folder.name",
         "set.file.name-extension",
@@ -89,8 +98,8 @@ def observe_change(action_id, values, allowed):
         return value.st_dev, value.st_ino
 
     try:
-        create = action_id == "script.make.folder"
-        move = action_id == "script.move"
+        create = action_id in {"script.make.folder", "script.make.file"}
+        move = action_id.startswith("script.move")
         source = None if create else Path(values["object"])
         parent = Path(values["container"]) if create or move else source.parent
         name = values["name"] if create else source.name if move else values["value"]
@@ -114,7 +123,7 @@ def observe_change(action_id, values, allowed):
                 if not allowed(str(target)) or identity(parent) != directory or target.is_symlink():
                     return False
                 if create:
-                    return target.is_dir()
+                    return target.is_file() if action_id == "script.make.file" else target.is_dir()
                 return (
                     not source.exists() and not source.is_symlink() and identity(target) == previous
                 )

@@ -516,6 +516,8 @@ also takes `app` and `intent`, accepts object names, and reads a change back bef
 confirmed; changing or deleting always needs a named target. For Finder reads a unique file name is
 enough, and card calls are prepared noticeably faster. The Mac app also lists Finder and Dock as running apps.
 For built-in apps such as TextEdit, KiraBridge checks the bundle ID and version at the standard system path before asking Spotlight.
+System Events checks newly created files and folders at their destination. After a rename or move, it checks that the original item reached the new path.
+
 Finder checks newly created folders at the destination path. For renames and moves on the same volume, KiraBridge also checks file identity. If the result is `not_confirmed`, inspect the destination before issuing another command.
 
 With Atlas installed, `appcard.find` also accepts German app names. Use `app="Erinnerungen"` and `query="Erinnerung erstellen"` to find actions for reminders with or without a due date.
