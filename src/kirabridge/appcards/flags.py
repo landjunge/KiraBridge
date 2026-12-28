@@ -234,6 +234,9 @@ APP_COMMANDS = {
     "timemachine-index": {"inspect {source}"},
     "unityhub-index": {"inspect {source}"},
     "velvet-info": {"lookup {source}"},
+    "videoeraser-info": {"lookup {source}"},
+    "vlc-index": {"inspect {source}"},
+    "vmware-index": {"inspect {source}"},
     "spkg-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
@@ -268,6 +271,10 @@ APP_COMMANDS = {
     "anytrans-wav": {
         "-nostdin -n -v error -protocol_whitelist file -f wav -i {source} -map "
         "0:a:0 -map_metadata -1 -ac 1 -ar 16000 -c:a pcm_s16le -f wav {target}",
+    },
+    "vscode-search": {
+        "--no-config -n -F -e TODO -e FIXME {source}",
+        "--no-config -n -F -e <<<<<<< -e >>>>>>> {source}",
     },
     "cursor-search": {
         "--no-config -n -F -e TODO -e FIXME {source}",

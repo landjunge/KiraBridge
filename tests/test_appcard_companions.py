@@ -142,7 +142,7 @@ def test_android_studio_only_lists_or_reports(tool, mode):
 
 
 @pytest.mark.parametrize("markers", [("TODO", "FIXME"), ("<<<<<<<", ">>>>>>>")])
-@pytest.mark.parametrize("tool", ["ide-search", "cursor-search"])
+@pytest.mark.parametrize("tool", ["ide-search", "cursor-search", "vscode-search"])
 def test_ide_search_fixed_patterns(markers, tool):
     subject = preview()
     route = subject["actions"][0]["routes"][0]
@@ -952,6 +952,36 @@ def test_velvet_only_looks_up_parameters():
     subject = preview()
     route = subject["actions"][0]["routes"][0]
     route.update(tool="velvet-info", args=["lookup", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "install"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
+
+
+def test_videoeraser_only_looks_up_entries():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="videoeraser-info", args=["lookup", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "install"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
+
+
+def test_vlc_only_inspects_duration():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="vlc-index", args=["inspect", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "install"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
+
+
+def test_vmware_only_inspects_capacity():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="vmware-index", args=["inspect", "{source}"])
     schema.validate(subject)
     route["args"][0] = "install"
     with pytest.raises(schema.CardError, match="unreviewed"):
