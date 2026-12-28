@@ -546,6 +546,16 @@ def test_prsdallas_bundle_id_requires_exact_card():
         schema.validate(subject)
 
 
+def test_prsv9_bundle_id_requires_exact_card():
+    subject = preview()
+    subject["app"]["id"] = "com.WavesAudio.PRS V9"
+    subject["id"] = "macos.com.wavesaudio.prs-v9"
+    schema.validate(subject)
+    subject["id"] = "macos.com.wavesaudio.cr8-sampler"
+    with pytest.raises(schema.CardError, match="invalid identifier"):
+        schema.validate(subject)
+
+
 def test_flow_bundle_id_requires_exact_card():
     subject = preview()
     subject["app"]["id"] = "com.WavesAudio.Flow Motion"
