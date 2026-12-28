@@ -224,3 +224,60 @@ def test_folder_creation_is_checked_after_a_single_dispatch(tmp_path, monkeypatc
     result = execute.run_apple(plan)
     assert result["verification"] == "readback"
     assert calls == [plan]
+
+
+@pytest.mark.parametrize(
+    "kind", ["alias", "disk-item", "file-package", "property-list-file", "xml-file"]
+)
+def test_system_events_rename_reads_back_original_once(tmp_path, monkeypatch, kind):
+    from types import SimpleNamespace
+
+    source = tmp_path / "source"
+    source.touch()
+    plan = {
+        "card": {"app": {"id": "com.apple.systemevents"}},
+        "action": {
+            "id": f"set.{kind}.name",
+            "params": {"object": {"type": "app_object"}, "value": {"type": "text"}},
+        },
+        "values": {"object": str(source), "value": "neu"},
+        "pathway": SimpleNamespace(stamps=lambda *args: {}),
+        "targets": {},
+        "finder_allowed": lambda path: execute.allowed_path(path, PathScope([str(tmp_path)])),
+    }
+    calls = []
+
+    def dispatch(p):
+        calls.append(p)
+        source.rename(tmp_path / "neu")
+        return {"success": True}
+
+    monkeypatch.setattr(execute, "dispatch", dispatch)
+    monkeypatch.setattr(execute.optimal, "resolve_targets", lambda plan: None)
+    assert execute.run_apple(plan)["verification"] == "readback"
+    assert calls == [plan]
+
+
+@pytest.mark.parametrize("kind", ["disk-item", "file", "folder"])
+def test_system_events_move_rejects_replacement(tmp_path, kind):
+    source, dest = tmp_path / "alt", tmp_path / "ziel"
+    source.touch()
+    dest.mkdir()
+    check = finder.observe_change(
+        f"script.move.{kind}", {"object": str(source), "container": str(dest)}, lambda p: True
+    )
+    source.rename(tmp_path / "other")
+    (dest / "alt").touch()
+    assert not check()
+
+
+def test_system_events_make_file_requires_new_regular_file(tmp_path):
+    values = {"container": str(tmp_path), "name": "neu"}
+    check = finder.observe_change("script.make.file", values, lambda p: True)
+    target = tmp_path / "neu"
+    target.mkdir()
+    assert not check()
+    target.rmdir()
+    target.touch()
+    assert check()
+    assert finder.observe_change("script.make.file", values, lambda p: True) is None

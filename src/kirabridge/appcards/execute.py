@@ -522,7 +522,10 @@ def run_apple(plan: dict) -> dict:
         return refused
     plan["before"] = plan["pathway"].stamps(plan["action"], plan["values"])
     observe = None
-    if plan["card"]["app"]["id"] == "com.apple.finder" and "finder_allowed" in plan:
+    if (
+        plan["card"]["app"]["id"] in {"com.apple.finder", "com.apple.systemevents"}
+        and "finder_allowed" in plan
+    ):
         observe = finder.observe_change(
             plan["action"]["id"], plan["values"], plan["finder_allowed"]
         )
