@@ -556,6 +556,8 @@ Flow Motion can read local Waves V15 parameter scales without starting audio.
 
 GarageBand can report tempo, meter, key, sample rate and track count from a selected MetaData.plist.
 
+GitHub Desktop can summarize per-file changes in a local patch without applying it.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
