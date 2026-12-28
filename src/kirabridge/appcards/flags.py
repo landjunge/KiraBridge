@@ -197,6 +197,7 @@ APP_COMMANDS = {
     "flp-header": {"header {source}"},
     "band-info": {"info {source}"},
     "desktop-patch": {"stats {source}"},
+    "rhapsody-scale": {"lookup {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},

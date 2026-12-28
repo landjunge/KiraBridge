@@ -496,6 +496,16 @@ def test_flstudio_missing_short_version_is_scoped(tmp_path):
         assert runtime._read_bundle(str(tmp_path), app_id)["version"] == "20"
 
 
+def test_rhapsody_bundle_id_requires_exact_card():
+    subject = preview()
+    subject["app"]["id"] = "com.WavesAudio.Grand Rhapsody"
+    subject["id"] = "macos.com.wavesaudio.grand-rhapsody"
+    schema.validate(subject)
+    subject["id"] = "macos.com.wavesaudio.cr8-sampler"
+    with pytest.raises(schema.CardError, match="invalid identifier"):
+        schema.validate(subject)
+
+
 def test_flow_bundle_id_requires_exact_card():
     subject = preview()
     subject["app"]["id"] = "com.WavesAudio.Flow Motion"
@@ -522,5 +532,15 @@ def test_desktop_stats_only():
     route.update(tool="desktop-patch", args=["stats", "{source}"])
     schema.validate(subject)
     route["args"][0] = "send"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
+
+
+def test_rhapsody_lookup_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="rhapsody-scale", args=["lookup", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "play"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
