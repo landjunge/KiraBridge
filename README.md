@@ -534,6 +534,8 @@ Cursor can use its bundled ripgrep to find TODO and FIXME lines or Git conflict 
 
 DaVinci Resolve can check the structure and RGB row counts of local Cube LUTs without opening a project.
 
+Disk Utility can report DMG format, sector count and logical size using hdiutil without mounting the image.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
