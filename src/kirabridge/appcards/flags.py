@@ -181,6 +181,7 @@ APP_COMMANDS = {
     "codex-parameter": {"lookup {source}"},
     "cr8-parameter": {"lookup {source}"},
     "crossover-cab": {"list {source}"},
+    "cuemix-layout": {"lookup {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
