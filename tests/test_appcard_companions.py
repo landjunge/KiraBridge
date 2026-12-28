@@ -293,3 +293,13 @@ def test_chess_position_only():
     route["args"][0] = "command"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_codecows_literal_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="codecows-find", args=["find", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "insert"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
