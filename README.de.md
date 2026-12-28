@@ -565,6 +565,8 @@ Electric200 kann lokale Waves-V15-Parameterskalen ohne Audioausgabe lesen.
 
 Electric88 kann lokale Waves-V15-Parameterskalen ohne Audioausgabe lesen.
 
+Waves Element unterscheidet in der installierten Element2-Tabelle Zahlenbereiche, ausgelassene Zuordnungen und fehlende Skalen.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
