@@ -543,6 +543,8 @@ Bei Ableton Live 12 liest die Offline-Karte die Zahl der Spuren und Szenen sowie
 Auf dem Mac fordert `apps.quit` die App einmal zum Beenden auf und prüft kurz, ob derselbe Prozess beendet wurde. Bei `termination_confirmed: false` den Prozess erneut prüfen. Ein Speicherdialog kann die App offen halten.
 Die Karte für Agent Authority nutzt die installierte Engine, um einen ausgewählten Ordner mit JSON-Beobachtungen oder JSONL-Workflow-Ereignissen zu prüfen. Sie schreibt einen neuen Text-, JSON- oder HTML-Bericht. Der Bericht bestätigt keine Identität oder Berechtigung.
 Die ALCOM-Karte liest Unity- und Paketversionen eines ausgewählten Projekts mit vrc-get 1.9.2 und schreibt eine neue JSON-Datei. Projekt und Paketquellen bleiben unverändert.
+Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
+
 Carbon Copy Cloner kann logische und zugeordnete Bytes einer lokalen Datei melden. Die Karte gleicht beide Werte mit dem Dateisystem ab und startet keine Sicherungen.
 
 Für CapCut sind mittige PNG-Zuschnitte in 9:16, 16:9 und 1:1 mit installierten Vorlagen und macOS sips verfügbar. Jeder Zuschnitt benötigt eine neue Zieldatei.
