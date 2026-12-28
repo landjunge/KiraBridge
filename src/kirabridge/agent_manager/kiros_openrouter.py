@@ -7,7 +7,7 @@ from kirabridge.agent_manager.openrouter_budget import (
     OpenRouterBudgetGrant,
     TollGateOpenRouterDispatcher,
 )
-from kirabridge.bridge_core.config import is_vault_reference
+from kirabridge.bridge_core.config import is_kiros_local, is_vault_reference
 from kirabridge.bridge_core.models import UncertainExecution, digest
 from kirabridge.model_router.credentials import CredentialIdentity, CredentialStatus
 from kirabridge.openrouter_models import OPENROUTER_TOOL_MODELS
@@ -20,15 +20,19 @@ def read_kiros_identity():
     return host.load(), host_session.read_registry()
 
 
+def _bound(reference):
+    return is_kiros_local(reference) or is_vault_reference(reference)
+
+
 class KirosOpenRouterAuthority:
     def __init__(self, bridge, *, read_identity=read_kiros_identity, vault_executor=None):
         self.executor = vault_executor
         self.bridge = bridge
         self.read_identity = read_identity
 
-    def vault_profile(self, profile):
+    def bound_profile(self, profile):
         return any(
-            lane.profile == profile and any(map(is_vault_reference, lane.accounts.values()))
+            lane.profile == profile and any(map(_bound, lane.accounts.values()))
             for lane in self.bridge.config.workflow_control.openrouter_workers.values()
         )
 
@@ -62,21 +66,26 @@ class KirosOpenRouterAuthority:
 
     def _permitted(self, member_id, lane, member, account):
         try:
-            from kirabridge.agent_manager.openrouter_vault import vault_models
+            from kirabridge.agent_manager.openrouter_vault import bound_models
 
             config = self.bridge.config
             model = member["model"]
             ref = lane.accounts[account]
             return (
-                self.executor is not None
-                and member["role"] == "worker"
+                member["role"] == "worker"
                 and member["cli"] == "kiros"
                 and member["accessReference"]["providerID"] == "openrouter"
-                and model in vault_models(config, lane, account, ref)
-                and self.executor.available(
-                    grant=self._grant(member_id, lane, account, ref), model=model
+                and model in bound_models(config, lane, account, ref)
+                and (
+                    is_kiros_local(ref)
+                    or (
+                        self.executor is not None
+                        and self.executor.available(
+                            grant=self._grant(member_id, lane, account, ref), model=model
+                        )
+                        is True
+                    )
                 )
-                is True
             )
         except Exception:
             return False
@@ -172,15 +181,15 @@ class KirosOpenRouterAuthority:
             return None
         if len(set(lane.accounts.values())) != len(lane.accounts):
             return None
-        if is_vault_reference(lane.accounts[account]):
+        if _bound(lane.accounts[account]):
             if not self._permitted(member_id, lane, member, account):
                 return None
         return member_id, lane, account, lane.accounts[account]
 
-    def verified_vault(self, session, model):
+    def verified_bound_access(self, session, model):
         try:
             member = self._live_member(session, model)
-            return bool(member and is_vault_reference(member[3]))
+            return bool(member and _bound(member[3]))
         except Exception:
             return False
 
@@ -195,10 +204,7 @@ class KirosOpenRouterAuthority:
                     model
                     for model, route in (config.openrouter_credential_routes or {}).items()
                     if any(source.reference == reference for source in route.sources)
-                    and (
-                        not is_vault_reference(reference)
-                        or self._live_member(session, model) == member
-                    )
+                    and (not _bound(reference) or self._live_member(session, model) == member)
                 }
         except Exception:
             pass

@@ -355,13 +355,15 @@ async def _scoped_openrouter_inventory(bridge, agent, session):
     )
     from kirabridge.openrouter_models import OPENROUTER_TOOL_MODELS
 
-    vault = authority and getattr(authority, "vault_profile", lambda _: False)(agent["id"])
-    if vault and session:
-        vault = bool(
+    bound = authority and getattr(authority, "bound_profile", lambda _: False)(agent["id"])
+    if bound and session:
+        bound = bool(
             len(allowed) == 1
-            and await asyncio.to_thread(authority.verified_vault, session, next(iter(allowed)))
+            and await asyncio.to_thread(
+                authority.verified_bound_access, session, next(iter(allowed))
+            )
         )
-    if vault:
+    if bound:
         agent["authentication_status"] = "session_required" if not session else "unknown"
         for item in agent.get("blocked_models", []):
             if item["id"] in allowed and item.get("paid") is True:
@@ -396,14 +398,14 @@ async def _scoped_openrouter_inventory(bridge, agent, session):
             price = _catalog_model_price(row) if model in expected else None
             if price is not None and price["free"] == expected[model]:
                 rows.append(row)
-    if vault:
+    if bound:
         if (
             not catalog.get("catalog_revision")
             or len(rows) != 1
             or sum(row.get("model") in allowed for row in catalog["models"]) != 1
         ):
             rows = []
-        elif await asyncio.to_thread(authority.verified_vault, session, rows[0]["model"]):
+        elif await asyncio.to_thread(authority.verified_bound_access, session, rows[0]["model"]):
             agent["authentication_status"] = "verified"
             agent["blocked_models"] = [
                 x for x in agent.get("blocked_models", []) if x["id"] not in allowed

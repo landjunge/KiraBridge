@@ -42,6 +42,17 @@ from kirabridge.workplan_qwen import QwenWorkplanScope
 _OPENROUTER_VAULT_REF = r"4allpass:[a-f0-9]{64}"
 
 
+_KIROS_LOCAL_REF = r"kiros:openrouter:[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}"
+
+
+def is_kiros_local(reference: object) -> bool:
+    return (
+        isinstance(reference, str)
+        and re.fullmatch(_KIROS_LOCAL_REF, reference) is not None
+        and not reference.split(":")[-1].lower().startswith("sk-")
+    )
+
+
 def is_vault_reference(reference: object) -> bool:
     return isinstance(reference, str) and re.fullmatch(_OPENROUTER_VAULT_REF, reference) is not None
 
@@ -278,7 +289,9 @@ class AgentConfig(BaseModel):
     groq_max_output_tokens: int = Field(default=1024, ge=1, le=32768)
     groq_max_prompt_bytes: int = Field(default=65536, ge=1, le=262144)
     api_key_env: str = "XAI_API_KEY"
-    openrouter_credential_source: Literal["environment", "macos_keychain"] = "environment"
+    openrouter_credential_source: str = Field(
+        default="environment", pattern=rf"^(?:environment|macos_keychain|{_KIROS_LOCAL_REF})$"
+    )
     openrouter_credential_routes: dict[str, CredentialRoute] | None = Field(
         default=None, max_length=16
     )
@@ -446,6 +459,14 @@ class AgentConfig(BaseModel):
             raise ValueError("OpenRouter requires an explicit model")
         if self.api_key_env != "OPENROUTER_API_KEY":
             raise ValueError("OpenRouter credentials must use OPENROUTER_API_KEY")
+        if self.openrouter_credential_source.startswith("kiros:") and (
+            not is_kiros_local(self.openrouter_credential_source)
+            or self.openrouter_credential_routes is not None
+            or self.openrouter_auto_free
+            or self.openrouter_fallback_models
+            or self.openrouter_allow_paid
+        ):
+            raise ValueError("A standalone KirOS account requires one fixed free model")
         if self.openrouter_credential_source == "macos_keychain" and sys.platform != "darwin":
             raise ValueError("OpenRouter Keychain credentials are available on macOS only")
         if not set(self.openrouter_credential_routes or ()) <= (
@@ -453,6 +474,15 @@ class AgentConfig(BaseModel):
         ):
             raise ValueError("OpenRouter credential routes require reviewed model IDs")
         for route in (self.openrouter_credential_routes or {}).values():
+            if any(source.reference.startswith("kiros:") for source in route.sources):
+                if (
+                    len(route.sources) != 1
+                    or not is_kiros_local(route.sources[0].reference)
+                    or route.sources[0].fallback_on
+                    or self.openrouter_fallback_models
+                    or self.openrouter_auto_free
+                ):
+                    raise ValueError("KirOS local access requires a fixed account and no fallback")
             if not any(source.reference.startswith("4allpass:") for source in route.sources):
                 continue
             if (
@@ -655,12 +685,19 @@ class OpenRouterWorkerBudget(BaseModel):
         Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")],
         Annotated[
             str,
-            Field(pattern=rf"^(?:env:OPENROUTER_API_KEY(?:_[A-Z0-9_]+)?|{_OPENROUTER_VAULT_REF})$"),
+            Field(
+                pattern=rf"^(?:env:OPENROUTER_API_KEY(?:_[A-Z0-9_]+)?|{_OPENROUTER_VAULT_REF}|{_KIROS_LOCAL_REF})$"
+            ),
         ],
     ] = Field(min_length=1, max_length=32)
 
     @model_validator(mode="after")
     def unique_vault_accounts(self):
+        for name, reference in self.accounts.items():
+            if reference.startswith("kiros:") and (
+                not is_kiros_local(reference) or reference != "kiros:openrouter:" + name
+            ):
+                raise ValueError("KirOS local account must match its approved name")
         vault_refs = [ref for ref in self.accounts.values() if is_vault_reference(ref)]
         if len(set(vault_refs)) != len(vault_refs):
             raise ValueError("A 4AllPass account cannot have multiple worker aliases")
@@ -1028,6 +1065,14 @@ class Config(BaseModel):
     live_overview: LiveOverviewConfig = Field(default_factory=LiveOverviewConfig)
 
     terminal: TerminalConfig = Field(default_factory=TerminalConfig)
+
+    @model_validator(mode="after")
+    def separate_local_accounts(self):
+        for lane in self.workflow_control.openrouter_workers.values():
+            profile = self.agents.get(lane.profile)
+            if profile and is_kiros_local(profile.openrouter_credential_source):
+                raise ValueError("A worker requires a session-bound account route")
+        return self
 
     @property
     def state_path(self) -> Path:

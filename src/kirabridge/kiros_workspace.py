@@ -182,11 +182,11 @@ def _saved_model_access(workspace_id, member_id, load_workspace=None):
 
 
 def _scoped_choices(config, lane, account, reference, engine):
-    from kirabridge.agent_manager.openrouter_vault import vault_models
-    from kirabridge.bridge_core.config import is_vault_reference
+    from kirabridge.agent_manager.openrouter_vault import bound_models
+    from kirabridge.bridge_core.config import is_kiros_local, is_vault_reference
 
-    if is_vault_reference(reference):
-        return vault_models(config, lane, account, reference)
+    if is_vault_reference(reference) or is_kiros_local(reference):
+        return bound_models(config, lane, account, reference)
     return kiros_launch_choices({lane.profile: engine})["model"][1:]
 
 

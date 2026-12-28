@@ -1153,8 +1153,14 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         launchTools.isHidden = !showsTeamMenuInCenter && selectedTeam?.members.isEmpty != false
         cliTools.isHidden = selectedTeam == nil
         if showsTeamMenuInCenter { launchTools.addArrangedSubview(makeTeamPicker()) }
-        if serverJob != nil {
+        if let serverJob {
             launchTools.isHidden = false
+            launchTools.addArrangedSubview(action(workspaceText("API-Profil", "API profile"),
+                "key", { [weak self] in
+                    guard let self, let parent = self.view.window ?? self.editorParentWindow?(),
+                          parent.attachedSheet == nil else { return }
+                    KirOSAccountSheet(serverJob).show(parent)
+                }, showsTitle: true))
             launchTools.addArrangedSubview(action(workspaceText("Server-Agenten", "Server agents"),
                 "server.rack", { [weak self] in self?.showServerAgents() }, showsTitle: true))
         }
@@ -2892,6 +2898,108 @@ private final class KirOSJobSheet: NSObject {
                 self.waitingFor = nil
                 self.remember(nil)
                 self.send.isEnabled = self.stillCurrent()
+            }
+        }
+    }
+}
+
+/// Only the local KirOS process reads the clipboard, after a dedicated user click.
+private final class KirOSAccountSheet: NSObject {
+    private let transport: KirOSJobTransport
+    private let alert = NSAlert()
+    private let name = NSTextField()
+    private let vault = NSPopUpButton()
+    private var hasAccounts = false
+    private let choose = NSButton()
+    private let paste = NSButton()
+    private let feedback = NSTextField(wrappingLabelWithString: "")
+    private var busy = false
+
+    init(_ transport: @escaping KirOSJobTransport) {
+        self.transport = transport
+        super.init()
+    }
+
+    func show(_ window: NSWindow) {
+        alert.messageText = workspaceText("API-Profil · OpenRouter", "API profile · OpenRouter")
+        alert.informativeText = workspaceText(
+            "Wähle ein freigegebenes Konto oder speichere einen eigenen Schlüssel im macOS-Schlüsselbund. Der Profilname muss zur freigegebenen Route passen.",
+            "Choose an approved account or store your key in macOS Keychain. Use the profile name assigned to the approved route.")
+        alert.addButton(withTitle: workspaceText("Schließen", "Close"))
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 510, height: 208))
+        vault.frame = NSRect(x: 0, y: 170, width: 225, height: 30)
+        vault.setAccessibilityLabel(workspaceText("4AllPass-Konto", "4AllPass account"))
+        vault.addItem(withTitle: workspaceText("Konten werden geprüft …", "Checking accounts …"))
+        vault.isEnabled = false
+        choose.title = workspaceText("Aus 4AllPass auswählen", "Select from 4AllPass")
+        choose.frame = NSRect(x: 232, y: 166, width: 278, height: 36)
+        choose.isEnabled = false
+        let label = NSTextField(labelWithString: workspaceText("Lokales Profil ohne 4AllPass", "Local profile without 4AllPass"))
+        label.frame = NSRect(x: 3, y: 125, width: 500, height: 22)
+        name.placeholderString = workspaceText("Profilname, kein Schlüssel", "Profile name, no key")
+        name.setAccessibilityLabel(workspaceText("Lokaler Profilname", "Local profile name"))
+        name.frame = NSRect(x: 3, y: 90, width: 220, height: 26)
+        paste.title = workspaceText("Aus Zwischenablage übernehmen", "Import from clipboard")
+        paste.frame = NSRect(x: 232, y: 84, width: 278, height: 36)
+        for button in [choose, paste] {
+            button.bezelStyle = .rounded
+            button.target = self
+            button.action = #selector(save(_:))
+        }
+        feedback.frame = NSRect(x: 3, y: 0, width: 500, height: 78)
+        feedback.stringValue = workspaceText("Kopiere den OpenRouter-Schlüssel erst vor der Übernahme. Bestehende Konten bleiben unverändert.",
+                                              "Copy your OpenRouter key just before importing. Existing accounts are kept.")
+        for field: NSView in [vault, choose, label, name, paste, feedback] { box.addSubview(field) }
+        alert.accessoryView = box
+        alert.beginSheetModal(for: window) { [self] _ in _ = self }
+        transport(["accounts", "mac"], nil) { [weak self] data in
+            guard let self else { return }
+            self.vault.removeAllItems()
+            if let data, let choices = try? JSONDecoder().decode([String: [String]].self, from: data)["accounts"],
+               !choices.isEmpty {
+                self.vault.addItems(withTitles: choices)
+                self.hasAccounts = true
+                self.vault.isEnabled = !self.busy
+                self.choose.isEnabled = !self.busy
+            } else {
+                self.vault.addItem(withTitle: workspaceText("Keine bestätigten Konten", "No confirmed accounts"))
+            }
+        }
+    }
+
+    @objc private func save(_ sender: NSButton) {
+        guard !busy, sender.isEnabled else { return }
+        let local = sender === paste
+        let account = local ? name.stringValue : (vault.titleOfSelectedItem ?? "")
+        guard account.range(of: #"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z"#, options: .regularExpression) != nil,
+              !account.lowercased().hasPrefix("sk-") else {
+            feedback.stringValue = workspaceText("Gib nur einen gültigen Profilnamen ein.", "Enter a valid profile name only.")
+            return
+        }
+        busy = true
+        vault.isEnabled = false
+        choose.isEnabled = false
+        paste.isEnabled = false
+        name.isEnabled = false
+        alert.buttons[0].isEnabled = false
+        feedback.stringValue = workspaceText("Profil wird eingerichtet …", "Setting up profile …")
+        transport(["account-add", "mac", local ? "clipboard" : "4allpass", account], nil) { [weak self] data in
+            guard let self else { return }
+            self.busy = false
+            self.vault.isEnabled = self.hasAccounts
+            self.choose.isEnabled = self.hasAccounts
+            self.paste.isEnabled = true
+            self.name.isEnabled = true
+            self.alert.buttons[0].isEnabled = true
+            let receipt = data.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
+            switch receipt?["status"] {
+            case "ok":
+                self.feedback.stringValue = workspaceText("Profil gespeichert. Für Modellaufrufe gelten weiterhin die freigegebene Route und das Budget.",
+                                                         "Profile saved. Model calls still require an approved route and budget.")
+            case "exists":
+                self.feedback.stringValue = workspaceText("Profil bereits vorhanden. Es wurde nichts überschrieben.", "Profile already exists. Nothing was overwritten.")
+            default:
+                self.feedback.stringValue = workspaceText("Speicherung nicht bestätigt. Profilstatus in KirOS prüfen.", "Save unconfirmed. Check account status in KirOS.")
             }
         }
     }

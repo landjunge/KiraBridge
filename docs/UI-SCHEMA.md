@@ -879,3 +879,32 @@ Enter the exact ThreadDesk ID and choose Start housekeeper. A separate local
 process checks metadata under existing read permissions. The result binds the
 role, process ID, thread and revision. No model, remote task or persistent
 role assignment is involved.
+
+### KirOS OpenRouter accounts
+
+The **API profile** sheet in KirOS and the CLI support the same choices.
+
+- **Aus 4AllPass auswählen** uses the approved public reference for the selected account. Run `kiros account choices` and then `kiros account add --account NAME --source 4allpass`. TollGate must confirm the account. The vault retains its own authorization and execution path.
+- **Aus Zwischenablage übernehmen** imports the clipboard once on explicit selection. Use `kiros account add --account work --source clipboard` after copying your OpenRouter key. The key stays in the local Keychain or Linux Secret Service. The clipboard remains unchanged. Clear it manually if needed. No 4AllPass installation is required.
+
+The profile name identifies the account. For example, an operator can configure
+a separate free-only alias in the existing KiraBridge configuration and grant
+that alias to the intended local or KirOS principal.
+
+```toml
+[agents.personal]
+kind = "openrouter_api"
+openrouter_credential_source = "kiros:openrouter:work"
+openrouter_fallback_models = []
+```
+
+With this configuration active, select `kiros --api personal`. The fixed model
+must be confirmed free by TollGate before use. Local import does not modify
+the active daemon configuration, grant access, or enable paid dispatch.
+
+A worker uses a separate approved profile with a single matching entry under
+`openrouter_credential_routes` and an existing member lane whose accounts
+mapping contains `work = "kiros:openrouter:work"`. The profile must match
+the live KirOS session, generation and member. Local sources cannot use
+a paid reservation while the pinned TollGate ledger accepts only environment
+and vault bindings for that operation.

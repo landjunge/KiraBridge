@@ -839,17 +839,20 @@ class AgentManager:
     @staticmethod
     def openrouter_choices(config):
         """Models a request may select and the file operations its tools may use."""
+        from kirabridge.bridge_core.config import is_kiros_local
         from kirabridge.openrouter_models import (
             OPENROUTER_FREE_MODELS,
             OPENROUTER_PAID_MODELS,
             OPENROUTER_TOOL_MODELS,
         )
 
+        standalone = is_kiros_local(getattr(config, "openrouter_credential_source", None))
         # Keep paid choices disabled on the main integration path.
         return {
             "selectable_models": [
                 {"id": model, "paid": False, "tools": model in OPENROUTER_TOOL_MODELS}
                 for model in sorted(OPENROUTER_FREE_MODELS)
+                if not standalone or model == config.model
             ],
             "blocked_models": [
                 {"id": model, "paid": True, "reason": "tollgate_required"}
