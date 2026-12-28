@@ -603,6 +603,8 @@ iMazing liest Titel, Domäne und Feldanzahl eines mitgelieferten Profilmanifests
 
 iMovie liest Größe, Dauer, nominale Bildrate und NTSC-Flag aus lokalen Motion-Vorlagen.
 
+IntroMate liest die Dauer einzelner oder aller integrierten Videoeffekte ohne Wiedergabe.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
