@@ -110,3 +110,16 @@ def test_catalog_revision_preserves_full_snapshot_semantics(accessibility_harnes
 def test_catalog_continuation_accepts_unchanged_metadata(accessibility_harness):
     current = observation(accessibility_harness, "catalog")
     assert current == {"success": True, "page_count": 1}
+
+
+@pytest.mark.parametrize(
+    "scenario,confirmed", [("quit-now", True), ("quit-soon", True), ("quit-pending", False)]
+)
+def test_quit_observation_is_bounded(accessibility_harness, scenario, confirmed):
+    observed = observation(accessibility_harness, scenario)
+    assert observed["confirmed"] is confirmed
+    assert 1 <= observed["reads"] <= 19
+    if scenario == "quit-now":
+        assert observed["reads"] == 1
+    elif scenario == "quit-soon":
+        assert observed["reads"] == 3
