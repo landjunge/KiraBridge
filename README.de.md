@@ -651,6 +651,8 @@ QLMarkdown wandelt einfaches Markdown bis 256 KiB in ein HTML-Fragment ohne Link
 
 Shapr3D zählt Dateien, Zeichnungen und Vorschaubilder in lokalen .shapr-Archiven bis 32 MiB ohne Entpacken.
 
+Waves StudioVerse Instruments unterscheidet in der installierten V15-Tabelle Zahlenbereiche und fehlende Skalen.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
