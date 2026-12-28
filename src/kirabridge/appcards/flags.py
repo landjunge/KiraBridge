@@ -179,6 +179,7 @@ REQUIRED.update({"grep": (None, "-e"), "xmllint": (None, "--nonet")})
 # window. A flag list alone cannot constrain subcommands such as simctl's.
 APP_COMMANDS = {
     "codex-parameter": {"lookup {source}"},
+    "cr8-parameter": {"lookup {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},

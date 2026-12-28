@@ -545,6 +545,8 @@ Die Karte für Agent Authority nutzt die installierte Engine, um einen ausgewäh
 Die ALCOM-Karte liest Unity- und Paketversionen eines ausgewählten Projekts mit vrc-get 1.9.2 und schreibt eine neue JSON-Datei. Projekt und Paketquellen bleiben unverändert.
 Waves CODEX liest Beschriftung und Wertebereich einer Parameter-ID aus der installierten V15-Tabelle ohne Audioausgabe.
 
+Waves CR8 Sampler liest Beschriftung und Wertebereich einer Parameter-ID aus der installierten V15-Tabelle ohne Audioausgabe.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
