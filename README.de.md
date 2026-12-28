@@ -583,6 +583,8 @@ Waves Grand Rhapsody unterscheidet in der installierten GrandRhapsody-Tabelle Za
 
 Grapher kann eine installierte 2D- oder 3D-Gleichungsvorlage nach Namen nachschlagen und als Rohtext speichern.
 
+Waves GTR 3.5 unterscheidet in der installierten V15-Tabelle Zahlenbereiche und fehlende Skalen.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.

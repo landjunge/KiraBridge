@@ -254,6 +254,7 @@ def validate(card):
         "macos.com.wavesaudio.cr8-sampler": "com.WavesAudio.CR8 Sampler",
         "macos.com.wavesaudio.electric-grand-80": "com.WavesAudio.Electric Grand 80",
         "macos.com.wavesaudio.grand-rhapsody": "com.WavesAudio.Grand Rhapsody",
+        "macos.com.wavesaudio.gtr-3.5": "com.WavesAudio.GTR 3.5",
         "macos.com.wavesaudio.flow-motion": "com.WavesAudio.Flow Motion",
     }
     if (
