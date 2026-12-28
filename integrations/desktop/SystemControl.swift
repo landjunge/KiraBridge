@@ -19,6 +19,19 @@ enum SystemControl {
         var children: [AXUIElement]? = nil
         var treeGeneration: String? = nil
     }
+    // A successful terminate() only means the request was accepted. Observe the same
+    // application object while yielding the main actor for workspace notifications.
+    static func observeQuit(_ ended: () -> Bool) async -> Bool {
+        let start = ProcessInfo.processInfo.systemUptime
+        for _ in 0..<18 {
+            if ended() { return true }
+            if ProcessInfo.processInfo.systemUptime - start >= 0.9 { break }
+            do { try await Task.sleep(nanoseconds: 50_000_000) }
+            catch { break }
+        }
+        return ended()
+    }
+
     static var elements: [String: ElementRecord] = [:]
     static let terminalBundles: Set<String> = [
         "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty",
@@ -1218,7 +1231,7 @@ enum SystemControl {
         case "apps.quit":
             let app = try target(args, mutating: true)
             guard app.terminate() else { throw failure("macos_quit_unknown", "Application did not accept termination", unknown: true) }
-            return ["pid": Int(app.processIdentifier), "effect": "accepted", "termination_confirmed": app.isTerminated,
+            return ["pid": Int(app.processIdentifier), "effect": "accepted", "termination_confirmed": await observeQuit { app.isTerminated },
                 "automatic_retry": false, "scope": "Graceful quit requested once; unsaved work may require the application's own decision"]
         case "accessibility.inspect": return try inspect(args)
         case "accessibility.inspect_metadata":

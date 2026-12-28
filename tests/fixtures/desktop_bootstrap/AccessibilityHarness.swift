@@ -3,10 +3,17 @@ import ApplicationServices
 
 @main
 struct AccessibilityHarness {
-    @MainActor static func main() {
+    @MainActor static func main() async {
         let scenario = CommandLine.arguments[1]
         var result: [String: Any] = [:]
-        if scenario == "catalog" || scenario == "focus" || scenario == "hidden" {
+        if scenario.hasPrefix("quit-") {
+            var reads = 0
+            let confirmed = await SystemControl.observeQuit {
+                reads += 1
+                return scenario == "quit-now" || (scenario == "quit-soon" && reads == 3)
+            }
+            result = ["confirmed": confirmed, "reads": reads]
+        } else if scenario == "catalog" || scenario == "focus" || scenario == "hidden" {
             var rows: [[String: Any]] = [["pid": 10, "active": true, "hidden": false],
                                         ["pid": 20, "active": false, "hidden": false]]
             let first = try! SystemControl.applicationPage(rows, args: ["limit": 1])
