@@ -376,3 +376,13 @@ def test_disk_image_report_only():
     route["args"][0] = "attach"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_djay_search_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="djay-mapping", args=["search", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "play"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
