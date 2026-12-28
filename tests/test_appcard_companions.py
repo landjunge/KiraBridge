@@ -127,3 +127,15 @@ def test_vrc_get_only_permits_explicit_project_info():
         route["args"] = args
         with pytest.raises(schema.CardError, match="unreviewed"):
             schema.validate(subject)
+
+
+@pytest.mark.parametrize("tool,mode", [("studio-jar", "tf"), ("studio-javap", "-public")])
+def test_android_studio_only_lists_or_reports(tool, mode):
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool=tool, args=[mode, "{source}"])
+    schema.validate(subject)
+    for args in (["xf", "{source}"], ["-c", "{source}"], ["-classpath", "{source}"]):
+        route["args"] = args
+        with pytest.raises(schema.CardError, match="unreviewed"):
+            schema.validate(subject)
