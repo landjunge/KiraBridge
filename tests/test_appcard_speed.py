@@ -22,7 +22,7 @@ def bundle(folder, identifier, build="1"):
 
 
 def test_spotlight_is_asked_once_and_updates_still_show(tmp_path, monkeypatch):
-    app = bundle(tmp_path / "Finder.app", "com.apple.finder")
+    app = bundle(tmp_path / "TestApp.app", "com.example.testapp")
     asked = []
 
     def run(*args, **kwargs):
@@ -32,11 +32,11 @@ def test_spotlight_is_asked_once_and_updates_still_show(tmp_path, monkeypatch):
     monkeypatch.setattr(runtime.sys, "platform", "darwin")
     monkeypatch.setattr(runtime.subprocess, "run", run)
     monkeypatch.setattr(runtime, "_bundles", {})
-    assert runtime.installed("com.apple.finder")["build"] == "1"
-    bundle(tmp_path / "Finder.app", "com.apple.finder", "2")
-    assert runtime.installed("com.apple.finder")["build"] == "2" and len(asked) == 1
-    bundle(tmp_path / "Finder.app", "com.example.other")
-    assert runtime.installed("com.apple.finder") is None and len(asked) == 2
+    assert runtime.installed("com.example.testapp")["build"] == "1"
+    bundle(tmp_path / "TestApp.app", "com.example.testapp", "2")
+    assert runtime.installed("com.example.testapp")["build"] == "2" and len(asked) == 1
+    bundle(tmp_path / "TestApp.app", "com.example.other")
+    assert runtime.installed("com.example.testapp") is None and len(asked) == 2
 
 
 def test_finding_a_card_reads_only_that_card(tmp_path, monkeypatch):
@@ -74,3 +74,18 @@ def test_system_bundle_is_verified_before_spotlight(tmp_path, monkeypatch):
     info.write_bytes(plistlib.dumps({"CFBundleShortVersionString": "1", "CFBundleVersion": "3"}))
     assert runtime.installed(identifier) is None
     assert len(asked) == 2
+
+
+def test_colorsync_uses_the_system_utility_before_spotlight(monkeypatch):
+    identifier = "com.apple.ColorSyncUtility"
+    path = "/System/Applications/Utilities/ColorSync Utility.app"
+    monkeypatch.setattr(runtime.sys, "platform", "darwin")
+    monkeypatch.setattr(runtime, "_bundles", {})
+    monkeypatch.setattr(runtime.subprocess, "run", lambda *a, **k: pytest.fail("unexpected mdfind"))
+
+    def read(candidate, bundle_id):
+        assert (candidate, bundle_id) == (path, identifier)
+        return {"bundle": path, "version": "1", "build": "2"}
+
+    monkeypatch.setattr(runtime, "_read_bundle", read)
+    assert runtime.installed(identifier)["bundle"] == path
