@@ -547,6 +547,8 @@ Waves CODEX liest Beschriftung und Wertebereich einer Parameter-ID aus der insta
 
 Waves CR8 Sampler liest Beschriftung und Wertebereich einer Parameter-ID aus der installierten V15-Tabelle ohne Audioausgabe.
 
+CrossOver listet ein einzelnes CAB-Archiv mit dem geprüften lokalen cabextract auf, ohne Dateien zu entpacken oder Wine zu starten.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.

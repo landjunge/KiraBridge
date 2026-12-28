@@ -526,6 +526,8 @@ Waves CODEX can look up the label and range of a parameter ID in its installed V
 
 Waves CR8 Sampler can look up the label and range of a parameter ID in its installed V15 table without starting audio.
 
+CrossOver lists a single CAB archive with its verified local cabextract without extracting files or starting Wine.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
