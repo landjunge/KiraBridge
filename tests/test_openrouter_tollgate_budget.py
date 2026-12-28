@@ -386,3 +386,162 @@ def test_provider_cost_rounds_up_before_scaling(cost, microusd):
 @pytest.fixture(autouse=True)
 def local_ledger_role(monkeypatch):
     monkeypatch.setattr("kirabridge.agent_manager.tollgate_gate._local_budget_host", lambda: True)
+
+
+async def test_protected_worker_requires_live_vault_and_exact_budget(monkeypatch, tmp_path):
+    tollgate = pytest.importorskip("tollgate")
+    from uuid import uuid4
+
+    from tollgate.accounting import accounts, db
+    from tollgate.workflow_control import WorkflowControl, WorkflowScope
+
+    from kirabridge.agent_manager import kiros_openrouter
+    from kirabridge.bridge_core.config import OpenRouterWorkerBudget
+    from kirabridge.bridge_core.models import digest
+
+    monkeypatch.setenv("TOLLGATE_HOME", str(tmp_path))
+    for name in ("GNOM_WS", "TOLLGATE_CONFIG", "GNOM_KEYS_CONFIG"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(
+        importlib.import_module("tollgate.gateway.admit"),
+        "admit",
+        lambda *a, **k: SimpleNamespace(allowed=True),
+    )
+    ref = "4allpass:" + "ab" * 32
+    model = "deepseek/deepseek-v4.1-flash"
+    member_id, team_id = uuid4(), uuid4()
+    with closing(db.connect()) as conn:
+        accounts.add_account(conn, "A", "openrouter", "api", credential_ref=ref)
+    scope = WorkflowScope("project", "job")
+    control = WorkflowControl()
+    control.configure_budget(scope, str(member_id), "budget", 12)
+    lane = OpenRouterWorkerBudget(
+        workspace_id=team_id,
+        profile="routed",
+        project_id="project",
+        workflow_id="job",
+        consumer_id="budget",
+        accounts={"A": ref},
+    )
+    settings = SimpleNamespace(
+        source_package_sha256=package_fingerprint(Path(tollgate.__file__).parent),
+        openrouter_workers={member_id: lane},
+    )
+    config = AgentConfig(
+        kind="openrouter_api",
+        model=model,
+        openrouter_fallback_models=[],
+        openrouter_credential_routes={model: {"sources": [{"reference": ref}]}},
+        openrouter_allow_paid=True,
+        openrouter_paid_max_output_tokens=16,
+        openrouter_paid_max_prompt_bytes=4096,
+        openrouter_paid_max_cost_usd=Decimal("0.001"),
+    )
+    bridge = SimpleNamespace(
+        config=SimpleNamespace(
+            workflow_control=settings,
+            agents={"routed": config},
+            principals={"kiros": SimpleNamespace(agents=["routed"])},
+        ),
+        tasks=SimpleNamespace(credential_session=lambda *_: "s"),
+    )
+    member = dict(
+        id=str(member_id),
+        role="worker",
+        cli="kiros",
+        model=model,
+        accessReference=dict(providerID="openrouter", accessID="A"),
+    )
+    team = dict(id=str(team_id), members=[member])
+    row = dict(
+        id="s",
+        bridge_session="s",
+        state="running",
+        owner_confirmed=True,
+        team_id=str(team_id),
+        member_id=str(member_id),
+        cli="kiros",
+        pid=12,
+        generation="b:12:1",
+    )
+    monkeypatch.setattr(
+        kiros_openrouter, "process_generation", lambda _: dict(pid=12, boot="b", birth=1)
+    )
+    authority = kiros_openrouter.KirosOpenRouterAuthority(
+        bridge, read_identity=lambda: ({"teams": [team]}, [row])
+    )
+    reader = _tollgate_catalog_reader(model)
+
+    async def read_provider(provider, model_ids):
+        result = await reader.read_openrouter(model_ids)
+        result["models"][0]["capabilities"] = ["text"]
+        return result
+
+    adapter = OpenRouterAdapter(
+        client_factory=lambda **kw: httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda _: pytest.fail("unexpected HTTP")), **kw
+        ),
+        model_catalog_reader=SimpleNamespace(read_provider=read_provider),
+    )
+    authority.attach(adapter)
+    calls = []
+
+    async def send(**args):
+        calls.append(args)
+        return json.dumps(
+            {
+                "model": model,
+                "id": "synthetic",
+                "usage": {"cost": "0.000006"},
+                "choices": [{"message": {"content": "done"}, "finish_reason": "stop"}],
+            }
+        ).encode()
+
+    task = dict(id="one", principal="kiros", args={"agent": "routed"})
+
+    async def turn():
+        return await adapter.execute(task, _args(), config, ["/tmp"], _callback, _callback)
+
+    assert not authority.selectable_models("s", "routed")
+    with pytest.raises(BridgeError):
+        await turn()
+    authority.executor = SimpleNamespace(available=lambda **kw: True, send=send)
+    assert authority.selectable_models("s", "routed") == {model}
+    from kirabridge.discovery import _scoped_openrouter_inventory
+
+    async def catalog(ids):
+        return await read_provider("openrouter", ids)
+
+    bridge.agents = SimpleNamespace(tollgate_model_catalog=SimpleNamespace(read_openrouter=catalog))
+    bridge.kiros_openrouter_authority = authority
+
+    def inventory():
+        return dict(
+            id="routed",
+            configured_model=model,
+            selectable_models=[],
+            blocked_models=[{"id": model, "paid": True}],
+        )
+
+    owner = inventory()
+    await _scoped_openrouter_inventory(bridge, owner, None)
+    assert owner["authentication_status"] == "session_required" and not owner["selectable_models"]
+    worker = inventory()
+    await _scoped_openrouter_inventory(bridge, worker, "s")
+    assert worker["authentication_status"] == "verified" and not worker["blocked_models"]
+    assert worker["selectable_models"][0]["id"] == model
+    assert ref not in json.dumps(worker)
+    assert (
+        authority.worker_access(team_id, member_id, team, {"models": [model]})["profile"]
+        == "routed"
+    )
+    member["role"] = "coordinator"
+    assert not authority.selectable_models("s", "routed")
+    member["role"] = "worker"
+    assert (await turn())["success"]
+    assert len(calls) == 1 and calls[0]["request_hash"] == digest(calls[0]["body"])
+    assert calls[0]["grant"].account_id == "A" and calls[0]["session_id"] == "s"
+    assert control.status(scope)["budgets"][0]["spent"] == 6
+    with pytest.raises(BridgeError):
+        await turn()
+    assert len(calls) == 1

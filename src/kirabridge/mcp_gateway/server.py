@@ -3230,6 +3230,17 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 member_id=UUID(member_id),
                 load_workspace=lambda: saved,
             )
+            authority = getattr(bridge, "kiros_openrouter_authority", None)
+            if authority and cli == "kiros":
+                proof = await asyncio.to_thread(
+                    authority.worker_access,
+                    UUID(workspace_id),
+                    UUID(member_id),
+                    saved["teams"][0],
+                    choices,
+                )
+                if proof:
+                    choices["worker_access"] = proof
             current = await asyncio.to_thread(linked_model_workspace, team_id, workspace_id)
             if authorize()["owner"] != principal or current != saved:
                 raise BridgeError("kiros_team_changed", "Read the current KirOS workspace again")

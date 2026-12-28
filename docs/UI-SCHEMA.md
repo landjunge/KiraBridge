@@ -862,3 +862,10 @@ Der normale Bereitschaftspuls, sonstige Auftragsaktivität sowie Fehler-,
 Pausen- und Wartungszustände behalten ihre Darstellung.
 Der Status ist eine Momentaufnahme. Kurze Aufträge zwischen Abfragen
 können unsichtbar bleiben. Offene Terminals allein lösen keinen Wechsel aus.
+
+### Direct KirOS worker inventory
+
+An unbound owner sees session_required for a protected profile. The saved
+member quote can disclose worker_access with model, profile and tool support.
+The live inventory shows verified only for a matching process, account,
+executor and fresh model price. Generic paid choices remain blocked.

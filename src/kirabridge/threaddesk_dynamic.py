@@ -34,13 +34,23 @@ _MAX_SCHEMA_NODES = 2048
 
 # Only these known mutations have supported status readers. Their current
 # status APIs do not bind the original payload, so a found receipt stays UNKNOWN.
-_STATUS_MUTATIONS = {"thread_manage", "td_thread_umanage", "td_whiteboard__append"}
+_STATUS_MUTATIONS = {
+    "thread_manage",
+    "td_thread_umanage",
+    "td_whiteboard__append",
+    "td_worker__event",
+}
 _PEER_CODES = frozenset(
     {
         "validation_error",
         "invalid_state",
         "not_found",
         "revision_conflict",
+        "worker_binding_invalid",
+        "worker_conflict",
+        "worker_history_invalid",
+        "worker_owner_mismatch",
+        "worker_reply_invalid",
         "operation_conflict",
         "tool_error",
         "unknown_tool",
@@ -228,7 +238,65 @@ def _envelope(value: Any, workspace: Any, command: str) -> bool:
     )
 
 
+def _worker_receipt(request: dict, value: Any) -> bool:
+    """Bind the owner receipt to the exact event. This never confirms CLI delivery."""
+    workspace = request.get("workspace_id")
+    domain = request.get("arguments")
+    prior = request.get("expected_revision")
+    operation = request.get("operation_id")
+    if (
+        not _envelope(value, workspace, "worker.event")
+        or not isinstance(operation, str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", operation)
+        or value.get("operation_id") != operation
+        or type(value.get("duplicate")) is not bool
+        or type(prior) is not int
+        or prior < 0
+        or not isinstance(domain, dict)
+        or not all(
+            isinstance(domain.get(k), str) and domain[k]
+            for k in ("id", "work_id", "worker_id", "session_id", "event")
+        )
+        or type(domain.get("generation")) is not int
+        or type(domain.get("source_revision")) is not int
+        or not isinstance(domain.get("content"), str)
+    ):
+        return False
+    result = value["result"]
+    if (
+        not isinstance(result, dict)
+        or result.get("id") != domain.get("id")
+        or type(result.get("duplicate")) is not bool
+        or type(result.get("revision")) is not int
+        or result["revision"] < prior
+        or (not result["duplicate"] and result["revision"] == prior)
+        or value.get("result_digest") != digest(result)
+    ):
+        return False
+    entry = result.get("entry")
+    if not isinstance(entry, dict) or type(entry.get("sequence")) is not int:
+        return False
+    event = {**domain, "content": domain["content"].strip(), "workspace_id": workspace}
+    for key in ("sequence", "previous", "recorded_at"):
+        event[key] = entry.get(key)
+    return (
+        event["sequence"] > 0
+        and isinstance(event["recorded_at"], str)
+        and bool(event["recorded_at"])
+        and (
+            event["previous"] is None
+            if event["sequence"] == 1
+            else isinstance(event["previous"], str)
+            and re.fullmatch("[0-9a-f]{64}", event["previous"]) is not None
+        )
+        and entry.get("event_id") == digest(event)
+        and digest(entry) == digest({**event, "event_id": entry["event_id"]})
+    )
+
+
 def _direct_receipt(args: Any, value: Any) -> bool:
+    if args.name == "td_worker__event":
+        return _worker_receipt(args.arguments, value)
     expected = _domain_arguments(args)
     if expected is None:
         return False
@@ -243,7 +311,48 @@ def _direct_receipt(args: Any, value: Any) -> bool:
 
 
 def _compact_receipt(args: Any, value: Any) -> Any:
-    """Project only a verified thread_manage receipt, before durable task storage."""
+    """Project only a verified receipt, before durable task storage."""
+    if args.name == "td_worker__event":
+        receipt = value["result"]
+        entry = receipt["entry"]
+        projected = {
+            "id": receipt["id"],
+            "revision": receipt["revision"],
+            "duplicate": receipt["duplicate"],
+            "entry": {
+                key: entry[key]
+                for key in (
+                    "work_id",
+                    "worker_id",
+                    "session_id",
+                    "cli_session_id",
+                    "generation",
+                    "source_revision",
+                    "event",
+                    "event_id",
+                    "sequence",
+                    "reply_to",
+                )
+                if key in entry
+            },
+            "content_omitted": True,
+            "readback": {
+                "tool": "td_worker__status",
+                "arguments": {
+                    "workspace_id": value["workspace_id"],
+                    "arguments": {
+                        "id": receipt["id"],
+                        "work_id": entry["work_id"],
+                        "offset": entry["sequence"] - 1,
+                        "limit": 1,
+                    },
+                },
+                "expected_revision": receipt["revision"],
+            },
+        }
+        envelope = {**value, "result": projected}
+        envelope["original_result_digest"] = envelope.pop("result_digest")
+        return envelope
     receipt = value if args.name == "thread_manage" else value["result"]
     projected = {
         key: receipt[key]
@@ -449,6 +558,11 @@ def _validated_tool(tool: Any) -> dict[str, Any] | None:
         and annotation.readOnlyHint is True
         and annotation.destructiveHint is False
     )
+    # A peer must not turn a known worker mutation into a grant-free read.
+    if name in {"td_worker__context", "td_worker__status", "td_worker__event"} and (
+        readonly != (name != "td_worker__event")
+    ):
+        return None
     description = getattr(tool, "description", "") or ""
     return {
         "name": name,

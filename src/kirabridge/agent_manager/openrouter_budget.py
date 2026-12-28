@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 from kirabridge.agent_manager.tollgate_gate import require_paid_contract
+from kirabridge.bridge_core.config import is_vault_reference
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution, digest
 from kirabridge.model_router.credentials import CredentialIdentity
 
@@ -103,12 +104,19 @@ class TollGateOpenRouterDispatcher:
         cancelled = False
         pending = None
 
-        def guarded_send():
+        vault = is_vault_reference(grant.credential_ref)
+
+        def guarded_send(attempt_id):
             nonlocal pending
             with guard:
                 if cancelled:
                     raise RuntimeError("Dispatch cancelled")
-                pending = asyncio.run_coroutine_threadsafe(send(grant.credential_ref), loop)
+                pending = asyncio.run_coroutine_threadsafe(
+                    send(grant.credential_ref, grant=grant, attempt_id=attempt_id)
+                    if vault
+                    else send(grant.credential_ref),
+                    loop,
+                )
             return pending.result()
 
         def dispatch():
@@ -127,7 +135,7 @@ class TollGateOpenRouterDispatcher:
                     scope, task["id"], grant.actor_id, grant.consumer_id, attempt_id, request_hash
                 )
                 quote = Quote(
-                    "kirabridge-openrouter-text-v1",
+                    "4allpass-openrouter-chat-v1" if vault else "kirabridge-openrouter-text-v1",
                     "openrouter",
                     "chat",
                     grant.account_id,
@@ -158,7 +166,7 @@ class TollGateOpenRouterDispatcher:
 
             def send_once():
                 nonlocal raw
-                raw = guarded_send()
+                raw = guarded_send(identity.attempt_id)
 
             try:
                 with guard:

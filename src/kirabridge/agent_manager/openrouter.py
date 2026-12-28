@@ -20,6 +20,7 @@ from kirabridge.agent_manager.openrouter_credentials import (
     keychain_or_opencode_credential,
 )
 from kirabridge.agent_manager.qwen_mcp import task_server
+from kirabridge.bridge_core.config import is_vault_reference
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution, digest
 from kirabridge.mcp_gateway.client import MCPClientPool, Peer
 from kirabridge.model_router.credentials import (
@@ -108,7 +109,7 @@ class ScopedCredentials:
             )
 
         try:
-            if authorized():
+            if not is_vault_reference(reference) and authorized():
                 key = (
                     await self.material(reference, "openrouter", model, identity)
                     if self.material is not None
@@ -642,13 +643,47 @@ class OpenRouterAdapter:
                     "provider_request_count": request_count,
                 }
                 await (running if request_count == 1 else progress)(request_evidence)
-                if is_free:
+
+                prepared_hash = digest(body)
+
+                async def protected(
+                    grant,
+                    attempt_id,
+                    *,
+                    body=body,
+                    turn=turn,
+                    request_hash=prepared_hash,
+                    evidence=request_evidence,
+                ):
+                    if grant is None or grant.credential_ref != selected_reference:
+                        raise BridgeError(
+                            "credential_scope_unconfirmed", "Protected access unavailable"
+                        )
+                    await progress({**evidence, "event": "provider_request_attempted"})
+                    return await self.protected_send(
+                        task, credential_identity, grant, body, turn, attempt_id, request_hash
+                    )
+
+                if is_free and is_vault_reference(selected_reference):
+                    raw = await protected(
+                        self.paid_dispatcher.grant_for(task, model),
+                        digest({"task": task["id"], "turn": turn}),
+                    )
+                elif is_free:
                     raw = await self._post_chat(
                         client, body, config, progress, request_evidence, get_key=get_key
                     )
                 else:
 
-                    async def send(credential_ref, *, body=body, evidence=request_evidence):
+                    async def send(
+                        credential_ref,
+                        *,
+                        grant=None,
+                        attempt_id=None,
+                        protected=protected,
+                        body=body,
+                        evidence=request_evidence,
+                    ):
                         expected = selected_reference
                         if (
                             expected is None
@@ -660,6 +695,8 @@ class OpenRouterAdapter:
                                 "tollgate_required",
                                 "Paid OpenRouter access differs from reservation",
                             )
+                        if is_vault_reference(credential_ref):
+                            return await protected(grant, attempt_id)
                         return await self._post_chat(
                             client, body, config, progress, evidence, get_key=get_key
                         )

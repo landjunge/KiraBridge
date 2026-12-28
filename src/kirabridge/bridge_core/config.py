@@ -37,6 +37,15 @@ from kirabridge.workplan_grok import GrokWorkplanBinding
 from kirabridge.workplan_opencode_service import OpenCodeWorkplanScope
 from kirabridge.workplan_qwen import QwenWorkplanScope
 
+# The public account reference issued by 4AllPass and verified by TollGate.
+# Provider aliases (e.g. 4allpass:openrouter) do not designate an account.
+_OPENROUTER_VAULT_REF = r"4allpass:[a-f0-9]{64}"
+
+
+def is_vault_reference(reference: object) -> bool:
+    return isinstance(reference, str) and re.fullmatch(_OPENROUTER_VAULT_REF, reference) is not None
+
+
 _FULL_KEYBOARD_CAPABILITIES = frozenset(
     {
         "keyboard.inspect",
@@ -443,6 +452,17 @@ class AgentConfig(BaseModel):
             OPENROUTER_FREE_MODELS | OPENROUTER_PAID_MODELS
         ):
             raise ValueError("OpenRouter credential routes require reviewed model IDs")
+        for route in (self.openrouter_credential_routes or {}).values():
+            if not any(source.reference.startswith("4allpass:") for source in route.sources):
+                continue
+            if (
+                len(route.sources) != 1
+                or not is_vault_reference(route.sources[0].reference)
+                or route.sources[0].fallback_on
+                or self.openrouter_fallback_models
+                or self.openrouter_auto_free
+            ):
+                raise ValueError("4AllPass requires one fixed account and no fallback")
         if not self.openrouter_allow_paid and (
             self.model not in OPENROUTER_FREE_MODELS
             or any(item not in OPENROUTER_FREE_MODELS for item in self.openrouter_fallback_models)
@@ -633,8 +653,18 @@ class OpenRouterWorkerBudget(BaseModel):
     consumer_id: str = Field(pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
     accounts: dict[
         Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")],
-        Annotated[str, Field(pattern=r"^env:OPENROUTER_API_KEY(?:_[A-Z0-9_]+)?$")],
+        Annotated[
+            str,
+            Field(pattern=rf"^(?:env:OPENROUTER_API_KEY(?:_[A-Z0-9_]+)?|{_OPENROUTER_VAULT_REF})$"),
+        ],
     ] = Field(min_length=1, max_length=32)
+
+    @model_validator(mode="after")
+    def unique_vault_accounts(self):
+        vault_refs = [ref for ref in self.accounts.values() if is_vault_reference(ref)]
+        if len(set(vault_refs)) != len(vault_refs):
+            raise ValueError("A 4AllPass account cannot have multiple worker aliases")
+        return self
 
 
 class WorkflowControlConfig(BaseModel):

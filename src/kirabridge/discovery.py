@@ -348,7 +348,26 @@ async def _scoped_openrouter_inventory(bridge, agent, session):
     from kirabridge.kiros_workspace import _catalog_model_price
 
     authority = bridge.kiros_openrouter_authority
-    allowed = authority.selectable_models(session, agent["id"]) if authority else set()
+    allowed = (
+        await asyncio.to_thread(authority.selectable_models, session, agent["id"])
+        if authority
+        else set()
+    )
+    from kirabridge.openrouter_models import OPENROUTER_TOOL_MODELS
+
+    vault = authority and getattr(authority, "vault_profile", lambda _: False)(agent["id"])
+    if vault and session:
+        vault = bool(
+            len(allowed) == 1
+            and await asyncio.to_thread(authority.verified_vault, session, next(iter(allowed)))
+        )
+    if vault:
+        agent["authentication_status"] = "session_required" if not session else "unknown"
+        for item in agent.get("blocked_models", []):
+            if item["id"] in allowed and item.get("paid") is True:
+                agent["selectable_models"].append(
+                    dict(id=item["id"], paid=True, tools=item["id"] in OPENROUTER_TOOL_MODELS)
+                )
     _apply_scoped_model_catalog(agent, allowed)
     expected = {choice["id"]: not choice["paid"] for choice in agent["selectable_models"]}
     if not expected:
@@ -358,7 +377,7 @@ async def _scoped_openrouter_inventory(bridge, agent, session):
     catalog = await bridge.agents.tollgate_model_catalog.read_openrouter(sorted(expected))
     if (
         bridge.kiros_openrouter_authority is not authority
-        or authority.selectable_models(session, agent["id"]) != allowed
+        or await asyncio.to_thread(authority.selectable_models, session, agent["id"]) != allowed
     ):
         _apply_scoped_model_catalog(agent, set())
         return
@@ -377,6 +396,20 @@ async def _scoped_openrouter_inventory(bridge, agent, session):
             price = _catalog_model_price(row) if model in expected else None
             if price is not None and price["free"] == expected[model]:
                 rows.append(row)
+    if vault:
+        if (
+            not catalog.get("catalog_revision")
+            or len(rows) != 1
+            or sum(row.get("model") in allowed for row in catalog["models"]) != 1
+        ):
+            rows = []
+        elif await asyncio.to_thread(authority.verified_vault, session, rows[0]["model"]):
+            agent["authentication_status"] = "verified"
+            agent["blocked_models"] = [
+                x for x in agent.get("blocked_models", []) if x["id"] not in allowed
+            ]
+        else:
+            rows = []
     # A worker must never fall back to local choices on a stale or unavailable catalogue.
     _apply_scoped_model_catalog(agent, {row["model"] for row in rows})
     _apply_tollgate_model_catalog(agent, {**catalog, "models": rows})
