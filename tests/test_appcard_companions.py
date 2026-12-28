@@ -213,3 +213,19 @@ def test_beatunes_header_only():
     route["args"][0] = "update"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+@pytest.mark.parametrize("spec", ["box width depth height", "cylinder radius height"])
+def test_blender_solids_only(spec):
+    subject = preview()
+    action = subject["actions"][0]
+    action["params"].pop("source")
+    mode, *dims = spec.split()
+    for name in dims:
+        action["params"][name] = {"type": "integer", "min": 1, "max": 1000}
+    route = action["routes"][0]
+    route.update(tool="blender-solid", args=[mode] + ["{" + k + "}" for k in dims])
+    schema.validate(subject)
+    route["args"][0] = "script"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)

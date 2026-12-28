@@ -522,6 +522,8 @@ For Ableton Live 12 sets the offline companion reports track and scene counts an
 On macOS, `apps.quit` requests a graceful quit once and briefly checks the same process for termination. If `termination_confirmed` is false, check the process again. A save dialog can keep the app open.
 The Agent Authority companion uses the installed engine to inspect a selected local directory of JSON observations or JSONL workflow events. It writes one new text, JSON or HTML report. Reports do not authenticate the claims they describe.
 The ALCOM companion reads Unity and package versions from a selected project using vrc-get 1.9.2. It creates a new JSON file without updating repositories or changing the project.
+Blender exports boxes and cylinders as new OBJ files from an empty scene. The card works offline with integer dimensions between 1 and 1000 Blender units.
+
 beaTunes5 reads local WAV headers without opening a library. The adapter uses the installed beaTunes runtime and the Java compiler from Android Studio 2020.3.
 
 Automator filters nonempty UTF-8 lines by prefix, inclusion or exclusion using the built-in paragraph action. The card cannot execute supplied workflows.
