@@ -200,6 +200,7 @@ APP_COMMANDS = {
     "rhapsody-scale": {"lookup {source}"},
     "grapher-form": {"lookup {source}"},
     "gtr-scale": {"lookup {source}"},
+    "gtrsolo-scale": {"lookup {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
