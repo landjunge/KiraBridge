@@ -273,3 +273,13 @@ def test_capcut_stills_only(mode):
     route["args"][0] = "upload"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_ccc_sizes_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="ccc-details", args=["sizes", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "start"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
