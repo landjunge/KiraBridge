@@ -625,6 +625,8 @@ MovieMator Video Editor prüft Schnittlisten und interne Verweise ohne Medienzug
 
 MPC Beats prüft MIDI-Learn-Zuordnungen in XMM-Dateien ohne Gerätebefehle.
 
+MPC Expansion Builder prüft Kennung und Dateinamen im XML ohne Pfaden zu folgen.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
