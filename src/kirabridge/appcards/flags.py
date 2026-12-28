@@ -225,6 +225,7 @@ APP_COMMANDS = {
     "orbstack-index": {"inspect {source}"},
     "ovox-scale": {"lookup {source}"},
     "prssupermodels-scale": {"lookup {source}"},
+    "qlmarkdown-render": {"render {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
