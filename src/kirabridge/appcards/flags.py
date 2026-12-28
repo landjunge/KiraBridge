@@ -178,6 +178,7 @@ REQUIRED.update({"grep": (None, "-e"), "xmllint": (None, "--nonet")})
 # Atlas tools/system and tools/native perform particular app operations without a
 # window. A flag list alone cannot constrain subcommands such as simctl's.
 APP_COMMANDS = {
+    "atlas-liveset": {"summary {source}", "tempo {source} {bpm}"},
     "atlas-a2m": {"events {source} gate={gate} input={gain} velocity={velocity}"},
     "aa": {"list -i {source}", "archive -a raw -d {source} -o {target}"},
     "compression_tool": {
