@@ -82,7 +82,7 @@ The [updated card search](docs/APP-CARDS.md) (German, development version) route
 
 Give KiraBridge a task in ChatGPT by voice or text. In KirOS, you can build a team from CLIs like Codex and Claude and choose one to coordinate the others, even across providers. The coordinator splits the work, assigns parts to the other CLIs, and brings their results together. KirOS manages the terminal sessions and shows them side by side, so you don't have to guess which of three Codex windows belongs to your task.
 
-In KirOS, **Server agents** lists profiles from the connected server. Under **Housekeeper**, enter a ThreadDesk ID and start a local read-only check of metadata conflicts, project and mirror links. It runs without a model or a persistent role assignment.
+In KirOS, **Server agents** lists profiles from the connected server. Under **Housekeeper**, enter a ThreadDesk ID and start a local read-only check of metadata conflicts, project and mirror links. It runs without a model or a persistent role assignment. The local check has a 60-second timeout.
 
 In **KirOS → API profile**, select an approved 4AllPass account or import a key from the clipboard into the local OS store. The [OpenRouter setup guide](docs/UI-SCHEMA.md#kiros-openrouter-accounts) covers the two CLI commands, profile routing and budget limits.
 

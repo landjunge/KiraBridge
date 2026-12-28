@@ -82,7 +82,7 @@ Die [überarbeitete Kartensuche](docs/APP-CARDS.md) im Entwicklungsstand führt 
 
 Über KiraBridge gibst du den Auftrag in ChatGPT per Sprache oder Text. In KirOS stellst du ein Team aus CLIs wie Codex und Claude zusammen und bestimmst, welche davon die anderen koordiniert, auch über Anbietergrenzen hinweg. Der Koordinator teilt den Auftrag auf, gibt Teile an die anderen CLIs und führt die Ergebnisse zusammen. KirOS verwaltet die Terminal-Sitzungen selbst und zeigt sie nebeneinander. Du musst also nicht raten, welches von drei offenen Codex-Fenstern zu deinem Auftrag gehört.
 
-In KirOS zeigt **Server-Agenten** die Profile des verbundenen Servers. Unter **Hausmeister** lässt sich mit einer ThreadDesk-ID lokal prüfen, ob Metadatenkonflikte bestehen und ein Projekt oder Spiegel zugeordnet ist. Der Prüflauf liest nur und benötigt weder Modell noch dauerhafte Rollenzuweisung.
+In KirOS zeigt **Server-Agenten** die Profile des verbundenen Servers. Unter **Hausmeister** lässt sich mit einer ThreadDesk-ID lokal prüfen, ob Metadatenkonflikte bestehen und ein Projekt oder Spiegel zugeordnet ist. Der Prüflauf liest nur und benötigt weder Modell noch dauerhafte Rollenzuweisung. Die lokale Prüfung hat ein Zeitlimit von 60 Sekunden.
 
 In **KirOS → API-Profil** kannst du ein bestätigtes 4AllPass-Konto auswählen oder einen Schlüssel aus der Zwischenablage in den lokalen Betriebssystemspeicher übernehmen. Die [OpenRouter-Anleitung](docs/UI-SCHEMA.md#kiros-openrouter-accounts) beschreibt die beiden CLI-Befehle, die Profilzuordnung und Budgetgrenzen.
 

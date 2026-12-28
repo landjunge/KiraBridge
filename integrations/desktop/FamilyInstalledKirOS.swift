@@ -199,6 +199,14 @@ struct FamilyInstalledKirOS {
         }
     }
 
+    static func linkTimeout(_ operation: String?) -> TimeInterval {
+        switch operation {
+        case "housekeeper": return 60
+        case "status", "latest": return 15
+        default: return 35
+        }
+    }
+
     func familyLink(_ arguments: [String], input: Data?, completion: @escaping (Data?) -> Void) {
         let environment = ProcessInfo.processInfo.environment.filter {
             ["HOME", "LANG", "LC_ALL", "KIRABRIDGE_FAMILY_HOME", "SSH_AUTH_SOCK"].contains($0.key)
@@ -208,7 +216,7 @@ struct FamilyInstalledKirOS {
             if let launch = self.resolve(), let python = launch.interpreter,
                let result = try? DesktopBootstrap.runCapture(executable: python,
                    arguments: ["-I", "-B", "-m", "kirabridge.family_link"] + arguments,
-                   environment: environment, timeout: arguments.first == "housekeeper" ? 90 : (["status", "latest"].contains(arguments.first ?? "") ? 15 : 35),
+                   environment: environment, timeout: Self.linkTimeout(arguments.first),
                    maxStdoutBytes: 512 * 1024,
                    maxStderrBytes: 4096, input: input), self.resolve() == launch {
                 frame = result.data
