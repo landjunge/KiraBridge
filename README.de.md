@@ -631,6 +631,8 @@ Mylio prüft sieben XMP-Felder ohne Ausgabe ihrer Werte und ohne Bilder zu öffn
 
 Notability zählt Dateien, PDFs und Bildordnereinträge in .note-Archiven ohne Entpacken.
 
+OrbStack liest Status, Version oder die erste Hilfezeile bekannter Befehle mit der geprüften orbctl-Version. Maschinen bleiben unverändert.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
