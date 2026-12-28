@@ -107,3 +107,74 @@ async def test_poll_retains_only_work_signal_and_version():
         return {"state": "agent_working", "version": "1.0", "tasks": ["private"]}
 
     assert await link.status(probe()) == {"state": "agent_working", "version": "1.0"}
+
+
+@pytest.mark.asyncio
+async def test_audit_only_accepts_named_local_thread(monkeypatch):
+    from kirabridge import housekeeper_audit
+
+    calls = []
+    monkeypatch.setattr(
+        housekeeper_audit, "audit", lambda key, config: calls.append(key) or {"id": key}
+    )
+    key = "A_123-b"
+    for host, value in [("server", key), ("mac", ""), ("mac", "../" + key)]:
+        assert (await link.run(None, ["housekeeper", host, value]))["state"] == "failed"
+    assert await link.run(None, ["housekeeper", "mac", key]) == {"id": key}
+    assert calls == [key]
+
+
+@pytest.mark.asyncio
+async def test_server_profiles_require_membership_and_exact_source(monkeypatch):
+    from kirabridge.family_peer import server_agents
+
+    class Pool:
+        async def call(self, endpoint, tool, args):
+            assert endpoint == "daemon"
+            if tool == "team_list":
+                teams = [
+                    {"id": "other", "members": {}},
+                    {"id": "ours", "members": {"local": {"active": True}}},
+                ]
+                return SimpleNamespace(isError=False, structuredContent={"teams": teams})
+            assert (tool, args) == ("team_kiros_sessions", {"team_id": "ours"})
+            return SimpleNamespace(isError=False, structuredContent=report)
+
+    report = {
+        "team_id": "wrong",
+        "source_status": "observed",
+        "profiles": [
+            {
+                "name": "Worker",
+                "cli": "cli",
+                "model": "m",
+                "state": "free",
+                "session": {"id": "private"},
+            }
+        ],
+    }
+    with pytest.raises(ValueError):
+        await server_agents(Pool())
+    report["team_id"] = "ours"
+
+    async def remote(config, mode):
+        assert mode == "agents"
+        return {"agents": await server_agents(Pool())}
+
+    monkeypatch.setattr(link, "remote", remote)
+    monkeypatch.setattr("kirabridge.family_peer.decision", lambda *args: {"authorized": True})
+    assert await link.run(None, ["agents", "server"]) == {
+        "agents": ["ours · Worker · cli · m · free"]
+    }
+    report["source_status"] = "unavailable"
+    with pytest.raises(ValueError):
+        await server_agents(Pool())
+    report.clear()
+    report["error"] = "denied"
+    with pytest.raises(ValueError):
+        await server_agents(Pool())
+    monkeypatch.setattr(
+        "kirabridge.family_peer.decision", lambda *args: {"authorized": args[-1] == "team.read"}
+    )
+    with pytest.raises(PermissionError):
+        await link.run(None, ["agents", "server"])

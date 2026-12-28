@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from kirabridge.bridge_core.config import load_config
-from kirabridge.family_peer import inspect_service
+from kirabridge.family_peer import inspect_service, may_inspect
 from kirabridge.permissions import decision
 
 
@@ -56,7 +56,9 @@ async def remote(config, inventory=False):
         stderr=asyncio.subprocess.DEVNULL,
     )
     try:
-        out, _ = await asyncio.wait_for(process.communicate(b"1" if inventory else b"0"), 10)
+        out, _ = await asyncio.wait_for(
+            process.communicate({False: b"0", True: b"1", "agents": b"2"}[inventory]), 10
+        )
     finally:
         if process.returncode is None:
             process.kill()
@@ -106,6 +108,23 @@ async def models(config, host, cli):
 
 async def run(config, args):
     match args:
+        case ["housekeeper", "mac", thread_id] if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", thread_id):
+            from kirabridge.housekeeper_audit import audit
+
+            return await asyncio.to_thread(audit, thread_id, config=config)
+        case ["agents", "server"]:
+            if not may_inspect(config):
+                raise PermissionError
+            result = await remote(config, "agents")
+            rows = []
+            for item in result["agents"]:
+                fields = [item[key] or "–" for key in ("team", "name", "cli", "model", "state")]
+                if not all(
+                    isinstance(s, str) and s.isprintable() and len(s) <= 128 for s in fields
+                ):
+                    raise ValueError
+                rows.append(" · ".join(fields))
+            return {"agents": rows}
         case ["status"]:
             local, server = await asyncio.gather(
                 status(inspect_service(config)), status(remote(config))

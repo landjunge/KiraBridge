@@ -1118,6 +1118,34 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         return button
     }
 
+    private func showServerAgents() {
+        guard let serverJob, let parent = view.window ?? editorParentWindow?(), parent.attachedSheet == nil else { return }
+        let sheet = NSAlert()
+        sheet.messageText = workspaceText("Server-Agenten", "Server agents")
+        sheet.informativeText = workspaceText("Team · Profil · CLI · Modell · Profilstatus (keine Arbeitsbestätigung)",
+                                              "Team · Profile · CLI · Model · Profile status (not proof of work)")
+        let output = NSTextView(frame: NSRect(x: 0, y: 0, width: 510, height: 190))
+        output.isEditable = false
+        output.drawsBackground = false
+        output.font = .systemFont(ofSize: 13)
+        output.string = workspaceText("Server wird abgefragt …", "Reading server inventory …")
+        let scroll = NSScrollView(frame: output.frame)
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.documentView = output
+        sheet.accessoryView = scroll
+        sheet.addButton(withTitle: workspaceText("Schließen", "Close"))
+        sheet.beginSheetModal(for: parent)
+        serverJob(["agents", "server"], nil) { data in
+            guard let data, let rows = try? JSONDecoder().decode([String: [String]].self, from: data)["agents"] else {
+                output.string = workspaceText("Serverinventar nicht verfügbar.", "Server inventory unavailable.")
+                return
+            }
+            output.string = rows.isEmpty ? workspaceText("Keine bestätigten Profile.", "No confirmed profiles.")
+                                        : rows.joined(separator: "\n\n")
+        }
+    }
+
     private func updateControls() {
         if let original, originalTeamID != original.teamID || propertiesTab != nil { discardOriginal() }
         clear(launchTools)
@@ -1125,6 +1153,11 @@ final class KirOSWorkspaceController: NSViewController, NSWindowDelegate {
         launchTools.isHidden = !showsTeamMenuInCenter && selectedTeam?.members.isEmpty != false
         cliTools.isHidden = selectedTeam == nil
         if showsTeamMenuInCenter { launchTools.addArrangedSubview(makeTeamPicker()) }
+        if serverJob != nil {
+            launchTools.isHidden = false
+            launchTools.addArrangedSubview(action(workspaceText("Server-Agenten", "Server agents"),
+                "server.rack", { [weak self] in self?.showServerAgents() }, showsTitle: true))
+        }
         if let manageHousekeeper {
             launchTools.isHidden = false
             launchTools.addArrangedSubview(action(workspaceText("Hausmeister", "Housekeeper"),
