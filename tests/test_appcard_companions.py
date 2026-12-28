@@ -203,3 +203,13 @@ def test_automator_text_only(mode):
     route["args"][0] = "workflow"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_beatunes_header_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="beatunes-report", args=["header", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "update"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
