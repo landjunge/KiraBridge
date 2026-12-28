@@ -615,6 +615,8 @@ KieselWesen exportiert Knoten-IDs und gewichtete Kanten aus einer Laufdatei ohne
 
 LyricsX zählt führende Zeitmarken, Duplikate und Rücksprünge in LRC und LRCX ohne Textausgabe.
 
+MAMP vergleicht Upload- und POST-Grenzen einer php.ini ohne Dienststart.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
