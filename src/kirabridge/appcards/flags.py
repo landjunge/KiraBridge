@@ -178,6 +178,11 @@ REQUIRED.update({"grep": (None, "-e"), "xmllint": (None, "--nonet")})
 # Atlas tools/system and tools/native perform particular app operations without a
 # window. A flag list alone cannot constrain subcommands such as simctl's.
 APP_COMMANDS = {
+    "automator-filter": {
+        "prefix {source} {term}",
+        "contains {source} {term}",
+        "exclude {source} {term}",
+    },
     "fusion-report": {"summary {source}"},
     "audacity-check": {"version", "nyquist"},
     "anytrans-wav": {
