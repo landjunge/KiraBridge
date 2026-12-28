@@ -269,3 +269,17 @@ def test_calendar_event_vocabulary_does_not_match_calendar_deletion(tmp_path, mo
     assert search.find(store, "Ereignis löschen", app="Kalender", catalog_only=True)["results"]
     assert not search.find(store, "Ereignis löschen", app="Finder", catalog_only=True)["results"]
     assert not search.find(store, "Kalender löschen", app="Kalender", catalog_only=True)["results"]
+
+
+def test_find_uses_atlas_localized_app_name(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    card = finder_card()
+    card["app"].update(id="com.apple.reminders", name="Reminders")
+    card["id"] = "macos.com.apple.reminders"
+    store, _ = install(tmp_path, monkeypatch, card)
+    atlas = SimpleNamespace(search=SimpleNamespace(GERMAN_APPS={"Reminders": "Erinnerungen"}))
+    monkeypatch.setattr(runtime, "atlas_pathway", lambda: atlas)
+    for name in ("Erinnerungen", "Apple Erinnerungen", "Reminders", card["id"]):
+        assert search.find(store, "", app=name, catalog_only=True)["results"]
+    assert not search.find(store, "", app="Erinner", catalog_only=True)["results"]

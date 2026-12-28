@@ -502,6 +502,8 @@ over from a chosen folder. In source only, with an App Atlas that ships `pathway
 also takes `app` and `intent`, accepts object names, and reads a change back before calling it
 confirmed; changing or deleting always needs a named target. For Finder reads a unique file name is
 enough, and card calls are prepared noticeably faster. The Mac app also lists Finder and Dock as running apps.
+With Atlas installed, `appcard.find` also accepts German app names. Use `app="Erinnerungen"` and `query="Erinnerung erstellen"` to find actions for reminders with or without a due date.
+
 For Calendar, search with `appcard.find`, `app="Kalender"` and `query="Ereignis erstellen"` to find
 `script.make.event`. Supply the calendar name as `container`, the title as `summary` and ISO 8601
 timestamps as `start` and `end`. The check uses the returned event UID in the target calendar.
