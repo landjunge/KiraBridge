@@ -228,6 +228,7 @@ APP_COMMANDS = {
     "qlmarkdown-render": {"render {source}"},
     "shapr3d-index": {"inspect {source}"},
     "studioverse-scale": {"lookup {source}"},
+    "spkg-index": {"inspect {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},

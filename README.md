@@ -632,6 +632,8 @@ Shapr3D counts files, drawing and preview entries in local .shapr archives up to
 
 Waves StudioVerse Instruments reports numeric ranges and missing scales from its installed V15 parameter table.
 
+Suspicious Package reads signature status and component information from flat .pkg files using spkg.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
