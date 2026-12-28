@@ -310,6 +310,7 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         "values": dict(args.params),
         "translate": translate,
         "check": lambda values: check_params(card, action, values, scope),
+        "finder_allowed": lambda path: allowed_path(path, scope),
         # With a target still open there is nothing to translate before the app was asked.
         "steps": [] if plan["open"] else [("launch", {}), translate(route, args.params)],
     }
@@ -473,9 +474,19 @@ def run_apple(plan: dict) -> dict:
     if refused is not None:
         return refused
     plan["before"] = plan["pathway"].stamps(plan["action"], plan["values"])
+    observe = None
+    if plan["card"]["app"]["id"] == "com.apple.finder" and "finder_allowed" in plan:
+        observe = finder.observe_change(
+            plan["action"]["id"], plan["values"], plan["finder_allowed"]
+        )
     result = dispatch(plan)
     if result["success"]:
-        result.update(optimal.confirm(plan, result))
+        if observe is None:
+            result.update(optimal.confirm(plan, result))
+        elif observe():
+            result["verification"] = "readback"
+        else:
+            result.update(verification="not_confirmed", blocker="Check the target. Do not repeat.")
         plan["targets"].update(
             {
                 n: v
