@@ -112,3 +112,18 @@ def test_authority_observations_require_explicit_input_and_fresh_report():
         route["args"] = args
         with pytest.raises(schema.CardError, match="unreviewed"):
             schema.validate(subject)
+
+
+def test_vrc_get_only_permits_explicit_project_info():
+    subject = preview()
+    action = subject["actions"][0]
+    action["params"]["source"]["kind"] = "directory"
+    route = action["routes"][0]
+    route.update(
+        tool="vrc-get", args=["info", "project", "--project", "{source}", "--json-format", "1"]
+    )
+    schema.validate(subject)
+    for args in (["info", "project"], ["resolve", "--project", "{source}"], ["update"]):
+        route["args"] = args
+        with pytest.raises(schema.CardError, match="unreviewed"):
+            schema.validate(subject)

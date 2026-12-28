@@ -178,6 +178,7 @@ REQUIRED.update({"grep": (None, "-e"), "xmllint": (None, "--nonet")})
 # Atlas tools/system and tools/native perform particular app operations without a
 # window. A flag list alone cannot constrain subcommands such as simctl's.
 APP_COMMANDS = {
+    "vrc-get": {"info project --project {source} --json-format 1"},
     "atlas-authority": {
         "report {source} {source_id} {format}",
         "workflow {source} {source_id} {producer} {format}",
