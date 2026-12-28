@@ -303,3 +303,13 @@ def test_codecows_literal_only():
     route["args"][0] = "insert"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_codex_parameter_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="codex-parameter", args=["lookup", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "play"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
