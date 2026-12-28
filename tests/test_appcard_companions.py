@@ -504,3 +504,13 @@ def test_flow_bundle_id_requires_exact_card():
     subject["id"] = "macos.com.wavesaudio.cr8-sampler"
     with pytest.raises(schema.CardError, match="invalid identifier"):
         schema.validate(subject)
+
+
+def test_garageband_info_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="band-info", args=["info", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "send"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
