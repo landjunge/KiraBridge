@@ -516,6 +516,8 @@ sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.
 
 Lokale Bezahlaufträge erfordern macOS, einen geprüften Reservierungsvertrag und ein eindeutiges Worker-Konto. Kataloghosts dürfen lokale Budgetgrenzen nicht ändern.
 
+Die Simulator-Karte kann mit `simctl list -j devices` den Gerätestatus exportieren. Die gewählte JSON-Datei enthält lokale Namen, Kennungen und Pfade.
+
 Die Spurauswahl in Logic Pro erkennt stummgeschaltete Spuren. Bei gleichen Namen ist zusätzlich die Spurnummer nötig, auch wenn nur eine der beiden Spuren stumm ist.
 
 **App-Karten — ab RC94 privat erprobt.** Kartenpakete aus KiraBridge App Atlas lassen sich

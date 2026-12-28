@@ -187,7 +187,7 @@ APP_COMMANDS = {
     "mdls": {"-raw -name kMDItemFSSize {source}", "-raw -name kMDItemFSName {source}"},
     "pkgutil": {"--payload-files {source}", "--pkg-info-plist {package}", "--pkgs"},
     "ps": {"-A -o pid,comm", "-p {pid} -o comm="},
-    "simctl": {"list -j devicetypes", "list -j runtimes"},
+    "simctl": {"list -j devicetypes", "list -j runtimes", "list -j devices"},
     "system_profiler": {
         f"-json SP{topic}DataType"
         for topic in (
