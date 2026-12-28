@@ -573,6 +573,8 @@ EZmix kann vier Prozentwerte in einer isolierten Toontrack AU 2.2.4 setzen und p
 
 FL Studio 20 kann lokale FLP-Kopfdaten ohne Sitzungsstart prüfen. Die Bundle-Version ersetzt die fehlende Kurzversion.
 
+Flow Motion kann lokale Waves-V15-Parameterskalen ohne Audioausgabe lesen.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.

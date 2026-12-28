@@ -408,6 +408,16 @@ def test_electric88_lookup_only():
         schema.validate(subject)
 
 
+def test_flow_lookup_only():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="waves-scale", args=["flow", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "play"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
+
+
 def test_grand80_lookup_only():
     subject = preview()
     route = subject["actions"][0]["routes"][0]
@@ -484,3 +494,13 @@ def test_flstudio_missing_short_version_is_scoped(tmp_path):
         info["CFBundleShortVersionString"] = "20"
         file.write_bytes(plistlib.dumps(info))
         assert runtime._read_bundle(str(tmp_path), app_id)["version"] == "20"
+
+
+def test_flow_bundle_id_requires_exact_card():
+    subject = preview()
+    subject["app"]["id"] = "com.WavesAudio.Flow Motion"
+    subject["id"] = "macos.com.wavesaudio.flow-motion"
+    schema.validate(subject)
+    subject["id"] = "macos.com.wavesaudio.cr8-sampler"
+    with pytest.raises(schema.CardError, match="invalid identifier"):
+        schema.validate(subject)

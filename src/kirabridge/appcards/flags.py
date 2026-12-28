@@ -185,7 +185,12 @@ APP_COMMANDS = {
     "resolve-lut": {"check {source}"},
     "disk-image-info": {"report {source}"},
     "djay-mapping": {"search {source}"},
-    "waves-scale": {"electric88 {source}", "electric200 {source}", "grand80 {source}"},
+    "waves-scale": {
+        "flow {source}",
+        "electric88 {source}",
+        "electric200 {source}",
+        "grand80 {source}",
+    },
     "element-scale": {"lookup {source}"},
     "eos-default": {"lookup {source}"},
     "ezmix-check": {"check {source}"},
