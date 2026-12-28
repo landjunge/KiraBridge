@@ -558,6 +558,8 @@ GarageBand can report tempo, meter, key, sample rate and track count from a sele
 
 GitHub Desktop can summarize per-file changes in a local patch without applying it.
 
+Waves Grand Rhapsody reports numeric ranges and missing scales from its installed GrandRhapsody parameter table.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
