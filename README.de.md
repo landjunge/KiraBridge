@@ -623,6 +623,8 @@ Motion Designer liest die Dauer einzelner oder aller integrierten Videoeffekte o
 
 MovieMator Video Editor prüft Schnittlisten und interne Verweise ohne Medienzugriff.
 
+MPC Beats prüft MIDI-Learn-Zuordnungen in XMM-Dateien ohne Gerätebefehle.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
