@@ -77,13 +77,8 @@ final class FamilyCollectionBar: LayoutView {
 
     func localize() {
         segments.setAccessibilityLabel(workspace.title + " · " + workspaceText("Sammlungen", "Collections"))
-        if workspace == .threaddesk {
-            original.title = workspaceText("ThreadDesk öffnen", "Open ThreadDesk")
-            original.setAccessibilityLabel(original.title)
-        } else {
-            original.title = workspaceText("Original öffnen", "Open original")
-            original.setAccessibilityLabel(original.title + " · " + workspace.title)
-        }
+        original.title = workspaceText("Original öffnen", "Open original")
+        original.setAccessibilityLabel(original.title + " · " + workspace.title)
         render()
     }
 

@@ -6,6 +6,8 @@ final class FamilyInstallIcon: NSImageView {
     static let artworkSize = NSSize(width: 36, height: 36)
     static let frameWidth: CGFloat = 2
     var checkRelease: (() -> Void)?
+    var openProduct: (() -> Void)?
+    private var pendingOpen: DispatchWorkItem?
 
     enum State { case missing, installed, update }
     private let statusFrame = CALayer()
@@ -80,11 +82,26 @@ final class FamilyInstallIcon: NSImageView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 { checkRelease?() }
+        pendingOpen?.cancel()
+        pendingOpen = nil
+        if event.clickCount == 2 {
+            checkRelease?()
+        } else if event.clickCount == 1, openProduct != nil {
+            // Wait for the system double-click interval so checking for an update
+            // never also opens the app or moves focus away from the prompt.
+            let request = DispatchWorkItem { [weak self] in
+                guard let self, self.window?.isVisible == true else { return }
+                self.openProduct?()
+            }
+            pendingOpen = request
+            DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: request)
+        }
     }
     override func accessibilityPerformPress() -> Bool {
-        guard let checkRelease else { return false }
-        checkRelease()
+        guard let action = openProduct ?? checkRelease else { return false }
+        pendingOpen?.cancel()
+        pendingOpen = nil
+        action()
         return true
     }
 }

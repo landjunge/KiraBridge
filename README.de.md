@@ -369,7 +369,7 @@ Im aktuellen macOS-Quellstand bleibt der bestätigte Exitcode eines sichtbaren B
 
 Im Entwicklungsstand hat das ThreadDesk-Dashboard zwei eindeutige Werkzeugnamen: `td_dashboard` für den bisherigen Aufruf und `td_command_dashboard` für den Befehl mit Arbeitsbereich und Argumenten. Beim Aufruf fragt die Bridge nur das benötigte Werkzeugschema ab.
 
-In der RC91-Mac-App erkennst du einen ThreadDesk-Eintrag, seine Verknüpfungen und den Dokumenttitel an derselben Farbe. Die beiden Reiter jeder Showbox-Seitenleiste teilen sich die verfügbare Breite gleichmäßig.
+Die beiden Reiter jeder Showbox-Seitenleiste teilen sich die verfügbare Breite gleichmäßig.
 
 ### KiraBridge Server
 
@@ -505,10 +505,11 @@ Dafür sind keine zusätzlichen Rechte nötig. Fehlen erforderliche Daten oder
 wechselt die Identität, bleibt die Bereinigung unbestätigt
 (`process_cleanup_unknown`). Andere Systeme verwenden weiterhin `/bin/ps`.
 
-Der macOS-Entwicklungsstand bietet eine **ThreadDesk**-Arbeitsfläche zum Lesen
-markierter Threads, Whiteboards und ihrer sichtbaren Abhängigkeiten. Sie braucht
-eine kompatible ThreadDesk-Verbindung. Die vollständige ThreadDesk-App lässt
-sich aus der Arbeitsfläche öffnen. [ThreadDesk-Arbeitsfläche](docs/UI-SCHEMA.md#threaddesk-work-area)
+Im Mac-Entwicklungsstand öffnet ein Klick auf den Namen **ThreadDesk** oder
+das Symbol in der Kopfzeile die vollständige App unter `/Applications/ThreadDesk.app`.
+Läuft sie bereits, kommt ihr Fenster nach vorn. KiraBridge behält deine aktuelle
+Ansicht. Ein Doppelklick auf das Symbol prüft weiterhin auf Updates.
+[ThreadDesk öffnen](docs/UI-SCHEMA.md#threaddesk-work-area)
 
 <details>
 <summary>Hinweise zu Downloads und Einrichtung</summary>

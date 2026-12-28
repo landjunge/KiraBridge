@@ -178,7 +178,7 @@ private final class FamilyTauriProductShell: NSObject {
     private let dockSwitch = TauriFamilyDockSwitch()
     private lazy var kirOSWorkspace = KirOSTauriWorkspaceAdapter { [weak self] generation in
         guard let self, self.context != nil, self.statusEpoch == generation, self.dockReady,
-              self.phase == 1, self.workspace == .kiros, self.embeddedProduct == nil,
+              self.phase == 1, self.workspace == .kiros, !self.tollGateVisible,
               let console = self.console, !console.isLoading else { return false }
         return FamilyShowboxChannel.ownsProductionConsole(console.url)
     }
@@ -191,8 +191,6 @@ private final class FamilyTauriProductShell: NSObject {
     private lazy var retryControl = NSButton(title: "", target: self, action: #selector(retry))
     private lazy var returnControl = NSButton(title: "", target: self, action: #selector(returnFromEmbeddedProduct))
     private lazy var kirOSResultsControl = NSButton(title: "", target: self, action: #selector(toggleKirOSResults))
-    private lazy var threadDeskSidebarControl = NSButton(title: "", target: self, action: #selector(toggleThreadDeskSidebar))
-    private lazy var threadDeskInspectorControl = NSButton(title: "", target: self, action: #selector(toggleThreadDeskInspector))
     private var workspace: FamilyShowboxWorkspace = .kirabridge
     private var language = UserDefaults.standard.string(forKey: "family_language") == "en" ? "en" : "de"
     private var theme = UserDefaults.standard.string(forKey: "family_theme") == "light" ? "light" : "dark"
@@ -200,10 +198,7 @@ private final class FamilyTauriProductShell: NSObject {
     private var statusEpoch = 0
     private var dockReady = false
     private var showboxOptions: Int32 = -1
-    private enum EmbeddedProduct { case tollGate, threadDesk }
-    private var embeddedProduct: EmbeddedProduct?
-    private var threadDesk: FamilyTauriThreadDeskWorkspace?
-    private var threadDeskOpening: UUID?
+    private var tollGateVisible = false
     private var context: UnsafeMutableRawPointer?
     private let event: FamilyTauriEvent
     private let release: FamilyTauriRelease
@@ -276,8 +271,8 @@ private final class FamilyTauriProductShell: NSObject {
     }
 
     private func configureToolbar() {
-        let bar = NSStackView(views: [leftControl, rightControl, kirOSResultsControl, returnControl, threadDeskSidebarControl,
-                                     threadDeskInspectorControl, statusLabel, retryControl, tollGateStatusLabel])
+        let bar = NSStackView(views: [leftControl, rightControl, kirOSResultsControl, returnControl,
+                                     statusLabel, retryControl, tollGateStatusLabel])
         bar.spacing = 12
         bar.alignment = .centerY
         bar.translatesAutoresizingMaskIntoConstraints = false
@@ -291,8 +286,6 @@ private final class FamilyTauriProductShell: NSObject {
         statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         returnControl.isHidden = true
         kirOSResultsControl.isHidden = true
-        threadDeskSidebarControl.isHidden = true
-        threadDeskInspectorControl.isHidden = true
         tollGateStatusLabel.isHidden = true
         tollGateStatusLabel.lineBreakMode = .byTruncatingTail
         tollGateStatusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -322,8 +315,8 @@ private final class FamilyTauriProductShell: NSObject {
             control.removeAllItems()
             control.addItems(withTitles: settings.map { "\(name) · \($0)" })
             control.selectItem(at: opened ? 2 : enabled ? 1 : 0)
-            if index == 0 { layout.left.isHidden = embeddedProduct != nil || !opened }
-            else { layout.right.isHidden = embeddedProduct != nil || !opened }
+            if index == 0 { layout.left.isHidden = tollGateVisible || !opened }
+            else { layout.right.isHidden = tollGateVisible || !opened }
         }
         layout.needsLayout = true
         publishConsoleLayout()
@@ -369,8 +362,7 @@ private final class FamilyTauriProductShell: NSObject {
 
     func switchDock(_ message: WKScriptMessage, from content: WKUserContentController,
                     reply: @escaping (String) -> Void) {
-        guard message.name == Self.dockMessageName, let console, threadDeskOpening == nil,
-              embeddedProduct != .threadDesk,
+        guard message.name == Self.dockMessageName, let console,
               content === console.configuration.userContentController else { reply("failed"); return }
         let origin = message.frameInfo.securityOrigin
         let admission = familyDockAdmission(sameView: message.webView === console,
@@ -403,93 +395,23 @@ private final class FamilyTauriProductShell: NSObject {
                 }, probe: probe, reply: reply)
             } else if tollGatePilot.transitioning {
                 reply("failed")
-            } else if target == "threaddesk" {
-                if let outcome = dockSwitch.competingSwitchOutcome { reply(outcome); return }
-                openThreadDesk(console, frame: message.frameInfo, current: current,
-                               documentCurrent: documentCurrent, probe: probe, reply: reply)
             } else {
                 dockSwitch.perform(target, installedHome: installedKiraBridgeFamilyHome, current: current, probe: probe, reply: reply)
             }
         }
     }
 
-    private func presentTollGate(_ dashboard: NSView?) {
-        presentEmbeddedProduct(dashboard, owner: .tollGate)
-    }
-
-    private func presentEmbeddedProduct(_ content: NSView?, owner: EmbeddedProduct) {
-        guard embeddedProduct == owner || (embeddedProduct == nil && content != nil) else { return }
-        embeddedProduct = content == nil ? nil : owner
+    private func presentTollGate(_ content: NSView?) {
+        tollGateVisible = content != nil
         layout.presentEmbeddedProduct(content)
         leftControl.isHidden = content != nil
         rightControl.isHidden = content != nil
         returnControl.title = language == "en" ? "Return to console" : "Zurück zur Konsole"
         returnControl.isHidden = content == nil
-        threadDeskSidebarControl.isHidden = embeddedProduct != .threadDesk
-        threadDeskInspectorControl.isHidden = embeddedProduct != .threadDesk
         presentOptions(showboxOptions)
         presentKirOSWorkspace()
         if content != nil { window?.makeFirstResponder(returnControl) }
         else if let console { window?.makeFirstResponder(console) }
-    }
-
-    private func openThreadDesk(_ console: WKWebView, frame: WKFrameInfo, current: @escaping () -> Bool,
-                                documentCurrent: @escaping () -> Bool,
-                                probe: (@escaping (Bool) -> Void) -> Void, reply: @escaping (String) -> Void) {
-        guard embeddedProduct == nil, current() else { reply("failed"); return }
-        let request = UUID()
-        threadDeskOpening = request
-        probe { [weak self, weak console] ready in
-            guard let self, self.threadDeskOpening == request else { reply("failed"); return }
-            self.threadDeskOpening = nil
-            guard ready, current(), self.embeddedProduct == nil, let console else { reply("failed"); return }
-            if self.threadDesk == nil {
-                self.threadDesk = FamilyTauriThreadDeskWorkspace(console: console, frame: frame, current: documentCurrent,
-                    openOriginal: { [weak self] in self?.openOriginalThreadDesk() },
-                    onUnauthorized: { [weak self] in self?.navigationFailed() })
-            }
-            guard let desk = self.threadDesk else { reply("failed"); return }
-            FamilyLocalization.choose(self.language)
-            self.presentEmbeddedProduct(desk.view, owner: .threadDesk)
-            desk.activate()
-            self.updateThreadDeskControls()
-            reply("focused")
-        }
-    }
-
-    private func openOriginalThreadDesk() {
-        guard embeddedProduct == .threadDesk, let desk = threadDesk, let console, desk.ownsCurrentDocument
-        else { return }
-        let url = console.url
-        let current = { [weak self, weak desk, weak console] in
-            guard let self, let desk, let console else { return false }
-            return self.embeddedProduct == .threadDesk && self.threadDesk === desk
-                && desk.ownsCurrentDocument && console.url == url
-        }
-        dockSwitch.perform("threaddesk", installedHome: installedKiraBridgeFamilyHome, current: current,
-                           probe: desk.probe) { [weak self] outcome in
-            guard let self, current() else { return }
-            self.statusLabel.stringValue = L("family." + outcome)
-            self.statusLabel.isHidden = false
-        }
-    }
-
-    private func updateThreadDeskControls() {
-        guard embeddedProduct == .threadDesk, let desk = threadDesk else { return }
-        threadDeskSidebarControl.title = desk.sidebarVisible
-            ? workspaceText("Threads ausblenden", "Hide threads") : workspaceText("Threads einblenden", "Show threads")
-        threadDeskInspectorControl.title = desk.inspectorVisible
-            ? workspaceText("Verknüpfungen ausblenden", "Hide links") : workspaceText("Verknüpfungen einblenden", "Show links")
-    }
-
-    @objc private func toggleThreadDeskSidebar() {
-        threadDesk?.toggleSidebar()
-        updateThreadDeskControls()
-    }
-
-    @objc private func toggleThreadDeskInspector() {
-        threadDesk?.toggleInspector()
-        updateThreadDeskControls()
     }
 
     private func reportTollGate(_ notice: FamilyTauriTollGatePilot.Notice?) {
@@ -509,13 +431,7 @@ private final class FamilyTauriProductShell: NSObject {
     }
 
     @objc private func returnFromEmbeddedProduct() {
-        switch embeddedProduct {
-        case .tollGate: tollGatePilot.hide()
-        case .threadDesk:
-            statusLabel.isHidden = phase == 1
-            presentEmbeddedProduct(nil, owner: .threadDesk)
-        case nil: break
-        }
+        if tollGateVisible { tollGatePilot.hide() }
     }
 
     func reopenMainWindow() {
@@ -531,7 +447,7 @@ private final class FamilyTauriProductShell: NSObject {
     }
 
     private func presentKirOSWorkspace() {
-        let requested = embeddedProduct == nil && dockReady && phase == 1 && workspace == .kiros ? statusEpoch : nil
+        let requested = !tollGateVisible && dockReady && phase == 1 && workspace == .kiros ? statusEpoch : nil
         let content = kirOSWorkspace.present(generation: requested, language: language)
         layout.presentTerminal(content)
         kirOSResultsControl.title = L("kiros.results")
@@ -542,10 +458,6 @@ private final class FamilyTauriProductShell: NSObject {
 
     private func applyAppearance() {
         FamilyLocalization.choose(language)
-        if embeddedProduct == .threadDesk {
-            threadDesk?.localize()
-            updateThreadDeskControls()
-        }
         window?.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
         _ = apply(5, language == "en" ? 1 : 0, theme == "light" ? 0 : 1)
     }
@@ -587,9 +499,6 @@ private final class FamilyTauriProductShell: NSObject {
         statusEpoch &+= 1
         dockReady = false
         presentKirOSWorkspace()
-        threadDeskOpening = nil
-        if embeddedProduct == .threadDesk { returnFromEmbeddedProduct() }
-        threadDesk = nil
         if dismissPilot { tollGatePilot.hide() }
     }
 

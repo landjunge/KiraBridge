@@ -243,6 +243,7 @@ final class FamilyWindowMagnet {
     static func uniqueTarget(_ product: String, preferred: URL?, running: [URL]) -> URL? {
         guard let installed = installedURL(product), running.count <= 1 else { return nil }
         let expected = preferred ?? installed
+        if product == "threaddesk", expected.path != installed.path { return nil }
         let target = launchTarget(preferredBundle: preferred, runningBundles: running,
                                   installedBundle: installed)
         guard expected.isFileURL, expected.standardizedFileURL.path == expected.path,
@@ -277,13 +278,22 @@ final class FamilyWindowMagnet {
                 return
             }
             instances = []
+        } else if product == "threaddesk" {
+            instances = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+                .filter { !$0.isTerminated }
+            guard instances.count <= 1 else { completion(.failure(.ambiguous)); return }
+            guard instances.allSatisfy({ $0.bundleURL != nil }) else {
+                completion(.failure(.unconfirmed))
+                return
+            }
         } else {
             instances = NSRunningApplication.runningApplications(withBundleIdentifier: id)
                 .filter { !$0.isTerminated && $0.bundleURL != nil }
         }
         guard let url = uniqueTarget(product, preferred: preferredBundle,
                                      running: instances.compactMap(\.bundleURL)),
-              instances.count <= 1, Bundle(url: url)?.bundleIdentifier == id else {
+              instances.count <= 1, Bundle(url: url)?.bundleIdentifier == id,
+              product != "threaddesk" || url.resolvingSymlinksInPath().path == url.path else {
             completion(.failure(.unavailable))
             return
         }
@@ -295,7 +305,9 @@ final class FamilyWindowMagnet {
                 let opened = error == nil
                         && application?.bundleIdentifier == id
                         && application?.bundleURL?.standardizedFileURL == url.standardizedFileURL
-                completion(opened ? .success(()) : .failure(.unconfirmed))
+                let sameOwner = product != "threaddesk" || instances.isEmpty ||
+                    instances.first?.processIdentifier == application?.processIdentifier
+                completion(opened && sameOwner ? .success(()) : .failure(.unconfirmed))
             }
         }
     }

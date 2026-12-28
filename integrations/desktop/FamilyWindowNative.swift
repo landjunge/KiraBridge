@@ -466,6 +466,9 @@ enum FamilyWindowNative {
                     "display_backing_scales":NSScreen.screens.map(\.backingScaleFactor)]
             }
             _=try port.caller(pid:request.sourcePID,start:request.sourceStart)
+            if request.target == "threaddesk", port.paths[request.target] != "/Applications/ThreadDesk.app" {
+                throw FamilyFailure("family_target_invalid")
+            }
             let journal=try FamilyNativeJournal(directory:NSHomeDirectory()+"/.local/state/kirabridge/family-windows")
             return try await FamilyWindowBroker(port,journal).switchTo(request.target,sourcePID:request.sourcePID,sourceStart:request.sourceStart)
         } catch let error as FamilyFailure {

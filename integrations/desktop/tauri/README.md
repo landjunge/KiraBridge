@@ -136,7 +136,7 @@ the catalog ID `kiros` through the same broker route. The Tauri console has no
 local KirOS view, so there is no local fallback: when no KirOS app is registered
 or installed (broker result "missing", including `family_target_invalid`), the
 Dock shows "KirOS is not installed/registered". "failed" (switch running,
-ThreadDesk opening, refused admission) stays silent; an uncertain receipt shows
+refused admission) stays silent; an uncertain receipt shows
 "Outcome unclear - check KirOS" and starts no second action. A second click
 while a switch is pending is ignored. Reopen raises and, when needed,
 deminiaturizes the pinned main window. The five standalone app actions
@@ -167,13 +167,9 @@ during the current host lifetime. The separate protocol window can produce
 the existing ambiguous-window result. The signed production release and real
 focus handoff still require acceptance.
 
-The authenticated ThreadDesk Dock choice uses the original native read-only
-workspace and collection strip. The toolbar restores the prior console view
-and provides ThreadDesk's sidebar and inspector controls while it is visible.
-The original **Open ThreadDesk** action uses the same registered standalone
-broker. The embedded view uses the current console document only for its
-existing read routes and clears its presentation when that authentication
-expires or the main document changes.
+The ThreadDesk icon and name use the authenticated standalone broker to open
+or focus the registered `/Applications/ThreadDesk.app`. The console keeps its
+existing view. Previous collection and sidebar preferences remain unused.
 
 For the next signed review, include the Reopen and system-worker ABI exports
 and the shared Swift worker inputs in the source provenance comparison.

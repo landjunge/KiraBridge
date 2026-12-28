@@ -1,6 +1,6 @@
 import AppKit
 
-/// Only the name buttons navigate. Changing workspace must not change the host's version or icon.
+/// The ThreadDesk icon shares the name button’s route. Changing workspace must not change the host's version or icon.
 final class FamilyProductNavigation: NSStackView {
     private let ids = FamilyProducts.ids
     private let activeProductID: String

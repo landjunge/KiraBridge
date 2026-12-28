@@ -25,10 +25,9 @@ console keeps the full status response. A running dispatcher does not imply work
 | Surface | Structure and owner |
 | --- | --- |
 | Mac archive setup | Finder opens `KiraBridge.command` in Terminal. The German or English prompt defaults to cancel. Explicit consent starts the existing visible desktop installer once. |
-| Family header | The 100-point AppKit header centers six 44 × 44-point product icons and a row of six equal-width name buttons. Both hosts center a 36 × 36-point square in every slot. Each product uses the same 32 × 32-point interior and solid 2-point frame. The source rectangles in ProductHeaderView account for the original lettering margins. The TollGate G uses the same brand orange (#e77745) as its installed frame. Status colors affect only the frame. The installation and sync layers use the same frame geometry. A gray border indicates a missing app. Installed apps in /Applications retain their brand border. An orange border signals a newer compatible GitHub release and gently pulses every 3.2 seconds unless Reduce Motion is on. A successful ThreadDesk server sync or TollGate catalog sync briefly overlays the product border in green for 1.2 seconds. With Reduce Motion it stays solid for that interval. Each host checks fresh local completion markers every three seconds while visible. Check release metadata on opening the header and hourly. Double-click an icon with an orange border to confirm the update. Single clicks do nothing. Double-click checks published GitHub releases (including release candidates) and offers a compatible newer desktop app. Only explicit confirmation downloads and installs the package. Verify the GitHub SHA-256 digest, bundle identifier, version, architecture and code signature before replacement. Keep the previous app for recovery and never start or quit a product. Only the name buttons navigate. The name buttons use a gray surface, 12-point text, and a 25-point height. A thin product-colored border marks the active workspace. The separate AppKit component `FamilyHeaderIdentity` groups the 28-point wordmark, version, status indicator and optional restart button. Only the pink “Bridge” in the KiraBridge wordmark has a white 0.7-point outline. The host supplies the styled name, version, localized status and restart action. Confirmation and service control stay in the host. |
+| Family header | The 100-point AppKit header centers six 44 × 44-point product icons and a row of six equal-width name buttons. Both hosts center a 36 × 36-point square in every slot. Each product uses the same 32 × 32-point interior and solid 2-point frame. The source rectangles in ProductHeaderView account for the original lettering margins. The TollGate G uses the same brand orange (#e77745) as its installed frame. Status colors affect only the frame. The installation and sync layers use the same frame geometry. A gray border indicates a missing app. Installed apps in /Applications retain their brand border. An orange border signals a newer compatible GitHub release and gently pulses every 3.2 seconds unless Reduce Motion is on. A successful ThreadDesk server sync or TollGate catalog sync briefly overlays the product border in green for 1.2 seconds. With Reduce Motion it stays solid for that interval. Each host checks fresh local completion markers every three seconds while visible. Check release metadata on opening the header and hourly. Double-click an icon with an orange border to confirm the update. A single click on the ThreadDesk icon opens its app after the system double-click interval. A double-click cancels that launch and checks for updates. Other installation icons ignore single clicks. Double-click checks published GitHub releases (including release candidates) and offers a compatible newer desktop app. Only explicit confirmation downloads and installs the package. Verify the GitHub SHA-256 digest, bundle identifier, version, architecture and code signature before replacement. Keep the previous app for recovery and never start or quit a product. The ThreadDesk icon also supports the same accessibility action as its name button. The name buttons use a gray surface, 12-point text, and a 25-point height. A thin product-colored border marks the active workspace. The separate AppKit component `FamilyHeaderIdentity` groups the 28-point wordmark, version, status indicator and optional restart button. Only the pink “Bridge” in the KiraBridge wordmark has a white 0.7-point outline. The host supplies the styled name, version, localized status and restart action. Confirmation and service control stay in the host. |
 | Title bar and settings | The toolbar centers the Magnet button alone. The shared KiraBridge and KirOS header places the full bundle release directly below the wordmark in 11-point type. The independent `FamilyVersionLabel` keeps the running version visible. It turns orange only for an available host update, using the same release check as the host icon. The standalone console uses the running service version in the same position. Build identifiers remain available in About. Both sidebar toggles sit together on the right beside settings and the optional permissions control. The gear opens a native popover over the active view. Language and appearance apply to the native window and authenticated embedded console without switching products or closing sessions. **Open KiraBridge data folder** uses the local directory resolver and opens the returned existing folder in Finder. **Reset sidebars** restores sidebar visibility for the current KiraBridge or KirOS workspace. The action is absent in product views. The standalone browser console retains its own settings. |
 | Desktop navigation | AppKit owns Workspace, Status, Inbox, and Tools. Workspace starts with the voice-assistant and CLI cards. Tools opens App cards, Apple apps, Terminals, or Keyboard; Status has buttons for Diagnostics and the Activity log, and agent sessions open from its team card. Returning from Status or Inbox restores the previous Workspace destination. |
-| ThreadDesk in AppKit | Entry rows and link targets use a 3 × 14-point stripe derived from object kind and ID. Tinted rows indent the label 10 points, other rows 5 points. The selected document title uses its identity color, falling back to the accent when there is no selection. Titles and detail text remain visible. |
 | Embedded sections | WKWebView displays the selected section, controls, live notices, and release identity. Native mode has one vertical content region. The browser header, tabs, sidebars, internal frame, and duplicate service status are hidden. |
 | TollGate pilot | The Family header stays in the main KiraBridge window. The TollGate dashboard occupies the content area below it in a separate, non-persistent WebKit data store. TollGate owns dashboard controls, credentials, and data. Selecting KiraBridge restores its retained split view, including the inspector selection. Selecting TollGate again shows its retained dashboard. The KiraBridge toolbar opens the corresponding KiraBridge controls. |
 | Desktop inspector | AppKit owns the selected agent ID. The right panel shows the selection's context. Activating a workspace card opens its properties in the center while the right panel keeps its current visibility. |
@@ -205,7 +204,6 @@ The window controls and header remain available while the group changes.
 | --- | --- | --- |
 | KiraBridge | Workspace, Status, Inbox, contextual Refresh and Tools | Diagnostics, activity log and inbox filters |
 | KirOS | Team selection, New session and available launcher or original-view actions | Terminal tabs, layout, pane actions and profile properties |
-| Embedded ThreadDesk | The existing collection bar occupies the same row | Thread and document controls |
 | Embedded TollGate | The dashboard supplies its own navigation. No extra row is reserved. | Dashboard controls |
 
 Standalone app windows still own their own user interface. The layout contract
@@ -279,7 +277,7 @@ While it is on, only the foreground primary window publishes moves and resizes;
 each participating Mac app applies the shared outer frame to its own window.
 Turning the mode off allows separate geometry. Turning it on publishes the
 frame of the window whose title bar received the click.
-KiraBridge can show the native ThreadDesk work area below the Family header.
+The ThreadDesk name and icon both open the installed standalone application.
 For external targets, KiraBridge and KirOS use the name buttons to open or
 focus the matching Family bundle through Launch Services
 without hiding or repositioning other windows. KirOS opens its standalone
@@ -506,26 +504,18 @@ TollGate test-home pilot continues to use its existing dashboard and navigation.
 
 ### ThreadDesk work area
 
-The ThreadDesk header target opens the native read-only work area when the local
-console is ready. Its left panel searches marked threads and boards from the
-active K1–K3 collection. The middle panel reads the selected original. The right
-panel lazily expands typed and authorized dependency records, including Library
-file relationships. The shared title-bar controls toggle the two side panels.
-Both panels have the fixed Family width (the same 292 points as the host panels)
-and are not user-resizable; the dividers offer no drag area. ThreadDesk saves each
-panel's visibility as a local ThreadDesk view preference. Widths chosen with
-earlier releases are no longer used. The document keeps the Family center minimum
-of 670 points. A narrow view hides panels automatically (one panel fits from 962
-points of width, two from about 1254 points), and widening restores the chosen
-visibility. The outer window and the selected record stay in place when either
-panel is toggled.
-**Open ThreadDesk** opens or focuses the original workspace. Opening the selected
-record in that workspace is pending. Mark changes belong to ThreadDesk's original
-interface. In Tauri, the same native view occupies the existing embedded
-product slot. The native **Return to console** action restores the previous
-console view. Both side-panel controls continue to act on ThreadDesk's own
-panes while its workspace is visible. The standalone command continues to use
-the registered window broker.
+In the Mac header, click the ThreadDesk name or icon to open
+`/Applications/ThreadDesk.app`. An existing instance at that path is reused.
+The host checks the bundle identity and declines ambiguous or conflicting
+installations. Choosing ThreadDesk leaves the current KiraBridge or KirOS view,
+its sidebars and its selection intact. A saved K1–K3 collection or document
+selection cannot restore the retired embedded view. The preferences and
+ThreadDesk data remain untouched.
+
+The authenticated Tauri Dock routes both controls through the existing
+standalone Family window broker. Its origin, document, registration and
+permission checks still apply. The header does not fetch ThreadDesk documents
+or require an API connection to read the selected collection.
 
 The authenticated console uses three read endpoints under
 `/api/family/threaddesk/`. The `collection` query accepts a `slot`. The `links`
@@ -534,10 +524,7 @@ pages to the observed `workspace_id` and ordered-result `snapshot`. A changed
 snapshot requires a fresh first page. The `document` query accepts an exact
 thread `id`, its `workspace_id`, a `board` flag and an entry offset. It provides
 bounded thread text and paged board entries. Existing operator authentication
-and ThreadDesk read policy cover all three endpoints. The native view treats
-responses as text and discards results from prior selections. A peer without
-the product read commands shows an unavailable state with the original app
-still accessible.
+and ThreadDesk read policy cover all three endpoints. These API routes remain available to authorized clients independently of the header.
 
 The macOS package records the ThreadDesk source commit in its release manifest.
 Its desktop pin in `scripts/build_release.py` supplies the collection and
