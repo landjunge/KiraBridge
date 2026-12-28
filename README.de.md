@@ -551,6 +551,8 @@ CrossOver listet ein einzelnes CAB-Archiv mit dem geprüften lokalen cabextract 
 
 CueMix FX liest ein Feld auf der angegebenen Seite im lokalen TouchOSC-Layout ohne Nachrichtenversand.
 
+Cursor sucht mit seinem mitgelieferten ripgrep nach TODO und FIXME oder Git-Konfliktmarkern in einer gewählten Datei und speichert Treffer mit Zeilennummern.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.

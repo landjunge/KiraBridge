@@ -142,11 +142,12 @@ def test_android_studio_only_lists_or_reports(tool, mode):
 
 
 @pytest.mark.parametrize("markers", [("TODO", "FIXME"), ("<<<<<<<", ">>>>>>>")])
-def test_ide_search_fixed_patterns(markers):
+@pytest.mark.parametrize("tool", ["ide-search", "cursor-search"])
+def test_ide_search_fixed_patterns(markers, tool):
     subject = preview()
     route = subject["actions"][0]["routes"][0]
     a, b = markers
-    route.update(tool="ide-search", args=["--no-config", "-n", "-F", "-e", a, "-e", b, "{source}"])
+    route.update(tool=tool, args=["--no-config", "-n", "-F", "-e", a, "-e", b, "{source}"])
     schema.validate(subject)
     route["args"][0] = "--pre"
     with pytest.raises(schema.CardError, match="unreviewed"):

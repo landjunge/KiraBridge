@@ -530,6 +530,8 @@ CrossOver lists a single CAB archive with its verified local cabextract without 
 
 CueMix FX can look up an exact page and field in the local TouchOSC layout without sending messages.
 
+Cursor can use its bundled ripgrep to find TODO and FIXME lines or Git conflict markers in a selected file and save numbered matches.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.
