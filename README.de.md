@@ -653,6 +653,8 @@ Shapr3D zählt Dateien, Zeichnungen und Vorschaubilder in lokalen .shapr-Archive
 
 Waves StudioVerse Instruments unterscheidet in der installierten V15-Tabelle Zahlenbereiche und fehlende Skalen.
 
+Suspicious Package liest Signaturstatus und Komponenten aus flachen .pkg-Dateien mit spkg.
+
 CodeCows durchsucht den installierten Katalog nach einer Textzeile und schreibt nummerierte Treffer in eine neue Datei. Die Zwischenablage bleibt unverändert.
 
 Schach prüft Koordinatenzüge aus einer Textdatei mit der installierten Sjeng-Engine und speichert die Endstellung ohne Spielfenster.
