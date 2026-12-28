@@ -570,6 +570,8 @@ Heat Up 3 can set and verify four normalized Master ADSR percentages on an isola
 
 HTML5 and CSS QuickLook Guide can read one or all local lesson durations from MP4 headers without playback.
 
+Hybrid reads VST ranges, units and defaults by number or unique name from the installed component.
+
 CodeCows can search the installed catalog for a line of text and write numbered matches to a new file without touching the clipboard.
 
 Chess can check coordinate moves from a text file and save the final board with the installed Sjeng engine. No game window opens.

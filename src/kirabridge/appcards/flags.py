@@ -203,6 +203,7 @@ APP_COMMANDS = {
     "gtrsolo-scale": {"lookup {source}"},
     "heatup-check": {"check {source}"},
     "guide-time": {"duration {source}"},
+    "hybrid-info": {"lookup {source}"},
     "codecows-find": {"find {source}"},
     "chess-board": {"position {source}"},
     "ccc-details": {"sizes {source}"},
