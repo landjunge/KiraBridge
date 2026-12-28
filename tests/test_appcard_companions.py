@@ -926,3 +926,13 @@ def test_tabify_fixed_width_only(direction, width):
     route["args"][0] = f"{direction}-0"
     with pytest.raises(schema.CardError, match="unreviewed"):
         schema.validate(subject)
+
+
+def test_time_machine_only_checks_exclusion():
+    subject = preview()
+    route = subject["actions"][0]["routes"][0]
+    route.update(tool="timemachine-index", args=["inspect", "{source}"])
+    schema.validate(subject)
+    route["args"][0] = "addexclusion"
+    with pytest.raises(schema.CardError, match="unreviewed"):
+        schema.validate(subject)
