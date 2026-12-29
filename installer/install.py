@@ -2151,7 +2151,7 @@ def fresh_config(args, release):
         # Never rewrite an existing policy, even if its permissions differ.
         return
     private_dir(args.config.parent)
-    data = args.prefix / "data"
+    data = getattr(args, "fresh_data", args.prefix / "data")
     private_dir(data)
     credentials = args.config.parent / "credentials.json"
     if credentials.exists():
@@ -4090,7 +4090,7 @@ def restore_kiros_launcher(active, backup, persist, *, args=None):
 
 
 def _db_schema(path):
-    with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as db:
+    with contextlib.closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         return db.execute("PRAGMA user_version").fetchone()[0]
 
 
@@ -4140,7 +4140,7 @@ def require_queue_compatibility(config, release):
     path = state_file(config)
     if release is None or not path.exists():
         return
-    with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as db:
+    with contextlib.closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         exists = db.execute(
             "SELECT 1 FROM sqlite_master WHERE name='queue_holds' AND type='table'"
         ).fetchone()
@@ -4536,8 +4536,12 @@ def activate(args, release):
                 require_diagnostic_compatibility(guarded_db, release)
                 if dbpath.exists() and db_backup_needed(dbpath, release):
                     with (
-                        sqlite3.connect(f"file:{dbpath}?mode=ro", uri=True) as reader,
-                        sqlite3.connect(backup / "bridge.before.sqlite3") as writer,
+                        contextlib.closing(
+                            sqlite3.connect(dbpath.as_uri() + "?mode=ro", uri=True)
+                        ) as reader,
+                        contextlib.closing(
+                            sqlite3.connect(backup / "bridge.before.sqlite3")
+                        ) as writer,
                     ):
                         reader.backup(writer)
                 if args.config.read_bytes() != config_before or (
@@ -5152,10 +5156,219 @@ def status(args):
     print(json.dumps(result, indent=2), flush=True)
 
 
+def _profile_alias(path, home):
+    # Only the two documented LocalData aliases. Never follow arbitrary links.
+    if sys.platform == "darwin":
+        for relative, name in (
+            (".config/kirabridge", "config"),
+            (".local/share/kirabridge", "runtime"),
+        ):
+            alias = home / relative
+            target = home / "KiraBridge/LocalData" / name
+            if path.is_relative_to(alias) and alias.is_symlink():
+                validate_destination(alias.parent)
+                validate_destination(target, private=True)
+                if alias.lstat().st_uid != os.getuid() or alias.resolve(strict=True) != target:
+                    raise RuntimeError("Unexpected KiraBridge profile alias")
+                return target / path.relative_to(alias)
+    return path
+
+
+def _profile_files(config, home):
+    fields = settings(config)
+    result = []
+    for key in ("data_dir", "credentials_file"):
+        value = fields.get(key)
+        if not value and key == "credentials_file":
+            result.append(None)
+            continue
+        path = Path(value).expanduser()
+        if not path.is_absolute() or ".." in path.parts:
+            raise RuntimeError("Invalid profile path")
+        result.append(_profile_alias(path, home))
+    return tuple(result)
+
+
+def resolve_profile(args):
+    """Read-only. Resolve omitted arguments once, then recheck under the install lock."""
+    home = Path.home()
+    legacy = home / ".config/kirabridge"
+    storage = home / ".local/share/kirabridge"
+    base = (
+        home / "Library/Application Support"
+        if sys.platform == "darwin"
+        else Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+    )
+    override = os.environ.get("KIRABRIDGE_FAMILY_HOME")
+    family = (
+        Path(override).expanduser().absolute() if override else base / "KiraBridge Family"
+    ) / "KiraBridge"
+    manifest = family / "tool.json"
+    default_launcher = home / ".local/bin/kirabridge"
+    custom = (
+        args.config
+        and args.prefix
+        and args.launcher
+        and (
+            args.test_label
+            or (
+                args.config.parent
+                not in (legacy, family / "config", home / "KiraBridge/LocalData/config")
+                and args.launcher != default_launcher
+            )
+        )
+    )
+    default_prefix = storage / "install"
+    known_data = set()
+    if custom:
+        candidates = {args.prefix}
+    else:
+        xdg_config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "kirabridge"
+        xdg_storage = base / "kirabridge" if sys.platform.startswith("linux") else storage
+        active = False
+        if os.path.lexists(manifest):
+            validate_destination(manifest)
+            active = json.loads(manifest.read_text()).get("layout_state") == "active"
+        use_family = active or not (
+            override
+            or any(
+                os.path.lexists(p)
+                for p in (
+                    manifest,
+                    xdg_config / "config.toml",
+                    xdg_storage / "install/current.json",
+                    legacy,
+                    storage,
+                    home / ".local/state/kirabridge",
+                    home / "KiraBridge/LocalData/config/config.toml",
+                    home / "KiraBridge/LocalData/runtime/install/current.json",
+                )
+            )
+        )
+        config_root = family / "config" if use_family else legacy
+        if use_family:
+            default_prefix = family / "program"
+        elif os.path.lexists(xdg_config / "config.toml"):
+            config_root = xdg_config
+        args.config = args.config or config_root / "config.toml"
+        configs = {
+            xdg_config,
+            legacy,
+            family / "config",
+            args.config.parent,
+            home / "KiraBridge/LocalData/config",
+        }
+        existing = {
+            _profile_alias(c / "config.toml", home)
+            for c in configs
+            if os.path.lexists(c / "config.toml")
+        }
+        if existing - {_profile_alias(args.config, home)}:
+            raise RuntimeError("Conflicting KiraBridge configurations, no automatic migration")
+        candidates = {
+            xdg_storage / "install",
+            storage / "install",
+            legacy / "install",
+            args.config.parent / "install",
+            family / "program",
+            home / "KiraBridge/LocalData/runtime/install",
+        }
+        if args.prefix:
+            candidates.add(args.prefix)
+        known_data = {storage, family / "data", home / "KiraBridge/LocalData/runtime"}
+        known_data.update(p / "data" for p in candidates)
+        if use_family and args.config == family / "config/config.toml":
+            args.fresh_data = family / "data"
+    found = {_profile_alias(p, home) for p in candidates if os.path.lexists(p / "current.json")}
+    if len(found) > 1:
+        raise RuntimeError("Conflicting KiraBridge installation records")
+    if args.prefix is None:
+        args.prefix = next(iter(found), default_prefix)
+    args.prefix = _profile_alias(args.prefix, home)
+    args.config = _profile_alias(args.config, home)
+    if found - {args.prefix}:
+        raise RuntimeError("Requested prefix conflicts with existing installation")
+    record = None
+    if found:
+        receipt = args.prefix / "current.json"
+        validate_destination(args.prefix, private=True)
+        validate_destination(receipt, private=True)
+        if not receipt.is_file():
+            raise RuntimeError("Missing installation record")
+        record = json.loads(receipt.read_text())
+    if args.launcher is None:
+        local_launcher = args.config.parent / "bin/kirabridge"
+        args.launcher = (
+            local_launcher
+            if record and record["launcher"] == str(local_launcher)
+            else default_launcher
+        )
+    for path in (args.prefix, args.config, args.launcher, args.plist):
+        if not path.is_absolute() or ".." in path.parts:
+            raise RuntimeError("Invalid installation path")
+        validate_destination(path, private=path in (args.config, args.prefix))
+    validate_destination(args.config.parent, private=True)
+    if record is not None:
+        for key in ("prefix", "config", "launcher", "plist", "service"):
+            saved = record[key]
+            if key in ("prefix", "config"):
+                saved = str(_profile_alias(Path(saved), home))
+            if str(getattr(args, key)) != saved:
+                raise RuntimeError("Installation profile mismatch: " + key)
+        for path, key in (
+            (args.launcher, "installed_wrapper_sha256"),
+            (args.plist, "installed_plist_sha256"),
+        ):
+            if record.get("rollback_core_restored"):
+                key = "restored_" + key
+            if key in record and (sha(path) if path.is_file() else None) != record[key]:
+                raise RuntimeError(
+                    "Installed definition changed, review before preparing an update"
+                )
+        before = Path(record["backup"]) / "config.before.toml"
+        if not before.is_relative_to(args.prefix / "backups") or ".." in before.parts:
+            raise RuntimeError("Backup is outside installation profile")
+        validate_destination(before, private=True)
+        if not args.config.is_file() or _profile_files(before, home) != _profile_files(
+            args.config, home
+        ):
+            raise RuntimeError("Missing or redirected installation profile")
+    if args.config.exists() and not args.config.is_file():
+        raise RuntimeError("Configuration is not a regular file")
+    if args.config.is_file():
+        data, credentials = _profile_files(args.config, home)
+        validate_destination(data, private=True)
+        if not data.is_dir():
+            raise RuntimeError("Missing data directory")
+        db = data / "bridge.sqlite3"
+        for path in (db, Path(str(db) + "-wal"), Path(str(db) + "-shm"), credentials):
+            if path:
+                validate_destination(path, private=True)
+        if (credentials and not credentials.is_file()) or (
+            found and not db.is_file() and args.service != "none"
+        ):
+            raise RuntimeError("Incomplete installation profile")
+    else:
+        data = getattr(args, "fresh_data", args.prefix / "data")
+        validate_destination(data, private=True)
+        if any(os.path.lexists(root / "bridge.sqlite3") for root in known_data):
+            raise RuntimeError("Unbound database without configuration")
+        if any(
+            os.path.lexists(p)
+            for p in (
+                args.config.parent / "credentials.json",
+                data / "bridge.sqlite3",
+                args.launcher,
+                args.plist,
+            )
+        ):
+            raise RuntimeError("Existing profile artifacts without configuration")
+
+
 def _main():
     global LABEL, ERROR_LANGUAGE
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["prepare", "install", "status", "rollback"])
+    parser.add_argument("action", choices=["prepare", "install", "status", "rollback", "profile"])
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--ref")
     parser.add_argument("--language", choices=("de", "en"), default="de")
@@ -5170,13 +5383,9 @@ def _main():
     parser.add_argument("--linux-uv", type=Path, help="Verified uv used by the Linux bootstrap")
     parser.add_argument("--workspace", type=Path, default=Path.home() / "workspace/KiraBridge")
     parser.add_argument("--port", type=int, default=8765, help="Fresh config only; loopback port")
-    parser.add_argument(
-        "--prefix", type=Path, default=Path.home() / ".local/share/kirabridge/install"
-    )
-    parser.add_argument(
-        "--config", type=Path, default=Path.home() / ".config/kirabridge/config.toml"
-    )
-    parser.add_argument("--launcher", type=Path, default=Path.home() / ".local/bin/kirabridge")
+    parser.add_argument("--prefix", type=Path)
+    parser.add_argument("--config", type=Path)
+    parser.add_argument("--launcher", type=Path)
     parser.add_argument("--plist", type=Path)
     parser.add_argument(
         "--service",
@@ -5187,9 +5396,7 @@ def _main():
         if sys.platform.startswith("linux") and shutil.which("systemctl")
         else "none",
     )
-    parser.add_argument(
-        "--cache-dir", type=Path, default=Path.home() / ".cache/kirabridge-installer"
-    )
+    parser.add_argument("--cache-dir", type=Path)
     parser.add_argument(
         "--full-access",
         action="store_true",
@@ -5292,6 +5499,31 @@ def _main():
         # install.sh holds the release lock. Preparation must not touch the live prefix.
         adopt_release(args)
         return
+    resolve_profile(args)
+    if args.cache_dir is None:
+        args.cache_dir = (
+            args.prefix / "cache"
+            if sys.platform.startswith("linux")
+            else Path.home() / ".cache/kirabridge-installer"
+        )
+    validate_destination(args.cache_dir)
+    if args.action == "profile":
+        target = args.prefix
+        if args.ref:
+            if not re.fullmatch("[a-f0-9]{40}", args.ref):
+                parser.error("Expected a complete source commit")
+            target = args.prefix / "packages" / args.ref
+            current = args.prefix / "current.json"
+            if current.exists():
+                record = json.loads(current.read_text())
+                if record["commit"] == args.ref:
+                    target = Path(record["release"])
+                    if not (target / "release.json").is_file():
+                        raise RuntimeError("Incomplete active runtime")
+            validate_destination(target)
+        print(target)
+        return
+
     if args.action != "status":
         begin_presentation(
             args.bundle or Path(__file__).resolve().parents[1],
@@ -5305,6 +5537,7 @@ def _main():
     fd = os.open(args.prefix / "install.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        resolve_profile(args)
         if args.action in ("prepare", "install"):
             release = prepare(args)
             if args.action == "install":

@@ -1189,7 +1189,10 @@ def test_desktop_chatgpt_rollback_does_not_kickstart_same_service_twice(
         "was_loaded": False,
         "previous": None,
         "aux_services": [],
-        "desktop": {"services": [{"name": "chatgpt", "changed": True}]},
+        "desktop": {
+            "app": str(installer.SYSTEM_APPLICATIONS / "KiraBridge.app"),
+            "services": [{"name": "chatgpt", "changed": True}],
+        },
     }
     current = prefix / "current.json"
     installer.jwrite(current, active)

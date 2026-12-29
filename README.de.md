@@ -75,6 +75,8 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 
 Die [überarbeitete Kartensuche](docs/APP-CARDS.md) im Entwicklungsstand führt Fragen zu aktiven Agenten, ThreadDesk und TollGate direkt zur passenden Funktion. Fehlende Marktplatzkarten nennt sie einzeln.
 
+**Installer im Quellstand.** Auf macOS und Debian zeigt `python3 installer/install.py profile` mit Python ab 3.11 das ermittelte Installationsverzeichnis ohne Schreibzugriff. Bestehende Profile bleiben gebunden. Bei widersprüchlichen Pfaden bricht die Installation ab. [Verzeichnisregel und Rückfallprüfung](docs/INSTALL-PROFILE.md)
+
 <!-- family-discovery-v1 -->
 ## Die KiraBridge Family
 
