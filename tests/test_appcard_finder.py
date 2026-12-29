@@ -281,3 +281,27 @@ def test_system_events_make_file_requires_new_regular_file(tmp_path):
     target.touch()
     assert check()
     assert finder.observe_change("script.make.file", values, lambda p: True) is None
+
+
+@pytest.mark.parametrize("kind", ["file", "folder"])
+def test_comment_readback_is_bound_to_the_same_item(tmp_path, monkeypatch, kind):
+    p = tmp_path / "A Ü"
+    p.mkdir() if kind == "folder" else p.touch()
+    args = {"object": str(p), "value": "Küste"}
+    action = f"set.{kind}.comment"
+    verify = finder.observe_change(action, args, lambda name: name == str(p))
+    monkeypatch.setattr(finder, "_comment", lambda path: "Ku\u0308ste")
+    assert verify()
+    assert finder.observe_change(action, args, lambda name: False) is None
+    assert finder.observe_change(action, dict(args, value=""), lambda name: True) is None
+    monkeypatch.setattr(finder, "_comment", lambda path: "other")
+    assert not verify()
+
+    def replace(path):
+        path.rename(path.with_name("old"))
+        path.mkdir() if kind == "folder" else path.touch()
+        return "Küste"
+
+    monkeypatch.setattr(finder, "_comment", replace)
+    assert not verify()
+    assert not verify()

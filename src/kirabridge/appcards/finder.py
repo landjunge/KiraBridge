@@ -4,6 +4,7 @@ Only for reading. Spotlight does not index everything, so "only one found" is no
 there is only one, and a change therefore still needs the full path.
 """
 
+import plistlib
 import subprocess
 import sys
 import unicodedata
@@ -73,8 +74,61 @@ def by_name(action: dict, values: dict, scope: PathScope, allowed) -> dict:
     return result
 
 
+def _comment(path):
+    result = subprocess.run(
+        ["/usr/bin/xattr", "-pxs", "com.apple.metadata:kMDItemFinderComment", str(path)],
+        capture_output=True,
+        timeout=1,
+        check=True,
+    )
+    return plistlib.loads(bytes.fromhex(result.stdout.decode("ascii")), fmt=plistlib.FMT_BINARY)
+
+
+def _observe_comment(action_id, values, allowed):
+    try:
+        path = Path(values["object"])
+        expected = unicodedata.normalize("NFC", values["value"])
+        if not expected or not path.is_absolute() or not allowed(str(path)) or path.is_symlink():
+            return None
+        if not (path.is_file() if action_id == "set.file.comment" else path.is_dir()):
+            return None
+        before = path.lstat()
+    except (OSError, ValueError, KeyError, TypeError, BridgeError):
+        return None
+
+    def verified():
+        def same_target():
+            current = path.lstat()
+            return (current.st_dev, current.st_ino) == (before.st_dev, before.st_ino) and allowed(
+                str(path)
+            )
+
+        try:
+            if not same_target():
+                return False
+            actual = _comment(path)
+            return (
+                isinstance(actual, str)
+                and unicodedata.normalize("NFC", actual) == expected
+                and same_target()
+            )
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            subprocess.SubprocessError,
+            plistlib.InvalidFileException,
+            BridgeError,
+        ):
+            return False
+
+    return verified
+
+
 def observe_change(action_id, values, allowed):
     """Prepare a separate filesystem check for a change in a single directory."""
+    if action_id in {"set.file.comment", "set.folder.comment"}:
+        return _observe_comment(action_id, values, allowed)
     if action_id not in {
         "script.make.folder",
         "script.make.file",

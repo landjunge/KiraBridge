@@ -701,6 +701,8 @@ Antigravity IDE kann mit dem integrierten ripgrep eine einzelne Datei nach TODO 
 
 Die Karte für Android Studio listet Einträge von JAR- und APK-Dateien auf und zeigt öffentliche Deklarationen einer kompilierten Java-Klasse. Die Werkzeuge des mitgelieferten JDK schreiben jeweils eine neue Textdatei, ohne das Projekt zu starten.
 
+Bei einem nicht leeren Finder-Kommentar prüft KiraBridge den gespeicherten Text und die Identität der Datei oder des Ordners.
+
 Finder prüft neue Ordner am Zielpfad. Beim Umbenennen und Verschieben auf demselben Volume prüft KiraBridge zusätzlich die Dateiidentität. Bei `not_confirmed` zuerst den Zielpfad kontrollieren, bevor ein weiterer Auftrag erteilt wird.
 
 Die App-Suche kennt mit installiertem Atlas auch die deutschen Namen der Apps. Für `Erinnerungen` sucht `appcard.find` mit `query="Erinnerung erstellen"` nach Aktionen mit und ohne Fälligkeit.

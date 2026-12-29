@@ -680,6 +680,8 @@ Antigravity IDE can use its bundled ripgrep to find TODO and FIXME lines or Git 
 
 The Android Studio card lists JAR or APK entries and reports public declarations from a compiled Java class using the bundled JDK. Each command writes a new text file without launching the project.
 
+KiraBridge verifies a nonempty Finder comment against the stored text and the identity of the file or folder.
+
 Finder checks newly created folders at the destination path. For renames and moves on the same volume, KiraBridge also checks file identity. If the result is `not_confirmed`, inspect the destination before issuing another command.
 
 With Atlas installed, `appcard.find` also accepts German app names. Use `app="Erinnerungen"` and `query="Erinnerung erstellen"` to find actions for reminders with or without a due date.
