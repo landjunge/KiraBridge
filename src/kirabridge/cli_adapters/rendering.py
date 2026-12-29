@@ -181,16 +181,18 @@ def codex_wrap_variants(lines):
     if not lines:
         return []
     variants = []
-    for split in (False, True):
+    # Codex can soft-wrap after the entire "-/" in a paired compound.
+    # Preserve both punctuation marks and the older hyphen-only rendering.
+    for pattern in (None, r"(?<=[^\W_]-)(?=[^\W_])", r"(?:(?<=[^\W_]-)|(?<=[^\W_]-/))(?=[^\W_])"):
         pieces = []
         for words in lines:
             row = []
             for index, word in enumerate(words):
-                chunks = re.split(r"(?<=[^\W_]-)(?=[^\W_])", word) if split else [word]
+                chunks = re.split(pattern, word) if pattern else [word]
                 for part, chunk in enumerate(chunks):
                     row.append((" " if index and not part else "", chunk))
             pieces.append(row)
-        if not variants or pieces != variants[0]:
+        if pieces not in variants:
             variants.append(pieces)
     return variants
 

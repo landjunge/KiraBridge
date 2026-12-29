@@ -20,6 +20,30 @@ def read_error(error: BridgeError) -> dict:
             "helper_pid": failure.helper_pid,
             "helper_generation": failure.helper_generation,
         }
+    # Never forward arbitrary provider text, terminal contents or identities.
+    provider = getattr(error, "provider_error", None)
+    if isinstance(provider, dict) and provider.get("phase") in (
+        "native_terminal_read",
+        "native_window_catalog",
+        "native_process_catalog",
+        "native_shell_snapshot",
+        "native_process_identity",
+    ):
+        payload["phase"] = provider["phase"]
+        if provider.get("reason") in (
+            "timeout",
+            "invalid_json",
+            "invalid_rows",
+            "invalid_encoding",
+            "malformed_row",
+            "duplicate_pid",
+            "empty_inventory",
+            "output_limit",
+            "process_failed",
+        ):
+            payload["reason"] = provider["reason"]
+        if provider.get("target_state") == "unconfirmed":
+            payload["target_state"] = "unconfirmed"
     return {"error": payload}
 
 

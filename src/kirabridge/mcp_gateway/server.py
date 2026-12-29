@@ -658,13 +658,16 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 identity(ctx), "session.catalog", arguments
             )
         except BridgeError as exc:
-            return {"error": {"code": exc.code, "message": str(exc)}}
+            from kirabridge.read_query import read_error
+
+            return read_error(exc)
 
     @server.tool(annotations=read)
     async def session_read(
         pane_id: str, expected_pid: int, ctx: Context, since: str = "", prompt_task_id: str = ""
     ) -> dict[str, Any]:
-        """Read one terminal without focusing it. Pass since=next_cursor for newer output only.
+        """Read one terminal without focusing it. Pass since=next_cursor to follow output.
+        Check follow and appended. The text field contains the current screen.
         For a verified CLI insertion pass prompt_task_id alone with pane_id and expected_pid.
         A matching transcript entry is read evidence only. Never repeat uncertain input.
         """
@@ -680,7 +683,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 return await follow_prompt(bridge, identity(ctx), prompt_task_id, arguments)
             return await bridge.terminal_queries.execute(identity(ctx), "session.read", arguments)
         except BridgeError as exc:
-            return {"error": {"code": exc.code, "message": str(exc)}}
+            from kirabridge.read_query import read_error
+
+            return read_error(exc)
 
     @server.tool(annotations=read)
     async def kiros_codex_model_status(

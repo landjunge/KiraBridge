@@ -1,6 +1,8 @@
 """Read-only projection of an existing task. Never dispatch or infer agent work."""
 
+import asyncio
 import hashlib
+from contextlib import nullcontext
 
 
 def prompt_receipt(task):
@@ -188,6 +190,19 @@ def _provider_refusal(target, raw, text):
 async def follow_prompt(bridge, principal, task_id, arguments):
     """Compare a fresh full read to a verified CLI paste without replay or task mutation."""
     from kirabridge.bridge_core.models import BridgeError
+    from kirabridge.terminal_queries import TERMINAL_QUERY_SECONDS
+
+    try:
+        async with asyncio.timeout(TERMINAL_QUERY_SECONDS):
+            return await _follow_prompt(bridge, principal, task_id, arguments)
+    except TimeoutError:
+        raise BridgeError(
+            "terminal_read_timeout", "Prompt observation exceeded the terminal read budget"
+        ) from None
+
+
+async def _follow_prompt(bridge, principal, task_id, arguments):
+    from kirabridge.bridge_core.models import BridgeError
     from kirabridge.cli_adapters.claude import composer, typed
     from kirabridge.cli_adapters.editing import edit_state
 
@@ -213,11 +228,12 @@ async def follow_prompt(bridge, principal, task_id, arguments):
         or binding.agent_pid != args["expected_agent_pid"]
     ):
         raise BridgeError("visible_target_changed", "CLI process changed")
-    async with bridge.sessions.agent_selection(principal, target, binding):
+    async with bridge.sessions.agent_selection(principal, target, binding) as read_scope:
         ids = bridge.sessions.current_selection()[2]
         if not ids or observed.get("selection_digest") != selection_digest(ids):
             raise BridgeError("visible_target_changed", "Prompt process generation not verified")
-        view = await bridge.terminal_queries.execute(principal, "session.read", arguments)
+        with read_scope or nullcontext():
+            view = await bridge.terminal_queries.execute(principal, "session.read", arguments)
         for pid, identity in ids.items():
             if await bridge.sessions.terminal_app.process_identity(pid, detailed=True) != identity:
                 raise BridgeError("visible_target_changed", "Process changed during read")

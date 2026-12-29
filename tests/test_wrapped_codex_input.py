@@ -384,3 +384,28 @@ def test_hyphen_break_in_90_column_interim_message():
     assert [insertion_observed("codex", f, text, before, columns=90) for f in cases] == expected
     assert not insertion_observed("codex", after, text, before, columns=120)
     assert not insertion_observed("codex", after + "another line", text, before, columns=90)
+
+
+def test_paired_compound_wrap_requires_both_marks_and_exact_padded_rows():
+    payload = "alpha beta Terminal-Lese-/Zustellprobleme"
+    rows = ["› alpha beta Terminal-Lese-/", "  Zustellprobleme"]
+    screen = "\n".join(row.ljust(31) for row in rows) + FOOTER
+    altered = [
+        screen.replace("-/", "- "),
+        screen.replace("Zustell", "zustell"),
+        screen.replace("-/", "/-"),
+        screen.replace("  Zustell", "   Zustell"),
+    ]
+    assert insertion_observed("codex", screen, payload, BEFORE, columns=31)
+    assert not insertion_observed("codex", screen, payload, BEFORE, columns=80)
+    for wrong in altered:
+        assert not insertion_observed("codex", wrong, payload, BEFORE, columns=31)
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("JavaScript runtime unavailable")
+    source = TerminalAppTransport.native_paste_observation(payload, target="codex")
+    source += "const before=" + json.dumps(BEFORE) + ";"
+    source += "console.log(JSON.stringify(" + json.dumps([screen, *altered])
+    source += ".map(s=>observedPaste(before,s,31))));"
+    result = subprocess.run([node, "-"], input=source, capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout) == [True, False, False, False, False]
