@@ -75,6 +75,8 @@ The buttons link to published installers from the latest eligible desktop releas
 
 The [updated card search](docs/APP-CARDS.md) (German, development version) routes questions about active agents, ThreadDesk and TollGate directly to the relevant tools. It identifies missing marketplace cards by name.
 
+**Installer in this source tree.** On macOS and Debian, run `python3 installer/install.py profile` with Python 3.11 or later to inspect the installation directory without writing to it. Updates retain the current profile and stop on conflicting paths. [Directory rules and rollback verification](docs/INSTALL-PROFILE.md)
+
 <!-- family-discovery-v1 -->
 ## The KiraBridge Family
 

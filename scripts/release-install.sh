@@ -6,10 +6,10 @@ language=de
 prepare_only=false
 assume_yes=false
 service=systemd-user
-install_dir="${HOME}/.local/share/kirabridge/releases/@VERSION@-@SOURCE_SHORT@"
-prefix="${XDG_DATA_HOME:-$HOME/.local/share}/kirabridge/install"
-config="${XDG_CONFIG_HOME:-$HOME/.config}/kirabridge/config.toml"
-launcher="${HOME}/.local/bin/kirabridge"
+install_dir=
+prefix=
+config=
+launcher=
 unit="${HOME}/.config/systemd/user/kirabridge.service"
 workspace="${HOME}/workspace/KiraBridge"
 port=8765
@@ -82,6 +82,19 @@ if [ "$assume_yes" != true ]; then
   IFS= read -r answer || exit 1
   case "$answer" in j|J|ja|y|Y|yes) ;; *) exit 0 ;; esac
 fi
+# Resolve the user profile before creating a runtime, downloading uv or taking a lock.
+set -- --service "$service" --language "$language" --plist "$unit"
+if [ -n "$prefix" ]; then set -- "$@" --prefix "$prefix" --cache-dir "$prefix/cache"; fi
+if [ -n "$config" ]; then set -- "$@" --config "$config"; fi
+if [ -n "$launcher" ]; then set -- "$@" --launcher "$launcher"; fi
+if [ "$prepare_only" = true ]; then
+  install_dir=${install_dir:-"$HOME/.cache/kirabridge-installer/prepared/@SOURCE@"}
+elif [ "$platform" = Linux-x86_64 ]; then
+  resolved=$(python3 -IB "$bundle/installer/install.py" profile --ref '@SOURCE@' "$@") || fail 'Profilprüfung mit Python 3.11+ fehlgeschlagen.' 'Profile check with Python 3.11+ failed.'
+  install_dir=${install_dir:-$resolved}
+else
+  install_dir=${install_dir:-"$HOME/.local/share/kirabridge/releases/@VERSION@-@SOURCE_SHORT@"}
+fi
 case "$install_dir" in /*) ;; *) fail 'Installationspfad muss absolut sein.' 'Installation path must be absolute.' ;; esac
 [ ! -L "$install_dir" ] || fail 'Symbolischer Installationspfad abgelehnt.' 'Symlink installation path rejected.'
 mkdir -p "$(dirname "$install_dir")"
@@ -142,12 +155,6 @@ fi
 "$install_dir/.venv/bin/python3" -I "$installer" "$action" \
   --release-root "$install_dir" \
   --linux-kiros '@KIROS@' --linux-uv "$uv_bin" \
-  --service "$service" \
-  --language "$language" \
-  --prefix "$prefix" \
-  --cache-dir "$prefix/cache" \
-  --config "$config" \
-  --launcher "$launcher" \
-  --plist "$unit" \
+  "$@" \
   --port "$port" \
   --workspace "$workspace"
