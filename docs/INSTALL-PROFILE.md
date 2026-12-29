@@ -30,6 +30,10 @@ service.
   directory. A release under a staging directory may be live.
 - Check the unique installation record, user, modes, service, launcher, configuration
   and data references before preparation and again under the installation lock.
+  Normalize the approved macOS runtime alias in historical backup records before
+  checking containment. A changed launcher digest alone still permits status and
+  standalone preparation. Installation, rollback and the Linux bootstrap profile
+  check enforce the recorded digest. Service and path checks always apply.
   A conflict requires review. Never guess a replacement account, create a second
   database to repair a missing profile or change shared parent permissions.
 - Linux bootstrap checks the profile before setup. A new default runtime goes in

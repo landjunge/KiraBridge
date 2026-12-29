@@ -291,3 +291,80 @@ touch "$5/release.json"
         with self.assertRaisesRegex(RuntimeError, "Installed definition changed"):
             api.resolve_profile(self.args())
         self.assertEqual(old.launcher.read_text(), "changed")
+
+    def test_historical_mac_backup_alias_and_containment(self):
+        with (
+            patch.object(api.sys, "platform", "darwin"),
+            patch.object(api, "preflight_localdata_bridge_environment", return_value=None),
+        ):
+            target = self.home / "KiraBridge/LocalData/runtime"
+            target.mkdir(parents=True)
+            alias = self.home / ".local/share/kirabridge"
+            alias.parent.mkdir(parents=True)
+            alias.symlink_to(target)
+            args = self.install("a")
+            current = args.prefix / "current.json"
+            record = json.loads(current.read_bytes())
+            saved = Path(record["backup"])
+            legacy = alias / saved.relative_to(target)
+            record["backup"] = str(legacy)
+            record["prefix"] = str(alias / "install")
+            api.jwrite(current, record)
+            original = current.read_bytes()
+            api.resolve_profile(self.args())
+            self.assertEqual(current.read_bytes(), original)
+            link = saved.parent / "other"
+            link.symlink_to(saved)
+            for invalid in (
+                legacy.parent / "other",
+                legacy.parent / ".." / "backups" / saved.name,
+                alias / "elsewhere" / saved.name,
+            ):
+                record["backup"] = str(invalid)
+                api.jwrite(current, record)
+                with self.assertRaises(RuntimeError):
+                    api.resolve_profile(self.args())
+
+    def test_wrapper_drift_cli_status_prepare_and_mutations(self):
+        old = self.debian()
+        old.launcher.write_text("changed")
+        current = old.prefix / "current.json"
+        original = current.read_bytes()
+        candidate = self.home / "candidate"
+        (candidate / ".venv/bin").mkdir(parents=True)
+        (candidate / ".venv/bin/python").touch()
+        (candidate / ".kirabridge-source").write_text("b" * 40)
+
+        def invoke(action, *extra):
+            out = io.StringIO()
+            argv = ["install.py", action, "--service", "none", "--plist", str(old.plist), *extra]
+            with (
+                patch.object(api.sys, "argv", argv),
+                patch.object(api.signal, "signal"),
+                patch.object(api, "begin_presentation"),
+                patch.object(api, "run", return_value=b"0.8.0"),
+                contextlib.redirect_stdout(out),
+            ):
+                api._main()
+            return out.getvalue()
+
+        self.assertEqual(json.loads(invoke("status"))["commit"], "a" * 40)
+        invoke("prepare", "--release-root", str(candidate))
+        self.assertEqual(json.loads((candidate / "release.json").read_bytes())["commit"], "b" * 40)
+        for action in ("install", "rollback", "profile"):
+            with self.assertRaisesRegex(RuntimeError, "Installed definition changed"):
+                invoke(action)
+        self.assertEqual(old.launcher.read_text(), "changed")
+        self.assertEqual(current.read_bytes(), original)
+        changed = json.loads(original)
+        changed["installed_plist_sha256"] = "0" * 64
+        old.plist.write_text("changed service")
+        api.jwrite(current, changed)
+        for action in ("status", "prepare"):
+            with self.assertRaisesRegex(RuntimeError, "Installed definition changed"):
+                invoke(action)
+        current.write_bytes(original)
+        old.launcher.unlink()
+        old.launcher.symlink_to(current)
+        with self.assertRaisesRegex(RuntimeError, "Symlink"):
+            invoke("status")

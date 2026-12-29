@@ -5319,13 +5319,20 @@ def resolve_profile(args):
             (args.launcher, "installed_wrapper_sha256"),
             (args.plist, "installed_plist_sha256"),
         ):
+            # Neither status nor standalone preparation runs the installed wrapper.
+            # Keep profile strict: the Linux bootstrap uses it before writing.
+            if key == "installed_wrapper_sha256" and getattr(args, "action", None) in (
+                "status",
+                "prepare",
+            ):
+                continue
             if record.get("rollback_core_restored"):
                 key = "restored_" + key
             if key in record and (sha(path) if path.is_file() else None) != record[key]:
                 raise RuntimeError(
-                    "Installed definition changed, review before preparing an update"
+                    "Installed definition changed, review before activating an update"
                 )
-        before = Path(record["backup"]) / "config.before.toml"
+        before = _profile_alias(Path(record["backup"]), home) / "config.before.toml"
         if not before.is_relative_to(args.prefix / "backups") or ".." in before.parts:
             raise RuntimeError("Backup is outside installation profile")
         validate_destination(before, private=True)
