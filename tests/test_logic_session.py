@@ -99,3 +99,29 @@ def test_add_reads_headers_without_second_menu_press():
     result = session.run(live, route, dict(project="Test"))
     assert result["value"]["track"] == dict(number=27, name="Bass")
     tr._menu.assert_called_once()
+
+
+@pytest.mark.parametrize("op", ["create_marker", "delete_marker"])
+def test_single_marker_list(op):
+    from unittest.mock import MagicMock
+
+    live, route = fixture(op)
+    tl = live.logic_timeline
+    tl._Markers = MagicMock()
+    tl._marker_window.side_effect = [None, "marker window"]
+    tl._position.return_value = (1, 1)
+    item = [{"bar": 1}]
+    before, after = ([], item) if op == "create_marker" else (item, [])
+    listed = tl._Markers.return_value.__enter__.return_value
+    listed.read.side_effect = [before, before, after]
+    assert session.run(live, route, dict(project="Test", bar=1))["accepted"]
+    tl._menu.assert_called_once()
+    tl._Markers.assert_called_once()
+    tl._Markers.return_value.__exit__.assert_called_once()
+    tl._step.assert_not_called()
+
+
+def test_preserve_existing_marker_window():
+    live, route = fixture("delete_marker")
+    assert not session.run(live, route, dict(project="Test", bar=1))["accepted"]
+    live.logic_timeline._menu.assert_not_called()

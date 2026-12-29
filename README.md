@@ -515,7 +515,7 @@ Simulator cards can export device states with `simctl list -j devices`. The chos
 
 Logic Pro track selection recognises muted tracks. If two tracks share a name, supply the track number as well, even if only one is muted.
 
-The live card reads the displayed track number when adding a track. Deletion requires a unique name, matching number and a single verified selection. Mute is checked on the track header. With Cycle active the playhead can return to bar 1 independently of the left locator.
+The live card reads the displayed track number when adding a track. Deletion requires a unique name, matching number and a single verified selection. Mute is checked on the track header. With Cycle active the playhead can return to bar 1 independently of the left locator. Marker edits reuse one temporary marker list for the checks before and after the edit. Close an existing marker list first.
 
 **App cards — tried privately since RC94.** Card packages from KiraBridge App Atlas can be
 imported, listed and run: in the Mac app under **Tools → App cards**, in the console, or with the `appcard.run`
