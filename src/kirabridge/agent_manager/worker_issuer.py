@@ -60,6 +60,52 @@ def _approval_deadline(db, task, policy, now):
     return int(task["lease_until"])
 
 
+WORKER_MODELS = frozenset({"particle-ai/particle-1:free", "nvidia/nemotron-3-ultra-550b-a55b:free"})
+
+
+def worker_scope(config, profile, model):
+    """Select exactly one operator-owned vault lane. No caller-provided identity."""
+    from kirabridge.bridge_core.config import is_vault_reference
+
+    agent = config.agents[profile]
+    route = (agent.openrouter_credential_routes or {}).get(model)
+    if (
+        model not in WORKER_MODELS
+        or not route
+        or len(route.sources) != 1
+        or route.sources[0].fallback_on
+        or not is_vault_reference(route.sources[0].reference)
+        or agent.openrouter_max_prompt_bytes != 4096
+        or agent.openrouter_max_output_tokens != 128
+        or agent.openrouter_allow_paid
+        or agent.openrouter_auto_free
+        or agent.openrouter_fallback_models
+        or agent.bridge_tools
+        or agent.openrouter_mcp_tools
+    ):
+        raise BridgeError("issuer_scope", "Expected one free text route")
+    matches = [
+        dict(
+            project_id=lane.project_id,
+            workflow_id=lane.workflow_id,
+            actor_id=str(member),
+            account_id=account,
+            consumer_id=lane.consumer_id,
+        )
+        for member, lane in config.workflow_control.openrouter_workers.items()
+        if lane.profile == profile
+        for account, ref in lane.accounts.items()
+        if ref == route.sources[0].reference
+    ]
+    if (
+        len(matches) != 1
+        or matches[0]["project_id"] != "kiros-cli-owner"
+        or matches[0]["consumer_id"] != "kiros"
+    ):
+        raise BridgeError("issuer_scope", "Expected one worker account")
+    return matches[0]
+
+
 def issue_accepted_openrouter(config, db, principal, task_id, owner, installation_id, private_key):
     """Trusted host API. Reads its own authority snapshot; callers supply no claims or content."""
     from protected_executor.cap1 import CapabilityClaims
@@ -156,6 +202,8 @@ def issue_accepted_openrouter(config, db, principal, task_id, owner, installatio
             "max_input_bytes": agent.openrouter_max_prompt_bytes,
             "max_output_tokens": agent.openrouter_max_output_tokens,
         }
+        if principal == "kiros":
+            request["worker_scope"] = worker_scope(config, args.agent, args.model)
         nonce = hashlib.sha256(task["receipt"].encode("ascii")).hexdigest()[:32]
         claims = CapabilityClaims(
             installation_id,

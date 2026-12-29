@@ -678,9 +678,19 @@ class OpenRouterAdapter:
                     "event": "provider_request_prepared",
                     "provider_request_count": request_count,
                 }
-                await (running if request_count == 1 else progress)(request_evidence)
-
                 prepared_hash = digest(body)
+                options = {}
+                prepare = getattr(self, "prepare_protected", None)
+                if is_free and is_vault_reference(selected_reference) and prepare:
+                    grant = self.paid_dispatcher.grant_for(task, model)
+                    if grant is None or grant.credential_ref != selected_reference:
+                        raise BridgeError(
+                            "credential_scope_unconfirmed", "Protected access unavailable"
+                        )
+                    options["prepared"] = await prepare(
+                        task, credential_identity, grant, body, turn
+                    )
+                await (running if request_count == 1 else progress)(request_evidence)
 
                 async def protected(
                     grant,
@@ -689,6 +699,7 @@ class OpenRouterAdapter:
                     body=body,
                     turn=turn,
                     request_hash=prepared_hash,
+                    options=options,
                     evidence=request_evidence,
                 ):
                     if grant is None or grant.credential_ref != selected_reference:
@@ -697,7 +708,14 @@ class OpenRouterAdapter:
                         )
                     await progress({**evidence, "event": "provider_request_attempted"})
                     return await self.protected_send(
-                        task, credential_identity, grant, body, turn, attempt_id, request_hash
+                        task,
+                        credential_identity,
+                        grant,
+                        body,
+                        turn,
+                        attempt_id,
+                        request_hash,
+                        **options,
                     )
 
                 if is_free and is_vault_reference(selected_reference):

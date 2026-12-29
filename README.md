@@ -86,6 +86,8 @@ In KirOS, **Server agents** lists profiles from the connected server. Under **Ho
 
 In **KirOS → API profile**, select an approved 4AllPass account or import a key from the clipboard into the local OS store. The [OpenRouter setup guide](docs/UI-SCHEMA.md#kiros-openrouter-accounts) covers the two CLI commands, profile routing and budget limits.
 
+For a protected KirOS text turn on macOS, KiraBridge checks the live session and asks the [one-shot issuer](scripts/issuer_bundle/README.md) to sign the accepted task. Approve the request in 4AllPass within 30 seconds of acceptance. The fixed free route allows 4096 UTF-8 bytes and 128 output tokens, with tools and fallback disabled. Missing settlement leaves the outcome unconfirmed. Check the original receipt before starting another task.
+
 Authorized team members can use `team_kiros_sessions` to see sessions on the selected host, including separate instances of the same CLI. The read-only view reports process observations. On a Mac, older KirOS windows can be matched by their original session launch marker while that Bridge session remains active. Work status requires a separate team receipt. The Events connector can send signed progress, blocker and completion reports for an explicitly bound TeamWork assignment to its authorized chat. See [the return path setup](integrations/chat-events/README.md#direkter-rückruf-für-einen-gezielten-teamauftrag).
 
 ThreadDesk is the team's shared memory: it keeps ideas, decisions and progress together. If another agent takes over, it can see what has already been tried and where to pick up.
