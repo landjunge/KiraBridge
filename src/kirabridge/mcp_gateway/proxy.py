@@ -3,6 +3,7 @@
 import asyncio
 import json
 import time
+from contextlib import asynccontextmanager
 
 from jsonschema import ValidationError
 from mcp.server.lowlevel import NotificationOptions, Server
@@ -99,6 +100,37 @@ class DaemonConnection:
                 self._catalog = None
         return span.result(result, "proxy_dispatch", catalog_ms=catalog_ms)
 
+    @asynccontextmanager
+    async def _catalog_admission(self):
+        # Only the lock wait belongs to the proxy. The pool must own the
+        # on-wire deadline so it can retire a stalled generation after active
+        # calls drain. An outer timeout would cancel that recovery path.
+        await self.ensure_connection()
+        deadline = asyncio.get_running_loop().time() + self.pool.call_timeout
+        original = self.pool.connection_ids.get(self.endpoint.id)
+        try:
+            async with asyncio.timeout_at(deadline):
+                await self.catalog_lock.acquire()
+            try:
+                yield deadline
+            finally:
+                self.catalog_lock.release()
+        except TimeoutError:
+            failure = self.pool.failure(
+                self.endpoint.id,
+                "peer_catalog_timeout",
+                "Catalog timed out before tool dispatch",
+                operation="tools.list",
+            )
+            failure.diagnostic.update(
+                connection_id=original,
+                phase="catalog.timed_out",
+                tool_dispatch="no",
+                evidence_scope="this_client_tool_dispatch",
+                guidance="No tool dispatched by this request. No automatic retry.",
+            )
+            raise failure from None
+
     async def tools_for_call(self):
         """Cache schemas for at most thirty seconds, never execution or authorization.
 
@@ -106,8 +138,7 @@ class DaemonConnection:
         discovery stays fresh; notifications, epochs and connection changes expire
         this local metadata immediately. Failed refreshes never serve old schemas.
         """
-        await self.ensure_connection()
-        async with asyncio.timeout(self.pool.call_timeout), self.catalog_lock:
+        async with self._catalog_admission() as deadline:
             if (
                 self._catalog is not None
                 and self._catalog_generation == self.connection_generation()
@@ -116,12 +147,11 @@ class DaemonConnection:
                 and time.monotonic() - self._catalog_read_at < SCHEMA_CACHE_SECONDS
             ):
                 return self._catalog
-            return await self.refresh_tools()
+            return await self.refresh_tools(deadline)
 
     async def list_tools(self):
-        await self.ensure_connection()
-        async with asyncio.timeout(self.pool.call_timeout), self.catalog_lock:
-            return await self.refresh_tools()
+        async with self._catalog_admission() as deadline:
+            return await self.refresh_tools(deadline)
 
     async def poll_health(self):
         """Use the fresh minimal epoch when advertised; retain older-daemon support."""
@@ -133,9 +163,9 @@ class DaemonConnection:
         )
         return await self.call_tool(name, {}, routine_health=True)
 
-    async def refresh_tools(self):
+    async def refresh_tools(self, deadline):
         self._catalog = None
-        tools = await self.pool.list_tools(self.endpoint.id)
+        tools = await self.pool.list_tools(self.endpoint.id, deadline=deadline)
         revision = digest([tool.model_dump(mode="json", by_alias=True) for tool in tools])
         if self.revision is not None and self.revision != revision:
             self.change_generation += 1

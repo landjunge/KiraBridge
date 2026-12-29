@@ -976,6 +976,7 @@ class SessionManager:
 
     @asynccontextmanager
     async def agent_selection(self, principal, target, binding):
+        generation = self.lock.generation
         selected = await self.handoff_selected(principal, binding.pane_id, binding.expected_pid)
         if not self.binding_matches(selected, binding, target) or not any(
             p["pid"] == binding.agent_pid and process_is(p, target)
@@ -1004,7 +1005,7 @@ class SessionManager:
                 identities[pid] = identity
         token = self._selection.set((target, binding, identities, asyncio.current_task()))
         try:
-            yield
+            yield self.observation_scope(principal, selected, follow_generation=generation)
         finally:
             self._selection.reset(token)
 
@@ -1023,7 +1024,7 @@ class SessionManager:
         return selection[2] if selection else None
 
     @contextmanager
-    def observation_scope(self, principal, selected):
+    def observation_scope(self, principal, selected, *, follow_generation=None):
         """Reuse a privately observed row only during this task's single read chain.
 
         This is not selection authority for input, and is never accepted from MCP.
@@ -1032,6 +1033,7 @@ class SessionManager:
         observation = {
             "principal": principal,
             "row": deepcopy(selected),
+            "follow_generation": follow_generation,
             "task": asyncio.current_task(),
             "active": True,
         }
@@ -1148,11 +1150,15 @@ class SessionManager:
     async def read(self, principal, pane_id, expected_pid, *, max_bytes=65536):
         await self.observed_selected(principal, pane_id, expected_pid)
         text = await self.transport(pane_id).read(pane_id)
-        text = text.encode("utf-8")[-max_bytes:].decode("utf-8", "ignore")
+        raw = text.encode("utf-8")
+        # Terminal.app already caps its history at 65,536 Unicode points.
+        # At that boundary the presence of earlier lines cannot be ruled out.
+        truncated = len(raw) > max_bytes or (pane_id.startswith("terminal:") and len(text) >= 65536)
         return {
             "pane_id": pane_id,
             "expected_pid": expected_pid,
-            "text": text,
+            "text": raw[-max_bytes:].decode("utf-8", "ignore"),
+            "truncated": truncated,
             "scope": "selected terminal output; not proof of project completion",
         }
 
@@ -1864,7 +1870,21 @@ class SessionManager:
             )
             result["next_cursor"] = cursor
             return self.audit.observe_terminal(principal, result)
-        selected = await self.handoff_selected(principal, pane_id, expected_pid)
+        follow_generation = (self._observation.get() or {}).get("follow_generation")
+        if (
+            follow_generation == self.lock.generation
+            and not self.lock.locked()
+            and self.current_selection() is not None
+        ):
+            # Prompt follow already validated the live agent and process pair.
+            # Its private observation can only supply this read, never input.
+            self.authorization.principal(principal, "session.inspect")
+            selected = await self.observed_selected(principal, pane_id, expected_pid)
+            self.selected_identities(selected)
+            if selected["expected_pid"] != expected_pid:
+                raise BridgeError("visible_target_changed", "Expected shell PID changed")
+        else:
+            selected = await self.handoff_selected(principal, pane_id, expected_pid)
         with self.observation_scope(principal, selected):
 
             async def read():

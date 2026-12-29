@@ -104,8 +104,10 @@ async def test_dirty_refresh_failure_never_dispatches_with_cached_schemas(monkey
     await connection.call_tool("write_once", {})
     connection.pool.catalog_dirty.add("daemon")
     session.list_tools.side_effect = TimeoutError
-    with pytest.raises(TimeoutError):
+    with pytest.raises(BridgeError) as error:
         await connection.call_tool("write_once", {})
+    assert error.value.code == "peer_catalog_timeout"
+    assert error.value.diagnostic["tool_dispatch"] == "no"
     assert session.call_tool.await_count == 1
     assert connection._catalog is None
     assert "daemon" in connection.pool.catalog_dirty
