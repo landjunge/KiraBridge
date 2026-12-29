@@ -97,11 +97,47 @@ def _delete(live, v, app, write):
     )
 
 
+def _marker(live, app, project, bar, create, write):
+    """Keep the same marker list open for preflight and verification."""
+    ax, timeline = live.logic_live, live.logic_timeline
+    if timeline._marker_window(app) is not None:
+        raise ax.LogicError("close_existing_marker_list")
+    with timeline._Markers(app, project) as listed:
+        before = listed.read()
+        here = [m for m in before if m["bar"] == bar]
+        if create and here:
+            raise ax.LogicError("marker_exists")
+        if not create and len(here) != 1:
+            raise ax.LogicError("missing_or_ambiguous_marker")
+        timeline._front(app, project)
+        _guard(live, project)
+        if timeline._position(app, project) != (bar, 1):
+            write(timeline._step, app, project, "Takt", bar)
+            write(timeline._step, app, project, "Beat", 1)
+        _guard(live, project)
+        if timeline._position(app, project) != (bar, 1) or listed.read() != before:
+            raise ax.LogicError("marker_target_changed")
+        entry = "Marker erstellen" if create else "Marker an Abspielposition löschen"
+        write(timeline._menu, app, ("Navigieren", entry))
+        deadline = time.monotonic() + 1
+        while True:
+            if timeline._marker_window(app) is None:
+                raise ax.LogicError("lost_marker_list")
+            after = listed.read()
+            if after != before or time.monotonic() >= deadline:
+                break
+            time.sleep(0.1)
+        unchanged = [m for m in before if m["bar"] != bar] == [m for m in after if m["bar"] != bar]
+        reached = unchanged and sum(m["bar"] == bar for m in after) == int(create)
+        return dict(before=before, after=after, applied=True, reached=reached)
+
+
 def run(live, route, values):
     """Use the installed Atlas primitives. Never retry a write after losing its result."""
     op = route.get("operation")
     mute = op == "set_strip" and values.get("control") == "mute"
-    if not mute and op not in ("set_playhead", "delete_track", "add_track", "mixer"):
+    marker = op in ("create_marker", "delete_marker")
+    if not mute and not marker and op not in ("set_playhead", "delete_track", "add_track", "mixer"):
         return live.run(route, values)
     if route["adapter"] != live.ADAPTER or set(route["params"]) != set(live.OPERATIONS[op][1]):
         raise live.Blocked("invalid_logic_route")
@@ -131,7 +167,9 @@ def run(live, route, values):
             return result
         live.logic_write._prepare()
         app = _guard(live, project)
-        if mute:
+        if marker:
+            value = _marker(live, app, project, int(values["bar"]), op == "create_marker", write)
+        elif mute:
             value = _mute(live, values, app, write)
         elif op == "delete_track":
             value = _delete(live, values, app, write)
