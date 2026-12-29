@@ -29,7 +29,7 @@ from pydantic import (
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.filesystem_manager import PathScope
 
-from . import finder, optimal, runtime, schema
+from . import finder, logic_session, optimal, runtime, schema
 
 TIMEOUT = 20
 # Finder objects are files and folders. Anything but a path would escape the root check.
@@ -564,7 +564,7 @@ def run_logic_live(plan: dict) -> dict:
     """One operation on the open Logic project. A write is made once, never retried."""
     live = plan["live"]
     try:
-        reply = live.run(plan["route"], plan["values"])
+        reply = logic_session.run(live, plan["route"], plan["values"])
     except live.Uncertain:
         raise UncertainExecution("appcard_outcome_unknown", "Check Logic; do not repeat") from None
     except (live.Blocked, KeyError) as exc:

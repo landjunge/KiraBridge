@@ -535,6 +535,8 @@ Die Simulator-Karte kann mit `simctl list -j devices` den Gerätestatus exportie
 
 Die Spurauswahl in Logic Pro erkennt stummgeschaltete Spuren. Bei gleichen Namen ist zusätzlich die Spurnummer nötig, auch wenn nur eine der beiden Spuren stumm ist.
 
+Die Live-Karte liest beim Anlegen die angezeigte Spurnummer aus. Vor dem Löschen prüft sie den eindeutigen Namen, die Nummer und die Einzelauswahl. Sie kontrolliert die Stummschaltung am Spurkopf. Bei aktivem Cycle kann der Abspielkopf unabhängig vom linken Locator zu Takt 1 zurückkehren.
+
 **App-Karten — ab RC94 privat erprobt.** Kartenpakete aus KiraBridge App Atlas lassen sich
 importieren, auflisten und ausführen: in der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole oder als
 Auftrag `appcard.run`, mit den normalen KiraBridge-Rechten. App-Aktionen brauchen die
