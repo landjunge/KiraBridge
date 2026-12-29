@@ -169,7 +169,9 @@ async def test_proxy_forwards_only_explicit_background_poll_context(monkeypatch)
     listings = []
     schema_revision = "one"
 
-    async def tools(_):
+    async def tools(_, *, deadline):
+        now = asyncio.get_running_loop().time()
+        assert now < deadline <= now + pool.call_timeout
         listings.append(schema_revision)
         return [
             Tool(
