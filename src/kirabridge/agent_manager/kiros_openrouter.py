@@ -96,7 +96,35 @@ class KirosOpenRouterAuthority:
             lane.project_id, lane.workflow_id, str(member_id), lane.consumer_id, account, reference
         )
 
-    async def protected_send(self, task, identity, grant, body, turn, attempt_id, request_hash):
+    def _binding(self, task, identity, grant, model):
+        if (
+            not grant
+            or not identity
+            or self.identity_for(task) != identity
+            or self.grant_for(task, model) != grant
+        ):
+            raise ValueError
+        member = self._live_member(identity.session_id, model, include_generation=True)
+        if not member or str(member[0]) != identity.agent_id or self._grant(*member[:4]) != grant:
+            raise ValueError
+        return member[4], task["receipt"], task["request_sha256"]
+
+    async def prepare_protected(self, task, identity, grant, body, turn):
+        from kirabridge.bridge_core.models import BridgeError
+
+        try:
+            (model,) = body["models"]
+            binding = self._binding(task, identity, grant, model)
+            packet = await self.executor.prepare(task, body, turn, grant)
+            if binding == self._binding(task, identity, grant, model):
+                return packet, binding
+        except Exception:
+            pass
+        raise BridgeError("issuer_unavailable", "Protected acceptance unavailable") from None
+
+    async def protected_send(
+        self, task, identity, grant, body, turn, attempt_id, request_hash, prepared=None
+    ):
         try:
             if (
                 "model" in body
@@ -113,7 +141,15 @@ class KirosOpenRouterAuthority:
                 or self.grant_for(task, model) != grant
             ):
                 raise ValueError
+            extra = {}
+            if prepared is not None:
+                packet, binding = prepared
+                if binding != self._binding(task, identity, grant, model):
+                    raise ValueError
+                extra["prepared"] = packet
+                attempt_id = task["receipt"]
             raw = await self.executor.send(
+                **extra,
                 grant=grant,
                 task_id=task["id"],
                 principal=task["principal"],
@@ -124,6 +160,11 @@ class KirosOpenRouterAuthority:
                 attempt_id=attempt_id,
                 request_hash=request_hash,
             )
+            if prepared is not None and (
+                binding != self._binding(task, identity, grant, model)
+                or digest(body) != request_hash
+            ):
+                raise ValueError
             if isinstance(raw, bytes) and 0 < len(raw) <= 1048576:
                 return raw
         except Exception:
@@ -132,7 +173,7 @@ class KirosOpenRouterAuthority:
             "provider_unconfirmed", "Protected operation could not be confirmed"
         ) from None
 
-    def _live_member(self, session, model=None):
+    def _live_member(self, session, model=None, *, include_generation=False):
         grants = self.bridge.config.workflow_control.openrouter_workers
         if not session or not grants:
             return None
@@ -184,7 +225,8 @@ class KirosOpenRouterAuthority:
         if _bound(lane.accounts[account]):
             if not self._permitted(member_id, lane, member, account):
                 return None
-        return member_id, lane, account, lane.accounts[account]
+        result = member_id, lane, account, lane.accounts[account]
+        return (*result, row["generation"]) if include_generation else result
 
     def verified_bound_access(self, session, model):
         try:
@@ -252,6 +294,8 @@ class KirosOpenRouterAuthority:
 
     def attach(self, adapter):
         adapter.protected_send = self.protected_send
+        if callable(getattr(self.executor, "prepare", None)):
+            adapter.prepare_protected = self.prepare_protected
         adapter.scoped_credentials = ScopedCredentials(self.identity_for, self.status)
         adapter.paid_dispatcher = TollGateOpenRouterDispatcher(
             self.bridge.config.workflow_control, self.grant_for

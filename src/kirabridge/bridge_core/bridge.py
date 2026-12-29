@@ -460,6 +460,10 @@ class Bridge:
         if self.config.workflow_control.openrouter_workers:
             from kirabridge.agent_manager.kiros_openrouter import KirosOpenRouterAuthority
 
+            if vault_executor is None:
+                from kirabridge.agent_manager.vault_executor import VaultExecutor
+
+                vault_executor = VaultExecutor(self.config)
             self.kiros_openrouter_authority = KirosOpenRouterAuthority(
                 self, vault_executor=vault_executor
             )

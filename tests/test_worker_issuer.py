@@ -212,3 +212,81 @@ def test_same_uid_cannot_attest(tmp_path):
 
     with pytest.raises(PermissionError):
         _authority({"admission_uid": 1000, "worker_uid": 1000}, tmp_path)
+
+
+def test_kiros_worker_scope_signed_before_running(bridge, issuer, monkeypatch, tmp_path):
+    from uuid import uuid4
+
+    from protected_executor import installed_issuer
+    from protected_executor.contracts import Rejected
+    from protected_executor.replay import ConsumedNonces
+
+    from kirabridge.bridge_core.config import OpenRouterWorkerBudget
+
+    ident, key, task, _ = issuer
+    model = OPENROUTER_DEFAULT_MODEL
+    ref = "4allpass:" + "ab" * 32
+    actor = uuid4()
+    cfg = bridge.config
+    cfg.principals["kiros"] = cfg.principals["local"].model_copy(deep=True)
+    cfg.agents["openrouter"] = AgentConfig(
+        kind="openrouter_api",
+        model=model,
+        openrouter_fallback_models=[],
+        openrouter_max_output_tokens=128,
+        openrouter_max_prompt_bytes=4096,
+        openrouter_credential_routes={model: {"sources": [{"reference": ref}]}},
+    )
+    lane = OpenRouterWorkerBudget(
+        workspace_id=uuid4(),
+        profile="openrouter",
+        project_id="kiros-cli-owner",
+        workflow_id="worker",
+        consumer_id="kiros",
+        accounts={"A": ref},
+    )
+    cfg.workflow_control.openrouter_workers[actor] = lane
+    monkeypatch.setattr(
+        bridge.tasks, "_credential_session_active", lambda p, s: p == "kiros" and s == "test"
+    )
+    bridge.submit("kiros", task, bridge.security.grant("kiros", task), credential_session="test")
+    bridge.store.claim_exact(bridge.tasks.owner, 60, task.task_id)
+
+    def sign():
+        return issue_accepted_openrouter(
+            cfg, bridge.store.db, "kiros", task.task_id, None, ident, key
+        )
+
+    packet = sign()
+    scope = packet["request"]["worker_scope"]
+    assert scope == dict(
+        actor_id=str(actor),
+        project_id="kiros-cli-owner",
+        consumer_id="kiros",
+        workflow_id="worker",
+        account_id="A",
+    )
+    cfg.workflow_control.openrouter_workers[uuid4()] = lane
+    with pytest.raises(BridgeError):
+        sign()
+    pin = tmp_path / "receiver"
+    pin.mkdir(mode=0o700)
+    directory = os.open(pin, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        descriptor = public_enrollment(ident, key.public_key())
+        installed_issuer._enroll(
+            directory,
+            os.getuid(),
+            json.dumps(descriptor).encode(),
+            enrollment_fingerprint(descriptor),
+        )
+        verifier = installed_issuer._verifier(
+            directory, os.getuid(), ConsumedNonces(pin / "spent").consume
+        )
+        altered = json.loads(json.dumps(packet))
+        altered["request"]["worker_scope"]["account_id"] = "B"
+        with pytest.raises(Rejected):
+            installed_issuer._claim(altered, verifier)
+        assert installed_issuer._claim(packet, verifier)[0] == packet["request"]
+    finally:
+        os.close(directory)
