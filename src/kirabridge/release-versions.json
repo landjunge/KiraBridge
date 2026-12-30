@@ -3,7 +3,7 @@
   "version": "0.8.0rc110",
   "repositories": {
     "THREADDESK": "b5e829731f15f1a2ed57cabfb1c461eccf1c280a",
-    "KIROS": "87ebab12bb51ada0fc9532def9147338c6310c21",
+    "KIROS": "dbe29f7d148cdc3940d7dc39412e0dbca651eb6c",
     "TOLLGATE": "67315dda5134027fb5ce1d2268ddbcbdd996a098"
   }
 }
