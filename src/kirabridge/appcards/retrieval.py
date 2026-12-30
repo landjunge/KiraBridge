@@ -4,7 +4,7 @@ import math
 import re
 from collections import defaultdict
 
-from . import runtime, search, surfaces
+from . import runtime, search, surfaces, task_language
 
 # Expressions are attached to a meaning, never learned from a caller's query.
 _GROUPS = (
@@ -142,7 +142,10 @@ _GROUPS = (
     "multiply pro jeweils je",
     "spiegel spiegle flip spiegeln mirror",
     "horizontal waagrecht waagerecht",
-    "drehen drehe rotate rotieren rotation",
+    "drehen drehe rotate rotieren rotation turn",
+    "activate select switch aktivieren aktiviere wechseln wechsle",
+    "counterclockwise anticlockwise links left",
+    "abtastrate abtastfrequenz samplerate samplingrate sampling khz kilohertz hz hertz",
     "grad degree degrees",
     "zeichnung drawing bild image picture",
     "ersetze ersetzen aendern schreiben replace set write",
@@ -231,8 +234,16 @@ def semantic(action):
     op = route.get("operation", route.get("command", ""))
     prop = route.get("property")
     labels = []
-    if op == "make":
+    if op in {"make", "album_create", "create_folder"}:
         labels += ["neu", "erstellen", "anlegen", "create"]
+    if op == "album_create":
+        labels += ["album", "fotoalbum"]
+    if op == "album_assets":
+        labels += ["albuminhalt", "album", "bilder", "photos", "contents", "list"]
+    if op == "sample_rate":
+        labels += ["samplerate", "abtastrate", "hz", "khz"]
+    if op == "select":
+        labels += ["activate", "aktivieren", "auswaehlen", "front", "vorn", "vorne"]
     if op == "move":
         labels += ["folder", "ordner"]
     if op == "set" and prop == "name":
@@ -307,6 +318,7 @@ _PHRASES = [
         ("all day|ganzen tag|den ganzen tag", "allday"),
         ("second power|power of two|hoch zwei|hoch 2|squared", "square"),
         ("square root|quadrat wurzel", "quadratwurzel"),
+        ("gegen (?:den )?uhrzeigersinn|anti clockwise|counter clockwise", "counterclockwise"),
         ("wie spaet|um wie viel uhr|what time", "wann"),
         ("findet statt|stattfinden|takes place|take place", "ort"),
         ("backwards|left to right|von links nach rechts", "horizontal"),
@@ -328,6 +340,34 @@ _PHRASES = [
 ]
 
 
+def _calculation(raw):
+    """Distinguish a remainder from a total, and a side from its square's area."""
+    bag = set(raw)
+    if bag & (_ALIASES["divide"] | _ALIASES["multiply"] | _ALIASES["reciprocal"]):
+        return None
+    if bag & {
+        "spent",
+        "paid",
+        "used",
+        "ausgegeben",
+        "bezahlt",
+        "verbraucht",
+        "abgezogen",
+    } and bag & {"uebrig", "bleibt", "verbleibt", "rest", "left", "remaining", "remain", "remains"}:
+        return "subtract"
+    if bag & {"square", "quadrat", "quadrats", "quadratisch", "quadratische", "quadratischen"}:
+        area = {"flaeche", "flaecheninhalt", "area"}
+        side = {"seite", "seitenlaenge", "kante", "kantenlaenge", "side", "edge"}
+        if bag & area and bag & side:
+            # A request often follows a sentence describing the known measurement.
+            markers = {"find", "calculate", "determine", "what", "berechne", "bestimme", "wie"}
+            start = max((i for i, t in enumerate(raw) if t in markers), default=len(raw))
+            for term in raw[start:]:
+                if term in area | side:
+                    return "quadratwurzel" if term in side else "square"
+    return None
+
+
 def contextual(terms, chosen, query, postings):
     """Keep arguments and conversational context out of the posting intersection."""
     bag = set(terms)
@@ -336,6 +376,31 @@ def contextual(terms, chosen, query, postings):
     raw = search.tokens(query)
     if chosen:
         omit |= {"habe", "brauche", "benoetige", "app", "augenblicklich", "steht", "enthalten"}
+        if bag & _ALIASES["tab"] and bag & {"front", "vorn", "vorne", "vordergrund"}:
+            if bag & {"bring", "bringe", "hole", "hol", "holen", "switch", "move", "wechsle"}:
+                omit |= {"bring", "bringe", "hole", "hol", "holen", "move", "switch", "wechsle"}
+                add.append("activate")
+        if not bag & _WRITE_CUES:
+            if "steht" in raw and bag & {"seite", "webseite", "webpage"}:
+                omit |= {"offenen", "offene", "geoeffneten", "geoeffnete"}
+                add.append("text")
+            if (
+                "album" in bag
+                and set(raw) & {"fotos", "photos", "pictures", "bilder"}
+                and (set(raw) & _READ or bag & {"inhalte", "contents", "albuminhalt"})
+            ):
+                add.append("albuminhalt")
+            if any(w in _ALIASES["folder"] or w.endswith("ordner") for w in bag) and set(raw) & {
+                "liegt",
+                "liegen",
+                "drin",
+                "enthaelt",
+                "steckt",
+                "befinden",
+                "inside",
+                "contains",
+            }:
+                add.extend(["folder", "list"])
         if "writable" in bag:
             omit.add("have")
         if bag & _ALIASES["attachment"]:
@@ -422,6 +487,8 @@ def contextual(terms, chosen, query, postings):
         if bag & _ALIASES["save"]:
             omit.update({"printing", "drucken"})
     if chosen and any("windowscalculator" in k for k in chosen):
+        if not bag & _MUTATE and (operation := _calculation(raw)):
+            return [operation]
         omit.update({"raise", "get", "zahl", "number", "by", "viel", "much"})
         if {"away", "from"} <= set(raw) and "take" in raw:
             omit |= {"away", "left", "from"}
@@ -431,7 +498,7 @@ def contextual(terms, chosen, query, postings):
     return list(dict.fromkeys([w for w in terms if w not in omit] + add))
 
 
-def question(text):
+def question(text, platform=None):
     raw = search.tokens(text)
     bag = set(raw)
     if bag & _NEGATED:
@@ -450,7 +517,7 @@ def question(text):
             set(search.tokens(clauses[0])) & (_MUTATE | {"lock", "sperren"})
         ):
             return [], False, False
-        return question(clauses[0])
+        return question(clauses[0], platform)
     # Normalize phrases before stop words remove their grammar ("all day", "hoch zwei").
     normalized = " ".join(raw)
     for pattern, word in _PHRASES:
@@ -475,7 +542,11 @@ def question(text):
         ]
     if "apple" in tokens and len(tokens) > 1:
         tokens.remove("apple")
-    if "windows" in tokens and len(tokens) > 1 and runtime.host_platform() == "windows":
+    if (
+        "windows" in tokens
+        and len(tokens) > 1
+        and (platform or runtime.host_platform()) == "windows"
+    ):
         tokens.remove("windows")
     terms = list(dict.fromkeys(t for t in tokens if t not in _FILLERS | _READ))
     if len(terms) == 1 and len(bag) > 1 and bag & _FRAME and not bag & _READ:
@@ -484,6 +555,7 @@ def question(text):
         terms = ["lesen"]
     reading = bool(
         bag & _READ
+        or {"was", "steht"} <= bag
         or bag
         & {
             "wann",
@@ -516,6 +588,7 @@ _WRITE_CUES = (
     | _ALIASES["open"]
     | _ALIASES["close"]
     | _ALIASES["crop"]
+    | _ALIASES["activate"]
     | {"write", "schreibe", "mark", "revert", "export", "import"}
 )
 _WRITE_CUES -= {
@@ -569,7 +642,7 @@ def evidence(terms, scores, candidates, rows):
         # A rename may include the new name. Never infer a deletion from context.
         if required & _DELETE:
             return {}
-    strong = {"operation", "title", "thing", "intents", "capability", "id"}
+    strong = {"operation", "title", "thing", "intents", "capability", "id", "contract"}
     known = [(term, table) for term, table in zip(terms, scores, strict=True) if table]
     matches = {}
     for i in candidates:
@@ -609,17 +682,21 @@ def evidence(terms, scores, candidates, rows):
 class Index:
     """Immutable postings for all the active packages of a single catalog revision."""
 
-    def __init__(self, cards):
+    def __init__(self, cards, *, enrichment=None):
         self.rows = []
         self.postings = defaultdict(dict)
         self.filters = defaultdict(set)
         self.names = defaultdict(set)
+        self.platform = None
+        self.operations = defaultdict(set)
         self.ids = defaultdict(set)
+        self.titles = defaultdict(set)
         self.apps = []
         self.by_card = defaultdict(list)
         for item, docs in cards:
             card = item["card"]
             cid, app = card["id"], card["app"]
+            self.platform = card.get("platform")
             short = app["name"].split(" (")[0]
             names = (short, app["name"], *_APPS.get(app["id"].lower(), ()))
             self.apps.append({"card_id": cid, "app": app["name"], "actions": len(docs)})
@@ -634,14 +711,25 @@ class Index:
             for doc in docs:
                 i = len(self.rows)
                 action = doc["action"]
+                self.operations[task_language.concept(action["routes"][0])].add(i)
                 masks = surfaces.for_action(card, action, doc["entry"])
                 self.rows.append((item, doc, masks))
                 self.by_card[cid].append(i)
                 for key in (action["id"], cid + "/" + action["id"]):
                     self.ids[search.fold(key)].add(i)
+                for title in doc.get("title", {}).values():
+                    self.titles[search.fold(cid), search.fold(title.strip())].add(i)
                 for field, bag in doc["words"].items():
                     self.add(i, field, search.WEIGHTS[field], bag)
                 self.add(i, "operation", 10, semantic(action))
+                if enrichment is not None:
+                    # The caller binds the phrases to this action. They may contribute
+                    # otherwise missing vocabulary, never IDs, routes or effect changes.
+                    phrases = enrichment(item, doc)
+                    if isinstance(phrases, list):
+                        for label in phrases:
+                            if isinstance(label, str):
+                                self.add(i, "contract", 3, search.tokens(label))
                 for mask in masks:
                     self.add(
                         i,
@@ -707,13 +795,31 @@ class Index:
 
     def matches(self, query, app, effect, surface):
         chosen = self.select(app)
-        terms, reading, framed = question(query)
+        terms, reading, framed = question(query, self.platform)
+        inferred = False
         ids = self.ids.get(search.fold(query.strip()))
+        # A caller can paste a displayed title back into its exact card. Preserve
+        # qualifications such as "without mounting" which are part of that title.
+        named = False
+        if not ids and app and query.strip():
+            ids = self.titles.get((search.fold(app.strip()), search.fold(query.strip())))
+            named = bool(ids)
         if not ids and query.strip() and not terms:
             return [], False
         if not ids:
             terms, chosen = self.scoped(terms, chosen)
-            scoped_terms = contextual(terms, chosen, query, self.postings)
+            raw = search.tokens(query)
+            if chosen and not set(raw) & _NEGATED:
+                concept = task_language.intent(raw, query)
+                if concept:
+                    bound = {
+                        n
+                        for n in self.operations.get(concept, ())
+                        if self.rows[n][0]["card"]["id"] in chosen
+                    }
+                    if bound:
+                        ids, terms, inferred = bound, [], True
+            scoped_terms = [] if inferred else contextual(terms, chosen, query, self.postings)
             if terms and not scoped_terms:
                 return [], False
             terms = scoped_terms
@@ -831,6 +937,19 @@ class Index:
                     continue
                 if sought & _DELETE and kind != "destructive":
                     continue
+                if op in {"rotate_left", "rotate_right"}:
+                    # In "lying on its left side; turn it clockwise", the direction
+                    # of the requested turn is the last one, not the initial position.
+                    directions = _ALIASES["clockwise"] | _ALIASES["counterclockwise"]
+                    turn = next((w for w in reversed(terms) if w in directions), None)
+                    if turn and (turn in _ALIASES["clockwise"]) != (op == "rotate_right"):
+                        continue
+                    if sought & _ALIASES["grad"] and any(
+                        w.isdecimal() and w != "90" for w in sought
+                    ):
+                        continue
+                if op == "square_root" and "square" in sought and not sought & _ALIASES["root"]:
+                    continue
                 if card["app"]["id"] == "com.apple.iCal" and op in {"make", "delete", "exists"}:
                     target = "event" if sought & _ALIASES["event"] else "calendar"
                     if route.get("class") != target:
@@ -842,7 +961,10 @@ class Index:
                 total = sum(table[i][0] for table in scores)
                 why = sorted({table[i][1] for table in scores})
             if ids:
-                total, why = 100.0, ["id"]
+                if inferred:
+                    total, why = 80.0, ["operation", "app", "partial"]
+                else:
+                    total, why = 100.0, ["title", "app"] if named else ["id"]
             elif query.strip():
                 if chosen:
                     why.append("app")
@@ -852,6 +974,10 @@ class Index:
                     total += 12
                 if route.get("adapter") in runtime.SCRIPTED:
                     total += 8
+                if op == "get" and route.get("property") in sought:
+                    # A specific property outweighs a generic adapter that returns it
+                    # among several other fields.
+                    total += 3
                 if sought & _CHANGE and op == "rename" and not sought & {"titel", "name", "title"}:
                     total -= 10
                 if any(phrase(t) == lookup_phrase for t in doc["title"].values()):
@@ -866,4 +992,4 @@ class Index:
                 self.rows[hit[1]][1]["action"]["id"],
             )
         )
-        return out, bool(out and (omitted or (reading and framed)))
+        return out, bool(out and (inferred or omitted or (reading and framed)))

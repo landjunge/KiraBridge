@@ -12,6 +12,9 @@ private struct Failure: Error {
     init(_ message: String) { self.message = message }
 }
 
+#if ATLAS_WEB_FLOW
+private typealias Site = OfflineFlow
+#else
 private enum Site: String {
     case github, kleinanzeigen, lapstore, telegram
     var host: String {
@@ -42,6 +45,8 @@ private enum Site: String {
         }
     }
 }
+
+#endif
 
 private final class Panel: NSPanel {
     override var canBecomeKey: Bool { false }
@@ -108,6 +113,7 @@ private func visual(_ id: CGWindowID, strip: CGFloat) throws -> Row {
             "ocr_ms": (CACurrentMediaTime() - captured) * 1000]
 }
 
+#if !ATLAS_WEB_FLOW
 // The page's scripts are disabled. This listener runs from document start in a private
 // content world. Only a trusted click event can produce a selection, never a prediction
 // from the preflight or a link followed by a network request.
@@ -181,6 +187,8 @@ private let guardScript = #"""
 })()
 """#
 
+#endif
+
 @MainActor private final class WebFixture: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let world = WKContentWorld.world(name: "org.kirabridge.atlas.fixture")
     private var panel: Panel?
@@ -209,6 +217,7 @@ private let guardScript = #"""
         return value
     }
 
+    #if !ATLAS_WEB_FLOW
     // WebKit's compiled rule store needs a directory. Use a private, throwaway store,
     // never the user's default rules. No script, trackers, subframes or outside hosts.
     private func rules(_ site: Site) throws -> WKContentRuleList {
@@ -237,6 +246,8 @@ private let guardScript = #"""
         return list
     }
 
+    #endif
+
     func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         // WebKit can reissue a main-document policy check for the identical URL.
@@ -252,8 +263,12 @@ private let guardScript = #"""
 
     func webView(_ view: WKWebView, decidePolicyFor response: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        #if ATLAS_WEB_FLOW
+        let allow = view === web && !finished && response.isForMainFrame && response.response.url == site?.url
+        #else
         let allow = view === web && response.isForMainFrame && response.response.url == site?.url &&
             (response.response as? HTTPURLResponse)?.statusCode == 200 && response.response.mimeType == "text/html"
+        #endif
         if !allow && view === web && response.isForMainFrame {
             diagnostic = "HTTP \((response.response as? HTTPURLResponse)?.statusCode ?? 0)"
             failed = true
@@ -299,6 +314,9 @@ private let guardScript = #"""
     }
 
     private func frame(_ layout: Int) throws -> CGRect {
+        #if ATLAS_WEB_FLOW
+        return try OfflineFlow.frame(layout)
+        #else
         let designs: [(CGFloat,CGFloat,CGFloat,CGFloat)] = [
             (0.08,0.12,1200,720), (0.8,0.78,1280,762), (0.48,0.32,1360,806), (0.22,0.88,1240,742)
         ]
@@ -312,10 +330,16 @@ private let guardScript = #"""
         return CGRect(x: (area.minX + x * (area.width - width)).rounded(),
                       y: (area.minY + y * (area.height - height)).rounded(),
                       width: width, height: height)
+        #endif
     }
 
     private func paint(_ target: CGRect) throws {
         let (panel, web, _) = try ready()
+        #if ATLAS_WEB_FLOW
+        // WebKit throttles requestAnimationFrame while the entire panel is covered.
+        // Re-expose only this non-key, mouse-transparent fixture. Never switch apps.
+        if !panel.occlusionState.contains(.visible) { panel.orderFrontRegardless() }
+        #endif
         panel.setFrame(target, display: true, animate: false)
         web.frame = CGRect(origin: .zero, size: target.size)
         panel.contentView?.layoutSubtreeIfNeeded()
@@ -359,8 +383,12 @@ private let guardScript = #"""
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.mediaTypesRequiringUserActionForPlayback = .all
+        #if ATLAS_WEB_FLOW
+        let source = OfflineFlow.script
+        #else
         config.userContentController.add(try rules(selected))
         let source = guardScript.replacingOccurrences(of: "STRIP", with: String(Int(selected.strip)))
+        #endif
         config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart,
                                                               forMainFrameOnly: true, in: world))
         if panel == nil {
@@ -395,9 +423,15 @@ private let guardScript = #"""
         attempts = 0
         failed = false
         diagnostic = ""
+        #if ATLAS_WEB_FLOW
+        guard view.loadHTMLString(OfflineFlow.html, baseURL: nil) != nil else {
+            throw Failure("Cannot load local WebKit fixture")
+        }
+        #else
         var request = URLRequest(url: selected.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 18)
         request.httpShouldHandleCookies = false
         guard view.load(request) != nil else { throw Failure("Cannot load homepage") }
+        #endif
         try wait(22) { finished || failed }
         guard finished && !failed else { throw Failure("Homepage unavailable or redirected " + diagnostic) }
         try paint(target)
@@ -500,6 +534,22 @@ private let guardScript = #"""
     func handle(_ input: Row) throws -> Row {
         guard let op = input["op"] as? String else { throw Failure("Missing op") }
         if op == "close" { return try close() }
+        #if ATLAS_WEB_FLOW
+        if op == "reset" {
+            let layout = try SystemBridge.integer(input, "layout")
+            let target = try frame(layout)
+            guard let fixture = input["fixture"] as? Row else { throw Failure("Missing fixture") }
+            if web == nil || failed { _ = try load(.local) }
+            panel?.orderFrontRegardless()
+            let data = try JSONSerialization.data(withJSONObject: fixture, options: [.sortedKeys])
+            let json = String(decoding: data, as: UTF8.self)
+            guard try evaluate("window.__atlas.start(\(json), \(layout))") as? Bool == true else {
+                throw Failure("Invalid fixture")
+            }
+            try paint(target)
+            return ["ok": true]
+        }
+        #else
         if op == "load" {
             guard let key = input["site"] as? String, let selected = Site(rawValue: key) else {
                 throw Failure("Unknown public site")
@@ -507,18 +557,33 @@ private let guardScript = #"""
             do { return try load(selected) }
             catch { unload(); throw error }
         }
+        #endif
         let (_, _, site) = try ready()
         switch op {
+        #if ATLAS_WEB_FLOW
+        case "result":
+            guard let record = try evaluate("window.__atlas.readback()") as? Row else {
+                throw Failure("Cannot read back the record")
+            }
+            return record
+        #else
         case "reset":
             try paint(frame(SystemBridge.integer(input, "layout")))
             return ["ok": true]
+        #endif
         case "windows":
             let rows = try SystemBridge.windowRows([visibleWindow(id)], titles: false)
             guard rows.count == 1 else { throw Failure("Window service missing panel") }
             return ["windows": rows, "displays": try SystemBridge.displays(), "truncated": false]
         case "dom": return try dom()
         case "visual": return try visual(id, strip: site.strip)
-        case "click": return try click(input["center"])
+        case "click":
+            let reply = try click(input["center"])
+            #if ATLAS_WEB_FLOW
+            guard let panel else { throw Failure("Missing panel") }
+            try paint(panel.frame)
+            #endif
+            return reply
         default: throw Failure("Unknown operation")
         }
     }

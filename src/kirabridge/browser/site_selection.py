@@ -48,6 +48,14 @@ def _references(entry):
     return result
 
 
+def sanitized(hit):
+    entry = dict(hit)
+    entry.pop("masken", None)
+    if refs := _references(hit):
+        entry["masken"] = refs
+    return entry
+
+
 def function_result(hit):
     """Identical function and surface identity for single and multi-site answers."""
     result = {
@@ -59,8 +67,12 @@ def function_result(hit):
         "geprueft": hit["geprueft"],
         **({"hinweis": hit["hinweis"]} if "hinweis" in hit else {}),
     }
-    if refs := _references(hit):
-        result["masken"] = refs
+    from ..appcards import advice, runtime
+
+    clean = sanitized(hit)
+    result.update(advice.project(advice.read(advice.stamp(runtime.store())), entry=clean))
+    if "masken" in clean:
+        result["masken"] = clean["masken"]
     return result
 
 

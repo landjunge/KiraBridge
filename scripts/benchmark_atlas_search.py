@@ -82,9 +82,30 @@ def benchmark(root, rounds):
         return {"actions": size, "first_catalog_ms": round(cold, 3), "warm": stats(samples)}
 
 
-def run(atlas, cases, rounds):
-    with tempfile.TemporaryDirectory() as tmp:
+def populate(atlas, root):
+    # Synthetic load only. Same vocabulary with distinct action IDs, no receipt transfer.
+    # Keep the real 1,166 actions and add four times that many in separate packages.
+    for path in sorted((atlas / "dist/macos").glob("*.kbcard")):
+        card = package.read(path)["card"]
+        if " " in card["app"]["id"]:
+            continue
+        extra = {**card, "id": "scale." + card["id"], "version": 1}
+        extra["actions"] = [
+            {**a, "id": a["id"] + ".scale" + str(copy)}
+            for copy in range(4)
+            for a in card["actions"]
+        ]
+        library.add(root, package.build(extra))
+
+
+def run(atlas, cases, rounds, delta=None):
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch.object(runtime, "store", side_effect=lambda: Path(tmp)),
+    ):
         root = Path(tmp)
+        if delta:
+            (root / "evolution.json").write_bytes(delta.read_bytes())
         for platform in ("macos", "windows"):
             library.add_source(root, atlas / "dist" / platform)
         normal = benchmark(root, rounds)
@@ -105,19 +126,7 @@ def run(atlas, cases, rounds):
         quality = evaluate(root, cases)
         probes = evaluate(root, web)
         web_times = stats([x["ms"] for x in probes["details"]])
-        # Synthetic load only. Same vocabulary with distinct action IDs, no receipt transfer.
-        # Keep the real 1,166 actions and add four times that many in separate packages.
-        for path in sorted((atlas / "dist/macos").glob("*.kbcard")):
-            card = package.read(path)["card"]
-            if " " in card["app"]["id"]:
-                continue
-            extra = {**card, "id": "scale." + card["id"], "version": 1}
-            extra["actions"] = [
-                {**a, "id": a["id"] + ".scale" + str(copy)}
-                for copy in range(4)
-                for a in card["actions"]
-            ]
-            library.add(root, package.build(extra))
+        populate(atlas, root)
         scale = benchmark(root, rounds)
         return {
             "normal": normal,
@@ -134,10 +143,16 @@ if __name__ == "__main__":
     parser.add_argument("atlas", type=Path)
     parser.add_argument("cases", type=Path)
     parser.add_argument("--rounds", default=10, type=int)
+    parser.add_argument("--delta", type=Path, help="read-only robot improve discovery delta")
     args = parser.parse_args()
     print(
         json.dumps(
-            run(args.atlas.resolve(), json.loads(args.cases.read_text("utf-8")), args.rounds),
+            run(
+                args.atlas.resolve(),
+                json.loads(args.cases.read_text("utf-8")),
+                args.rounds,
+                args.delta,
+            ),
             ensure_ascii=False,
             indent=2,
         )

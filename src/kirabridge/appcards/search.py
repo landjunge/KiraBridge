@@ -15,7 +15,7 @@ from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
 
-from . import library, optimal, package, runtime, schema, words
+from . import advice, library, optimal, package, runtime, schema, words
 
 FORMAT = "kb-cardsearch/1"
 MAX_COMPANION = 1_000_000
@@ -242,11 +242,70 @@ def _package(path, stamp):
 class Catalog(list):
     """One local snapshot. Posting lists cross package boundaries, never devices."""
 
-    def __init__(self, pairs):
+    def __init__(self, pairs, version=None):
         super().__init__(pairs)
         from .retrieval import Index
 
-        self.lookup = Index(self)
+        self.paths, self.extras = [], {}
+        self.version = version
+        changes = advice.read(version)
+
+        def phrases(item, doc):
+            key = item["card"]["id"] + "/" + doc["action"]["id"]
+            return advice.enrich(changes, key, item=item, doc=doc)
+
+        self.lookup = Index(self, enrichment=phrases if changes else None)
+
+
+def _current(version, extra, prior):
+    """Fast path after source sync. Validate every directory and active package.
+
+    New versions change the parent directory. In-place changes to a package or
+    companion change its own stamp. No clock-based freshness assumption.
+    """
+    if not prior or prior.version != version or prior.extras != extra or not prior.paths:
+        return False
+    try:
+        return all(_stamp(path) == expected for path, expected in prior.paths)
+    except OSError:
+        return False
+
+
+def _active(folder, paths):
+    # Collect stamps in the same pass used to build the catalog. An incomplete
+    # traversal must be retried on the next query, even if its parent is unchanged.
+    def listing(path):
+        stamp = _stamp(path)
+        paths.append((str(path), stamp))
+        return _members(path, stamp)
+
+    try:
+        folders = listing(folder)
+    except OSError:
+        paths.clear()
+        return
+    complete = True
+    for directory, is_dir in folders:
+        if not is_dir:
+            continue
+        try:
+            latest = max(
+                (
+                    p
+                    for p, nested in listing(directory)
+                    if not nested and p.name.endswith(".kbcard")
+                ),
+                key=library._order,
+                default=None,
+            )
+            if latest is not None:
+                stamp = _stamp(latest)
+                paths.append((str(latest), stamp))
+                yield directory, latest, stamp
+        except OSError:
+            complete = False
+    if not complete:
+        paths.clear()
 
 
 def index(root) -> list:
@@ -257,15 +316,14 @@ def index(root) -> list:
     with _lock:
         sync(root)
         extra = companions(root)
+        version = advice.stamp(root)
         old = _catalogs.get(key)
-        packages = {}
-        for folder, directory in members(root / platform):
-            if not directory:
-                continue
-            latest = max(files(folder, ".kbcard"), key=lambda f: library._order(f[0]), default=None)
-            if latest is None:
-                continue
-            path, stamp = latest
+        extras = {sha: value[0] for sha, value in extra.items()}
+        if old is not None and _current(version, extras, old[1]):
+            _catalogs.move_to_end(key)
+            return old[1]
+        packages, paths = {}, []
+        for folder, path, stamp in _active(root / platform, paths):
             try:
                 item = _package(path, stamp)
                 card = item["card"]
@@ -283,11 +341,14 @@ def index(root) -> list:
                 continue
         if (
             not old
+            or old[1].version != version
             or len(packages) != len(old[0])
             or any(old[0].get(p) is not value for p, value in packages.items())
         ):
-            catalog = Catalog([(v[2], v[3]) for v in packages.values()])
+            catalog = Catalog([(v[2], v[3]) for v in packages.values()], version)
             _catalogs[key] = (packages, catalog)
+        current = _catalogs[key][1]
+        current.paths, current.extras = paths, extras
         _catalogs.move_to_end(key)
         while len(_catalogs) > 4:
             _catalogs.popitem(last=False)
@@ -682,6 +743,7 @@ def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
     return {
         "card_id": card["id"],
         "card_version": card["version"],
+        **advice.project(advice.read(advice.stamp(root)), item=item, doc=doc),
         "platform": card["platform"],
         "app_id": card["app"]["id"],
         "surfaces": surfaces.for_action(card, action, entry),

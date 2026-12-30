@@ -69,6 +69,10 @@ private func visual(_ id: CGWindowID) throws -> Row {
     private var id = kCGNullWindowID
     private var selected = ""
     private var clicks = 0
+#if ATLAS_DESKTOP_FLOW
+    private let desktop = DesktopFlow()
+    private var layout = 0
+#endif
 
     @objc private func pressed(_ sender: NSButton) {
         guard sender.window === panel, let identifier = sender.identifier else { return }
@@ -85,8 +89,14 @@ private func visual(_ id: CGWindowID) throws -> Row {
     }
 
     private func reset(_ layout: Int) throws -> Row {
+#if ATLAS_DESKTOP_FLOW
+        let tools = desktop.controls
+        let header: CGFloat = 88
+#else
         let tools = [("flip-horizontal", "Flip horizontal"), ("flip-vertical", "Flip vertical"),
                      ("rotate-90", "Rotate 90"), ("rotate-180", "Rotate 180")]
+        let header: CGFloat = 0
+#endif
         let designs: [(CGFloat, CGFloat, CGFloat, CGFloat, [Int])] = [
             (0.10, 0.13, 480, 208, [0, 1, 2, 3]),
             (0.76, 0.70, 586, 246, [1, 3, 0, 2]),
@@ -96,7 +106,8 @@ private func visual(_ id: CGWindowID) throws -> Row {
         guard designs.indices.contains(layout), let screen = NSScreen.screens.first else {
             throw FixtureError("Invalid layout or no display")
         }
-        let (x, y, width, height, order) = designs[layout]
+        let (x, y, width, gridHeight, order) = designs[layout]
+        let height = gridHeight + header
         let area = screen.visibleFrame.insetBy(dx: 10, dy: 10)
         guard area.width >= width, area.height >= height else { throw FixtureError("Display too small") }
         let frame = CGRect(x: (area.minX + x * (area.width - width)).rounded(),
@@ -118,11 +129,16 @@ private func visual(_ id: CGWindowID) throws -> Row {
         }
         guard let panel, let content = panel.contentView else { throw FixtureError("No panel") }
         selected = ""
+#if !ATLAS_DESKTOP_FLOW
         clicks = 0
+#endif
         for child in content.subviews { child.removeFromSuperview() }
         panel.setFrame(frame, display: false, animate: false)
         let gap: CGFloat = 16
-        let w = (width - 3 * gap) / 2, h = (height - 3 * gap) / 2
+        let w = (width - 3 * gap) / 2, h = (gridHeight - 3 * gap) / 2
+#if ATLAS_DESKTOP_FLOW
+        desktop.header(in: content, y: gridHeight)
+#endif
         for (slot, index) in order.enumerated() {
             let left = gap + CGFloat(slot % 2) * (w + gap)
             let bottom = gap + CGFloat(1 - slot / 2) * (h + gap)
@@ -153,7 +169,7 @@ private func visual(_ id: CGWindowID) throws -> Row {
         guard let view = window.contentView else { throw FixtureError("Missing controls") }
         let frame = window.frame
         let top = CGDisplayBounds(CGMainDisplayID()).height - frame.maxY
-        let elements: [Row] = try view.subviews.map { child in
+        let elements: [Row] = try view.subviews.filter { $0 is NSButton }.map { child in
             guard let button = child as? NSButton, let name = button.identifier else {
                 throw FixtureError("Unexpected control")
             }
@@ -163,9 +179,14 @@ private func visual(_ id: CGWindowID) throws -> Row {
             return ["id": name.rawValue, "art": "knopf", "frei": !button.isHidden,
                     "enabled": button.isEnabled, "relativ": relative]
         }
+#if ATLAS_DESKTOP_FLOW
+        let state = desktop.state
+#else
+        let state = "tools"
+#endif
         return ["elements": elements, "bounds": [frame.minX, top, frame.width, frame.height],
                 "pid": Int(getpid()), "window_id": Int(id), "started": try SystemBridge.start(.current),
-                "dialog": false, "state": "tools", "app_id": "org.example.AtlasFixture", "focused": false]
+                "dialog": false, "state": state, "app_id": "org.example.AtlasFixture", "focused": false]
     }
 
     private func click(_ window: FixturePanel, center: Any?) throws -> Row {
@@ -193,10 +214,20 @@ private func visual(_ id: CGWindowID) throws -> Row {
             button.mouseDown(with: down)
         }
         _ = try ready()
+#if ATLAS_DESKTOP_FLOW
+        if !selected.isEmpty {
+            let label = try desktop.apply(selected)
+            if desktop.state != "done" { _ = try reset(layout) }
+            return ["selected": label, "clicks": clicks]
+        }
+#endif
         return ["selected": selected, "clicks": clicks]
     }
 
     func close() throws -> Row {
+#if ATLAS_DESKTOP_FLOW
+        try desktop.clean()
+#endif
         autoreleasepool {
             panel?.orderOut(nil)
             panel?.close()
@@ -213,7 +244,17 @@ private func visual(_ id: CGWindowID) throws -> Row {
 
     func handle(_ input: Row) throws -> Row {
         guard let op = input["op"] as? String else { throw FixtureError("Missing op") }
+#if ATLAS_DESKTOP_FLOW
+        if op == "desktop" {
+            layout = try SystemBridge.integer(input, "layout")
+            let folder = try desktop.start(input)
+            clicks = 0
+            _ = try reset(layout)
+            return ["directory": folder.path]
+        }
+#else
         if op == "reset" { return try reset(SystemBridge.integer(input, "layout")) }
+#endif
         if op == "close" { return try close() }
         let window = try ready()
         switch op {

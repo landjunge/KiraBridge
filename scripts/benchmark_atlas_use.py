@@ -126,11 +126,15 @@ def learn(panel):
     }
 
 
-def panel_center(panel, mask, action):
+def panel_center(panel, mask, action, *, prefix="macos.sips/", anchor=None):
     # This non-activating panel accepts only private NSEvents on its own event queue.
     # Measure geometry here. Production system input separately requires foreground focus.
     survey.controls(mask, APP, "fenster")
-    anchors = [e for e in mask["elemente"] if e["funktion"] == "macos.sips/" + action]
+    anchors = [
+        e
+        for e in mask["elemente"]
+        if e["funktion"] == prefix + action and (anchor is None or e["id"] == anchor)
+    ]
     if len(anchors) != 1:
         return None
     before = panel.request("windows")

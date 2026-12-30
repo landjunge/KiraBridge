@@ -35,7 +35,7 @@ SPLIT = re.compile(
 )
 
 
-def functions(folder: Path = FOLDER) -> list[dict]:
+def functions(folder: Path = FOLDER, *, root=None) -> list[dict]:
     """Reuse the index until a site export is added, replaced, changed or removed."""
     stamps = []
     try:
@@ -58,11 +58,15 @@ def functions(folder: Path = FOLDER) -> list[dict]:
                     )
     except FileNotFoundError:
         return []
-    return _load(tuple(sorted(stamps)))
+    from ..appcards import advice, runtime
+
+    return _load(tuple(sorted(stamps)), advice.stamp(root if root is not None else runtime.store()))
 
 
 @lru_cache(maxsize=4)
-def _load(stamps):
+def _load(stamps, version=None):
+    from .site_selection import sanitized
+
     found = []
     for name, *_ in stamps:
         path = Path(name)
@@ -91,10 +95,12 @@ def _load(stamps):
                 for f in entries
             ):
                 continue
-            found.extend(entries)
+            found.extend(sanitized(entry) for entry in entries)
         except (OSError, KeyError, TypeError, ValueError, AttributeError):
             continue
-    return Catalog(found)
+    from ..appcards import advice
+
+    return Catalog(found, changes=advice.read(version))
 
 
 functions.cache_clear = _load.cache_clear
@@ -145,9 +151,25 @@ def called(entry: dict) -> list[str]:
 _KNOWN = {"ebay", "quoka", "reverb", "aliexpress", "alibaba"} | {
     p.stem for p in FOLDER.glob("*.json")
 }
+# Declared Atlas origins. Brand similarity alone is not a host binding.
+_HOSTS = set(
+    """
+discord.com aliexpress.com amazon.de openrouter.ai rebuy.de youtube.com alibaba.com
+lapstore.de ebay.de reverb.com backmarket.de github.com quoka.de facebook.com
+telegram.org reddit.com buyzoxs.de tiktok.com suno.com kleinanzeigen.de instagram.com
+refurbed.de linkedin.com
+""".split()
+)
+
+
+def _known_host(name):
+    name = name.casefold()
+    return name in _HOSTS or any(name.endswith("." + host) for host in _HOSTS)
+
+
 _DOMAIN = re.compile(
     r"(?<![\w.-])(?:[a-z0-9-]+\.)+"
-    r"(?:com|org|net|de|eu|co|io|gg|app|invalid|test|example)(?![\w.-])",
+    r"(?:com|org|net|de|eu|co|io|gg|ai|app|invalid|test|example)(?![\w-]|\.[\w-])",
     re.I,
 )
 _NEGATIVE = re.compile(
@@ -257,7 +279,7 @@ def _anchors(entry):
 class Catalog(list):
     """One immutable-by-convention set of postings per version of the website catalog."""
 
-    def __init__(self, offered):
+    def __init__(self, offered, *, changes=None):
         super().__init__(offered)
         self.names = {}
         self.sites = defaultdict(set)
@@ -270,7 +292,15 @@ class Catalog(list):
             self.sites[entry.get("website", "")].add(i)
             for name in called(entry):
                 self.names[name] = entry["website"]
-            for w, weight in weighed(entry).items():
+            weights = weighed(entry)
+            if changes:
+                from ..appcards import advice
+
+                key = entry["website"] + "/" + entry["id"]
+                for term in advice.enrich(changes, key, entry=entry):
+                    for word in words(term):
+                        weights.setdefault(word, 0.8)
+            for w, weight in weights.items():
                 self.postings[w].append((i, weight))
             for phrase in entry["worte"]["de"] + entry["worte"]["en"]:
                 parts = re.findall(r"[a-z0-9]+", fold(phrase))
@@ -350,6 +380,8 @@ class Catalog(list):
             "test",
             "testen",
             "testauktion",
+            "biettraining",
+            "gebotstraining",
             "ubung",
             "ubungsauktion",
             "practice",
@@ -362,6 +394,32 @@ class Catalog(list):
                     totals[i] += 8
                 elif self[i]["id"] == "ebay.gebot":
                     totals.pop(i, None)
+        # A reply can mention pickup without requesting a reservation. Distinguish
+        # model lookup from a price table and subscription questions from purchases.
+        if len(self.requested(said)) == 1 and not negated(request):
+            selected = None
+            if (
+                said & {"antworte", "antworten", "reply", "respond"}
+                and said
+                & {"interessentin", "interessenten", "anfrage", "nachricht", "buyer", "message"}
+                and not _PREPARE.search(text)
+            ):
+                selected = "nachrichten.antworten"
+            elif said & {"search", "find", "suche", "suchen"} and said & {"models", "modelle"}:
+                selected = "openrouter.suchen"
+            elif said & {"paid", "subscription", "kostenpflichtig", "abo"} and said & {
+                "features",
+                "funktionen",
+                "require",
+                "requires",
+                "erfordern",
+                "benotigen",
+            }:
+                selected = "suno.grenzen"
+            if selected:
+                for i in scope:
+                    if self[i]["id"] == selected:
+                        totals[i] += 12
         if intent := _intent(text, said):
             effect, keys = intent
             # Intersect actual catalog postings inside this site. Questions about terms
@@ -569,7 +627,8 @@ def _excluded(request, terms, catalog):
     ):
         return True
     if "." in request and any(
-        name.casefold().split(".")[-2] not in catalog.names for name in _DOMAIN.findall(request)
+        not _known_host(name) or name.casefold().split(".")[-2] not in catalog.names
+        for name in _DOMAIN.findall(request)
     ):
         return True
     # An unrecognised brand in a site position is not a request for the default shops.
@@ -587,6 +646,7 @@ def _excluded(request, terms, catalog):
         "internetseite",
         "plattform",
         "webshop",
+        "outlet",
     } and not catalog.requested(asked):
         return True
     if asked & {"threaddesk", "4allpass", "tollgate", "finder", "appkarte"}:
