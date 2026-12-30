@@ -1,5 +1,6 @@
 import contextlib
 import importlib.util
+import io
 import json
 import os
 import plistlib
@@ -2150,6 +2151,46 @@ def test_final_check_is_compact_and_never_fails_the_installation(installer, caps
     monkeypatch.setattr(installer, "cli", broken)
     installer.final_check(SimpleNamespace(config="c"), "r")
     assert "-- Abschlussprüfung nicht möglich (daemon unreachable)" in capsys.readouterr().err
+
+
+def test_final_check_leaves_login_approval_hints_to_doctor(installer, monkeypatch):
+    from kirabridge import doctor_view
+    from kirabridge.install_ui import SetupUI
+
+    labels = ("com.kirabridge.bridge", "com.kirabridge.chatgpt")
+    section = doctor_view.login_section(dict.fromkeys(labels, "requires_approval"))
+    live = {"sections": [section], "counts": {"warn": 2}}
+    monkeypatch.setattr(installer, "cli", lambda *a, **kw: {"live": live})
+    log = io.StringIO()
+    monkeypatch.setattr(installer, "PRESENTER", SetupUI("de", log))
+    installer.final_check(SimpleNamespace(config="c"), "r")
+    assert "Abschlussprüfung" in log.getvalue()
+    assert "Autostart" not in log.getvalue()
+    assert not any(label in log.getvalue() for label in labels)
+
+    diagnostic = io.StringIO()
+    doctor_view.render(live, SetupUI("de", diagnostic))
+    assert diagnostic.getvalue().count("Autostart braucht Freigabe") == 2
+    assert all(f"! {label}" in diagnostic.getvalue() for label in labels)
+
+
+def test_final_check_keeps_other_warnings_and_failures(installer, capsys, monkeypatch):
+    from kirabridge import doctor_view
+
+    section = doctor_view.login_section({"Bridge": "requires_approval", "Tunnel": "unknown"})
+    detail = "Autostart braucht Freigabe"
+    section["items"].append(doctor_view.item("fail", "Start", detail, "Fehler prüfen"))
+    other = {"title": "Dienste", "items": [doctor_view.item("warn", "Agent", detail)]}
+    live = {"sections": [section, other]}
+    monkeypatch.setattr(installer, "cli", lambda *a, **kw: {"live": live})
+    monkeypatch.setattr(installer, "PRESENTER", None)
+    installer.final_check(SimpleNamespace(config="c"), "r")
+    assert capsys.readouterr().err == (
+        "== Abschlussprüfung\n"
+        "!! macOS · Autostart: Tunnel (Autostart nicht prüfbar)\n"
+        "XX macOS · Autostart: Start (Autostart braucht Freigabe)\n   -> Fehler prüfen\n"
+        "!! Dienste: Agent (Autostart braucht Freigabe)\n"
+    )
 
 
 def test_isolated_final_check_never_reads_hostwide_doctor(installer, capsys, monkeypatch):
