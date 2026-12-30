@@ -112,7 +112,7 @@ Authorized team members can use `team_kiros_sessions` to see sessions on the sel
 <details>
 <summary>Download and installation guidance</summary>
 
-The card navigation source integrates 163 public macOS cards, their search index and matching adapters. Personal cards and receipts stay separate. Availability depends on app versions, permissions and device state.
+Both RC113 macOS packages include 163 public cards with 1,166 actions, the search index and matching adapters. Personal cards and receipts stay separate. Availability depends on app versions, permissions and device state.
 
 
 The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Intel packages are built on an Intel Mac. Approved Apple Silicon packages use GitHub Actions. The published Windows x64 preview is a standalone ZIP. Use the Windows setup guide below for installation. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-arm-pkg.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
@@ -722,7 +722,7 @@ The Android Studio card lists JAR or APK entries and reports public declarations
 
 For compact catalog results use `appcard.find` with `compact=true`. With a card ID alone, `appcard.describe` lists functions using `limit` and `offset`. Add an action ID for live details. Use the returned `package_sha256` as `expected_package_sha256` on individual `appcard.run` requests to detect package changes.
 
-**Finder in the RC112 source:** When `action_request` offers `finder_reads`, you can request up to 20 independent file or folder properties in one call. Give each request an absolute path, its own task ID and its own idempotency key. KiraBridge checks permissions for each request and stops if approval is pending or a step fails. Check `results` and `unsubmitted` before continuing.
+**Finder in RC113.** When `action_request` offers `finder_reads`, you can request multiple independent file or folder properties in one call. Give each request an absolute path, its own task ID and its own idempotency key. KiraBridge checks permissions for each request and stops if approval is pending or a step fails. Check `results` and `unsubmitted` before continuing.
 
 KiraBridge verifies a nonempty Finder comment against the stored text and the identity of the file or folder.
 
@@ -736,9 +736,8 @@ timestamps as `start` and `end`. The check uses the returned event UID in the ta
 If you see `not_confirmed`, first use `script.exists.event` with the calendar name as `calendar`
 and the UID as `object`. Creating the event again can leave a duplicate.
 
-Notes can be created, found, read, appended to, replaced, renamed, moved and deleted by title. With Notes text card v2, you can also create and rename folders, list their notes, view accounts and attachment names, and remove an empty folder by ID and matching name.
-Not part of any published release. Details:
-[App cards](docs/APP-CARDS.md). Each app and result in the list starts with the icon of the installed app; system tools share one symbol, and a placeholder with the initial stands in when no icon is available (not installed yet).
+Notes can be created, found, read, appended to, replaced, renamed, moved and deleted by title. With the Notes text card in RC113, you can also create and rename folders, list their notes, view accounts and attachment names, and remove an empty folder by ID and matching name.
+See the [app card guide](docs/APP-CARDS.md) for details. Each app and result in the list starts with the icon of the installed app; system tools share one symbol, and a placeholder with the initial stands in when no icon is available (not installed yet).
 
 ## Downloads
 
@@ -746,10 +745,10 @@ The rc88 adapter has no account-bound TollGate dispatcher. Paid OpenRouter model
 
 **Private test builds:** An installed development build may be newer than the public downloads. Private packages are not public releases.
 
-- **macOS Intel:** Published desktop packages.
+- **macOS Intel and Apple Silicon** · [PKG installers for the app and service](docs/INSTALL-EN.md) are available for both architectures.
 - **Debian x86_64:** Separately published server packages.
 - **Windows:** Experimental packages with their own test evidence.
-- **macOS Apple Silicon and Linux Desktop:** Coming soon.
+- **Linux Desktop** · Coming soon.
 
 [Releases and checksums](https://github.com/landjunge/KiraBridge/releases)
 

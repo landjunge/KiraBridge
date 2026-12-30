@@ -112,7 +112,7 @@ Berechtigte Teammitglieder können mit `team_kiros_sessions` die KirOS-Sitzungen
 <details>
 <summary>Hinweise zu Download und Installation</summary>
 
-Der Quellstand für das Karten-Navi bindet 163 öffentliche macOS-Karten mit Suchindex und die zugehörigen Adapter ein. Persönliche Karten und Belege bleiben getrennt. Die lokale Anwendbarkeit hängt von Programmversion, Rechten und Gerätestatus ab.
+Die beiden macOS-Pakete von RC113 enthalten 163 öffentliche Karten mit 1.166 Aktionen, den Suchindex und die zugehörigen Adapter. Persönliche Karten und Belege bleiben getrennt. Die lokale Anwendbarkeit hängt von Programmversion, Rechten und Gerätestatus ab.
 
 
 Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Intel-Pakete entstehen auf einem Intel-Mac. Freigegebene Apple-Silicon-Pakete entstehen in GitHub Actions. Die veröffentlichte Windows-x64-Vorabversion ist ein eigenständiges ZIP. Folge zur Einrichtung der verlinkten Windows-Anleitung. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-arm-pkg.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
@@ -742,7 +742,7 @@ Die Karte für Android Studio listet Einträge von JAR- und APK-Dateien auf und 
 
 Für kompakte Katalogtreffer eignet sich `appcard.find` mit `compact=true`. Mit der Karten-ID allein listet `appcard.describe` die Funktionen seitenweise über `limit` und `offset`. Mit Aktions-ID liefert es aktuelle Details. Für einen einzelnen `appcard.run` lässt sich der zurückgegebene Wert `package_sha256` als `expected_package_sha256` übergeben, um Paketwechsel zu erkennen.
 
-**Finder im Quellstand RC112:** Wenn `action_request` die Option `finder_reads` anbietet, lassen sich bis zu 20 unabhängige Datei- oder Ordnereigenschaften mit einem Aufruf abfragen. Jede Abfrage braucht einen absoluten Pfad, eine eigene Auftrags-ID und einen eigenen Idempotenzschlüssel. KiraBridge prüft die Rechte einzeln und hält bei offener Freigabe oder einem Fehler an. Vor dem Fortsetzen `results` und `unsubmitted` prüfen.
+**Finder in RC113.** Wenn `action_request` die Option `finder_reads` anbietet, lassen sich mehrere unabhängige Datei- oder Ordnereigenschaften mit einem Aufruf abfragen. Jede Abfrage braucht einen absoluten Pfad, eine eigene Auftrags-ID und einen eigenen Idempotenzschlüssel. KiraBridge prüft die Rechte einzeln und hält bei offener Freigabe oder einem Fehler an. Vor dem Fortsetzen `results` und `unsubmitted` prüfen.
 
 Bei einem nicht leeren Finder-Kommentar prüft KiraBridge den gespeicherten Text und die Identität der Datei oder des Ordners.
 
@@ -758,8 +758,8 @@ Dazu den Kalendernamen als `calendar` und die UID als `object` angeben. Ein erne
 kann einen doppelten Termin erzeugen.
 
 Notizen lassen sich per Titel anlegen, suchen, lesen, ergänzen, ersetzen, umbenennen, verschieben und löschen.
-Mit der Textkarte v2 lassen sich auch Ordner erstellen und umbenennen, deren Notizen auflisten, Accounts und Anhangnamen anzeigen und leere Ordner mit ID und passendem Namen löschen.
-In keinem veröffentlichten Release enthalten. Details: [App-Karten](docs/APP-CARDS.md). Jede App und jeder Treffer in der Liste beginnt mit dem Icon der installierten App; Systemwerkzeuge teilen sich ein Symbol, und fehlt ein Icon, steht dort ein Platzhalter mit dem Anfangsbuchstaben (noch nicht installiert).
+Mit der Notizen-Textkarte in RC113 lassen sich auch Ordner erstellen und umbenennen, deren Notizen auflisten, Accounts und Anhangnamen anzeigen und leere Ordner mit ID und passendem Namen löschen.
+Einzelheiten stehen in der [Kartendokumentation](docs/APP-CARDS.md). Jede App und jeder Treffer in der Liste beginnt mit dem Icon der installierten App; Systemwerkzeuge teilen sich ein Symbol, und fehlt ein Icon, steht dort ein Platzhalter mit dem Anfangsbuchstaben (noch nicht installiert).
 
 ## Downloads
 
@@ -767,10 +767,10 @@ Dem rc88-Adapter fehlt die kontogebundene TollGate-Reservierung. Kostenpflichtig
 
 **Private Testpakete:** Installierte Entwicklungsstände können aktueller sein als die öffentlichen Downloads. Private Pakete sind keine öffentlichen Releases.
 
-- **macOS Intel:** Veröffentlichte Desktop-Pakete.
+- **macOS Intel und Apple Silicon** · Die [PKG-Installer für App und Dienst](docs/INSTALL-DE.md) sind für beide Architekturen verfügbar.
 - **Debian x86_64:** Separat veröffentlichte Server-Pakete.
 - **Windows:** Experimentelle Pakete mit eigenen Testnachweisen.
-- **macOS Apple Silicon und Linux Desktop:** In Vorbereitung.
+- **Linux Desktop** · In Vorbereitung.
 
 [Veröffentlichungen und Prüfsummen](https://github.com/landjunge/KiraBridge/releases)
 
