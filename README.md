@@ -36,7 +36,7 @@ _More screenshots of the current UI will follow._
 <p align="center">
   <a href="https://github.com/landjunge/KiraBridge/releases/download/macos-0.8.0rc113-arm64/KiraBridge-macOS-AppleSilicon.pkg" title="macOS Apple Silicon 0.8.0rc113 · PKG — KiraBridge-macOS-AppleSilicon.pkg herunterladen / download"><img src="assets/readme/download-macos-apple-silicon.svg" alt="Download macOS Apple Silicon 0.8.0rc113 · PKG" width="190" height="52"></a>
   &nbsp;
-  <a href="https://github.com/landjunge/KiraBridge/releases/download/macos-0.8.0rc113-intel/KiraBridge-macOS-Intel.pkg" title="macOS Intel 0.8.0rc113 · PKG — KiraBridge-macOS-Intel.pkg herunterladen / download"><img src="assets/readme/download-macos-intel.svg" alt="Download macOS Intel 0.8.0rc113 · PKG" width="190" height="52"></a>
+  <a href="https://github.com/landjunge/KiraBridge/releases/download/macos-0.8.0rc114-intel/KiraBridge-macOS-Intel.pkg" title="macOS Intel 0.8.0rc114 · PKG — KiraBridge-macOS-Intel.pkg herunterladen / download"><img src="assets/readme/download-macos-intel.svg" alt="Download macOS Intel 0.8.0rc114 · PKG" width="190" height="52"></a>
   &nbsp;
   <a href="https://github.com/landjunge/KiraBridge/releases/download/v0.8.0rc83/KiraBridge-0.8.0rc83-Windows-x86_64-Standalone.zip" title="KiraBridge-0.8.0rc83-Windows-x86_64-Standalone.zip herunterladen / download"><img src="assets/readme/download-windows.svg" alt="Download Windows 0.8.0rc83" width="190" height="52"></a>
   &nbsp;
