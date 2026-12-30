@@ -292,6 +292,44 @@ def test_workflow_explicit_id_switches_app_and_quoted_text_is_not_split(feed):
             "then create a folder in Notes",
             ["safari.tabs/tabs", "logic10.live/tracks", "notes.text/create_folder"],
         ],
+        [
+            "de",
+            "Öffne in Safari einen neuen Tab und zeige anschließend die Dateigröße im Finder",
+            ["safari.tabs/open", "finder/get.file.size"],
+        ],
+        [
+            "en",
+            "First list open tabs in Safari, "
+            "next show the file size in Finder, finally create a folder in Notes",
+            ["safari.tabs/tabs", "finder/get.file.size", "notes.text/create_folder"],
+        ],
+        [
+            "de",
+            "Zuerst die Dateigröße im Finder anzeigen, "
+            "danach die Datei umbenennen und zum Schluss die Tabs in Safari auflisten",
+            ["finder/get.file.size", "finder/set.file.name", "safari.tabs/tabs"],
+        ],
+        [
+            "en",
+            "1. List open tabs in Safari\n2. Show file size in Finder\n3. Create a folder in Notes",
+            ["safari.tabs/tabs", "finder/get.file.size", "notes.text/create_folder"],
+        ],
+        [
+            "de",
+            "1. Liste die offenen Tabs in Safari auf\n2. "
+            "Wie groß ist die Datei im Finder?\n3. Erstelle einen Ordner in Notizen",
+            ["safari.tabs/tabs", "finder/get.file.size", "notes.text/create_folder"],
+        ],
+        [
+            "en",
+            "In Finder, duplicate the file, then rename it, then show its size",
+            ["finder/script.duplicate", "finder/set.file.name", "finder/get.file.size"],
+        ],
+        [
+            "de",
+            "Dupliziere im Finder die Datei, benenne sie dann um und zeige mir danach ihre Größe",
+            ["finder/script.duplicate", "finder/set.file.name", "finder/get.file.size"],
+        ],
     ],
 )
 def test_real_catalog_workflow_lookup(tmp_path, monkeypatch, language, query, expected):
@@ -315,6 +353,11 @@ def test_real_catalog_workflow_lookup(tmp_path, monkeypatch, language, query, ex
             "macos.com.apple.notes.text",
             "append",
         ),
+        (
+            "Plattenbelegung einer Datei im Finder",
+            "macos.com.apple.finder",
+            "get.file.physical-size",
+        ),
         ("Welche Tabs sind in Safari geöffnet?", "macos.com.apple.safari.tabs", "tabs"),
     ],
 )
@@ -324,3 +367,25 @@ def test_german_action_or_state(tmp_path, monkeypatch, query, card_id, action_id
     monkeypatch.setattr(library, "_BUNDLED", Path(os.environ["KIRABRIDGE_ATLAS_DIST"]))
     hit = search.find(tmp_path, query, catalog_only=True, compact=True)["results"][0]
     assert (hit["card_id"], hit["action_id"]) == (card_id, action_id)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "1. Open Safari\n3. Create a folder in Notes",
+        "1. Open Safari\n1. Create a folder in Notes",
+        "Zuerst in Safari Tabs öffnen, falls möglich danach einen Ordner anlegen",
+        'First search for "one, next two", finally open Safari',
+    ],
+)
+def test_uncertain_workflows_require_clarification(tmp_path, query):
+    assert search.workflow(tmp_path, query, language="en", limit=3, offset=0) == {
+        "workflow": [],
+        "executed": False,
+        "requires_clarification": True,
+    }
+
+
+@pytest.mark.parametrize("query", ["Show the next tab in Safari", "In Safari, next tab"])
+def test_next_tab_is_not_a_sequence(tmp_path, query):
+    assert search.workflow(tmp_path, query, language="en", limit=3, offset=0) is None

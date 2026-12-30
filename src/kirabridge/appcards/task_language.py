@@ -272,3 +272,38 @@ def concept(route):
     if route.get("command") == "get":
         return route.get("class"), route.get("property")
     return route.get("adapter"), route.get("operation")
+
+
+_SEQUENCE = re.compile(
+    r"(?:[;,.:!?]?\s+\b(?:(?:und|and)\s+)?"
+    r"(?:dann|danach|anschließend|anschliessend|zum schluss|als nächstes|"
+    r"then|after that|finally)\b[:,]?\s+|;\s+|"
+    r"[,;.!?]\s+next(?:[:,]\s+|\s+(?=show|list|create|open|rename|"
+    r"move|copy|read|check|find|duplicate)\b))",
+    re.I,
+)
+_NUMBER = re.compile(r"(?m)^[ \t]*(\d{1,4})[.)][ \t]+")
+_INFIX = re.compile(
+    r"(?:,\s*|\s+und\s+)(?P<verb>benenn(?:e)?|zeig(?:e)?|lies|öffne|kopiere|"
+    r"erstelle|verschiebe|speichere|liste|prüfe|suche|dupliziere)\s+"
+    r"(?P<object>(?:(?:mir|sie|ihn|es|diese|diesen|das)\s+){0,2})"
+    r"(?:dann|danach|anschließend|anschliessend)\s+",
+    re.I,
+)
+
+
+def clauses(query):
+    """Split only explicit sequencing. Keep ordinary names like 'next tab' intact."""
+    if _NUMBER.match(query):
+        rows = _NUMBER.split(query)
+        if len(rows) >= 5:
+            if [int(n) for n in rows[1::2]] != list(range(1, len(rows) // 2 + 1)):
+                return ["", ""]
+            return [s.strip() for s in rows[2::2]]
+    query = _INFIX.sub(r"; \g<verb> \g<object>", query)
+    parts = _SEQUENCE.split(query)
+    if len(parts) > 1:
+        parts[0] = re.sub(
+            r"^\s*(?:first|zuerst|zunächst|zunaechst)[:,]?\s+", "", parts[0], flags=re.I
+        )
+    return parts

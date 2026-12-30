@@ -55,6 +55,9 @@ GitHub zu. Es gibt keine zusätzliche Netzfreigabe für ChatGPT.
 Für `appcard_select` etwa „Wie groß ist die Datei im Finder, dann benenne die Datei um“
 oder „List all tabs in Safari, then create a new folder in Notes“. Das Feld `workflow`
 liefert pro Schritt geordnete Kandidaten aus demselben RAM-Stand. Es erfolgt keine Ausführung.
+Auch fortlaufend nummerierte Zeilen ab 1 und Rückbezüge wie „Dupliziere im Finder die
+Datei, benenne sie dann um und zeige mir danach ihre Größe“ sind möglich. Die Suche
+übernimmt dabei nur den Objekttyp (Datei oder Ordner), keinen konkreten Zielpfad.
 Bei `requires_clarification` die offenen Zuordnungen klären. `inherited_app` zeigt eine
 aus dem vorigen Schritt übernommene App an. Die Auswahl ersetzt weder Parameterprüfung
 noch Einzelzulassung. Ein ausführbarer Sammelauftrag bleibt an eine Karte gebunden.

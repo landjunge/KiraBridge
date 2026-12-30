@@ -947,14 +947,9 @@ def find(
 
 def workflow(root, query, *, language, limit, offset):
     """Offer ordered discovery candidates only. Never turn prose into executable steps."""
-    from . import retrieval
+    from . import retrieval, task_language
 
-    parts = re.split(
-        r"(?:[;,.:!?]?\s+\b(?:(?:und|and)\s+)?"
-        r"(?:dann|danach|anschließend|anschliessend|then|after that)\b[:,]?\s+|;\s+)",
-        query,
-        flags=re.I,
-    )
+    parts = task_language.clauses(query)
     if len(parts) < 2:
         return None
     # Conditions, alternatives and quoted payloads are not instructions to split.
@@ -966,6 +961,7 @@ def workflow(root, query, *, language, limit, offset):
         return {"workflow": [], "requires_clarification": True, "executed": False}
     snapshot = index(root)
     app = None
+    subject = None
     sequence = []
     for number, part in enumerate(parts, 1):
         if not tokens(part):
@@ -973,6 +969,17 @@ def workflow(root, query, *, language, limit, offset):
         _, explicit = snapshot.lookup.scoped(query_words(part), None)
         exact = "/" in part and fold(part.strip()) in snapshot.lookup.ids
         inherited = app if not explicit and not exact else None
+        # Carry only a noun into discovery, never a path, target or grant.
+        words_in_step = set(tokens(part))
+        nouns = words_in_step & {"file", "datei", "folder", "ordner"}
+        if (
+            inherited
+            and not nouns
+            and subject
+            and words_in_step
+            & {"it", "its", "sie", "ihn", "ihre", "ihren", "seine", "seinen", "dessen", "deren"}
+        ):
+            part = f"{part} {subject}"
         answer = find(
             root,
             part,
@@ -986,6 +993,8 @@ def workflow(root, query, *, language, limit, offset):
         )
         hits = answer["results"]
         app = None
+        if not inherited or nouns:
+            subject = next(iter(nouns)) if len(nouns) == 1 else None
         if (
             hits
             and not answer.get("ambiguous")

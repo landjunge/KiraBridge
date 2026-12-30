@@ -280,7 +280,7 @@ def semantic(action):
     if op == "set" and prop in ("start date", "end date"):
         labels += ["verschieben", "verlegen", "reschedule"]
     if op == "get" and prop == "physical size":
-        labels += ["belegt", "speicherplatz", "disk", "allocated", "plattenbelegung", "platzbedarf"]
+        labels += ["belegt", "speicherplatz", "disk", "allocated", "platzbedarf"]
     if op == "get" and prop == "size":
         labels += ["logical", "length", "logische", "laenge"]
     if op == "get" and prop in {"URL", "url"}:
@@ -551,6 +551,9 @@ def question(text, platform=None):
     normalized = " ".join(raw)
     for pattern, word in _PHRASES:
         normalized = pattern.sub(word, normalized)
+    # Disk usage alone may refer to a volume. Require file context for this alias.
+    if "plattenbelegung" in bag and bag & {"datei", "file"}:
+        normalized = re.sub(r"\bplattenbelegung\b", "speicherplatz", normalized)
     tokens = search.query_words(normalized)
     for verbs, sep, word in (
         ({"mach", "mache", "machen"}, "auf", "oeffnen"),

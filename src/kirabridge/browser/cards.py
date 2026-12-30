@@ -248,6 +248,13 @@ async def cards_list(desk, suche=""):
     named = [exact] if exact in CARDS else []
     hits = finding.for_step(exact) if named else finding.find(suche)
     shown = [function_result(f, request=suche, exact=exact) for f in hits]
+    # Only the primary recipe is expanded. Keep alternatives' warnings and bindings.
+    # An explicit card lookup still returns every associated contract in full.
+    if not named:
+        for alternative in shown[1:]:
+            if (details := alternative.get("advice")) and "contract" in details:
+                del details["contract"]
+                details["contract_omitted"] = True
     steps = [n for n in shown[0]["ablauf"] if n in CARDS] if shown else []
     if negative and not steps:
         return unclear_negation()
