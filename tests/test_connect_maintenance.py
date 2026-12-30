@@ -113,3 +113,51 @@ async def test_down_core_is_quiet_then_recovers_without_replay(config, bridge, e
         assert observer.dropped == 0
     assert phases(bridge).count("connection.ready") == 2
     assert verify(bridge.store)["valid"]
+
+
+async def test_stdio_monitor_survives_stop_and_resumes_on_its_own(config, tmp_path):
+    """Exercise the actual connect loop, including the idle interval without a user call."""
+    import sys
+    from pathlib import Path
+
+    calls = []
+    config.host = "127.0.0.1"
+    path = tmp_path / "client.toml"
+    async with MCPClientPool(call_timeout=15) as pool:
+        async with daemon(config, calls, "old"):
+            path.write_text(
+                f"port={config.port}\n"
+                f"data_dir={json.dumps(str(config.state_path))}\n"
+                '[principals.local]\ntoken_env="FIXTURE_TOKEN"\n'
+            )
+            client = Peer(
+                "proxy",
+                command=sys.executable,
+                args=("-m", "kirabridge.cli", "--config", str(path), "connect"),
+                env={
+                    "FIXTURE_TOKEN": "fixture-" + "x" * 40,
+                    "HOME": str(tmp_path),
+                    "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                },
+            )
+            await pool.connect(client)
+            await pool.sessions["proxy"].list_tools()
+            async with asyncio.timeout(10):
+                while ("health", "old") not in calls:
+                    await asyncio.sleep(0.1)
+            owner = pool.owners["proxy"]
+        # The only SQLite user in this fixture is the client. Closing its
+        # own last handle checkpoints the WAL, unlike the shared-store case.
+        async with asyncio.timeout(15):
+            while (config.state_path / "bridge.sqlite3-wal").exists():
+                await asyncio.sleep(0.1)
+        before = snapshot(config)
+        assert "bridge.sqlite3" in before
+        await asyncio.sleep(2.2)
+        assert snapshot(config) == before
+        async with daemon(config, calls, "new"):
+            async with asyncio.timeout(10):
+                while ("health", "new") not in calls:
+                    await asyncio.sleep(0.1)
+            assert pool.owners["proxy"] is owner and not owner.done()

@@ -521,6 +521,11 @@ class MCPClientPool:
         # Explicit reads and execution/receipt tools still trace dispatch immediately.
         health_tool = tool in {"bridge_health", "bridge_epoch"}
         quiet = routine_health and health_tool and arguments == {} and task_id is None
+        if quiet:
+            # A stopped HTTP owner can leave an outstanding passive SDK read
+            # waiting for the full tool deadline. Match daemon_health's budget
+            # without changing explicit reads, writes or a shorter pool timeout.
+            deadline = min(deadline, loop.time() + 5)
         started = False
         call_phase = self.phases.get(peer_id, "unknown")
 
