@@ -411,3 +411,34 @@ async def test_http_envelope_limit(http_bridge):
             )
             print("HTTP", size, response.status_code)
             assert response.status_code == (413 if size > boundary else 200)
+
+
+async def test_real_proxy_removes_only_order_read_timeout(finder_http, http_bridge, monkeypatch):
+    import json
+
+    import httpx
+
+    observed = {}
+    original = httpx.AsyncHTTPTransport.handle_async_request
+
+    async def capture(self, request):
+        if request.method == "POST":
+            body = json.loads(request.content)
+            if body.get("method") == "tools/call":
+                name = body["params"]["name"]
+                observed[name] = dict(request.extensions["timeout"])
+        return await original(self, request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", capture)
+    async with chat_proxy(finder_http, http_bridge, monkeypatch) as (session, target, calls):
+        for name, args in [
+            ("appcard_batch", {"order": order(target, 2)}),
+            ("action_request", {"request": getter(2, target), "finder_reads": [getter(3, target)]}),
+            ("appcard_select", {"query": "finder_reads appcard_batch"}),
+        ]:
+            result = await session.call_tool(name, args)
+            assert not result.isError
+        assert len(calls) == 4
+    normal = observed["appcard_select"]
+    assert normal == {"connect": 30, "pool": 30, "write": 30, "read": 300}
+    assert observed["appcard_batch"] == observed["action_request"] == {**normal, "read": None}
