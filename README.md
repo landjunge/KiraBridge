@@ -67,6 +67,8 @@ The six Family tools remain usable independently. Their closer cooperation is be
 
 The [development version of card search](docs/ATLAS-SEARCH-WINDOWS.md) distinguishes local drafts from published listings. If a change remains unconfirmed, the card points to the check needed before proceeding.
 
+The [overlay in development](docs/ATLAS-CARD-SELECTION.md) checks whether the pointer can reach the visible part of a control. For example, buttons clipped by a category bar lose their outlines. ChatGPT can also check up to eight independent card actions for missing prerequisites in one request without running them.
+
 Expanding and testing cards is a separate development area. Developers are welcome to use Atlas and the [App Adapters](https://github.com/landjunge/KiraBridge-App-Adapters-Public) tools to develop new cards and improve existing ones. Support of any kind is welcome: ideas, programming, practical tests, bug reports and suggestions for improvement.
 
 ### App cards and native Codex Computer Use compared

@@ -67,6 +67,8 @@ Die sechs Family-Werkzeuge bleiben eigenständig nutzbar. Ihr engeres Zusammensp
 
 In der [Entwicklungsversion der Kartensuche](docs/ATLAS-SEARCH-WINDOWS.md) unterscheidet KiraBridge lokale Entwürfe von veröffentlichten Anzeigen. Bleibt nach einer Änderung die Bestätigung aus, weist die Karte auf die nötige Nachkontrolle hin.
 
+Die [neue Schablone im Entwicklungszweig](docs/ATLAS-CARD-SELECTION.md) prüft, ob der Mauszeiger den sichtbaren Teil eines Bedienelements tatsächlich trifft. So verschwinden etwa die Rahmen von Knöpfen, die eine Kategorienleiste abschneidet. ChatGPT kann außerdem bis zu acht einzelne Kartenschritte gemeinsam auf fehlende Voraussetzungen prüfen, ohne sie auszuführen.
+
 Die Erweiterung und Prüfung der Bedienkarten ist ein eigener Entwicklungsbereich. Entwickler, die mitarbeiten möchten, können Atlas und die [App Adapters](https://github.com/landjunge/KiraBridge-App-Adapters-Public) nutzen, neue Karten erstellen und bestehende verbessern. Auch jede weitere Unterstützung bei der Entwicklung ist willkommen, ob durch neue Ideen, Programmierung, Praxistests, Fehlerberichte oder Verbesserungsvorschläge.
 
 ### Bedienkarten und natives Codex Computer Use im Vergleich
