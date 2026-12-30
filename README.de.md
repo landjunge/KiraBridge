@@ -46,36 +46,7 @@ _Weitere Aufnahmen der aktuellen Oberfläche folgen._
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-**Intel-Mac:** Der DMG-Knopf installiert nur die Desktop-App. Für die App **und** den KiraBridge-Dienst brauchst du `KiraBridge-macos.tar.gz` aus dem Intel-Release. Folge dafür der Anleitung weiter unten.
-
-**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 **0.8.0rc83**, Debian Server x64 **0.8.0rc83**. Der Quellstand **0.8.0rc100** ist ein privater Installationskandidat. RC96 wurde am 24.12.2026 auf einem Intel-Mac installiert. Die Downloads oben bleiben unverändert. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
-
-Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Die veröffentlichte Windows-x64-Vorabversion ist ein eigenständiges ZIP. Folge zur Einrichtung der verlinkten Windows-Anleitung. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
-
-
-</details>
-
-<sub>macOS-DMGs: nicht von Apple notarisiert. Beim ersten Start kann eine Freigabe unter Systemeinstellungen → Datenschutz & Sicherheit nötig sein. Das bisherige macOS-Archiv ist keine DMG.</sub>
-
-<p align="center"><strong>Du sprichst mit deiner KI. KiraBridge verbindet Sprache mit der Steuerung deines Computers.</strong></p>
-
-
-### Welchen Download brauche ich?
-
-- **Intel-Mac, nur die Desktop-App:** Nutze oben den DMG-Button **macOS Intel**. Das DMG installiert den KiraBridge-Dienst nicht.
-- **Intel-Mac, Desktop-App und Dienst:** Lade `KiraBridge-macos.tar.gz` und die SHA-256-Prüfsumme aus [demselben Intel-Release](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc84). Prüfe das Archiv und starte das enthaltene Installationsskript nach der [macOS-Anleitung](docs/INSTALL-DE.md).
-- **Windows x64:** Entpacke das Windows-ZIP und öffne per Doppelklick `Einrichtung-starten.cmd`. [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
-- **Debian Server x64:** Nutze den separaten Server-Download und folge der [Debian-Server-Anleitung](docs/INSTALL-LINUX-SERVER.md).
-
-[ChatGPT verbinden](docs/CHATGPT.md) ist ein eigener Schritt nach der Installation. Der Download und die Installation verbinden dein Konto noch nicht.
-
-**Entwicklungsstand nach RC101** · Unter Übersicht → ChatGPT → Rückkanal prüfen teilen Browser und Desktop eine [Einrichtung mit Reparaturhilfe](docs/CHATGPT-RETURN.md). Erst die Quittung und der Code im gewählten Chat bestätigen den Empfang. Die [Prüfung der Korrekturen](docs/ui/rc101-followup/README.md) umfasst auch Agentenstatus, tmux, Terminalfarben und die drei Finder-Ordner unter Datei. Die Änderungen sind noch in keinem Download enthalten.
-
-**RC103-Kandidatenquellstand:** behält RC102 bei, übernimmt die geprüften Korrekturen zur kanonischen Family-Installation und zur KirOS-Launcher-Zuordnung und bindet die aktuellen geprüften Family-Quellstände fest ein. RC103-Intel-macOS-Artefakt und Live-Abnahme noch nicht bestätigt. [RC103-Hinweise](docs/RELEASE-0.8.0rc103.md).
-
-Die [überarbeitete Kartensuche](docs/APP-CARDS.md) im Entwicklungsstand führt Fragen zu aktiven Agenten, ThreadDesk und TollGate direkt zur passenden Funktion. Fehlende Marktplatzkarten nennt sie einzeln.
-
-**Installer im Quellstand.** Auf macOS und Debian zeigt `python3 installer/install.py profile` mit Python ab 3.11 das ermittelte Installationsverzeichnis ohne Schreibzugriff. Bestehende Profile bleiben gebunden. Bei widersprüchlichen Pfaden bricht die Installation ab. [Verzeichnisregel und Rückfallprüfung](docs/INSTALL-PROFILE.md)
+**Veröffentlichte Downloads:** macOS Intel **0.8.0rc84**, Windows x64 und Debian Server x64 **0.8.0rc83**. Der Entwicklungsstand RC110 wurde am 29. Dezember 2026 auf dem Intel-Mac und Debian-Server des Projekts abgenommen; das ist kein neuer öffentlicher Release. Ein öffentlicher Apple-Silicon-Installer ist noch nicht verfügbar. Pakete und Prüfsummen stehen unter [GitHub Releases](https://github.com/landjunge/KiraBridge/releases).
 
 <!-- family-discovery-v1 -->
 ## Die KiraBridge Family
@@ -122,6 +93,40 @@ Berechtigte Teammitglieder können mit `team_kiros_sessions` die KirOS-Sitzungen
 
 **Erste Aufgaben zum Mitmachen:** [Intel-Mac-Erststart prüfen](https://github.com/landjunge/KiraBridge/issues/521) · [ChatGPT-Verbindung erklären](https://github.com/landjunge/KiraBridge/issues/522).
 
+<details>
+<summary>Hinweise zu Download und Installation</summary>
+
+**Intel-Mac:** Der DMG-Knopf installiert nur die Desktop-App. Für die App **und** den KiraBridge-Dienst brauchst du `KiraBridge-macos.tar.gz` aus dem Intel-Release. Folge dafür der Anleitung weiter unten.
+
+
+Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Die veröffentlichte Windows-x64-Vorabversion ist ein eigenständiges ZIP. Folge zur Einrichtung der verlinkten Windows-Anleitung. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
+
+
+
+<sub>macOS-DMGs: nicht von Apple notarisiert. Beim ersten Start kann eine Freigabe unter Systemeinstellungen → Datenschutz & Sicherheit nötig sein. Das bisherige macOS-Archiv ist keine DMG.</sub>
+
+<p align="center"><strong>Du sprichst mit deiner KI. KiraBridge verbindet Sprache mit der Steuerung deines Computers.</strong></p>
+
+
+### Welchen Download brauche ich?
+
+- **Intel-Mac, nur die Desktop-App:** Nutze oben den DMG-Button **macOS Intel**. Das DMG installiert den KiraBridge-Dienst nicht.
+- **Intel-Mac, Desktop-App und Dienst:** Lade `KiraBridge-macos.tar.gz` und die SHA-256-Prüfsumme aus [demselben Intel-Release](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc84). Prüfe das Archiv und starte das enthaltene Installationsskript nach der [macOS-Anleitung](docs/INSTALL-DE.md).
+- **Windows x64:** Entpacke das Windows-ZIP und öffne per Doppelklick `Einrichtung-starten.cmd`. [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
+- **Debian Server x64:** Nutze den separaten Server-Download und folge der [Debian-Server-Anleitung](docs/INSTALL-LINUX-SERVER.md).
+
+[ChatGPT verbinden](docs/CHATGPT.md) ist ein eigener Schritt nach der Installation. Der Download und die Installation verbinden dein Konto noch nicht.
+
+**Entwicklungsstand nach RC101** · Unter Übersicht → ChatGPT → Rückkanal prüfen teilen Browser und Desktop eine [Einrichtung mit Reparaturhilfe](docs/CHATGPT-RETURN.md). Erst die Quittung und der Code im gewählten Chat bestätigen den Empfang. Die [Prüfung der Korrekturen](docs/ui/rc101-followup/README.md) umfasst auch Agentenstatus, tmux, Terminalfarben und die drei Finder-Ordner unter Datei. Die Änderungen sind noch in keinem Download enthalten.
+
+Historischer Entwicklungsstand: [RC103](docs/RELEASE-0.8.0rc103.md) übernahm Korrekturen zur kanonischen Family-Installation und zur KirOS-Launcher-Zuordnung.
+
+Die [überarbeitete Kartensuche](docs/APP-CARDS.md) im Entwicklungsstand führt Fragen zu aktiven Agenten, ThreadDesk und TollGate direkt zur passenden Funktion. Fehlende Marktplatzkarten nennt sie einzeln.
+
+**Installer im Quellstand.** Auf macOS und Debian zeigt `python3 installer/install.py profile` mit Python ab 3.11 das ermittelte Installationsverzeichnis ohne Schreibzugriff. Bestehende Profile bleiben gebunden. Bei widersprüchlichen Pfaden bricht die Installation ab. [Verzeichnisregel und Rückfallprüfung](docs/INSTALL-PROFILE.md)
+
+</details>
+
 ## Du sprichst. Dein KI-Team arbeitet.
 
 **Ein Gespräch. Mehrere KI-Agenten. Ein gemeinsames Projekt.**
@@ -155,7 +160,7 @@ Für dieselbe Anfrage (`reply_to`) versucht KiraBridge nur einmal, denselben Ant
 
 Bei einem sichtbaren Terminal muss der CLI-Prozess selbst das Thread-Protokoll schreiben. Ein gemeinsam genutzter Daemon genügt nicht. Erkennt KiraBridge nach dem Einfügen eine weitere Nutzereingabe oder einen Turnwechsel, bleibt Return aus. Der eingefügte Text kann als Entwurf stehen bleiben. Erst eine passende native Turn-Bestätigung oder ein neuer passender Nutzereintrag im gebundenen Codex-Protokoll belegt die Annahme der Eingabe. Quittierung und Abschluss bleiben getrennt. Frühere Nachrichten werden nie nachgeliefert.
 
-**RC95-Quellstand, noch nicht gebaut oder installiert:** App-Karten, Apple-Apps, Terminals und Tastatur haben eigene Ansichten mit Rückweg, in der Web-Konsole wie in der Mac-App. Diagnose und Protokoll gehören zum Status. Die Agenten-Eigenschaften zeigen eingerichtetes Modell, Sandbox, freigegebene Werkzeuge und die Rechte des zugeordneten KiraBridge-Zugangs. In den [App-Karten](docs/APP-CARDS.md) beschreibst du auf Deutsch oder Englisch, was du tun willst, prüfst die Angaben ohne Ausführung und startest dann die Aktion; MCP-Clients nutzen dafür `appcard.find`, `appcard.describe` und `appcard.preflight`. Karten für Apple Fotos brauchen zusätzlich App Atlas und App Adapters mit PhotoKit-Unterstützung sowie eine auf diesem Mac gebaute Hilfs-App; die Karte nennt, was fehlt, und fragt nie selbst nach der Fotos-Freigabe. Außerdem kann der vollständig sichtbare App-Zugriffsdialog von Claude Code [ausdrücklich gesteuert](docs/CLAUDE-APP-DIALOG.md) werden; KiraBridge stimmt nicht selbst zu, und die Abnahme an einem echten Dialog steht aus.
+**Historischer RC95-Entwicklungsstand:** App-Karten, Apple-Apps, Terminals und Tastatur haben eigene Ansichten mit Rückweg, in der Web-Konsole wie in der Mac-App. Diagnose und Protokoll gehören zum Status. Die Agenten-Eigenschaften zeigen eingerichtetes Modell, Sandbox, freigegebene Werkzeuge und die Rechte des zugeordneten KiraBridge-Zugangs. In den [App-Karten](docs/APP-CARDS.md) beschreibst du auf Deutsch oder Englisch, was du tun willst, prüfst die Angaben ohne Ausführung und startest dann die Aktion; MCP-Clients nutzen dafür `appcard.find`, `appcard.describe` und `appcard.preflight`. Karten für Apple Fotos brauchen zusätzlich App Atlas und App Adapters mit PhotoKit-Unterstützung sowie eine auf diesem Mac gebaute Hilfs-App; die Karte nennt, was fehlt, und fragt nie selbst nach der Fotos-Freigabe. Außerdem kann der vollständig sichtbare App-Zugriffsdialog von Claude Code [ausdrücklich gesteuert](docs/CLAUDE-APP-DIALOG.md) werden; KiraBridge stimmt nicht selbst zu, und die Abnahme an einem echten Dialog steht aus.
 
 **RC97** bündelt die Suche nach Werkzeugen und App-Aktionen. Der Suchtreffer nennt den Aufruf und die erforderlichen Eingaben oder verweist auf das genaue Schema. Eine App-Karte mit `not_probed` bestätigt noch keine Verfügbarkeit. Bei laufenden Aufträgen kann eine neue Fortschrittsmeldung das Warten vorzeitig beenden.
 
@@ -400,10 +405,8 @@ Das Linux-Serverpaket für x86_64 enthält im RC91-Entwicklungsstand die KirOS-K
 
 Im Quellstand bieten die Showboxen neben den Kampagnen die Reiter Filme (jede Minute eine zufällige Demo: allgemeine und eigene der App), Hilfe, News und Extras. Veröffentlichte Installer enthalten das noch nicht. Das gilt auch für das KirOS-Panel.
 
-Der Quellstand der Standalone-Konsole kann optionale Kampagnen in der linken und rechten Seitenleiste anzeigen. Kampagnenfeeds werden ohne Konsolenzugangsdaten gelesen; importierte ZIP-Dateien werden geprüft und lokal für Produkt und Seite gespeichert. Ein kompatibler nativer Family-Host kann denselben Player über die lokale Route `/showbox-panel` laden. Im Quellstand der nativen KiraBridge-App bietet jede Seitenleiste direkt unter der Kopfzeile eine optionale Showbox-Registerkarte; in den Einstellungen lässt sie sich je Seite ausblenden. Dem installierten RC84-Helper fehlt diese Route noch. Die Steuerelemente sind erst mit einem passenden, geprüften und veröffentlichten Helper-Build verfügbar.
+Der Quellstand der Standalone-Konsole kann optionale Kampagnen in der linken und rechten Seitenleiste anzeigen. Kampagnenfeeds werden ohne Konsolenzugangsdaten gelesen; importierte ZIP-Dateien werden geprüft und lokal für Produkt und Seite gespeichert. Ein kompatibler nativer Family-Host kann denselben Player über die lokale Route `/showbox-panel` laden. Im Quellstand der nativen KiraBridge-App bietet jede Seitenleiste direkt unter der Kopfzeile eine optionale Showbox-Registerkarte; in den Einstellungen lässt sie sich je Seite ausblenden. Dem Helper des veröffentlichten RC84-Builds fehlt diese Route noch. Die Steuerelemente sind erst mit einem passenden, geprüften und veröffentlichten Helper-Build verfügbar.
 
-
-</details>
 
 ## Deine KI. Deine Regeln.
 
@@ -530,11 +533,10 @@ Läuft sie bereits, kommt ihr Fenster nach vorn. KiraBridge behält deine aktuel
 Ansicht. Ein Doppelklick auf das Symbol prüft weiterhin auf Updates.
 [ThreadDesk öffnen](docs/UI-SCHEMA.md#threaddesk-work-area)
 
+</details>
+
 <details>
 <summary>Hinweise zu Downloads und Einrichtung</summary>
-
-
-</details>
 
 Lokale Bezahlaufträge erfordern macOS, einen geprüften Reservierungsvertrag und ein eindeutiges Worker-Konto. Kataloghosts dürfen lokale Budgetgrenzen nicht ändern.
 
