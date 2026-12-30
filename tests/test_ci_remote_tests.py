@@ -1,6 +1,7 @@
 """Adversarial CI gates; synthetic XML never counts as a remote integration run."""
 
 import importlib.util
+import json
 import os
 import py_compile
 import subprocess
@@ -423,9 +424,21 @@ def test_manual_scopes_run_windows_for_linux_windows_and_all_and_macos_only_for_
         " || inputs.scope == 'linux-windows'" in windows
     )
     assert "'linux'" not in windows  # plain linux scope still skips Windows
-    # Hosted macOS legs stay behind the explicitly authorized scope 'all' only.
+    # Only Apple Silicon runs on GitHub, and only in the manual 'all' scope.
     matrix = ci.split("include: >-", 1)[1].split("runs-on:", 1)[0]
-    assert matrix.count("macos-") == 4 and matrix.count("inputs.scope == 'all'") == 1
+    gate, choices = matrix.split(
+        "github.event_name == 'workflow_dispatch' && inputs.scope == 'all' &&"
+    )
+    assert "macos-" not in gate
+    assert choices.strip().endswith(") }}")
+    values = choices.strip().removesuffix(") }}")
+    full, regular = (json.loads(row.strip().strip("'")) for row in values.split("||"))
+    assert regular == [
+        {"os": "ubuntu-24.04", "runner": "ubuntu-24.04", "python": version}
+        for version in ("3.11", "3.13")
+    ]
+    assert full == [*regular, {"os": "macos-15", "runner": "macos-15", "python": "3.11"}]
+    assert "macos-build-main.yml" not in pin and "macos-arm-pkg.yml" not in pin
     assert "linux-windows" not in matrix
     assert "-f scope=linux-windows" in pin
     assert "scope=all" not in pin
