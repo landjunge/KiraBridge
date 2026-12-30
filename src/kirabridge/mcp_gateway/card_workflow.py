@@ -1,13 +1,26 @@
-"""One bounded MCP exchange, with ordinary authorized tasks as the only dispatch path."""
+"""One MCP exchange, with ordinary authorized tasks as the only dispatch path."""
 
 import asyncio
-import json
 from typing import Literal
 
 from pydantic import Field, StrictBool, StrictInt, StrictStr
 
 from kirabridge.bridge_core.models import BridgeError, Input, TaskRequest
 from kirabridge.task_observation import MAX_WAIT_SECONDS
+
+
+def uncertain(receipt):
+    return receipt.get("submitted") is not False and (
+        receipt.get("state") not in {"completed", "failed", "cancelled", "blocked", "created"}
+        or receipt.get("observation_failed")
+        or (
+            isinstance(receipt.get("result"), dict)
+            and (
+                receipt["result"].get("verification") == "not_confirmed"
+                or receipt["result"].get("result_state") in ("unclear", "partial")
+            )
+        )
+    )
 
 
 class Binding(Input):
@@ -24,14 +37,14 @@ class CardStep(Input):
         default_factory=dict, max_length=16
     )
     bind: dict[str, Binding] = Field(default_factory=dict, max_length=16)
-    after: list[str] = Field(default_factory=list, max_length=19)
+    after: list[str] = Field(default_factory=list)
     independent: bool = False
 
 
 class CardOrder(Input):
     card_id: str = Field(min_length=1, max_length=128)
     package_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    steps: list[CardStep] = Field(min_length=1, max_length=20)
+    steps: list[CardStep] = Field(min_length=1)
 
 
 def invalid(message):
@@ -198,10 +211,9 @@ def success(receipt, action):
     )
 
 
-async def run(bridge, identify, order, submit):
+async def run(bridge, identify, order, submit, *, disconnected=None):
     actor = identify()
     loop = asyncio.get_running_loop()
-    deadline = loop.time() + MAX_WAIT_SECONDS
 
     def check():
         if identify() != actor:
@@ -218,8 +230,6 @@ async def run(bridge, identify, order, submit):
             raise BridgeError("already_submitted", "Inspect existing tasks. Never replay a group")
 
     check()
-    if len(order.model_dump_json().encode()) > 65536:
-        invalid("Order exceeds 64 KiB")
     from kirabridge.filesystem_manager import PathScope
     from kirabridge.permissions import state_exclusions
 
@@ -232,7 +242,6 @@ async def run(bridge, identify, order, submit):
         bridge.validate(request(order, step, step.params))
     results = {}
     stopped = None
-    size = 0
 
     async def one(step):
         try:
@@ -251,18 +260,16 @@ async def run(bridge, identify, order, submit):
                 execute.check_param_values(
                     action, params, tuple(action["params"].keys() - params.keys())
                 )
-            if loop.time() >= deadline:
-                raise BridgeError("deadline", "Observation budget exhausted")
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}, "submitted": False}
         try:
-            return await submit(request(order, step, params), deadline)
+            return await submit(request(order, step, params), loop.time() + MAX_WAIT_SECONDS)
         except Exception:
             return {"error": {"code": "outcome_unknown"}, "automatic_retry": False}
 
     while len(results) < len(order.steps):
-        if loop.time() >= deadline or size >= 1024 * 1024:
-            stopped = "deadline" if loop.time() >= deadline else "result_limit"
+        if disconnected and await disconnected():
+            stopped = "disconnected"
             break
         pos = len(results)
         group = [order.steps[pos]]
@@ -274,7 +281,6 @@ async def run(bridge, identify, order, submit):
         receipts = await asyncio.gather(*(one(step) for step in group))
         for step, receipt in zip(group, receipts, strict=True):
             results[step.task_id] = receipt
-            size += len(json.dumps(receipt, ensure_ascii=False).encode())
             if not success(receipt, actions[step.action_id]):
                 stopped = stopped or step.task_id
         if stopped:
@@ -285,6 +291,7 @@ async def run(bridge, identify, order, submit):
     return {
         "results": results,
         "stopped": stopped,
+        "uncertain": [key for key, receipt in results.items() if uncertain(receipt)],
         "automatic_retry": False,
         "unsubmitted": [
             step.task_id

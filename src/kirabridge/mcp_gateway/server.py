@@ -1731,6 +1731,18 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             )
 
         task = safe(prepare_readable)
+        if task.get("error") and not task.get("id"):
+            # A failed observation is not proof of rejection. Only classify a
+            # known error with no durable admission as unsubmitted.
+            if (
+                task["error"]["code"] != "internal_error"
+                and not bridge.store.db.execute(
+                    "SELECT 1 FROM tasks WHERE principal=? AND (id=? OR idem=?)",
+                    (principal, request.task_id, request.idempotency_key),
+                ).fetchone()
+            ):
+                return {**task, "submitted": False}
+            return {**task, "automatic_retry": False}
         try:
             task = await observe_submitted_task(
                 bridge,
@@ -3013,17 +3025,20 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         except Exception as exc:
             return _internal_error(exc)
 
+    async def order_disconnected(ctx):
+        return transport == "http" and await ctx.request_context.request.is_disconnected()
+
     @server.tool(annotations=write)
     async def appcard_batch(
         order: CardOrder, ctx: Context, completion_target: str | None = None
     ) -> dict[str, Any]:
-        """After appcard_select, send ONE order with card_id, package_sha256 and 1–20 steps.
-        Each step requires a unique task_id, idempotency_key, action_id and explicit params.
+        """After appcard_select, send ONE order with card_id, package_sha256 and all steps.
+        Give each step a unique task_id and idempotency_key, an action_id and explicit params.
         Steps run in order. after lists prior task IDs. bind maps parameter names to
         {task_id,field:"value"|"ref",path:[keys]} in earlier successful results.
         Set independent=true only for independent explicit Apple event getters (up to 3
         concurrently). Every task has its own permissions and receipt. Failure, pending
-        approval or uncertainty stops later groups. Inspect results by ID and unsubmitted.
+        approval or uncertainty stops later groups. Check results, uncertain and unsubmitted.
         No transaction or automatic replay. Never resend an uncertain order.
         """
         try:
@@ -3032,6 +3047,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 lambda: identity(ctx),
                 order,
                 lambda request, deadline: submit_one(request, ctx, completion_target, deadline),
+                disconnected=lambda: order_disconnected(ctx),
             )
         except BridgeError as exc:
             return {"error": {"code": exc.code, "message": str(exc)}, "automatic_retry": False}
@@ -3048,22 +3064,25 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             return await task_request(request, ctx, completion_target)
 
         from kirabridge.mcp_gateway.finder_reads import validate_reads
-        from kirabridge.task_observation import MAX_WAIT_SECONDS
 
         reads = [request, *finder_reads]
         error = safe(lambda: validate_reads(reads))
         if error:
             return error
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + MAX_WAIT_SECONDS
         results = []
-        result_bytes = 0
+        disconnected = False
         for read in reads:
-            if loop.time() >= deadline or result_bytes >= 1024 * 1024:
+            if await order_disconnected(ctx):
+                disconnected = True
                 break
-            result = await submit_one(read, ctx, completion_target, deadline)
+            try:
+                result = await submit_one(
+                    read, ctx, completion_target, loop.time() + card_workflow.MAX_WAIT_SECONDS
+                )
+            except Exception:
+                result = {"error": {"code": "outcome_unknown"}, "automatic_retry": False}
             results.append(result)
-            result_bytes += len(json.dumps(result, ensure_ascii=False).encode())
             if result.get("state") != "completed" or result.get("error"):
                 break
             if (result.get("result") or {}).get("success") is not True:
@@ -3074,7 +3093,15 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             bridge.security.principal(identity(ctx), "task.read")
             return {
                 "results": results,
-                "unsubmitted": len(reads) - len(results),
+                "unsubmitted": len(reads)
+                - len(results)
+                + sum(r.get("submitted") is False for r in results),
+                "uncertain": [
+                    r.task_id
+                    for r, receipt in zip(reads, results, strict=False)
+                    if card_workflow.uncertain(receipt)
+                ],
+                "disconnected": disconnected,
                 "automatic_retry": False,
             }
 
@@ -3091,7 +3118,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "Use the inline result. Only inspect task_get for unfinished tasks. "
             "For independent Finder appcard.run getters (macos.com.apple.finder, get.file.* "
             "or get.folder.*, params.object absolute), send the first request plus finder_reads "
-            "with 1–19 additional full requests, distinct IDs and keys. Ordered results, "
+            "with additional full requests, distinct IDs and keys. Ordered results, "
             "separate approvals, stops on non-success. Check unsubmitted. Never replay. "
             "Kleinanzeigen, Discord, eBay, Quoka, Reverb, Suno, OpenRouter, YouTube, Telegram, "
             "Facebook, TikTok, Instagram, GitHub, Reddit, LinkedIn, AliExpress, Alibaba, Amazon, "

@@ -6,7 +6,7 @@ from kirabridge.bridge_core.models import BridgeError, digest
 
 CARD_INSTRUCTIONS = (
     "For app cards first use appcard_select for the relevant card and functions. "
-    "Send ONE appcard_batch with all 1–20 steps, bind results and mark independent reads. "
+    "Send ONE appcard_batch with all steps, bind results and mark independent reads. "
     "Stop on uncertainty. "
 )
 
@@ -157,3 +157,11 @@ async def require_dynamic_tool(call_tool, name):
     if item is None:
         raise BridgeError("threaddesk_tool_denied", "Dynamic tool is unavailable")
     return item
+
+
+def is_order(name, arguments):
+    return name == "appcard_batch" or (
+        name == "action_request"
+        and isinstance(arguments, dict)
+        and arguments.get("finder_reads") is not None
+    )

@@ -104,11 +104,13 @@ class MCPClientPool:
         call_timeout: float = 30,
         observer=None,
         *,
+        local_order_proxy: bool = False,
         max_catalog_bytes: int = 8 * 1024 * 1024,
     ):
         if type(max_catalog_bytes) is not int or max_catalog_bytes < 2:
             raise ValueError("Catalog byte budget must be an integer of at least 2")
         self.max_connections, self.call_timeout = max_connections, call_timeout
+        self.local_order_proxy = local_order_proxy
         self.max_catalog_bytes = max_catalog_bytes
         self.owners: dict[str, asyncio.Task] = {}
         self.sessions: dict[str, ClientSession] = {}
@@ -607,7 +609,7 @@ class MCPClientPool:
         dispatched = False
         generation = (peer_id, id(session), id(owner), connection_id)
         try:
-            async with asyncio.timeout_at(deadline), self.gate:
+            async with asyncio.timeout_at(deadline) as timer, self.gate:
                 if loop.time() >= deadline:
                     raise TimeoutError
                 if not current_generation():
@@ -618,6 +620,13 @@ class MCPClientPool:
                         "peer_recovering", "MCP catalogue recovery awaits in-flight tools"
                     )
                     raise predispatch_failure
+                if self.local_order_proxy:
+                    from kirabridge.mcp_gateway.proxy_contract import is_order
+
+                    # Keep connection, catalogue and queue timeouts. Once dispatched,
+                    # the HTTP transport and caller own the lifetime of a whole order.
+                    if is_order(tool, arguments):
+                        timer.reschedule(None)
                 dispatched = True
                 self._active_calls[generation] = self._active_calls.get(generation, 0) + 1
                 if meta is None:

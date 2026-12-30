@@ -7,8 +7,8 @@ the package SHA-256. Resolve ambiguous matches before acting. Supply an exact
 card ID and action ID to check a function's parameters. The package digest
 identifies the selected version. Permissions are checked separately.
 
-Submit one `appcard_batch` order for 1–20 steps on that card. Each step has
-a unique task ID, idempotency key and action ID. Set `after` to earlier task
+Submit one `appcard_batch` order for all steps on that card, without a step count limit.
+Use a new task ID and idempotency key per step. Actions can repeat. Set `after` to earlier task
 IDs when sequence matters. Use `bind` to take parameters from a successful
 earlier result. Only explicitly independent Apple event reads with concrete
 targets can overlap, up to three at a time and subject to available workers.

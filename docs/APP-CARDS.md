@@ -59,7 +59,7 @@ geht vor. Ein erfolgreicher passender nativer Lauf mit mindestens einer Variante
    `card_id` auswählen. Mit dieser ID lassen sich die Funktionen seitenweise
    laden. Mit zusätzlicher `action_id` die konkreten Eingaben prüfen.
 2. In einem Aufruf von `appcard_batch` das Feld `order` mit `card_id`,
-   `package_sha256` aus der Auswahl und `steps` für 1 bis 20 Schritte senden.
+   `package_sha256` aus der Auswahl und `steps` für alle Schritte senden.
    Alle Schritte gehören zur selben Kartenversion. Die Prüfsumme erteilt keine
    Rechte. Ein Wechsel des Pakets stoppt die Ausführung.
 3. Pro Schritt eine neue `task_id`, einen eigenen `idempotency_key`,
@@ -76,14 +76,26 @@ geht vor. Ein erfolgreicher passender nativer Lauf mit mindestens einer Variante
    direkt aufeinanderfolgenden Schritte können parallel laufen. Die Zahl der
    verfügbaren Worker kann die Parallelität begrenzen.
 
-Die Eingabe ist auf 64 KiB begrenzt. Jeder Schritt durchläuft die normale
-Rechteprüfung. Bei ausstehender Freigabe, unbestätigter Änderung oder Fehler
-startet keine weitere Gruppe. Dasselbe gilt nach Ablauf des gemeinsamen
-Beobachtungszeitraums oder Erreichen der Antwortgrenze. Bereits angenommene
-Aufträge können noch fertig werden. `results` enthält die Belege je ID,
-`unsubmitted` nennt die noch nicht eingereichten Schritte. Nach einem
-Verbindungsabbruch zuerst über `task_get` den Stand der ursprünglichen IDs
-klären. Den Auftrag niemals automatisch erneut senden.
+Eine Folge aus 37 oder 1.000 Schritten braucht nur einen Aufruf. Es gibt
+weder eine feste Schrittzahl noch eine gemeinsame Zeit- oder Antwortquote.
+Die gleiche Regel gilt ab RC113 für `action_request` mit `finder_reads`.
+Die Parallelität entscheidet nur darüber, wie viele Lesezugriffe gleichzeitig
+laufen. Jede Aktion erhält eine eigene Rechteprüfung und Quittung.
+
+Der lokale HTTP-Dienst akzeptiert pro JSON-RPC-Nachricht höchstens
+`max_task_bytes + 65536` Bytes. Mit der Standardkonfiguration ergaben
+2.162.688 Bytes HTTP 200 und 2.162.689 Bytes HTTP 413. Das gilt inklusive
+Umschlag. Der [Tunnel](https://github.com/openai/tunnel-client/blob/v0.0.23/docs/protocol.md)
+kann für einen einzelnen Befehl eine eigene `response_timeout` vorgeben.
+Sie umfasst ab Poll-Empfang auch die Rücklieferung. Eine feste ChatGPT-Grenze
+lässt sich daraus nicht ableiten.
+
+Bei ausstehender Freigabe, unbestätigter Änderung, erkanntem Verbindungsabbruch
+oder Fehler startet keine weitere Gruppe. Bereits angenommene Aufträge können
+noch fertig werden. Bei `appcard_batch` enthält `results` die Belege je ID,
+`uncertain` nennt ungeklärte Ergebnisse und `unsubmitted` die sicher noch
+nicht eingereichten Schritte. Fehlt die Antwort, zuerst über `task_get` den
+Stand der ursprünglichen IDs klären. Den Auftrag niemals automatisch erneut senden.
 
 ## Finden, ansehen, prüfen
 

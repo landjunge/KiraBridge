@@ -40,6 +40,7 @@ from kirabridge.mcp_gateway.proxy_contract import (  # noqa: E402
     dynamic_call_arguments,
     dynamic_input_schema,
     dynamic_tool_definition,
+    is_order,
     read_dynamic_catalog,
     require_dynamic_tool,
 )
@@ -86,15 +87,31 @@ class Backend:
         )
 
     async def rpc(self, method, params):
-        # A tools/call may wait 60s for native admission. Keep a finite total
-        # budget, including queue and transport time. Never retry a lost response.
-        budget = 75 if method == "tools/call" else 25
+        # Ordinary calls retain their admission budget. Do not apply a single
+        # operation's clock to an entire sequence of individually admitted tasks.
+        order = method == "tools/call" and is_order(params.get("name"), params.get("arguments"))
+        budget = None if order else (75 if method == "tools/call" else 25)
         async with asyncio.timeout(budget):
             response = await self.client.post(
                 self.url,
                 json={"jsonrpc": "2.0", "id": "events-backend", "method": method, "params": params},
                 timeout=httpx.Timeout(budget, connect=5, pool=5, write=25),
             )
+        if order and response.status_code == 413:
+            data = {
+                "error": {
+                    "code": "payload_limit",
+                    "http_status": 413,
+                    "request_bytes": len(response.request.content),
+                },
+                "submitted": False,
+                "automatic_retry": False,
+            }
+            return {
+                "isError": True,
+                "content": [{"type": "text", "text": json.dumps(data)}],
+                "structuredContent": data,
+            }
         response.raise_for_status()
         data = response.json()
         if "error" in data:
@@ -384,6 +401,25 @@ async def make_server(
             }
         return result
 
+    async def forward_order(request, name, arguments):
+        # The stateful SDK can outlive a closed HTTP POST. Once the JSON body
+        # has been read, a disconnect must close that one backend request too.
+        async def watch():
+            while (await request.receive())["type"] != "http.disconnect":
+                pass
+
+        monitor = asyncio.create_task(watch())
+        call = asyncio.create_task(forward_tool(name, arguments))
+        try:
+            done, _ = await asyncio.wait((call, monitor), return_when=asyncio.FIRST_COMPLETED)
+            if call in done:
+                return call.result()
+            raise EventError("order_disconnected_check_original_ids")
+        finally:
+            monitor.cancel()
+            call.cancel()
+            await asyncio.gather(monitor, call, return_exceptions=True)
+
     async def called(ctx, params):
         arguments = dict(params.arguments or {})
         if params.name in {"event_queue_entries", "event_queue_control"}:
@@ -429,9 +465,18 @@ async def make_server(
                 "isError": False,
                 "resultType": "complete",
             }
-        if params.name in {"task_request", "task_submit", "action_request", "action_submit"}:
+        if params.name in {
+            "task_request",
+            "task_submit",
+            "action_request",
+            "action_submit",
+            "appcard_batch",
+        }:
             arguments = push.route_submission(arguments)
-        result = await forward_tool(params.name, arguments)
+        if private_http and is_order(params.name, arguments):
+            result = await forward_order(ctx.request, params.name, arguments)
+        else:
+            result = await forward_tool(params.name, arguments)
         return {**result, "resultType": "complete"}
 
     server = Server(

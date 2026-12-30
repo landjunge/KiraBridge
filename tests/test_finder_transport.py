@@ -129,11 +129,11 @@ async def test_manual_stops_before_second(finder_http):
     assert not calls
 
 
-@pytest.mark.parametrize("change", ["write", "relative", "duplicate", "too_many", "other", "key"])
+@pytest.mark.parametrize("change", ["write", "relative", "duplicate", "single", "other", "key"])
 def test_validate_entire_input(change):
     from kirabridge.mcp_gateway.finder_reads import validate_reads
 
-    reads = [getter(i, "/test") for i in range(21 if change == "too_many" else 2)]
+    reads = [getter(i, "/test") for i in range(1 if change == "single" else 2)]
     last = reads[-1]
     if change == "write":
         last["arguments"]["action_id"] = "set.file.name"
@@ -209,3 +209,12 @@ async def test_worker_hint_is_scoped_and_cancel_safe(bridge):
         event.set()
     await observers[1]
     assert not bridge.tasks._observers
+
+
+async def test_legacy_finder_reads_preserve_all_ids(finder_http):
+    send, _, target, calls = finder_http
+    reads = [getter(i, target) for i in range(37)]
+    data = await send(reads)
+    assert not data["unsubmitted"] and not data["uncertain"]
+    assert [r["id"] for r in data["results"]] == [r["task_id"] for r in reads]
+    assert len(calls) == 37

@@ -2,6 +2,7 @@
 
 # ruff: noqa: F811
 import asyncio
+from contextlib import asynccontextmanager
 
 import pytest
 from pydantic import ValidationError
@@ -63,7 +64,8 @@ async def test_contract_in_server_proxy_and_discovery(remote):
         "read_query",
     } <= tools.keys()
     schema = tools["appcard_batch"].inputSchema
-    assert schema["$defs"]["CardOrder"]["properties"]["steps"]["maxItems"] == 20
+    assert "maxItems" not in schema["$defs"]["CardOrder"]["properties"]["steps"]
+    assert "maxItems" not in schema["$defs"]["CardStep"]["properties"]["after"]
     details = (
         await conn.call_tool("appcard_select", {"card_id": CARD, "limit": 5})
     ).structuredContent
@@ -238,8 +240,8 @@ async def test_two_dispatcher_workers_reach_adapter_before_either_returns(remote
     assert len(rows) == 2 and max(r[0] for r in rows) < min(r[1] for r in rows)
 
 
-async def test_initialized_chat_proxy_contract(finder_http, http_bridge, monkeypatch):
-    from contextlib import asynccontextmanager
+@asynccontextmanager
+async def chat_proxy(finder_http, http_bridge, monkeypatch):
 
     from mcp.client.session import ClientSession
     from mcp.shared.memory import create_client_server_memory_streams
@@ -267,23 +269,52 @@ async def test_initialized_chat_proxy_contract(finder_http, http_bridge, monkeyp
         monkeypatch.setattr(proxy, "stdio_server", streams)
         worker = asyncio.create_task(proxy.connect_stdio(bridge.config, "local"))
         try:
-            async with asyncio.timeout(15), ClientSession(*client) as session:
+            async with asyncio.timeout(45), ClientSession(*client) as session:
                 init = await session.initialize()
                 assert CARD_INSTRUCTIONS in init.instructions
                 tools = {t.name: t for t in (await session.list_tools()).tools}
                 assert "ONE" in tools["appcard_batch"].description
                 assert "appcard_batch" in tools["appcard_select"].description
-                first = await session.call_tool("appcard_select", {"card_id": CARD})
-                assert not first.isError
-                payload = order(target, 5)
-                assert first.structuredContent["package_sha256"] == payload["package_sha256"]
-                result = await session.call_tool("appcard_batch", {"order": payload})
-                assert not result.isError and not result.structuredContent["stopped"]
-                assert len(calls) == 5
-                assert "stdio_proxy" in result.meta["de.netzwerkpunkt.kirabridge/timing"]
+                yield session, target, calls
         finally:
             worker.cancel()
             await asyncio.gather(worker, return_exceptions=True)
+
+
+@pytest.mark.parametrize("count", [37, 320])
+async def test_initialized_chat_proxy_contract(finder_http, http_bridge, monkeypatch, count):
+    async with chat_proxy(finder_http, http_bridge, monkeypatch) as connection:
+        await check_order(connection, count)
+
+
+async def check_order(connection, count):
+    import json
+    import time
+
+    session, target, calls = connection
+    first = await session.call_tool("appcard_select", {"card_id": CARD})
+    assert not first.isError
+    payload = order(target, count, parallel=True)
+    payload["steps"][-1].update(
+        independent=False, after=[s["task_id"] for s in payload["steps"][:-1]]
+    )
+    start = time.monotonic()
+    assert first.structuredContent["package_sha256"] == payload["package_sha256"]
+    result = await session.call_tool("appcard_batch", {"order": payload})
+    data = result.structuredContent
+    print(
+        "ORDER",
+        count,
+        len(json.dumps(payload).encode()),
+        len(result.model_dump_json().encode()),
+        time.monotonic() - start,
+        len(calls),
+    )
+    assert not result.isError and not data["stopped"], str(data)[:500]
+    assert not data["unsubmitted"] and not data["uncertain"]
+    assert list(data["results"]) == [s["task_id"] for s in payload["steps"]]
+    assert len(calls) == count
+    assert "stdio_proxy" in result.meta["de.netzwerkpunkt.kirabridge/timing"]
 
 
 @pytest.mark.parametrize(
@@ -348,3 +379,35 @@ async def test_reject_unsafe_parallel_and_card_switch(finder_http, monkeypatch):
     with pytest.raises(BridgeError, match="Refresh"):
         await flow.run(bridge, lambda: "local", flow.CardOrder(**payload), forbidden)
     assert not calls
+
+
+async def test_rejected_before_enqueue_is_not_submitted(remote):
+    conn, _, bridge, target, calls = remote
+    result = await conn.call_tool(
+        "appcard_batch", {"order": order(target, 37), "completion_target": "bad target"}
+    )
+    data = result.structuredContent
+    assert data["unsubmitted"] == [f"get-{i}" for i in range(37)]
+    assert not data["uncertain"] and not calls
+    assert not bridge.store.db.execute("SELECT 1 FROM tasks").fetchone()
+
+
+async def test_http_envelope_limit(http_bridge):
+    import httpx
+
+    bridge, url = http_bridge
+    boundary = bridge.config.max_task_bytes + 65536
+    message = b'{"jsonrpc":"2.0","id":1,"method":"ping"}'
+    async with httpx.AsyncClient(trust_env=False) as client:
+        for size in (boundary - 1, boundary, boundary + 1):
+            response = await client.post(
+                url,
+                headers={
+                    "Authorization": "Bearer local-test-" + "a" * 40,
+                    "Content-Type": "application/json",
+                    "Accept": "application/json, text/event-stream",
+                },
+                content=message.ljust(size),
+            )
+            print("HTTP", size, response.status_code)
+            assert response.status_code == (413 if size > boundary else 200)

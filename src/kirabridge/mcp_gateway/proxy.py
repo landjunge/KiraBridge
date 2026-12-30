@@ -210,7 +210,9 @@ class DaemonConnection:
 
 
 async def connect_stdio(config, principal, *, task_policy=None):
-    async with MCPClientPool(observer=connection_observer(config, principal)) as pool:
+    async with MCPClientPool(
+        observer=connection_observer(config, principal), local_order_proxy=True
+    ) as pool:
         await pool.connect(peer(config, principal))
         connection = DaemonConnection(pool, peer(config, principal))
 

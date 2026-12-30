@@ -215,3 +215,28 @@ async def test_catalog_time_is_not_reset_when_remote_dispatch_begins():
     assert calls == ["write_once"]
     assert error.value.code == "peer_unknown"
     assert error.value.diagnostic["automatic_retry"] is False
+
+
+@pytest.mark.parametrize(
+    "name,arguments",
+    [
+        ("appcard_batch", {"order": {}}),
+        ("action_request", {"finder_reads": [{}]}),
+    ],
+)
+async def test_local_order_outlives_individual_rpc_deadline(name, arguments):
+    calls = []
+
+    async def delayed(tool, args):
+        calls.append(tool)
+        await asyncio.sleep(0.075)
+        return CallToolResult(content=[])
+
+    pool = MCPClientPool(call_timeout=0.025, local_order_proxy=True)
+    pool.sessions["peer"] = SimpleNamespace(call_tool=delayed)
+    pool.connection_ids["peer"] = "local"
+    assert not (await pool.call("peer", name, arguments)).isError
+    with pytest.raises(BridgeError) as error:
+        await pool.call("peer", "action_request", {"request": {}})
+    assert error.value.code == "peer_unknown"
+    assert calls == [name, "action_request"]
