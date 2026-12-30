@@ -69,6 +69,8 @@ The [development version of card search](docs/ATLAS-SEARCH-WINDOWS.md) distingui
 
 The [overlay in development](docs/ATLAS-CARD-SELECTION.md) checks whether the pointer can reach the visible part of a control. For example, buttons clipped by a category bar lose their outlines. ChatGPT can also check up to eight independent card actions for missing prerequisites in one request without running them.
 
+The [development version of card feedback](docs/ATLAS-CARD-SELECTION.md#erfahrung-pro-schritt) shows which routes have been tested and where evidence is missing. ChatGPT can report a failed step alongside a successful workaround. Local feedback never grants approval.
+
 Expanding and testing cards is a separate development area. Developers are welcome to use Atlas and the [App Adapters](https://github.com/landjunge/KiraBridge-App-Adapters-Public) tools to develop new cards and improve existing ones. Support of any kind is welcome: ideas, programming, practical tests, bug reports and suggestions for improvement.
 
 ### App cards and native Codex Computer Use compared

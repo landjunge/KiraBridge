@@ -71,6 +71,8 @@ Die [neue Schablone im Entwicklungszweig](docs/ATLAS-CARD-SELECTION.md) prüft, 
 
 Die Erweiterung und Prüfung der Bedienkarten ist ein eigener Entwicklungsbereich. Entwickler, die mitarbeiten möchten, können Atlas und die [App Adapters](https://github.com/landjunge/KiraBridge-App-Adapters-Public) nutzen, neue Karten erstellen und bestehende verbessern. Auch jede weitere Unterstützung bei der Entwicklung ist willkommen, ob durch neue Ideen, Programmierung, Praxistests, Fehlerberichte oder Verbesserungsvorschläge.
 
+Im [Entwicklungsstand der Karten](docs/ATLAS-CARD-SELECTION.md#erfahrung-pro-schritt) sieht ChatGPT bei der Auswahl, welche Wege geprüft sind und wo Belege fehlen. Nach einem Versuch kann ChatGPT einen fehlerhaften Schritt und einen erfolgreichen Umweg gemeinsam melden. Diese lokale Rückmeldung ändert keine Freigabe.
+
 ### Bedienkarten und natives Codex Computer Use im Vergleich
 
 Wie lange dauert ein Auftrag mit Bedienkarten über KiraBridge (MCP) und wie lange mit der sichtbaren Maus- und Tastatursteuerung von Codex (CUA)? Auf demselben Mac entstanden beide Archivkopien. Nur im Kartenlauf landete die Hauptnotiz im Zielordner.

@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from kirabridge import API_VERSION, LOCAL_APPROVAL_URL, __version__
 from kirabridge.agent_manager import AgentManager, codex_output_schema
+from kirabridge.appcards import experience
 from kirabridge.appcards import queries as appcard_queries
 from kirabridge.appcards.execute import AppCardRunInput
 from kirabridge.application_tasks import (
@@ -123,6 +124,7 @@ INPUTS = {
     "process.output": OutputRangeInput,
     "logic.control": LogicControlInput,
     "appcard.run": AppCardRunInput,
+    "appcard.feedback": experience.FeedbackInput,
     "browser.card": BrowserCardInput,
     **appcard_queries.INPUTS,
     "logic.project_generate": LogicProjectGenerateInput,
@@ -912,15 +914,13 @@ class Bridge:
         if operation in appcard_queries.OPERATIONS:
             # A task may only complete from "running"; reads have to report it too.
             await running({"evidence_type": "app_card_read", "operation": operation})
-            return await appcard_queries.run(operation, args, scope)
-        if operation == "appcard.run":
-            from kirabridge.appcards.execute import execute_appcard
-
-            return await execute_appcard(args, scope, running)
-        if operation == "browser.card":
-            from kirabridge.browser.operation import execute_browser_card
-
-            return await execute_browser_card(args, scope, running, principal=principal)
+            answer = await appcard_queries.run(operation, args, scope)
+            return await experience.summaries(self.config, principal, answer)
+        if operation == "appcard.feedback":
+            await running({"evidence_type": "appcard_feedback", "mode": args.mode})
+            return await asyncio.to_thread(experience.feedback, self.config, principal, args)
+        if operation in {"appcard.run", "browser.card"}:
+            return await experience.run(self.config, task, args, scope, running, progress)
         if operation == "logic.control":
             from kirabridge.application_tasks import execute_logic_control
 

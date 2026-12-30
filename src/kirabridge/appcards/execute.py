@@ -230,6 +230,7 @@ def prepare(args: AppCardRunInput, scope: PathScope, *, batch: bool = False) -> 
     plan = {
         "card_id": card_id,
         "package_sha256": item.get("sha256"),
+        "app_revision": [card["app"]["id"], app.get("version"), app.get("build")],
         "action_id": action_id,
         "action": action,
         "open": [name for name in optional if name not in args.params],
@@ -887,7 +888,7 @@ def review_write(plan, result, verification):
     return review
 
 
-async def execute_appcard(args, scope, running):
+async def execute_appcard(args, scope, running, *, on_plan=None):
     try:
         plan = await asyncio.to_thread(prepare, args, scope)
     except BridgeError as exc:
@@ -904,6 +905,8 @@ async def execute_appcard(args, scope, running):
             "result_state": "blocked",
             **({"offered": offered} if offered else {}),
         }
+    if on_plan is not None:
+        await asyncio.to_thread(on_plan, plan)
     await running(
         {
             "evidence_type": f"appcard_{ {'cli': 'tool'}.get(plan['kind'], plan['kind']) }",

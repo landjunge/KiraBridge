@@ -183,6 +183,7 @@ def matches(
                     "id": f["id"],
                     "title": f["titel"][language],
                     "effect": selected["wirkung"],
+                    "card_state": selected["card_state"],
                     "masks": [
                         {"id": mask["karte"], "state": mask["zustand"], "version": mask["version"]}
                         for mask in selected.get("masken", [])

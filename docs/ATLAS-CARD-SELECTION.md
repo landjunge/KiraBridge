@@ -59,3 +59,22 @@ python -m pytest -q tests/test_overlay_visibility.py tests/test_browser_window_b
   tests/test_website_bindings.py tests/test_retrieval_windows_language.py \
   tests/test_appcard_preflight_steps.py tests/test_atlas_advice.py
 ```
+
+## Erfahrung pro Schritt
+
+Die [gezielte Prüfung über MCP](../tests/test_card_experience.py) verwendet einen ChatGPT-Prinzipal, einen privaten Testordner und die eingebaute lokale Auskunft `ebay.grenzen`. Sie benötigt weder eine geöffnete Seite noch eine laufende Installation. Die Folge ist `action_request` mit `browser.card` und `karten`, Auswahl der Funktion, Auskunft, Feedback, erneute Auswahl und inkrementeller Export. Bei `queued` liest der Test genau denselben Auftrag mit `task_get`. Die zweite Auswahl zeigt eine Rückgabe und die Notiz `ok`. Der Prüfgrad bleibt gleich. Der Atlas-Import erkennt die Funktion ohne einen neuen Prüfnachweis.
+
+Bei der ersten Auswahl kam über `karten` nur die Einzelkarte ohne Funktionsbindung zurück. Die exakte Schrittsuche hatte zunächst die besten Sprachsuchtreffer gefiltert. Der neue Index ordnet den Schritt direkt allen zugehörigen Funktionen zu. [Kontrolle über alle im Katalog registrierten Webschritte](../tests/test_card_experience.py) mit demselben Bestand und exakt einem Namen pro Aufruf, jeweils mit passender Atlas-Vertragsbibliothek, ohne Ausführung der Schritte.
+
+| Kriterium | Vorher (ee666227 mit Statusanzeige) | Mit Schrittindex |
+| --- | ---: | ---: |
+| Alle zugehörigen Funktionsbindungen verfügbar | 21/142 | 142/142 |
+| Ausschließlich die angefragte Karte in `karten` | 122/142 | 142/142 |
+
+**Auswahl.** `card_state` unterscheidet den Paketstand, das geprüfte Gerät und einen Webexport. `available=null` bedeutet ungeprüft. Historische Belege enthalten die geprüfte Fassung. Übernommene Belege erfordern eine Nachprüfung. Bei mehreren Webprofilen den passenden Wert aus `card_state.binding` als `function_binding` neben `card` senden. Er ordnet nur die Beobachtung zu. Fehlt eine eindeutige Bindung, bleibt der Versuch in der Historie. Die optionale lokale Datei `evolution.json` darf nur bekannte, versionsgleiche Schritte als `navigation_hints` anzeigen. Ein solcher Hinweis erteilt keine Berechtigung und löst keine Aktion aus.
+
+**Abschluss.** Der autorisierte Task für `appcard.run` beziehungsweise `browser.card` liefert `card_feedback`. Katalogabfragen, Vorprüfungen, Dienststopp und Aufrufe außerhalb der Task-Schnittstelle erzeugen keine Versuche. `returned` beschreibt eine Antwort, `checked` die technische Ergebniskontrolle. Eine offene Freigabe bleibt `pending`. Nach einem ungewissen Klick oder einem Abbruch nach Dispatch zuerst den Zustand zurücklesen. Auch wenn `stored=false` ist, die Aktion niemals zum Nachtragen wiederholen. Bei einer Ausnahme nach Dispatch steht die Kennung in der letzten Auftragsbeobachtung. Ein harter Prozessabbruch vor dem Speichern kann keinen Abschluss garantieren.
+
+**Ein Feedback-Aufruf.** Über `action_request` mit `operation=appcard.feedback` genügen `attempt` aus dem Abschluss und `issue`, etwa `mask_miss`, `wrong_hit`, `slow`, `partial` oder `ok`. Optional stehen in `steps` bis zu 16 eigene, verschiedene Versuche derselben Umgebung in Abschlussreihenfolge. `alternative` nennt den späteren Ausweichversuch, `completed` das Gesamtergebnis und `elapsed_ms` die berichtete Gesamtdauer. Eine identische Wiederholung ist wirkungslos. Eine widersprüchliche zweite Notiz wird abgewiesen. `mode=inspect` mit `attempt` liest den Eintrag. `mode=export` mit `after` und `limit` gibt nur eigene Änderungen zurück. Bei `more` mit `after=next` weiterlesen und den Cursor erst nach gesichertem Roboterlauf übernehmen.
+
+Das [lokale Register](../src/kirabridge/appcards/experience_store.py) liegt getrennt von Kartenpaketen im privaten Zustandsordner. Es speichert opake Kennungen, technische Kategorien, Dauern und strukturierte Beobachtungen. Aufträge, Feldwerte, URLs, Seitentexte und Zugangsdaten gehören nicht ins Register. Die Zähler beziehen sich auf die Kartenbindung und den Aufrufer, bei Webkarten auf die gewählten Schritte. Sie dienen als Erfahrungsverlauf über Gerätefassungen hinweg. Automatische Veröffentlichung, synchronisierte Warteschlange und selbstständige Wiederholung sind nicht vorgesehen.

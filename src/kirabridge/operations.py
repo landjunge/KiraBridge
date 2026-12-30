@@ -144,6 +144,7 @@ for _name in (
     "logic.control",
     "logic.project_generate",
     "appcard.run",
+    "appcard.feedback",
     "browser.card",
     "etc.select_channel",
     "etc.record_group",

@@ -15,7 +15,7 @@ from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
 
-from . import advice, library, optimal, package, runtime, schema, words
+from . import advice, card_state, library, optimal, package, runtime, schema, words
 from .status import PROVEN
 
 FORMAT = "kb-cardsearch/1"
@@ -251,6 +251,7 @@ class Catalog(list):
         self.version = version
         changes = advice.read(version)
         self.review = {}
+        self.package_states = {}
 
         def phrases(item, doc):
             key = item["card"]["id"] + "/" + doc["action"]["id"]
@@ -610,6 +611,10 @@ def find(
         item, doc, masks = lookup.rows[number]
         card, action = item["card"], doc["action"]
         warnings = catalog.review.get(card["id"] + "/" + action["id"])
+        if number not in catalog.package_states:
+            projected = advice.project(advice.read(catalog.version), item=item, doc=doc)
+            catalog.package_states[number] = card_state.package_state(item, doc, projected)
+        installed, routes = None, {}
         details = {
             "available": None,
             "status": "not_probed",
@@ -632,6 +637,9 @@ def find(
                 "platform": platform,
                 "effect": action.get("effect", "read"),
                 **details,
+                "card_state": card_state.desktop(
+                    catalog.package_states[number], details, installed, routes.get(action["id"], ())
+                ),
                 **({"surfaces": masks} if masks else {}),
                 **({"review": list(warnings)} if warnings else {}),
                 "parameters": sorted(action["params"]),
@@ -770,10 +778,15 @@ def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
         permissions = [f"automation:{card['app']['id']}"] if route["kind"] == "apple_event" else []
     result = entry.get("result") if isinstance(entry.get("result"), dict) else {}
     examples = entry.get("examples") if isinstance(entry.get("examples"), list) else []
+    projected = advice.project(advice.read(advice.stamp(root)), item=item, doc=doc)
+    details = route_info(card, action, app, routes)
     return {
         "card_id": card["id"],
         "card_version": card["version"],
-        **advice.project(advice.read(advice.stamp(root)), item=item, doc=doc),
+        **projected,
+        "card_state": card_state.desktop(
+            card_state.package_state(item, doc, projected), details, app, routes.get(action_id, ())
+        ),
         "platform": card["platform"],
         "app_id": card["app"]["id"],
         "surfaces": surfaces.for_action(card, action, entry),
@@ -790,7 +803,7 @@ def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
         "result": {"kind": result.get("kind"), "value_type": result.get("value_type")},
         "routes": [{"id": r["id"], "kind": r["kind"]} for r in action["routes"]],
         "permissions": [p for p in permissions if isinstance(p, str)][:8],
-        **route_info(card, action, app, routes),
+        **details,
     }
 
 

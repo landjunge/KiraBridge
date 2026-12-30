@@ -27,6 +27,10 @@ def starter(home: Path) -> Path:
     return home / ("chrome-start.cmd" if line.WINDOWS else "chrome-start.sh")
 
 
+def destination(home: Path, where: str) -> str:
+    return where or ("chrome" if starter(home).exists() else "eigen")
+
+
 async def serve(home: Path, *, base: str = "", headless: bool = False) -> None:
     from . import cards
     from .kleinanzeigen import Kleinanzeigen
@@ -188,7 +192,7 @@ async def call(
                 "Antwort vergleichen; kein Marktwert und kein vollständiger Suchtreffer ableitbar."
             )
         return result
-    where = where or ("chrome" if starter(home).exists() else "eigen")
+    where = destination(home, where)
     at = line.address(home, where)
     request = {"karte": card, "angaben": params or {}, "ordner": roots}
     if not line.offered(at) or not await _alive(at):

@@ -86,7 +86,7 @@ def function_result(hit, *, request=None, exact=None):
         "geprueft": hit["geprueft"],
         **({"hinweis": hit["hinweis"]} if "hinweis" in hit else {}),
     }
-    from ..appcards import advice, runtime
+    from ..appcards import advice, card_state, runtime
 
     clean = sanitized(hit)
     result.update(advice.project(advice.read(advice.stamp(runtime.store())), entry=clean))
@@ -106,9 +106,9 @@ def function_result(hit, *, request=None, exact=None):
                     for s in hit["ablauf"]
                     if s in CARDS and s not in steps
                 ]
+        if exact in CARDS and exact in hit["ablauf"]:
+            steps = [exact]
         if steps is not None and (steps != hit["ablauf"] or exact in steps):
-            if exact in hit["ablauf"]:
-                steps = [exact]
             result["ablauf"] = list(steps)
             effects = [CARDS[s]["wirkung"] for s in steps if s in CARDS]
             if effects and len(set(effects)) == 1 and effects[0] != hit["wirkung"]:
@@ -135,6 +135,11 @@ def function_result(hit, *, request=None, exact=None):
                         v for v in contract["side_effects"] if v != "may_change_local_records"
                     ]
                 result["advice"]["contract"] = selected
+                hints = result["advice"].pop("navigation_hints", {})
+                visible = {k: [step for step in v if step in steps] for k, v in hints.items()}
+                if any(visible.values()):
+                    result["advice"]["navigation_hints"] = {k: v for k, v in visible.items() if v}
+        result["card_state"] = card_state.website(result, CARDS)
     if "masken" in clean:
         result["masken"] = clean["masken"]
     return result

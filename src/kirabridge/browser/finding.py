@@ -83,6 +83,8 @@ def _load(stamps, version=None):
             ]
             if any(
                 not isinstance(f["id"], str)
+                or not isinstance(f.get("ablauf", []), list)
+                or not all(isinstance(step, str) for step in f.get("ablauf", []))
                 or not isinstance(f["website"], str)
                 or not isinstance(f["seite"], str)
                 or not isinstance(f["wirkung"], str)
@@ -330,6 +332,7 @@ class Catalog(list):
         super().__init__(offered)
         self.names = {}
         self.sites = defaultdict(set)
+        self.steps = defaultdict(list)
         self.postings = defaultdict(list)
         self.phrases = defaultdict(list)
         self.anchors = []
@@ -337,6 +340,8 @@ class Catalog(list):
         self.grams = defaultdict(set)
         for i, entry in enumerate(self):
             self.sites[entry.get("website", "")].add(i)
+            for step in dict.fromkeys(entry.get("ablauf", [])):
+                self.steps[step].append(i)
             for name in called(entry):
                 self.names[name] = entry["website"]
             weights = weighed(entry)
@@ -614,6 +619,12 @@ class Catalog(list):
 
 def _index(offered):
     return offered if isinstance(offered, Catalog) else Catalog(offered)
+
+
+def for_step(step: str) -> list[dict]:
+    """All profile bindings, even when the natural-language ranker omits a literal step."""
+    catalog = _index(functions())
+    return [catalog[i] for i in catalog.steps.get(step, ())]
 
 
 def named(request: str) -> list[dict]:
