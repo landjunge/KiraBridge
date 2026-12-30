@@ -746,7 +746,10 @@ async def read_workplan_status(bridge, principal, scope, turn_id, *, backend="sq
     peer = "threaddesk"
 
     def guard():
+        from kirabridge.threaddesk_maintenance import verify_peer
+
         _guard(bridge, principal)
+        verify_peer(manager.pool)
         if (
             manager.settings.workspace != scope.threaddesk_workspace
             or bridge.config.threaddesk.workspace != scope.threaddesk_workspace

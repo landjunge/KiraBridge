@@ -23,6 +23,7 @@ def main():
     source = Path(__file__).resolve().parents[1]
     home = Path.home()
     payload = sorted((source / "src/kirabridge/capability_routing").glob("*.py"))
+    payload.append(source / "src/kirabridge/threaddesk_maintenance.py")
     payload += sorted((source / "skills/cli-model-router").rglob("*.md"))
     payload += sorted((source / "skills/cli-model-router").rglob("*.yaml"))
     payload += [source / "docs/cli-routing/RESEARCH.md", source / "docs/cli-routing/matrix.json"]
