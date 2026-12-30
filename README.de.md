@@ -77,9 +77,9 @@ Im [Entwicklungsstand der Karten](docs/ATLAS-CARD-SELECTION.md#erfahrung-pro-sch
 
 Wie lange dauert ein Auftrag mit Bedienkarten über KiraBridge (MCP) und wie lange mit der sichtbaren Maus- und Tastatursteuerung von Codex (CUA)? Auf demselben Mac entstanden beide Archivkopien. Nur im Kartenlauf landete die Hauptnotiz im Zielordner.
 
-![KiraBridge gegenüber Codex Computer Use in Sekunden. Finder 86,812 gegenüber mindestens 210,410. Notizen 91,614 gegenüber 395,354.](https://raw.githubusercontent.com/landjunge/KiraBridge-App-Atlas/3eb5d2f2dce646840cf803b9ea70d05d7f26069c/docs/benchmark-2026-12-30/times.de.svg)
+![KiraBridge RC114 gegen Codex Computer Use. Finder 7,274 s gegenüber mindestens 210,410 s; eBay 20,655 s gegenüber 281,998 s.](https://raw.githubusercontent.com/landjunge/KiraBridge-App-Atlas/eb862094bcd50811be65ee0c61a55d1ffb61af43/docs/benchmark-2026-12-30/times-rc114.de.svg)
 
-Am 30.12.2026 benötigte der MCP-Lauf im **Finder mindestens 58,74 % weniger Zeit** als der visuelle Lauf, in **Notizen 76,83 % weniger**. Die gemessenen Zeitverhältnisse (mindestens 2,42× und 4,32×) umfassen Teilerfolge. Eine Textänderung über MCP blieb unbestätigt. Bei eBay enthielt nur der Kartenlauf eine Übungsauktion. Bei Kleinanzeigen endete der visuelle Lauf nach der Vorprüfung. Ein Gesamtfaktor wäre irreführend.
+Am 30.12.2026 benötigte KiraBridge RC114 **7,274 Sekunden für alle 37 Finder-Schritte in einem Sammelauftrag** (Archivkopie bytegleich) und **20,655 Sekunden für neun eBay-Kartenaktionen**. Gegenüber den dokumentierten Computer-Use-Läufen sind das mindestens 28,93× bzw. 13,65× kürzere Laufzeiten (96,54 % bzw. 92,68 % weniger Zeit). Die CUA-Ergebnisse und Prüfumfänge unterschieden sich; der eBay-CUA-Lauf enthält den Browserwechsel und keine vollständige Übungsauktion. Es gibt keinen Gesamtfaktor.
 
 [Messwerte, Teilaufgaben und Berechnung](https://github.com/landjunge/KiraBridge-App-Atlas/blob/main/docs/benchmark-2026-12-30/README.de.md)
 
