@@ -8,6 +8,8 @@ Only direct import exists, so no stored package is trusted: trust needs a signed
 import hashlib
 import json
 import os
+import threading
+import uuid
 from pathlib import Path
 
 from kirabridge.private_files import write_private
@@ -41,7 +43,16 @@ def _covers(new: dict, old: dict) -> bool:
     )
 
 
+_store_lock = threading.RLock()
+
+
 def add(root: Path, data: bytes) -> dict:
+    # Search and Control Center can discover the same version on different threads.
+    with _store_lock:
+        return _add(root, data)
+
+
+def _add(root: Path, data: bytes) -> dict:
     """Validate in memory, then keep the exact bytes. A version never changes its card; only
     a package that keeps every run and adds evidence replaces the stored one.
     """
@@ -58,7 +69,7 @@ def add(root: Path, data: bytes) -> dict:
         if not _covers(item, stored):
             raise schema.CardError("this version already exists with different content")
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temporary = folder / f".{card['version']}.{os.getpid()}.tmp"
+    temporary = folder / f".{card['version']}.{uuid.uuid4().hex}.tmp"
     try:
         write_private(temporary, data)
         os.replace(temporary, target)
@@ -77,6 +88,11 @@ def sources(root: Path) -> list[Path]:
 
 
 def add_source(root: Path, directory: Path) -> list[str]:
+    with _store_lock:
+        return _add_source(root, directory)
+
+
+def _add_source(root: Path, directory: Path) -> list[str]:
     directory = directory.expanduser().resolve()
     if not directory.is_dir():
         raise schema.CardError("source folder does not exist")
@@ -84,7 +100,7 @@ def add_source(root: Path, directory: Path) -> list[str]:
     if str(directory) not in listed:
         listed.append(str(directory))
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        temporary = root / f".sources.{os.getpid()}.tmp"
+        temporary = root / f".sources.{uuid.uuid4().hex}.tmp"
         try:
             write_private(temporary, json.dumps(listed).encode())
             os.replace(temporary, root / "sources.json")

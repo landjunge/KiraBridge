@@ -131,6 +131,8 @@ def pairs(card: dict, live: list[dict]) -> list[tuple[dict, dict]]:
     result, taken = [], set()
     for known in card["elemente"]:
         hit = ids.get(known["id"])
+        if hit and hit["art"] != known["art"]:
+            hit = None
         if not hit and "html" in known:
             same = coded.get((known["art"], known["html"]), [])
             hit = same[0] if len(same) == 1 else None
@@ -165,12 +167,12 @@ def compare(card: dict, live: list[dict], view: dict) -> dict:
         if not k.get("in_jeder_zeile")
         and max(abs(a - b) for a, b in zip(k["relativ"], e["relativ"], strict=True)) > 0.02
     ]
-    share = round(overlap(card, live), 2)
+    share = overlap(card, live)
     return {
         "karte": card["id"],
         "version": card["version"],
         "passt": share >= FITS,
-        "uebereinstimmung": share,
+        "uebereinstimmung": round(share, 2),
         "fehlt": [e["id"] for e in card["elemente"] if e["id"] not in known][:20],
         "neu": [e["id"] for e in live if e["id"] not in there][:20],
         # Another width or scale moves things; the places of the live page count.
@@ -179,45 +181,242 @@ def compare(card: dict, live: list[dict], view: dict) -> dict:
     }
 
 
-def on_screen(view: dict, frame: dict | None = None) -> dict:
-    """How a place in the page becomes a place on the screen, and how sure that is.
+def unknown(reason: str) -> dict:
+    # No stale origins, raw service payloads, window titles or process IDs in a refusal.
+    return {"sicher": "unbekannt", "grund": reason}
 
-    Screen places are in the points the system uses for windows; ``pixel`` is what one of them
-    is in physical pixels. A frame of the window service, if given, has to agree."""
-    if view.get("aktiv") is False:
-        return {"sicher": "unbekannt", "grund": "Der Tab liegt hinter einem anderen"}
-    if view.get("zustand") == "minimized":
-        return {"sicher": "unbekannt", "grund": "Das Fenster ist minimiert"}
+
+_RECT = ("x", "y", "breite", "hoehe")
+_BOUNDS = ("x", "y", "width", "height")
+_CG = ("X", "Y", "Width", "Height")
+
+
+def _number(value) -> bool:
+    return type(value) in (float, int) and -(2**31) <= value < 2**31
+
+
+def _rect(raw, *shapes) -> dict | None:
+    if isinstance(raw, dict):
+        for shape in shapes or (_RECT,):
+            if raw.keys() == set(shape) and all(_number(raw[k]) for k in shape):
+                result = dict(zip(_RECT, (raw[k] for k in shape), strict=True))
+                if result["breite"] > 0 and result["hoehe"] > 0:
+                    return result
+    return None
+
+
+def service_rows(frame: dict) -> list[dict]:
+    """Accept an exact rectangle, a service row, windows.inspect or a complete window list."""
+    if not isinstance(frame, dict):
+        raise ValueError
+    kinds = {"window", "windows", "bounds", "rect"} & frame.keys()
+    if not kinds and _rect(frame, _RECT, _BOUNDS, _CG):
+        return [frame]
+    if len(kinds) != 1 or any(k in frame for k in (*_RECT, *_BOUNDS, *_CG)):
+        raise ValueError
+    if "windows" in frame:
+        rows = frame["windows"]
+        if not isinstance(rows, list) or len(rows) > 100:
+            raise ValueError
+    else:
+        rows = [frame.get("window", frame)]
+    if not all(
+        isinstance(row, dict)
+        and len({"bounds", "rect"} & row.keys()) == 1
+        and not any(k in row for k in (*_RECT, *_BOUNDS, *_CG, "windows", "window"))
+        for row in rows
+    ):
+        raise ValueError
+    return rows
+
+
+def _close(a: dict, b: dict) -> bool:
+    return all(abs(a[k] - b[k]) <= 2 for k in _RECT)
+
+
+def _inside(rect: dict, outer: dict) -> bool:
+    return all(
+        outer[k] - 2 <= rect[k] and rect[k] + rect[size] <= outer[k] + outer[size] + 2
+        for k, size in (("x", "breite"), ("y", "hoehe"))
+    )
+
+
+def matches_window(view: dict, frame: dict | None, window: dict) -> bool:
+    if frame is None:
+        return True
+    try:
+        rows = service_rows(frame)
+    except ValueError:
+        return False
+    if "windows" in frame and (
+        frame.get("truncated") is not False
+        or frame.get("offset", 0) != 0
+        or frame.get("total", len(rows)) != len(rows)
+    ):
+        return False
+    if rect := _rect(frame, _RECT, _BOUNDS, _CG):
+        return not ("X" in frame and "nativ" in view) and _close(rect, window)
+    if "nativ" in view:
+        from kirabridge.platform_adapters.windows.windows import COORDINATE_SPACE, WindowIdentity
+
+        if frame.get("coordinate_space", COORDINATE_SPACE) != COORDINATE_SPACE:
+            return False
+        candidates = [r for r in rows if r.get("foreground") is True]
+        if len(candidates) != 1 or any("rect" not in row for row in rows):
+            return False
+        row = candidates[0]
+        try:
+            target = WindowIdentity.from_wire(row.get("target")).to_wire()
+        except ValueError:
+            return False
+        return bool(
+            row.get("class_name") == "Chrome_WidgetWin_1"
+            and row.get("visible") is True
+            and row.get("minimized") is False
+            and row.get("coordinate_space", COORDINATE_SPACE) == COORDINATE_SPACE
+            and (
+                "maximized" not in row
+                or "zustand" not in view["nativ"]
+                or row["maximized"] is (view["nativ"]["zustand"] == "maximiert")
+            )
+            and target == view["nativ"].get("target")
+            and (rect := _rect(row["rect"], _BOUNDS))
+            and _close(rect, window)
+        )
+    # Chrome's windowId is not a CGWindowID. Use the visible normal-layer frame, require
+    # uniqueness, and compare native generation fields only if available independently.
+    if "coordinate_space" in frame or any("bounds" not in row for row in rows):
+        return False
+    candidates = [
+        row
+        for row in rows
+        if row.get("on_screen") is True
+        and type(row.get("layer")) is int
+        and row["layer"] == 0
+        and (bounds := _rect(row["bounds"], _CG, _BOUNDS))
+        and _close(bounds, window)
+    ]
+    if len(candidates) != 1:
+        return False
+    row = candidates[0]
+    identity = ("window_id", "owner_pid", "application_start")
+    if not all(k in view for k in identity):
+        # Chrome's extension IDs and CGWindowIDs are different namespaces.
+        # Geometry alone cannot attribute a title-redacted frame to this browser.
+        if row.get("owner_active") is not True or row.get("owner_bundle_id") not in {
+            "com.google.Chrome",
+            "com.google.Chrome.beta",
+            "com.google.Chrome.dev",
+            "com.google.Chrome.canary",
+            "org.chromium.Chromium",
+            "com.microsoft.edgemac",
+            "com.brave.Browser",
+        }:
+            return False
+    return bool(
+        all(type(row.get(k)) is int and row[k] > 0 for k in ("window_id", "owner_pid"))
+        and isinstance(row.get("application_start"), str)
+        and row["application_start"].strip()
+        and all(row[k] == view[k] for k in identity if k in view)
+        and (
+            not row.get("title")
+            or not view.get("titel")
+            or row["title"] in (view["titel"], view["titel"] + " - Google Chrome")
+        )
+    )
+
+
+def _contains(rect: dict, point) -> bool:
+    return all(
+        rect[k] <= value < rect[k] + rect[size]
+        for value, k, size in zip(point, ("x", "y"), ("breite", "hoehe"), strict=True)
+    )
+
+
+def check_layers(frame: dict, items: list[dict]) -> None:
+    """CG window lists are sorted by ID, not depth. Only higher layers are known to be above."""
+    covers = [
+        rect
+        for row in frame.get("windows", ())
+        if row.get("on_screen") is True
+        and type(row.get("layer")) is int
+        and row["layer"] > 0
+        and (rect := _rect(row.get("bounds"), _CG, _BOUNDS))
+    ]
+    for item in items:
+        if "bildschirm" in item and any(_contains(r, item["bildschirm"]) for r in covers):
+            del item["bildschirm"]
+            item["sichtbar"] = False
+
+
+def _display_matches(view: dict, frame: dict, scale: float) -> bool:
+    """Chrome and Core Graphics use different display IDs. Compare their logical frames."""
+    displays, screen = frame.get("displays"), view.get("bildschirm")
+    if not isinstance(displays, list) or not isinstance(screen, dict):
+        return False
+    chrome = _rect({key: screen.get(key) for key in _RECT})
+    if not chrome:
+        return False
+    matches = []
+    for row in displays:
+        rect = isinstance(row, dict) and _rect(row.get("bounds"), _BOUNDS, _CG)
+        if not rect:
+            return False
+        if _close(rect, chrome):
+            matches.append(row)
+    if len(matches) != 1:
+        return False
+    backing = matches[0].get("backing_scale")
+    return _number(backing) and 0 < backing <= 16 and abs(backing - scale) <= 0.01
+
+
+def on_screen(view: dict, frame: dict | None = None) -> dict:
+    """Map CSS to screen points or native Windows pixels. Recheck a supplied service frame."""
+    if view.get("aktiv") is False or view.get("im_vordergrund") is False:
+        return unknown("Der Tab oder das Fenster liegt im Hintergrund")
+    if view.get("zustand") in ("minimized", "minimiert"):
+        return unknown("Das Fenster ist minimiert")
+    if not all(_number(view.get(k)) and view[k] > 0 for k in ("breite", "hoehe", "dpr")):
+        return unknown("Die Seitengröße oder Skalierung fehlt")
     if "nativ" in view:
         return on_windows(view, frame)
-    zoom, window = view.get("zoom"), view.get("fenster")
-    if not zoom or not window:
-        return {"sicher": "unbekannt", "grund": "Fenster nicht bekannt"}
-    if frame and max(abs(frame[k] - window[k]) for k in ("x", "y", "breite", "hoehe")) > 2:
-        return {
-            "sicher": "unbekannt",
-            "grund": "Window-Service und Chrome nennen verschiedene Fenster",
-            "chrome": window,
-            "window_service": frame,
-        }
-    side = window["breite"] - view["breite"] * zoom
-    x, y = window["x"], window["y"] + window["hoehe"] - view["hoehe"] * zoom
-    sure = "berechnet" if abs(side) <= 2 else "unbekannt"
+    zoom, window = view.get("zoom"), _rect(view.get("fenster"))
+    if not _number(zoom) or zoom <= 0 or not window or not _number(view["dpr"] / zoom):
+        return unknown("Fenster oder Zoom nicht bekannt")
+    if not matches_window(view, frame, window):
+        return unknown("Window-Service und Chrome nennen kein eindeutiges gemeinsames Fenster")
+    if frame and "displays" in frame and not _display_matches(view, frame, view["dpr"] / zoom):
+        return unknown("Bildschirm oder Skalierung stimmen nicht mit dem Window Service überein")
+    width, height = view["breite"] * zoom, view["hoehe"] * zoom
+    x, y = window["x"], window["y"] + window["hoehe"] - height
+    sure = "berechnet"
     if mouse := view.get("maus"):
-        # Seen while the person moved the pointer: no assumption about bars and panels.
+        if (frame or "window" in mouse) and (
+            mouse.get("window") != window or mouse.get("dpr") != view["dpr"]
+        ):
+            return unknown("Die Mausmessung gehört zu einem anderen Fensterrahmen")
+        if not (
+            all(_number(mouse.get(k)) for k in ("sx", "sy", "cx", "cy"))
+            and 0 <= mouse["cx"] < view["breite"]
+            and 0 <= mouse["cy"] < view["hoehe"]
+            and all(mouse.get(k, view[k]) == view[k] for k in ("breite", "hoehe"))
+        ):
+            return unknown("Die Mausmessung passt nicht zur Seite")
         x, y, sure = mouse["sx"] - mouse["cx"] * zoom, mouse["sy"] - mouse["cy"] * zoom, "gemessen"
-    result = {
+    elif abs(window["breite"] - width) > 2:
+        return unknown("Neben der Seite liegt eine Leiste. Maus einmal über die Seite bewegen.")
+    if not _inside({"x": x, "y": y, "breite": width, "hoehe": height}, window):
+        return unknown("Die Seite liegt außerhalb des Fensters")
+    return {
         "sicher": sure,
         "x": round(x, 1),
         "y": round(y, 1),
         "faktor": zoom,
         "pixel": round(view["dpr"] / zoom, 3),
+        "einheit": "Punkte",
         "bildschirm": view.get("bildschirm"),
         "window_service": "stimmt überein" if frame else "nicht angegeben",
     }
-    if sure == "unbekannt":
-        result["grund"] = "Neben der Seite liegt eine Leiste. Maus einmal über die Seite bewegen."
-    return result
 
 
 def settled(view: dict) -> bool:
@@ -231,26 +430,35 @@ def settled(view: dict) -> bool:
 def on_windows(view: dict, frame: dict | None) -> dict:
     """The same where Windows names the place of the page itself, in real pixels. Chrome's own
     numbers are in points there, scaled anew on every monitor."""
-    unknown = {"sicher": "unbekannt"}
-    if not (known := view["nativ"]):
-        return {**unknown, "grund": "Windows nennt kein eindeutiges Fenster zu dieser Seite"}
-    window, page = known["fenster"], known["seite"]
-    if not page:
-        return {**unknown, "grund": "Das Fenster ist minimiert"}
-    if frame and max(abs(frame[k] - window[k]) for k in ("x", "y", "breite", "hoehe")) > 2:
-        return {
-            **unknown,
-            "grund": "Window-Service und Windows nennen verschiedene Fenster",
-            "windows": window,
-            "window_service": frame,
-        }
+    if not (known := view["nativ"]) or known.get("vorn") is False:
+        return unknown("Windows nennt kein eindeutiges Fenster im Vordergrund")
+    window, page = _rect(known.get("fenster")), _rect(known.get("seite"))
+    if not window or not page or known.get("zustand") == "minimiert":
+        return unknown("Das Fenster ist minimiert oder nicht sichtbar")
+    if not matches_window(view, frame, window):
+        return unknown("Window-Service und Windows nennen kein eindeutiges gemeinsames Fenster")
     if not settled(view):
-        return {
-            **unknown,
-            "grund": "Die Seite ist auf dem Bildschirm anders groß als gemeldet",
-            "windows": page,
-            "seite": [view["breite"], view["hoehe"], view["dpr"]],
-        }
+        return unknown("Die Seite ist auf dem Bildschirm anders groß als gemeldet")
+    if "fenster" in view or "zoom" in view:
+        zoom, chrome = view.get("zoom"), _rect(view.get("fenster"))
+        if not _number(zoom) or zoom <= 0 or ("fenster" in view and not chrome):
+            return unknown("Chrome nennt keine gültige Skalierung")
+        # Only scale lengths. Monitor origins do not share a global scale under mixed DPI.
+        scale = view["dpr"] / zoom
+        # A maximized window may have an invisible resize border outside the client area.
+        sizes = [window]
+        if known.get("zustand") == "maximiert" and (client := _rect(known.get("innen"))):
+            sizes.append(client)
+        if not _number(scale) or (
+            chrome
+            and not any(
+                all(abs(chrome[k] * scale - size[k]) <= 2 * scale + 1 for k in ("breite", "hoehe"))
+                for size in sizes
+            )
+        ):
+            return unknown("Fenstergröße, Zoom und Windows-Skalierung widersprechen sich")
+    if "innen" in known and (not (client := _rect(known["innen"])) or not _inside(client, window)):
+        return unknown("Der Seitenbereich passt nicht zum Fenster")
     sure, y, inside = "gemessen", page["y"], known.get("innen")
     if (
         inside
@@ -259,8 +467,10 @@ def on_windows(view: dict, frame: dict | None) -> dict:
     ):
         # Chrome at times names a page of the right size at the very top, where its tabs are.
         if abs(inside["breite"] - page["breite"]) > 2:
-            return {**unknown, "grund": "Chrome nennt Windows eine falsche Lage der Seite"}
+            return unknown("Chrome nennt Windows eine falsche Lage der Seite")
         sure, y = "berechnet", inside["y"] + inside["hoehe"] - page["hoehe"]
+    if not _inside({**page, "y": y}, inside or window):
+        return unknown("Die Seite liegt außerhalb des Fensters")
     return {
         "sicher": sure,
         "x": page["x"],
@@ -280,15 +490,33 @@ def place(entry: dict, view: dict, screen: dict) -> dict:
     if not entry.get("fest"):
         left, top = left - view["scroll_x"], top - view["scroll_y"]
     middle = (left + width * view["breite"] / 2, top + height * view["hoehe"] / 2)
-    result = {"id": entry["id"], "kennung": entry["kennung"], "sichtbar": entry["frei"]}
+    visible = (
+        entry.get("frei") is True
+        and not entry.get("verdeckt")
+        and entry.get("im_bild", True) is True
+        and width > 0
+        and height > 0
+        and 0 <= middle[0] < view["breite"] - view.get("seitenleiste", 0)
+        and 0 <= middle[1] < view["hoehe"]
+    )
+    result = {"id": entry["id"], "kennung": entry["kennung"], "sichtbar": visible}
     result["seite"] = [round(v, 1) for v in middle]
     # The same place as in a map: in shares of the visible area, whatever its size is now.
     result["rechteck"] = entry["relativ"]
-    if entry["frei"] and screen["sicher"] != "unbekannt":
+    if (
+        visible
+        and not entry.get("in_jeder_zeile")
+        and not entry.get("gesperrt")
+        and screen["sicher"] in ("berechnet", "gemessen")
+    ):
         spot = (
             screen["x"] + middle[0] * screen["faktor"],
             screen["y"] + middle[1] * screen["faktor"],
         )
+        display = view.get("bildschirm") or {}
+        if "nativ" not in view and all(k in display for k in _RECT):
+            if not _contains(display, spot):
+                return result
         result["bildschirm"] = [round(v, 1) for v in spot]
     return result
 

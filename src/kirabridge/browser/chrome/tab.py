@@ -7,6 +7,7 @@ import base64
 import contextlib
 import itertools
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -302,6 +303,8 @@ class ChromeTab(Browser):
         while True:
             view = {**await self.call("geometry"), **await self.frame()}
             if not self.native:
+                if sys.platform == "win32":
+                    view["nativ"] = None
                 return view
             scale = view["dpr"] / (view.get("zoom") or 1)
             title = view.get("titel") or self.page().name

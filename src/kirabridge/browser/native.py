@@ -35,7 +35,13 @@ def choose(windows: list[dict], title: str, around: dict | None = None, scale: f
     the browser names; if that does not decide either, none is taken."""
     fits = [w for w in windows if title and flat(w["title"]).startswith(flat(title))]
     if len(fits) > 1 and around:
-        keys = {"x": "x", "y": "y", "breite": "width", "hoehe": "height"}
+        keys = {"breite": "width", "hoehe": "height"}
+        if scale == 1 or all("foreground" not in w for w in fits):
+            keys.update(x="x", y="y")
+        else:
+            # At mixed DPI, scaling virtual-desktop origins selects the wrong twin.
+            # Only a single foreground service target with matching size can qualify.
+            fits = [w for w in fits if w.get("foreground") is True]
         fits = [
             w
             for w in fits
@@ -153,6 +159,7 @@ class Native:
         if not (window := self.find(title, around, scale)):
             return None
         return {
+            "target": dict(window["target"]),
             "fenster": scaled(window["rect"]),
             "innen": self.inside(window),
             "seite": None if window["minimized"] else self.page(window),

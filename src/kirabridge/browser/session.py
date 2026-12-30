@@ -319,6 +319,9 @@ class Browser:
         if self.native:
             title = await self.page().title()
             view["nativ"] = await self.of_system("place", title, None, view["dpr"])
+        elif sys.platform == "win32":
+            # A missing Windows reader must never turn CSS coordinates into macOS points.
+            view["nativ"] = None
         return view
 
     async def prepare(self) -> None:
