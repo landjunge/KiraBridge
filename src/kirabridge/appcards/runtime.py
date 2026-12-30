@@ -495,9 +495,10 @@ def find(card_id: str) -> dict:
 
 def catalog() -> dict:
     """Everything the console shows. Status is computed now, never stored."""
-    problems = library.sync(store())
+    root, platform = store(), host_platform()
+    problems = library.sync(root) + library.bundle_conflicts(root, platform)
     cards = []
-    for item in library.cards(store(), host_platform()):
+    for item in library.cards(root, platform):
         if "error" in item:
             cards.append({"error": item["error"]})
             continue

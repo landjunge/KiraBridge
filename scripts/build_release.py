@@ -488,7 +488,14 @@ def build(
     kiros_repo=None,
     tollgate_repo=None,
     linked_tauri=None,
+    atlas_repo=None,
+    adapters_repo=None,
 ):
+    if atlas_repo is not None or adapters_repo is not None:
+        if atlas_repo is None or adapters_repo is None:
+            raise SystemExit("Supply both the Atlas and public adapter repositories")
+        if sys.platform != "darwin" or target == "linux-server":
+            raise SystemExit("Bundled macOS cards require a macOS build")
     if linked_tauri is not None and (target == "linux-server" or sys.platform != "darwin"):
         raise SystemExit("A linked Tauri host can only be packaged in the macOS release")
     if output.is_symlink() or (output.exists() and any(output.iterdir())):
@@ -528,11 +535,22 @@ def build(
         )
         print(json.dumps({"version": version, "commit": commit, "bundle": str(bundle)}, indent=2))
         return
-    subprocess.run(
-        ["uv", "build", "--wheel", "--out-dir", str(output)],
-        check=True,
-        env=dict(os.environ, SOURCE_DATE_EPOCH=git("show", "-s", "--format=%ct", commit)),
-    )
+    epoch = git("show", "-s", "--format=%ct", commit)
+    atlas = None
+    if atlas_repo is not None:
+        source = Path("scripts/atlas_bundle.py")
+        if source.read_bytes() != git_blob(commit, str(source)):
+            raise SystemExit("Atlas bundle builder differs from the release commit")
+        spec = importlib.util.spec_from_file_location("_atlas_bundle", source)
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
+        atlas = builder.build_wheel(output, commit, epoch, atlas_repo, adapters_repo)
+    else:
+        subprocess.run(
+            ["uv", "build", "--wheel", "--out-dir", str(output)],
+            check=True,
+            env=dict(os.environ, SOURCE_DATE_EPOCH=epoch),
+        )
     wheel = next(output.glob("*.whl"))
     files = {"wheel/" + wheel.name: wheel.read_bytes()}
     file_modes, native_app, native_apps = {}, None, None
@@ -629,6 +647,8 @@ exec python3.11 "$bundle/installer/install.py" install --bundle "$bundle" "$@"
         "apple_signed": False,
         "maturity": "source-pinned artifact; acceptance and publication recorded separately",
     }
+    if atlas is not None:
+        manifest["app_atlas"] = atlas
     if native_app is not None:
         manifest.update(
             native_app=native_app,
@@ -711,6 +731,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--target", choices=("host", "linux-server"), default="host")
+    parser.add_argument("--atlas-repo", type=Path, help="Git checkout of the pinned App Atlas")
+    parser.add_argument(
+        "--adapters-repo", type=Path, help="Git checkout of the public app adapters"
+    )
     parser.add_argument(
         "--tauri-linked-executable",
         type=Path,
@@ -747,5 +771,7 @@ if __name__ == "__main__":
         threaddesk_repo=args.threaddesk_repo.expanduser().resolve(),
         kiros_repo=args.kiros_repo.expanduser().resolve(),
         tollgate_repo=args.tollgate_repo.expanduser().resolve(),
+        atlas_repo=args.atlas_repo,
+        adapters_repo=args.adapters_repo,
         linked_tauri=linked_tauri if all(value is not None for value in linked_tauri) else None,
     )

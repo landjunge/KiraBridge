@@ -124,13 +124,41 @@ remain intact until that process exits.
 The launchd user service continues when Terminal/browser windows close; login,
 logout, sleep and shutdown are distinct. Presentation does not own the daemon.
 
-## Install from a published Intel DMG
+## Intel disk image with app and service
 
-Select the `KiraBridge-macOS-Intel.dmg` and matching `.sha256` file from the
-same Intel release. Run `shasum -a 256 KiraBridge-macOS-Intel.dmg` and compare
-the hash with the first field in the checksum file before opening the DMG.
-Drag `KiraBridge.app` to **Applications** and launch it. For the service and desktop update, follow
-the verified archive steps above.
+Select both files from the same published Intel release. To download them
+with GitHub CLI, use a fresh directory.
+
+```sh
+gh release download macos-0.8.0rc111-intel -R landjunge/KiraBridge -D intel-rc111 \
+  -p 'KiraBridge-macOS-Intel.dmg' -p 'KiraBridge-macOS-Intel.dmg.sha256'
+(cd intel-rc111 && shasum -a 256 -c KiraBridge-macOS-Intel.dmg.sha256)
+```
+
+Once the checksum passes, open the DMG and double-click **KiraBridge installieren**.
+The installer verifies its embedded release again. A visible Terminal installs
+the app in `/Applications` and the local service, preserving the separate KirOS app.
+Requires Intel macOS 15 or 26, Python 3.11 and uv 0.11.6. Locked Python
+dependencies may require internet access. Both apps use ad hoc signatures.
+There is no Apple notarization.
+
+The older RC84 DMG provides the desktop-only variant. The previous Intel archive
+remains available separately for reproducibility. These commands only download
+the listed files. Use the rollback procedure below to recover a prior installation.
+
+```sh
+gh release download macos-0.8.0rc110-intel -R landjunge/KiraBridge -D intel-rc110 \
+  -p 'KiraBridge-macos.tar.gz' -p 'KiraBridge-macos.tar.gz.sha256'
+gh release download v0.8.0rc84 -R landjunge/KiraBridge -D intel-rc84 \
+  -p 'KiraBridge-macOS-Intel.dmg' -p 'KiraBridge-macOS-Intel.dmg.sha256'
+```
+
+To build the [RC111 package](RELEASE-0.8.0rc111.md) with pinned Git sources on an Intel Mac, use these commands.
+
+```sh
+python3.11 scripts/build_release.py --out dist/intel --atlas-repo "$ATLAS_REPO" --adapters-repo "$ADAPTERS_REPO"
+python3.11 scripts/build_installer_dmg.py --double-click-intel --archive dist/intel/KiraBridge-macos.tar.gz --out dist/KiraBridge-macOS-Intel.dmg
+```
 
 ## Build a DMG from source
 

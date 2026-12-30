@@ -8,13 +8,84 @@ Only direct import exists, so no stored package is trusted: trust needs a signed
 import hashlib
 import json
 import os
+import re
+import stat
 import threading
 import uuid
+from functools import lru_cache
 from pathlib import Path
+from typing import NamedTuple
 
 from kirabridge.private_files import write_private
 
 from . import package, schema
+
+_BUNDLED = Path(__file__).parent / "bundled" / "macos"
+
+
+class Bundled(NamedTuple):
+    """A read-only wheel entry. Nothing here is copied into the user's card library."""
+
+    path: Path
+    version: int
+    digest: str
+
+    def check(self, item):
+        card = item["card"]
+        if (
+            self.digest != item["sha256"]
+            or card["platform"] != "macos"
+            or self.path.name != f"{card['id']}-{card['version']}.kbcard"
+        ):
+            raise schema.CardError("bundled package does not match manifest")
+        return item
+
+    def read(self):
+        regular_stamp(self.path)
+        return self.check(package.read(self.path))
+
+
+def regular_stamp(path):
+    """Wheel resources must be ordinary files, never links outside the distribution."""
+    data = path.lstat()
+    if not stat.S_ISREG(data.st_mode):
+        raise schema.CardError("expected a regular wheel resource")
+    return data.st_dev, data.st_ino, data.st_ctime_ns, data.st_mtime_ns, data.st_size
+
+
+@lru_cache(maxsize=4)
+def _manifest(path, stamp):
+    if stamp[-1] > package.MAX_TOTAL:
+        raise schema.CardError("bundled manifest too large")
+    result = {}
+    seen = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        digest, _, name = line.partition("  ")
+        match = re.fullmatch(r"(.+)-([1-9][0-9]*)\.kbcard", name)
+        if not match or not re.fullmatch("[a-f0-9]{64}", digest) or name in seen:
+            raise schema.CardError("invalid bundled SHA256SUMS entry")
+        seen.add(name)
+        cid = schema.ident(match[1], "bundled card id")
+        entry = Bundled(path.parent / name, int(match[2]), digest)
+        if cid not in result or entry.version > result[cid].version:
+            result[cid] = entry
+    return result
+
+
+def bundled(platform, problems=None):
+    from . import runtime
+
+    if platform != "macos" or runtime.host_platform() != platform or not _BUNDLED.is_dir():
+        return {}
+    try:
+        if _BUNDLED.is_symlink() or _BUNDLED.parent.is_symlink():
+            raise schema.CardError("invalid bundled card directory")
+        path = _BUNDLED / "SHA256SUMS"
+        return _manifest(path, regular_stamp(path))
+    except (OSError, ValueError) as exc:
+        if problems is not None:
+            problems.append(f"bundled macOS cards: {exc}")
+        return {}
 
 
 def _order(path: Path) -> int:
@@ -41,6 +112,23 @@ def _covers(new: dict, old: dict) -> bool:
     return _content(new["card"]) == _content(old["card"]) and all(
         run in have and have[run] >= carried for run, carried in _proofs(old).items()
     )
+
+
+def bundle_conflicts(root, platform):
+    """Report version collisions in the console, without replacing either package."""
+    problems = []
+    for cid, entry in bundled(platform, problems).items():
+        target = root / platform / cid / f"{entry.version}.kbcard"
+        if not target.is_file():
+            continue
+        try:
+            local = package.read(target)
+            if local["sha256"] == entry.digest or _covers(local, entry.read()):
+                continue
+            problems.append(f"{entry.path.name}: different bundled content, kept local package")
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            problems.append(f"{entry.path.name}: {exc}")
+    return problems
 
 
 _store_lock = threading.RLock()
@@ -141,25 +229,40 @@ def sync(root: Path) -> list[str]:
     return problems
 
 
+def _card(folder, platform, public):
+    local = max(folder.glob("*.kbcard"), key=_order, default=None)
+    if public and (local is None or public.version > _order(local)):
+        try:
+            return public.read()
+        except (OSError, ValueError):
+            if local is None:
+                raise
+    if local is not None:
+        item = package.read(local)
+        if item["card"]["id"] != folder.name or item["card"]["platform"] != platform:
+            raise schema.CardError("package does not match its store location")
+        return item
+    return None
+
+
 def card(root: Path, platform: str, card_id: str) -> dict | None:
-    """The newest version of one card, or None when it is absent or damaged."""
+    """The newest version. The local package wins a tie, including all its evidence."""
     try:
         folder = root / platform / schema.ident(card_id, "id")
-        versions = sorted(folder.glob("*.kbcard"), key=_order)
-        item = package.read(versions[-1]) if versions else None
+        return _card(folder, platform, bundled(platform).get(card_id))
     except (OSError, ValueError):
         return None
-    return item if item and item["card"]["id"] == card_id else None
 
 
 def cards(root: Path, platform: str):
     """Newest version per card; a damaged entry is reported, never silently skipped."""
     base = root / platform
-    for folder in sorted(base.iterdir()) if base.is_dir() else []:
-        versions = sorted(folder.glob("*.kbcard"), key=_order)
-        if not versions:
-            continue
+    public = bundled(platform)
+    names = {path.name for path in base.iterdir()} if base.is_dir() else set()
+    for name in sorted(names | public.keys()):
         try:
-            yield package.read(versions[-1])
+            item = _card(base / name, platform, public.get(name))
+            if item is not None:
+                yield item
         except (OSError, ValueError) as exc:
-            yield {"error": f"{folder.name}: {exc}"}
+            yield {"error": f"{name}: {exc}"}

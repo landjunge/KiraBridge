@@ -1,4 +1,8 @@
-# macOS installation / Installation · RC18
+# macOS installation / Installation
+
+Intel RC111 · [App und lokaler Dienst](INSTALL-DE.md) · [App and local service](INSTALL-EN.md)
+
+## Historical Intel evidence · RC18
 
 RC18 is published and visibly installed on the accepted Intel host. Current actual
 download, preservation, service and rollback evidence: [release/install report](RC18-PUBLISH-INSTALL-20261029.md).

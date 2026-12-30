@@ -137,13 +137,41 @@ liegt im Rückweg-Backup, der Dienst wird neu gestartet; der ChatGPT-Tunnel wird
 Neustart, bleibt diese plist unverändert und die Zusammenfassung nennt sie; das Update
 selbst gilt trotzdem. `rollback` stellt die umgestellten plists wieder her.
 
-## Veröffentlichtes Intel-DMG verwenden
+## Intel-DMG mit App und Dienst
 
-Wähle `KiraBridge-macOS-Intel.dmg` und die zugehörige `.sha256`-Datei aus
-demselben Intel-Release. Führe `shasum -a 256 KiraBridge-macOS-Intel.dmg` aus
-und vergleiche die Prüfsumme vor dem Öffnen mit dem ersten Feld der
-Prüfsummendatei. Ziehe `KiraBridge.app` nach **Programme** und starte die App. Für die
-Aktualisierung von Dienst und Desktop folge den Archivschritten oben.
+Wähle die beiden Dateien im selben veröffentlichten Intel-Release. Optional
+lädst du sie mit der GitHub CLI in ein neues Verzeichnis.
+
+```sh
+gh release download macos-0.8.0rc111-intel -R landjunge/KiraBridge -D intel-rc111 \
+  -p 'KiraBridge-macOS-Intel.dmg' -p 'KiraBridge-macOS-Intel.dmg.sha256'
+(cd intel-rc111 && shasum -a 256 -c KiraBridge-macOS-Intel.dmg.sha256)
+```
+
+Öffne nach erfolgreicher Prüfung das DMG und doppelklicke auf **KiraBridge installieren**.
+Der Installer prüft den eingebetteten Stand erneut. Das sichtbare Terminal installiert
+die App in `/Applications` und den lokalen Dienst. Die eigenständige KirOS-App
+bleibt erhalten. macOS 15 oder 26 auf Intel, Python 3.11 und uv 0.11.6 sind
+erforderlich. Die gesperrten Python-Abhängigkeiten können Internetzugang erfordern.
+App und Installer sind ad hoc signiert. Es liegt keine Apple-Notarisierung vor.
+
+Das DMG von RC84 bietet die ältere Desktop-Variante. Für reproduzierbare Vergleiche
+bleibt das vorherige Intel-Archiv separat verfügbar. Jeder Befehl lädt ausschließlich
+die genannten Dateien. Wende für einen Rollback die Schritte im Abschnitt weiter unten an.
+
+```sh
+gh release download macos-0.8.0rc110-intel -R landjunge/KiraBridge -D intel-rc110 \
+  -p 'KiraBridge-macos.tar.gz' -p 'KiraBridge-macos.tar.gz.sha256'
+gh release download v0.8.0rc84 -R landjunge/KiraBridge -D intel-rc84 \
+  -p 'KiraBridge-macOS-Intel.dmg' -p 'KiraBridge-macOS-Intel.dmg.sha256'
+```
+
+Für einen lokalen Intel-Bau mit den Git-Quellen aus dem [RC111-Bericht](RELEASE-0.8.0rc111.md) verwende auf dem Intel-Mac folgende Befehle.
+
+```sh
+python3.11 scripts/build_release.py --out dist/intel --atlas-repo "$ATLAS_REPO" --adapters-repo "$ADAPTERS_REPO"
+python3.11 scripts/build_installer_dmg.py --double-click-intel --archive dist/intel/KiraBridge-macos.tar.gz --out dist/KiraBridge-macOS-Intel.dmg
+```
 
 ## DMG aus dem Quellcode bauen
 

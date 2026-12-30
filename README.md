@@ -46,7 +46,7 @@ _More screenshots of the current UI will follow._
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-**Published downloads:** macOS Intel **0.8.0rc84**, Windows x64 and Debian Server x64 **0.8.0rc83**. The RC110 development build was verified in the project’s Intel Mac and Debian environments on 29 December 2026; this is not a newer public release. A public Apple Silicon installer is not yet available. See [GitHub Releases](https://github.com/landjunge/KiraBridge/releases) for published packages and checksums.
+**Intel Mac** · The RC111 disk image includes the KiraBridge app, local service and App Atlas installer. Check the version and checksum in [GitHub Releases](https://github.com/landjunge/KiraBridge/releases). Buttons show the available packages. [Installation guide](docs/INSTALL-EN.md)
 
 <!-- family-discovery-v1 -->
 ## The KiraBridge Family
@@ -112,7 +112,7 @@ Authorized team members can use `team_kiros_sessions` to see sessions on the sel
 <details>
 <summary>Download and installation guidance</summary>
 
-**Intel Mac:** The DMG button installs only the desktop app. For the app **and** the KiraBridge service, use `KiraBridge-macos.tar.gz` from the Intel release and follow the setup steps below.
+The Intel package with card navigation includes 163 public macOS cards, their search index and matching adapters. Personal cards and receipts stay separate. Availability depends on app versions, permissions and device state.
 
 
 The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. The published Windows x64 preview is a standalone ZIP. Use the Windows setup guide below for installation. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
@@ -126,8 +126,8 @@ The buttons link to published installers from the latest eligible desktop releas
 
 ### Which download do I need?
 
-- **Intel Mac, desktop app only:** Use the **macOS Intel** DMG button above. It does not install the KiraBridge service.
-- **Intel Mac, desktop app and service:** Download `KiraBridge-macos.tar.gz` and its SHA-256 checksum from the [same Intel release](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc84). Verify the archive and follow the [macOS installation guide](docs/INSTALL-EN.md) to run the included installer.
+- **Intel Mac from RC111** · Open the verified DMG and double-click **KiraBridge installieren**. The visible Terminal installs the app in `/Applications` and the local service. Requires Python 3.11 and uv 0.11.6. No Apple notarization.
+- **Archive and older versions** · The older RC84 DMG contains only the desktop app. The [macOS guide](docs/INSTALL-EN.md) also explains installation from `KiraBridge-macos.tar.gz`.
 - **Windows x64:** Extract the Windows ZIP and double-click `Einrichtung-starten.cmd` to open the setup wizard. [Windows setup](docs/WINDOWS-SETUP.md)
 - **Debian Server x64:** Use the separate server download and follow the [Debian server guide](docs/INSTALL-LINUX-SERVER.md).
 

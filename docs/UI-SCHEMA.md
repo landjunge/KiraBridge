@@ -4,6 +4,12 @@ This document records the current source contract for the macOS app and the stan
 
 ## Layout and ownership
 
+The Intel RC111 disk image presents one double-click target, **KiraBridge
+installieren.app**. The native installer checks its embedded runtime before
+opening the visible Terminal transaction for KiraBridge and its local service.
+The installed app lives in `/Applications`. The console reports conflicting
+same-version user and bundled cards without changing either source.
+
 KiraBridge and KirOS build the same AppKit header from the desktop sources.
 `FamilyProductStatus` supplies the installation and release state for the six icons,
 the host version and the name buttons. `FamilyProductNavigation` owns the six

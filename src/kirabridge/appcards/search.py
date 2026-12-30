@@ -126,8 +126,54 @@ def sync(root) -> list:
 
 
 @lru_cache(maxsize=1024)
-def _companion(path, stamp):
-    return json.loads(path.read_bytes())
+def _companion(path, stamp, digest=None):
+    raw = path.read_bytes()
+    if digest is not None and schema.digest(raw) != digest:
+        raise schema.CardError("bundled search checksum mismatch")
+    return json.loads(raw)
+
+
+def _wheel_companions(public):
+    """Use only the wheel's own index, never a path supplied by an index entry."""
+    if not public:
+        return {}
+    directory = next(iter(public.values()))[0].path.parent / "search"
+    index = directory / "index.json"
+    try:
+        stamp = library.regular_stamp(index)
+        if stamp[-1] > MAX_COMPANION or directory.is_symlink():
+            return {}
+        data = _companion(index, stamp)
+        if data.get("format") != FORMAT or not isinstance(data.get("entries"), list):
+            return {}
+        rows = {r["package"]: r for r in data["entries"]}
+        if len(rows) != len(data["entries"]):
+            return {}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        return {}
+    found = {}
+    for cid, (entry, _) in public.items():
+        path = directory / entry.path.with_suffix(".json").name
+        try:
+            row = rows[entry.path.name]
+            if row["package_sha256"] != entry.digest or row["search"] != path.name:
+                continue
+            stamp = library.regular_stamp(path)
+            digest = row["search_sha256"]
+            if stamp[-1] > MAX_COMPANION or not isinstance(digest, str):
+                continue
+            data = _companion(path, stamp, digest)
+            if data.get("format") != FORMAT or data.get("card") != {
+                "id": cid,
+                "platform": "macos",
+                "version": entry.version,
+                "package_sha256": entry.digest,
+            }:
+                continue
+            found[entry.digest] = ((str(path), *stamp, digest), data)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            continue
+    return found
 
 
 def companions(root) -> dict:
@@ -172,7 +218,17 @@ def readable(card: dict, action: dict) -> dict:
 
 def enrichment(card: dict, data: dict | None) -> dict:
     """action id -> companion entry whose digest matches this card's action."""
-    if not data:
+    if not data or not isinstance(data.get("actions"), list):
+        return {}
+    # Older companions supply just the package hash. Explicit identity fields
+    # must agree too, even if a different companion copied the route digest.
+    origin, app = data.get("card", {}), data.get("app", {})
+    if (
+        not isinstance(origin, dict)
+        or not isinstance(app, dict)
+        or any(k in origin and origin[k] != card[k] for k in ("id", "version", "platform"))
+        or app.get("id", card["app"]["id"]) != card["app"]["id"]
+    ):
         return {}
     actions = {a["id"]: a for a in card["actions"]}
     result = {}
@@ -274,7 +330,10 @@ def _current(version, extra, prior):
     if not prior or prior.version != version or prior.extras != extra or not prior.paths:
         return False
     try:
-        return all(_stamp(path) == expected for path, expected in prior.paths)
+        return all(
+            not os.path.exists(path) if expected is None else _stamp(path) == expected
+            for path, expected in prior.paths
+        )
     except OSError:
         return False
 
@@ -289,6 +348,9 @@ def _active(folder, paths):
 
     try:
         folders = listing(folder)
+    except FileNotFoundError:
+        paths.append((str(folder), None))
+        return
     except OSError:
         paths.clear()
         return
@@ -316,6 +378,31 @@ def _active(folder, paths):
         paths.clear()
 
 
+def _wheel(platform, problems):
+    result = {}
+    for cid, entry in library.bundled(platform, problems).items():
+        try:
+            stamp = library.regular_stamp(entry.path)
+            entry.check(_package(entry.path, stamp))
+            result[cid] = (entry, stamp)
+        except (OSError, ValueError) as exc:
+            problems.append(f"{entry.path.name}: {exc}")
+    return result
+
+
+def _selected(folder, paths, public):
+    """Use the same newest-version rule as library.card, with local ties."""
+    pending = dict(public)
+    for directory, path, stamp in _active(folder, paths):
+        cid = directory.name
+        if cid in public and public[cid][0].version > library._order(path):
+            continue
+        pending.pop(cid, None)
+        yield cid, path, stamp, False
+    for cid, (entry, stamp) in pending.items():
+        yield cid, entry.path, stamp, True
+
+
 def index(root) -> list:
     """Refresh changed packages and replace the whole retrieval view atomically."""
     root = Path(root).resolve()
@@ -324,20 +411,26 @@ def index(root) -> list:
     with _lock:
         sync(root)
         extra = companions(root)
+        public = _wheel(platform, [])
+        exported = _wheel_companions(public)
         version = advice.stamp(root)
         old = _catalogs.get(key)
         extras = {sha: value[0] for sha, value in extra.items()}
+        extras["wheel"] = (public, {sha: value[0] for sha, value in exported.items()})
         if old is not None and _current(version, extras, old[1]):
             _catalogs.move_to_end(key)
             return old[1]
         packages, paths = {}, []
-        for folder, path, stamp in _active(root / platform, paths):
+        for cid, path, stamp, bundled in _selected(root / platform, paths, public):
             try:
                 item = _package(path, stamp)
                 card = item["card"]
-                if card["platform"] != platform or card["id"] != folder.name:
+                if card["platform"] != platform or card["id"] != cid:
                     continue
-                side, data = extra.get(item["sha256"], (None, None))
+                sha = item["sha256"]
+                side, data = exported.get(sha, (None, None))
+                if not bundled:
+                    side, data = extra.get(sha, (side, data))
                 prior = old[0].get(path) if old else None
                 if prior and prior[:2] == (stamp, side):
                     packages[path] = prior
@@ -810,9 +903,11 @@ def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
 def state(root) -> dict:
     """What the console has to say besides the results."""
     with _lock:
-        problems = sync(root)
+        platform = runtime.host_platform()
+        problems = sync(root) + library.bundle_conflicts(root, platform)
+        _wheel(platform, problems)
     return {
-        "problems": problems[:20],
+        "problems": list(dict.fromkeys(problems))[:20],
         "adapters": runtime.adapter_fingerprint() is not None,
         "runner": runtime.runner_fingerprint() is not None,
     }
