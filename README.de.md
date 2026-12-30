@@ -55,7 +55,7 @@ _Weitere Aufnahmen der aktuellen Oberfläche folgen._
 
 KiraBridge entstand aus dem Wunsch, eine Idee oder Aufgabe in natürlicher Sprache zu beschreiben und mit Hilfe einer KI am Computer umzusetzen. Im Mittelpunkt steht derzeit ChatGPT, das diesen direkten Dialog per Sprache oder Text ermöglicht. KiraBridge verbindet diesen Dialog mit Programmen, Webseiten, Rechnern und KI-Agenten. Weitere Zugänge, etwa Grok, werden vorbereitet und erprobt.
 
-Du besprichst deine Ideen mit ChatGPT. Über KiraBridge hält ChatGPT sie in [ThreadDesk](https://github.com/landjunge/ThreadDesk) fest und kann sie später wiederfinden. Wenn du möchtest, entwickelt ChatGPT daraus einen Plan. Auf deinen Wunsch hin gibt es die daraus entstehenden Aufgaben gezielt an bestimmte KI-Agenten in [KirOS](https://github.com/landjunge/KirOS) weiter. Die Agenten können den Plan abarbeiten und ihre Fortschritte und Ergebnisse in ThreadDesk zurückmelden. Bei Softwareprojekten lassen sich dort auch der lokale Entwicklungsstand und die GitHub-Stände abgleichen.
+Du besprichst deine Ideen mit ChatGPT. Über KiraBridge hält ChatGPT sie in [ThreadDesk](https://github.com/landjunge/ThreadDesk/blob/main/README.de.md) fest und kann sie später wiederfinden. Wenn du möchtest, entwickelt ChatGPT daraus einen Plan. Auf deinen Wunsch hin gibt es die daraus entstehenden Aufgaben gezielt an bestimmte KI-Agenten in [KirOS](https://github.com/landjunge/KirOS/blob/main/README.de.md) weiter. Die Agenten können den Plan abarbeiten und ihre Fortschritte und Ergebnisse in ThreadDesk zurückmelden. Bei Softwareprojekten lassen sich dort auch der lokale Entwicklungsstand und die GitHub-Stände abgleichen.
 
 Du kannst ChatGPT bitten, einzelne KI-Agenten, Worker oder ganze Teams aus unterschiedlichen KI-CLIs in KirOS einzurichten. Über KiraBridge kann ChatGPT ihre Arbeitsstände auslesen und dir sagen, wer gerade woran arbeitet, was bereits erledigt ist und wo noch Unterstützung benötigt wird. Du entscheidest, wann eine Idee festgehalten, ein Plan entwickelt, eine Aufgabe verteilt oder ein Arbeitsstand abgefragt wird.
 
@@ -63,7 +63,7 @@ Für zahlreiche Programme haben wir spezielle Bedienkarten entwickelt. Sie mache
 
 [App Atlas](https://github.com/landjunge/KiraBridge-App-Atlas-Public) ist unser Entwicklungs- und Prüfwerkzeug für Bedienkarten von Desktop-Programmen und Webseiten. Zum Website-Katalog gehören Marktplätze wie Kleinanzeigen, eBay, Quoka und Reverb, soziale Medien und Kommunikationsdienste wie YouTube, Instagram, Telegram und Discord sowie Kreativ- und Entwicklungsdienste wie Suno, Google Flow, OpenRouter und GitHub. Bei unterstützten Abläufen geht es nicht nur um die Suche nach Angeboten, sondern auch um das Erstellen und Vorbereiten eigener Anzeigen und weitere Webseitenfunktionen auf deinen Wunsch. Die Karten sind unterschiedlich weit entwickelt und getestet; die verfügbaren Schnittstellen und Regeln der Plattformen werden berücksichtigt.
 
-Die sechs Family-Werkzeuge bleiben eigenständig nutzbar. Ihr engeres Zusammenspiel auf Desktop und Server wird weiterentwickelt und getestet: [4AllPass](https://github.com/landjunge/4AllPass) verwaltet geschützte Zugänge, [TollGate](https://github.com/landjunge/TollGate) die Modellkosten und Budgets, und [Agent Authority](https://github.com/landjunge/AgentAuthority) macht Agentenaktivitäten und Belege nachvollziehbar. Der durchgängige Family-Ablauf ist noch nicht als produktionsreife öffentliche Version freigegeben.
+Die sechs Family-Werkzeuge bleiben eigenständig nutzbar. Ihr engeres Zusammenspiel auf Desktop und Server wird weiterentwickelt und getestet: [4AllPass](https://github.com/landjunge/4AllPass/blob/main/README.de.md) verwaltet geschützte Zugänge, [TollGate](https://github.com/landjunge/TollGate/blob/main/README.de.md) die Modellkosten und Budgets, und [Agent Authority](https://github.com/landjunge/AgentAuthority/blob/master/README.de.md) macht Agentenaktivitäten und Belege nachvollziehbar. Der durchgängige Family-Ablauf ist noch nicht als produktionsreife öffentliche Version freigegeben.
 
 Die Erweiterung und Prüfung der Bedienkarten ist ein eigener Entwicklungsbereich. Entwickler, die mitarbeiten möchten, können Atlas und die [App Adapters](https://github.com/landjunge/KiraBridge-App-Adapters-Public) nutzen, neue Karten erstellen und bestehende verbessern. Auch jede weitere Unterstützung bei der Entwicklung ist willkommen, ob durch neue Ideen, Programmierung, Praxistests, Fehlerberichte oder Verbesserungsvorschläge.
 
@@ -82,11 +82,11 @@ Berechtigte Teammitglieder können mit `team_kiros_sessions` die KirOS-Sitzungen
 
 </details>
 
-- [KirOS](https://github.com/landjunge/KirOS#readme): Eigenständige CLI und sichtbare Sitzungen für KI-Teams.
-- [ThreadDesk](https://github.com/landjunge/ThreadDesk#readme): Entscheidungen, Arbeitsstände und Übergaben festhalten.
-- [TollGate](https://github.com/landjunge/TollGate#readme): Modellwahl und Kostenlimits kontrollieren.
-- [4AllPass](https://github.com/landjunge/4AllPass#readme): Lokaler Passworttresor.
-- [AgentAuthority](https://github.com/landjunge/AgentAuthority#readme): Agentenaktivitäten und Belege nachlesen.
+- [KirOS](https://github.com/landjunge/KirOS/blob/main/README.de.md): Eigenständige CLI und sichtbare Sitzungen für KI-Teams.
+- [ThreadDesk](https://github.com/landjunge/ThreadDesk/blob/main/README.de.md): Entscheidungen, Arbeitsstände und Übergaben festhalten.
+- [TollGate](https://github.com/landjunge/TollGate/blob/main/README.de.md): Modellwahl und Kostenlimits kontrollieren.
+- [4AllPass](https://github.com/landjunge/4AllPass/blob/main/README.de.md): Lokaler Passworttresor.
+- [AgentAuthority](https://github.com/landjunge/AgentAuthority/blob/master/README.de.md): Agentenaktivitäten und Belege nachlesen.
 - [KirasShowbox](https://github.com/landjunge/KirasShowbox#readme): Webvorschauen und Einbettungen selbst hosten.
 
 **Mitmachen:** [Offene Aufgaben und Fehler ansehen](https://github.com/landjunge/KiraBridge/issues).
@@ -113,7 +113,7 @@ Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuest
 - **Intel-Mac, nur die Desktop-App:** Nutze oben den DMG-Button **macOS Intel**. Das DMG installiert den KiraBridge-Dienst nicht.
 - **Intel-Mac, Desktop-App und Dienst:** Lade `KiraBridge-macos.tar.gz` und die SHA-256-Prüfsumme aus [demselben Intel-Release](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc84). Prüfe das Archiv und starte das enthaltene Installationsskript nach der [macOS-Anleitung](docs/INSTALL-DE.md).
 - **Windows x64:** Entpacke das Windows-ZIP und öffne per Doppelklick `Einrichtung-starten.cmd`. [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
-- **Debian Server x64:** Nutze den separaten Server-Download und folge der [Debian-Server-Anleitung](docs/INSTALL-LINUX-SERVER.md).
+- **Debian Server x64:** Nutze den separaten Server-Download und folge der [Debian-Server-Anleitung](docs/INSTALL-LINUX-SERVER.de.md).
 
 [ChatGPT verbinden](docs/CHATGPT.md) ist ein eigener Schritt nach der Installation. Der Download und die Installation verbinden dein Konto noch nicht.
 
@@ -333,7 +333,7 @@ Du musst nicht jedes Terminal selbst bedienen und jeden Arbeitsauftrag einzeln w
 
 KirOS-Worker können den Auftragskontext lesen und Fortschritte mit prüfbaren ThreadDesk-Belegen festhalten. Siehe [Pakete und geschützter Zugang](docs/DIRECT-WORKER.md).
 
-Eine gute Idee sollte nicht irgendwo in einem Chatverlauf verloren gehen. Mit [ThreadDesk](https://github.com/landjunge/ThreadDesk) erhält KiraBridge eine gemeinsame Wissens- und Projektumgebung.
+Eine gute Idee sollte nicht irgendwo in einem Chatverlauf verloren gehen. Mit [ThreadDesk](https://github.com/landjunge/ThreadDesk/blob/main/README.de.md) erhält KiraBridge eine gemeinsame Wissens- und Projektumgebung.
 
 Während du mit ChatGPT sprichst, kannst du:
 
@@ -359,12 +359,12 @@ Du bist unterwegs und hast plötzlich eine Idee? Nimm dein Smartphone und sprich
 ## Eine Werkzeugfamilie, die zusammenarbeitet
 
 - **KiraBridge:** Rechnersteuerung, Kommunikation und Zusammenarbeit zwischen ChatGPT, Computern, Servern und KI-Agenten.
-- **[ThreadDesk](https://github.com/landjunge/ThreadDesk):** Vernetztes Wissen, Ideen, Projekte, Whiteboards, Entwicklungspläne und Entscheidungen.
-- **[4AllPass](https://github.com/landjunge/4AllPass):** Geschützte Verwaltung von Zugangsdaten und API-Schlüsseln, getrennt von der eigentlichen Agentenarbeit.
-- **[TollGate](https://github.com/landjunge/TollGate):** Budgets, Verbrauch und Kostenlimits für KI-Agenten. Der zentrale Familienkatalog ist in Entwicklung; KiraBridge nutzt, sofern verfügbar, TollGates schreibgeschützten MCP-Katalog für OpenRouter-Modellmetadaten und Preisprüfungen für bezahlte Aufrufe.
-- **[Agent Authority](https://github.com/landjunge/AgentAuthority):** Nachvollziehbarkeit von Agentenaktivitäten, Zuständigkeiten und Arbeitsnachweisen.
-- **[KirOS](https://github.com/landjunge/KirOS):** Die Arbeitsfläche in Entwicklung, auf der du Agententeams organisierst und ihre Terminalsitzungen startest.
-- **[BlockDesign](https://github.com/landjunge/BlockDesign):** Ein eigenständiger Layout-Editor, kein Kernprodukt der Family. Eine Anbindung ist nicht bestätigt.
+- **[ThreadDesk](https://github.com/landjunge/ThreadDesk/blob/main/README.de.md):** Vernetztes Wissen, Ideen, Projekte, Whiteboards, Entwicklungspläne und Entscheidungen.
+- **[4AllPass](https://github.com/landjunge/4AllPass/blob/main/README.de.md):** Geschützte Verwaltung von Zugangsdaten und API-Schlüsseln, getrennt von der eigentlichen Agentenarbeit.
+- **[TollGate](https://github.com/landjunge/TollGate/blob/main/README.de.md):** Budgets, Verbrauch und Kostenlimits für KI-Agenten. Der zentrale Familienkatalog ist in Entwicklung; KiraBridge nutzt, sofern verfügbar, TollGates schreibgeschützten MCP-Katalog für OpenRouter-Modellmetadaten und Preisprüfungen für bezahlte Aufrufe.
+- **[Agent Authority](https://github.com/landjunge/AgentAuthority/blob/master/README.de.md):** Nachvollziehbarkeit von Agentenaktivitäten, Zuständigkeiten und Arbeitsnachweisen.
+- **[KirOS](https://github.com/landjunge/KirOS/blob/main/README.de.md):** Die Arbeitsfläche in Entwicklung, auf der du Agententeams organisierst und ihre Terminalsitzungen startest.
+- **[BlockDesign](https://github.com/landjunge/BlockDesign/blob/main/README.de.md):** Ein eigenständiger Layout-Editor, kein Kernprodukt der Family. Eine Anbindung ist nicht bestätigt.
 
 ## Der Hausmeister – Ordnung für dein wachsendes Wissen
 
