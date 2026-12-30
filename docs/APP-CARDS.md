@@ -52,6 +52,39 @@ geht vor. Ein erfolgreicher passender nativer Lauf mit mindestens einer Variante
   Bei `/1` wird Atlas ebenfalls verwendet, wenn vorhanden; nur alte Installationen ohne
   Atlas behalten die bisherige Übersetzung.
 
+## Ein Auftrag über ChatGPT ab RC113
+
+1. Mit `appcard_select` gezielt nach der gewünschten Funktion suchen, etwa
+   mit `{"query":"Finder Dateigröße"}`. Bei mehreren Treffern die passende
+   `card_id` auswählen. Mit dieser ID lassen sich die Funktionen seitenweise
+   laden. Mit zusätzlicher `action_id` die konkreten Eingaben prüfen.
+2. In einem Aufruf von `appcard_batch` das Feld `order` mit `card_id`,
+   `package_sha256` aus der Auswahl und `steps` für 1 bis 20 Schritte senden.
+   Alle Schritte gehören zur selben Kartenversion. Die Prüfsumme erteilt keine
+   Rechte. Ein Wechsel des Pakets stoppt die Ausführung.
+3. Pro Schritt eine neue `task_id`, einen eigenen `idempotency_key`,
+   die `action_id` und die konkreten `params` angeben. Für Finder-Ziele
+   absolute Pfade innerhalb der freigegebenen Ordner verwenden.
+4. Der Standard ist die angegebene Reihenfolge. `after` darf nur frühere IDs
+   enthalten. Mit `"bind":{"object":{"task_id":"lesen1","field":"value","path":["id"]}}`
+   erhält `object` den skalaren Wert von `results.lesen1.result.value.id`,
+   wenn der erste Schritt diese Struktur erfolgreich zurückgegeben hat.
+   Für direkte Werte den Pfad weglassen. Alternativ ist `field:"ref"` möglich.
+   Gebundene Werte nicht zusätzlich unter `params` setzen.
+5. Nur unabhängige Leseaktionen mit explizitem Ziel und Apple-Event-Routen
+   `get` oder `exists` mit `independent:true` markieren. Bis zu drei solcher
+   direkt aufeinanderfolgenden Schritte können parallel laufen. Die Zahl der
+   verfügbaren Worker kann die Parallelität begrenzen.
+
+Die Eingabe ist auf 64 KiB begrenzt. Jeder Schritt durchläuft die normale
+Rechteprüfung. Bei ausstehender Freigabe, unbestätigter Änderung oder Fehler
+startet keine weitere Gruppe. Dasselbe gilt nach Ablauf des gemeinsamen
+Beobachtungszeitraums oder Erreichen der Antwortgrenze. Bereits angenommene
+Aufträge können noch fertig werden. `results` enthält die Belege je ID,
+`unsubmitted` nennt die noch nicht eingereichten Schritte. Nach einem
+Verbindungsabbruch zuerst über `task_get` den Stand der ursprünglichen IDs
+klären. Den Auftrag niemals automatisch erneut senden.
+
 ## Finden, ansehen, prüfen
 
 Vor dem Ausführen lesen drei Operationen den Katalog. Sie starten, fragen und ändern keine
