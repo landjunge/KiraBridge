@@ -35,7 +35,9 @@ def _task_state(bridge, principal, task_id):
     return row["state"]
 
 
-async def _wait_state(bridge, principal, task_id, state, deadline, *, event_after=None):
+async def _wait_state(
+    bridge, principal, task_id, state, deadline, *, event_after=None, worker_wait=None
+):
     """Observe state without loading output; give freshly queued work one turn."""
     loop = asyncio.get_running_loop()
     started = loop.time()
@@ -63,7 +65,10 @@ async def _wait_state(bridge, principal, task_id, state, deadline, *, event_afte
             else first_window + POLL_SECONDS * (tick - FIRST_POLL_CHECKS)
         )
         delay = max(0, target - loop.time())
-        await asyncio.sleep(min(delay, remaining))
+        if worker_wait is None:
+            await asyncio.sleep(min(delay, remaining))
+        else:
+            await worker_wait(task_id, min(delay, remaining))
         state = _task_state(bridge, principal, task_id)
         tick += 1
 
@@ -169,6 +174,9 @@ async def observe_submitted_task(bridge, principal, task, *, wait_seconds, deadl
             task_id,
             state,
             min(deadline, loop.time() + wait_seconds),
+            worker_wait=bridge.tasks.wait_for_worker
+            if task.get("operation") == "appcard.run"
+            else None,
         )
     task = _snapshot(bridge, principal, task_id)[0]
     if delivery:

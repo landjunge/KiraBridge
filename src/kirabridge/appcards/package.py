@@ -1,10 +1,12 @@
 """`.kbcard`: a small deterministic zip with manifest, optional icon and receipts."""
 
+import copy
 import io
 import json
 import re
 import zipfile
 import zlib
+from functools import lru_cache
 from pathlib import Path
 
 from . import schema
@@ -84,3 +86,24 @@ def read(path):
     if path.stat().st_size > MAX_TOTAL:
         raise schema.CardError("package too large")
     return load(path.read_bytes())
+
+
+@lru_cache(maxsize=1)
+def _active(data: bytes):
+    return load(data)
+
+
+def read_active(path):
+    """Reuse validation only for identical bytes. Never reuse a grant or plan."""
+    path = Path(path)
+    if path.stat().st_size > MAX_TOTAL:
+        raise schema.CardError("package too large")
+    data = path.read_bytes()
+    if len(data) > 256_000:
+        return load(data)
+    item = _active(data)
+    try:
+        # Callers may mutate a plan, including nested parameters and receipts.
+        return copy.deepcopy(item)
+    except RecursionError:
+        return load(data)

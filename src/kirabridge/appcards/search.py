@@ -846,6 +846,40 @@ def parameters(card: dict, action: dict, entry: dict, language: str, route: dict
     return result
 
 
+def feedback_document(root, card_id: str, action_id: str):
+    """Recheck the chosen package and companion without indexing unrelated apps."""
+    root = Path(root).resolve()
+    platform = runtime.host_platform()
+    with _lock:
+        sync(root)
+        folder = root / platform / schema.ident(card_id, "id")
+        local = max(folder.glob("*.kbcard"), key=library._order, default=None)
+        entry = library.bundled(platform).get(card_id)
+        public = {}
+        if entry:
+            try:
+                stamp = library.regular_stamp(entry.path)
+                item = entry.check(_package(entry.path, stamp))
+                public[card_id] = (entry, stamp)
+            except (OSError, ValueError):
+                if not local:
+                    raise
+        use_local = local and (not public or library._order(local) >= entry.version)
+        if use_local:
+            item = _package(local, _stamp(local))
+        elif not public:
+            raise schema.CardError("card not installed")
+        card = item["card"]
+        if card["id"] != card_id or card["platform"] != platform:
+            raise schema.CardError("package identity mismatch")
+        sha = item["sha256"]
+        side = companions(root).get(sha) if use_local else None
+        side = side or _wheel_companions(public).get(sha)
+        action = next(a for a in card["actions"] if a["id"] == action_id)
+        found = enrichment({**card, "actions": [action]}, side[1] if side else None)
+        return item, document(card, action, found.get(action_id, {}))
+
+
 def locate(root, card_id: str, action_id: str):
     for item, docs in index(root):
         if item["card"]["id"] == card_id:

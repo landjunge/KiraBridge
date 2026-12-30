@@ -718,6 +718,8 @@ Antigravity IDE can use its bundled ripgrep to find TODO and FIXME lines or Git 
 
 The Android Studio card lists JAR or APK entries and reports public declarations from a compiled Java class using the bundled JDK. Each command writes a new text file without launching the project.
 
+**Finder in the RC112 source:** When `action_request` offers `finder_reads`, you can request up to 20 independent file or folder properties in one call. Give each request an absolute path, its own task ID and its own idempotency key. KiraBridge checks permissions for each request and stops if approval is pending or a step fails. Check `results` and `unsubmitted` before continuing.
+
 KiraBridge verifies a nonempty Finder comment against the stored text and the identity of the file or folder.
 
 Finder checks newly created folders at the destination path. For renames and moves on the same volume, KiraBridge also checks file identity. If the result is `not_confirmed`, inspect the destination before issuing another command.

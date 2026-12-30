@@ -201,8 +201,22 @@ def prepare(args: AppCardRunInput, scope: PathScope, *, batch: bool = False) -> 
         if action["routes"][0].get("adapter") in runtime.SCRIPTED:
             args = args.model_copy(update={"params": optimal.placed(action, args.params)})
         pathway = runtime.atlas_pathway()
-        app, routes = runtime.ranked(item)
+        # Only the selected action can run. Keep all its routes and receipts,
+        # and the full validated card for translation and execution.
+        app, routes = runtime.ranked({**item, "card": {**card, "actions": [action]}})
         chosen, route = runtime.run_route(action, routes)
+        # A replaced package must never turn a Finder getter into a write.
+        if card_id == "macos.com.apple.finder" and action_id.startswith(
+            ("get.file.", "get.folder.")
+        ):
+            if not (
+                card["app"]["id"] == "com.apple.finder"
+                and action["effect"] == "read"
+                and action["params"].get("object", {}).get("type") == "app_object"
+                and route.get("kind") == "apple_event"
+                and route.get("command") == "get"
+            ):
+                raise BridgeError("unsupported_route", "Expected a read-only Finder property")
         # Which targets may be left out depends on the route that will run.
         optional = optimal.may_omit(pathway, action, route)
         if card["app"]["id"] in PATH_APPS:
@@ -915,12 +929,13 @@ async def execute_appcard(args, scope, running, *, on_plan=None):
             "automatic_retry": False,
         }
     )
-    before = await asyncio.to_thread(output_files, plan)
+    has_output = any(spec["type"] == "output_file" for spec in plan["action"]["params"].values())
+    before = await asyncio.to_thread(output_files, plan) if has_output else {}
     begun = time.monotonic()
     runners = {"cli": run_tool, "adapter": run_adapter}
     result = await asyncio.to_thread(runners.get(plan["kind"], run_apple), plan)
     checked = result.pop("verification", None)
-    if checked is None and result.get("success"):
+    if has_output and checked is None and result.get("success"):
         checked = await asyncio.to_thread(written_files, plan, before)
         if checked == "not_confirmed":
             result["blocker"] = (

@@ -131,7 +131,7 @@ def desktop(plan):
     )
     api = advice.implementation()
     if api is not None:
-        item, doc = search.locate(runtime.store(), plan["card_id"], plan["action_id"])
+        item, doc = search.feedback_document(runtime.store(), plan["card_id"], plan["action_id"])
         if item["sha256"] == plan["package_sha256"]:
             row = api.desktop(item, doc)
             if digest([item["sha256"], row["source"]["routes"][plan["route_id"]]]) == subject:
@@ -251,15 +251,14 @@ class Attempt:
 
 
 async def run(config, task, args, scope, running, progress):
-    from kirabridge.browser import cards, service
-    from kirabridge.browser.operation import execute_browser_card
-
-    from .execute import execute_appcard
-
     principal = task["principal"]
-    if task["operation"] == "browser.card" and args.card in {"karten", "dienst.beenden"}:
-        answer = await execute_browser_card(args, scope, running, principal=principal)
-        return await summaries(config, principal, answer) if args.card == "karten" else answer
+    if task["operation"] == "browser.card":
+        from kirabridge.browser import cards, service
+        from kirabridge.browser.operation import execute_browser_card
+
+        if args.card in {"karten", "dienst.beenden"}:
+            answer = await execute_browser_card(args, scope, running, principal=principal)
+            return await summaries(config, principal, answer) if args.card == "karten" else answer
 
     attempt = Attempt(config, task, args)
 
@@ -294,6 +293,8 @@ async def run(config, task, args, scope, running, progress):
             await asyncio.to_thread(attempt.bind, args)
             result = await execute_browser_card(args, scope, beginning, principal=principal)
         else:
+            from .execute import execute_appcard
+
             result = await execute_appcard(args, scope, beginning, on_plan=attempt.bind)
     except BaseException as exc:
         if isinstance(exc, asyncio.CancelledError):

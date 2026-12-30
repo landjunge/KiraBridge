@@ -1,6 +1,6 @@
 # macOS installation / Installation
 
-Intel RC111 · [App und lokaler Dienst](INSTALL-DE.md) · [App and local service](INSTALL-EN.md)
+Intel macOS · [App und lokaler Dienst](INSTALL-DE.md) · [App and local service](INSTALL-EN.md)
 
 ## Historical Intel evidence · RC18
 
