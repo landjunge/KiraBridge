@@ -48,6 +48,7 @@ class DaemonConnection:
         self._catalog_generation = None
         self._catalog_read_at = 0.0
         self._catalog_epoch = None
+        self._poll_failed = False
 
     def connection_generation(self):
         return (
@@ -152,6 +153,28 @@ class DaemonConnection:
     async def list_tools(self):
         async with self._catalog_admission() as deadline:
             return await self.refresh_tools(deadline)
+
+    async def poll_background(self, config):
+        """Avoid generating reconnect audits while the local daemon is stopped."""
+        if self._poll_failed or self.endpoint.id not in self.pool.sessions:
+            # peer() restricts this endpoint to loopback. A listener is only a
+            # hint to resume normal authenticated MCP, never proof of readiness.
+            try:
+                async with asyncio.timeout(1):
+                    _, writer = await asyncio.open_connection(config.host, config.port)
+                    writer.close()
+                    await writer.wait_closed()
+            except OSError:
+                # The last failure/EOF is already recorded. Release this client's
+                # SQLite handles. Explicit calls still take the normal audit path.
+                self.pool.observer.close()
+                return
+        try:
+            await self.poll_health()
+        except Exception:
+            self._poll_failed = True
+            raise
+        self._poll_failed = False
 
     async def poll_health(self):
         """Use the fresh minimal epoch when advertised; retain older-daemon support."""
@@ -318,7 +341,7 @@ async def connect_stdio(config, principal, *, task_policy=None):
                         # Reads only; a failed/uncertain mutation is never retried.
                         # call_tool already refreshes the catalog and revision.
                         if task_policy is None:
-                            await connection.poll_health()
+                            await connection.poll_background(config)
                         await changed()
                     except Exception:
                         pass  # The next explicit call reports its connection error.

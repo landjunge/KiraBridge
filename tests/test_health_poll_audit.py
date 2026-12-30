@@ -204,3 +204,51 @@ async def test_explicit_health_failure_does_not_hide_background_recovery():
     session.is_error = False
     await pool.call("daemon", "bridge_health", {}, routine_health=True)
     assert len(records) == 6
+
+
+async def test_stalled_background_read_keeps_failure_evidence_and_explicit_budget(monkeypatch):
+    pool, session, records = observed_pool()
+    pool.call_timeout = 30
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def stalled(tool, arguments):
+        entered.set()
+        await release.wait()
+
+    monkeypatch.setattr(session, "call_tool", stalled)
+    async with asyncio.timeout(10):
+        with pytest.raises(BridgeError) as failure:
+            await pool.call("daemon", "bridge_epoch", {}, routine_health=True)
+    assert entered.is_set() and failure.value.code == "peer_unknown"
+    assert [r["phase"] for r in records] == ["call.started", "call.outcome_unknown"]
+    assert pool.call_timeout == 30
+
+
+@pytest.mark.parametrize(
+    "tool,arguments,routine,budget,expected",
+    [
+        ("bridge_epoch", {}, True, 30, 5),
+        ("bridge_health", {}, True, 2, 2),
+        ("bridge_health", {}, False, 30, 30),
+        ("bridge_health", {"include_diagnostics": True}, True, 30, 30),
+        ("task_get", {"task_id": "original-task"}, True, 30, 30),
+    ],
+)
+async def test_only_empty_monitor_reads_use_short_deadline(
+    monkeypatch, tool, arguments, routine, budget, expected
+):
+    pool, _, _ = observed_pool()
+    pool.call_timeout = budget
+    deadlines = []
+    timeout_at = asyncio.timeout_at
+
+    def observe(deadline):
+        deadlines.append(deadline)
+        return timeout_at(deadline)
+
+    monkeypatch.setattr(asyncio, "timeout_at", observe)
+    loop = asyncio.get_running_loop()
+    before = loop.time()
+    await pool.call("daemon", tool, arguments, routine_health=routine)
+    assert before + expected <= deadlines[0] <= loop.time() + expected
