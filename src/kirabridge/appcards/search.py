@@ -960,7 +960,7 @@ def workflow(root, query, *, language, limit, offset):
     # Conditions, alternatives and quoted payloads are not instructions to split.
     if (
         set(tokens(query)) & (retrieval._NEGATED | {"if", "unless", "wenn", "falls", "oder", "or"})
-        or chr(39) in query
+        or "'" in query
         or any(mark in query for mark in '"„“”«»‚‘’')
     ):
         return {"workflow": [], "requires_clarification": True, "executed": False}

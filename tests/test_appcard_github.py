@@ -304,3 +304,23 @@ def test_real_catalog_workflow_lookup(tmp_path, monkeypatch, language, query, ex
         row["results"][0]["card_id"] + "/" + row["results"][0]["action_id"]
         for row in result["workflow"]
     ] == ["macos.com.apple." + key for key in expected]
+
+
+@pytest.mark.skipif(not os.environ.get("KIRABRIDGE_ATLAS_DIST"), reason="external Atlas archives")
+@pytest.mark.parametrize(
+    ("query", "card_id", "action_id"),
+    [
+        (
+            "Ergänze die bestehende Notiz in Notizen um einen Absatz.",
+            "macos.com.apple.notes.text",
+            "append",
+        ),
+        ("Welche Tabs sind in Safari geöffnet?", "macos.com.apple.safari.tabs", "tabs"),
+    ],
+)
+def test_german_action_or_state(tmp_path, monkeypatch, query, card_id, action_id):
+    monkeypatch.setattr(runtime, "host_platform", lambda: "macos")
+    monkeypatch.setattr(runtime, "atlas_pathway", lambda: None)
+    monkeypatch.setattr(library, "_BUNDLED", Path(os.environ["KIRABRIDGE_ATLAS_DIST"]))
+    hit = search.find(tmp_path, query, catalog_only=True, compact=True)["results"][0]
+    assert (hit["card_id"], hit["action_id"]) == (card_id, action_id)

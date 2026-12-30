@@ -12,7 +12,7 @@ _GROUPS = (
     "name dateiname filename",
     "unread ungelesen ungelesene ungelesenen",
     "mail mails messages emails nachrichten",
-    "anhangen anhaengen anfuegen append ergaenzen erweitern",
+    "anhangen anhaengen anfuegen append ergaenzen ergaenze ergaenz erweitern erweitere",
     "absatz text paragraph zeile passage",
     "bpm tempo geschwindigkeit",
     "offen offene geoeffnete geoeffneten offenen open opened",
@@ -308,7 +308,9 @@ def semantic(action):
     if op == "attachments":
         labels += ["anhang", "anhaenge", "attachments", "notiz"]
     if op == "append":
-        labels += ["end", "ende", "add", "absatz", "paragraph"]
+        labels += ["end", "ende", "add", "absatz", "paragraph", "ergaenze", "erweitere"]
+    if op == "tabs":
+        labels += ["geoeffnet", "offen", "opened"]
     if op == "get" and prop == "due date":
         labels += ["faellig"]
     if op in ("list", "folders", "list_folder", "tabs", "tracks", "track_list"):
@@ -424,6 +426,8 @@ def contextual(terms, chosen, query, postings):
                 add.extend(["folder", "list"])
         if bag & {"adresse", "url", "seitenadresse"} and bag & {"seite", "webseite", "page"}:
             omit |= {"lautet", "genaue", "angezeigt", "wird", "current", "currently", "displayed"}
+        if bag & {"ergaenze", "ergaenz", "erweitere"} and bag & {"notiz", "absatz", "zeile"}:
+            omit.add("um")
         if "writable" in bag:
             omit.add("have")
         if bag & _ALIASES["attachment"]:
@@ -617,7 +621,17 @@ _WRITE_CUES = (
     | _ALIASES["close"]
     | _ALIASES["crop"]
     | _ALIASES["activate"]
-    | {"write", "schreibe", "mark", "revert", "export", "import"}
+    | {
+        "write",
+        "schreibe",
+        "mark",
+        "revert",
+        "export",
+        "import",
+        "ergaenze",
+        "ergaenz",
+        "erweitere",
+    }
 )
 _WRITE_CUES -= {
     "geschlossen",
