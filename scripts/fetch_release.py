@@ -1,4 +1,4 @@
-"""Download the GitHub-built macOS package of a main commit, verify SHA256SUMS, print its path.
+"""Download the GitHub-built Apple Silicon PKG of a main commit, verify its SHA256, print its path.
 
 Usage: python3 scripts/fetch_release.py [--sha COMMIT] [--out DIR] [--wait [SECONDS]]
 Default commit: origin/main. Needs `gh` (authenticated).
@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import shutil
+import re
 import subprocess
 import sys
 import tempfile
@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 REPO = "landjunge/KiraBridge"
-WORKFLOW = "macos-build-main.yml"
+WORKFLOW = "macos-arm-pkg.yml"
 POLL = 10
 
 
@@ -70,6 +70,22 @@ def find_run(sha, wait):
         time.sleep(POLL)
 
 
+def verify(part):
+    package = part / "KiraBridge-macOS-AppleSilicon.pkg"
+    checksum = part / (package.name + ".sha256")
+    if set(part.iterdir()) != {package, checksum} or any(
+        p.is_symlink() or not p.is_file() for p in (package, checksum)
+    ):
+        raise SystemExit("Unexpected Apple Silicon artifact inventory")
+    with package.open("rb") as stream:
+        if stream.read(4) != b"xar!":
+            raise SystemExit("Not a flat macOS installer package")
+        stream.seek(0)
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if checksum.read_text() != f"{digest}  {package.name}\n":
+        raise SystemExit("PKG checksum mismatch")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--sha", help="full commit SHA (default: origin/main)")
@@ -88,6 +104,8 @@ def main():
     sha = args.sha or "main"
     if len(sha) != 40:
         sha = json.loads(run("gh", "api", f"repos/{REPO}/commits/{sha}"))["sha"]
+    if not re.fullmatch("[a-f0-9]{40}", sha):
+        raise SystemExit("Invalid commit")
     run_id = find_run(sha, args.wait)  # nothing is created before a run exists
     args.out.mkdir(parents=True, exist_ok=True)
     target = args.out / sha
@@ -101,16 +119,13 @@ def main():
             "-R",
             REPO,
             "-n",
-            f"KiraBridge-macos-intel-{sha}",
+            f"KiraBridge-macos-arm64-{sha}",
             "-D",
             str(part),
         )
-        for line in (part / "SHA256SUMS").read_text().splitlines():
-            digest, _, name = line.partition("  ")
-            if hashlib.sha256((part / name.strip()).read_bytes()).hexdigest() != digest:
-                raise SystemExit(f"SHA256 mismatch: {name}")
-        if target.exists():
-            shutil.rmtree(target)
+        verify(part)
+        if target.exists() or target.is_symlink():
+            raise SystemExit("Existing download preserved; use a new --out directory")
         part.rename(target)  # only a verified package appears at the final path
     print(target)
     return 0

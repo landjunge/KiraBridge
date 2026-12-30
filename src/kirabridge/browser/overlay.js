@@ -7,6 +7,8 @@
     '[contenteditable=""],[contenteditable=true],[role=button],[role=link],[role=checkbox],' +
     '[role=radio],[role=switch],[role=combobox],[role=option],[role=tab],[role=menuitem],[role=textbox]'
   const ROW = 'li,article,tr,[role=row],[role=listitem],[data-adid]'
+  const SECRET = 'input[type=password],[autocomplete~=webauthn i],[autocomplete~="one-time-code" i],' +
+    '[autocomplete*=password i],[autocomplete*="cc-" i]'
   let next = options.start, known = options.known || {}, shown = options.show, hidden = options.hide || null
   const mine = new WeakMap(), byCode = new Map()
   const clean = t => (t || '').replace(/\s+/g, ' ').trim().slice(0, 120)
@@ -65,32 +67,108 @@
     }
     return ''
   }
+  const parentOf = e => e.assignedSlot || e.parentElement || e.getRootNode()?.host
+  function proxy(e) {
+    // Only the explicit label of a custom radio/checkbox can stand in for it.
+    if (!e.matches('input[type=checkbox],input[type=radio]') || !e.labels?.length) return e
+    const r = e.getBoundingClientRect()
+    if (r.width >= 2 && r.height >= 2 && Number(getComputedStyle(e).opacity) > 0) return e
+    return [...e.labels].find(l => l.control === e && l.getClientRects().length) || e
+  }
   function visible(e) {
-    if (role(e) === 'datei') return true // usually hidden behind a drawn button
-    const r = e.getBoundingClientRect(), s = getComputedStyle(e)
-    if (s.visibility !== 'visible' || s.display === 'none') return false
-    if (r.width < 2 || r.height < 2 || Number(s.opacity) === 0) {
-      // A drawn checkbox often hides the real one; its label is what is seen.
-      const l = e.labels && e.labels[0]
-      return !!l && l.getBoundingClientRect().width > 2 && getComputedStyle(l).visibility === 'visible'
-    }
-    return true
+    if (role(e) === 'datei') return true // metadata for the separate file path
+    const el = proxy(e), r = el.getBoundingClientRect(), s = getComputedStyle(el)
+    return r.width >= 2 && r.height >= 2 && s.visibility === 'visible' && s.display !== 'none'
   }
-  const seen = e => {
-    const r = e.getBoundingClientRect(), l = e.labels && e.labels[0]
-    return (r.width < 3 || getComputedStyle(e).opacity === '0') && l ? l.getBoundingClientRect() : r
-  }
-  function covered(e) {
-    const r = seen(e), x = r.x + r.width / 2, y = r.y + r.height / 2
-    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false
-    let top = document.elementsFromPoint(x, y).find(t => !t.hasAttribute('data-kirabridge'))
-    while (top && top.shadowRoot) {
-      const inner = top.shadowRoot.elementFromPoint(x, y)
+  function hitAt(x, y, press, control) {
+    let top = document.elementFromPoint(x, y)
+    const visited = new Set()
+    while (top?.shadowRoot && !visited.has(top)) {
+      visited.add(top)
+      const inner = top.shadowRoot.elementFromPoint?.(x, y)
       if (!inner || inner === top) break
       top = inner
     }
-    const label = e.labels && e.labels[0]
-    return !!top && !(e.contains(top) || top.contains(e) || (label && (label.contains(top) || top.contains(label))))
+    // A hit on an outer container, a nested action or no node is never a hit on the button.
+    for (let p = top; p; p = parentOf(p)) {
+      if (p === press || p === control) return true
+      if (p.matches(CONTROLS) || p.matches('label,a')) return false
+    }
+    return false
+  }
+  // Compute one snapshot per read or frame. Overflow clips the padding box on each axis.
+  // Cache ancestors within that snapshot only, never across scrolls or layout changes.
+  function bounds(p, cache) {
+    if (cache.has(p)) return cache.get(p)
+    const s = getComputedStyle(p), box = {opacity: Number(s.opacity), disabled:
+      p.matches('[inert],[aria-disabled="true" i]'), hidden: s.display === 'none' ||
+      s.contentVisibility === 'hidden' || p.matches('[hidden],[aria-hidden="true" i]')}
+    // Positioned boxes escape overflow between themselves and their containing block.
+    // Let the layout engine resolve transforms and containment, including fixed wrappers.
+    if (s.display !== 'contents' && (s.position === 'absolute' || s.position === 'fixed')) {
+      box.container = p.offsetParent || document.documentElement
+    }
+    if (s.display !== 'contents' && s.display !== 'inline' &&
+        (s.overflowX !== 'visible' || s.overflowY !== 'visible')) {
+      const r = p.getBoundingClientRect()
+      const sx = p.offsetWidth ? r.width / p.offsetWidth : 1
+      const sy = p.offsetHeight ? r.height / p.offsetHeight : 1
+      if (s.overflowX !== 'visible') {
+        box.left = r.left + p.clientLeft * sx
+        box.right = box.left + p.clientWidth * sx
+      }
+      if (s.overflowY !== 'visible') {
+        box.top = r.top + p.clientTop * sy
+        box.bottom = box.top + p.clientHeight * sy
+      }
+    }
+    cache.set(p, box)
+    return box
+  }
+  function probe(e, cache = new Map(), testHit = true) {
+    const press = proxy(e), raw = press.getBoundingClientRect(), s = getComputedStyle(press)
+    const t = {e, press, raw, frei: false, im_bild: false,
+      gesperrt: e.matches(':disabled,[aria-disabled="true" i],[inert]')}
+    const no = grund => { t.grund = grund; return t }
+    if (press !== e) {
+      for (let p = parentOf(e); p; p = parentOf(p)) {
+        if (bounds(p, cache).disabled) t.gesperrt = true
+      }
+    }
+    if (role(e) === 'datei') return no('dateifeld')
+    if (!e.isConnected || !press.isConnected || s.visibility !== 'visible' ||
+        raw.width < 2 || raw.height < 2) return no('ausgeblendet')
+    let {left, top, right, bottom} = raw
+    let opacity = 1, container = null
+    for (let p = press; p; p = parentOf(p)) {
+      const a = bounds(p, cache)
+      if (a.disabled) t.gesperrt = true
+      if (a.hidden) return no('ausgeblendet')
+      opacity *= a.opacity
+      if (opacity <= 0.01) return no('transparent')
+      // Skip only overflow geometry. Hidden, disabled and opacity still apply on every ancestor.
+      if (container && p !== container) continue
+      container = a.container
+      if (p === press || p === document.documentElement) continue
+      if (a.left !== undefined) { left = Math.max(left, a.left); right = Math.min(right, a.right) }
+      if (a.top !== undefined) { top = Math.max(top, a.top); bottom = Math.min(bottom, a.bottom) }
+    }
+    if (right - left < 2 || bottom - top < 2) return no('abgeschnitten')
+    const view = window.visualViewport
+    const vx = view?.offsetLeft || 0, vy = view?.offsetTop || 0
+    left = Math.max(left, vx); right = Math.min(right, vx + (view?.width ?? innerWidth))
+    top = Math.max(top, vy); bottom = Math.min(bottom, vy + (view?.height ?? innerHeight))
+    if (right - left < 2 || bottom - top < 2) return no('ausserhalb')
+    t.im_bild = true
+    t.rect = new DOMRect(left, top, right - left, bottom - top)
+    t.x = (left + right) / 2; t.y = (top + bottom) / 2
+    t.partial = left !== raw.left || top !== raw.top || right !== raw.right || bottom !== raw.bottom
+    if (e.matches(SECRET)) return no('geschuetzt')
+    if (t.gesperrt) return no('deaktiviert')
+    if (s.pointerEvents === 'none') return no('kein_zeiger')
+    if (testHit && !hitAt(t.x, t.y, press, e)) return no('verdeckt')
+    t.frei = true
+    return t
   }
   const kindKey = e => [location.pathname, role(e), labelOf(e), e.getAttribute('name') || '',
     e.localName === 'input' && ['radio', 'checkbox'].includes(e.type) ? e.value : ''].join('|')
@@ -120,7 +198,6 @@
     return rows
   }
   function valueOf(e) {
-    if (e.type === 'password') return e.value ? '(ausgefüllt)' : ''
     if (e.localName === 'select') return clean(e.selectedOptions[0]?.innerText)
     if (e.type === 'file') return e.files.length ? e.files.length + ' Dateien' : ''
     if (['checkbox', 'radio'].includes(e.type)) return e.checked
@@ -129,23 +206,32 @@
     return 'value' in e && !['button', 'submit'].includes(e.type) && e.localName !== 'button' && e.localName !== 'li'
       ? String(e.value) : e.isContentEditable ? e.innerText : null
   }
-  function describe(r) {
-    const e = r.e, box = seen(e), value = valueOf(e)
+  function describe(r, t = probe(r.e)) {
+    const e = r.e, secret = e.matches(SECRET)
+    const redact = secret || ['transparent', 'ausgeblendet', 'abgeschnitten'].includes(t.grund)
+    const value = redact ? null : valueOf(e)
     const item = {kennung: r.code, art: role(e), name: r.label}
     if (r.context) item.gehoert_zu = r.context
     if (value !== null && value !== '') item.wert = value
-    if (e.localName === 'select') item.moeglich = [...e.options].map(o => clean(o.innerText)).slice(0, 60)
-    if (e.type === 'password') item.geheim = true
+    if (!redact && e.localName === 'select') item.moeglich = [...e.options].map(o => clean(o.innerText)).slice(0, 60)
+    if (secret) item.geheim = true
     if (e.type === 'file' && e.multiple) item.mehrere = true
     if (e.required || e.getAttribute('aria-required') === 'true') item.pflicht = true
     if (e.maxLength > 0 && e.maxLength < 100000) item.max_zeichen = e.maxLength
-    if (e.disabled || e.getAttribute('aria-disabled') === 'true') item.gesperrt = true
-    if (e.getAttribute('aria-invalid') === 'true') item.fehler = byIds(e, 'aria-describedby') || true
-    if (e.localName === 'a') item.ziel = e.href
-    item.im_bild = box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth
-    if (item.im_bild && role(e) !== 'datei' && covered(e)) item.verdeckt = true
+    if (t.gesperrt) item.gesperrt = true
+    if (!redact && e.getAttribute('aria-invalid') === 'true') item.fehler = byIds(e, 'aria-describedby') || true
+    if (!redact && e.localName === 'a') item.ziel = e.href
+    item.im_bild = t.im_bild
+    item.bedienbar = t.frei
+    if (t.grund) item.grund = t.grund
+    if (t.partial) item.teilweise = true
+    if (t.grund === 'verdeckt') item.verdeckt = true
     return item
   }
+
+  // Only for the lifetime of a single gesture. Never put destinations into the map or known keys.
+  const destination = e => JSON.stringify([e.href, e.target, e.type, e.formAction, e.formMethod,
+    e.formTarget, e.form?.action, e.form?.method, e.form?.target])
 
   // ---- drawing ----
   const host = document.createElement('div')
@@ -161,16 +247,15 @@
   sheet.adoptedStyleSheets = [style]
   const boxes = new Map()
   let marked = null
-  function place() {
+  function place(snapshot) {
     if (!host.isConnected) document.documentElement.append(host)
     host.style.display = shown ? 'block' : 'none'
     if (!shown) return
-    const used = new Set()
-    for (const [code, r] of byCode) {
-      if (!r.e.isConnected || role(r.e) === 'datei') continue
-      const q = seen(r.e)
-      if (q.width < 2 || q.bottom < 0 || q.right < 0 || q.top > innerHeight || q.left > innerWidth) continue
-      if (r.under) continue // drawn only where a click would really land
+    const used = new Set(), cache = new Map()
+    const targets = snapshot || new Map([...byCode].map(([code, r]) => [code, probe(r.e, cache)]))
+    for (const [code, t] of targets) {
+      if (!t.frei) continue
+      const q = t.rect
       let box = boxes.get(code)
       if (!box) {
         box = document.createElement('div')
@@ -189,21 +274,20 @@
     if (!host.showPopover || !document.querySelector('dialog[open],[popover]')) return
     try { host.popover = 'manual'; if (host.matches(':popover-open')) host.hidePopover(); host.showPopover() } catch {}
   }
-  // Asking what lies on top costs a little for each control: not at every scrolled pixel.
-  const cover = () => { for (const r of byCode.values()) r.under = r.e.isConnected && covered(r.e) }
   let wait = 0
-  const refresh = () => { wait = 0; if (options.guard && options.guard()) return; scan(); onTop(); cover(); place() }
+  const refresh = () => { wait = 0; if (options.guard && options.guard()) return; scan(); onTop(); place() }
   const later = () => { if (!wait) wait = setTimeout(refresh, 80) }
   const watcher = new MutationObserver(list => {
     if (list.some(m => m.target !== host && ![...m.addedNodes, ...m.removedNodes].includes(host))) later()
   })
   watcher.observe(document, {subtree: true, childList: true, attributes: true,
-    attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-label', 'disabled', 'aria-expanded']})
+    attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-label', 'disabled', 'aria-expanded',
+      'aria-disabled', 'aria-hidden', 'inert']})
   let frame = 0
   const move = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; place() }) }
   addEventListener('scroll', move, {capture: true, passive: true})
   addEventListener('resize', move)
-  const clock = setInterval(() => { if (shown && !document.hidden) { cover(); place() } }, 250) // late images, animations
+  const clock = setInterval(() => { if (shown && !document.hidden) place() }, 250) // late images, animations
 
   const notes = {}
   window.__kiraBridge = {
@@ -232,12 +316,14 @@
     },
     configure(o) { next = Math.max(next, o.start); known = {...o.known, ...known}; shown = o.show; hidden = o.hide || null; refresh() },
     look() {
-      const rows = scan(); cover(); place()
+      const rows = scan(), cache = new Map()
+      const snapshot = new Map(rows.map(r => [r.code, probe(r.e, cache)]))
+      place(snapshot)
       // Pages with other people's ads: only the controls of the page, not what the ads say.
       const items = rows.filter(r => !hidden || !(new RegExp(hidden).test(r.e.href || '') || r.e.closest('article,[data-adid]')))
       const notes = [...document.querySelectorAll('[role=alert],[role=status],[aria-live=assertive],[aria-live=polite]')]
         .filter(e => e !== host && e.getClientRects().length).map(e => clean(e.innerText)).filter(Boolean)
-      return {url: location.href, titel: document.title, elemente: items.map(describe),
+      return {url: location.href, titel: document.title, elemente: items.map(r => describe(r, snapshot.get(r.code))),
         ausgelassen: rows.length - items.length, meldungen: [...new Set(notes)].slice(0, 8), next, known}
     },
     // One entry per row of the person's own lists: what it says and which controls are in it.
@@ -261,23 +347,35 @@
       scan()
       const r = byCode.get(code)
       if (!r || !r.e.isConnected) return null
-      const q = seen(r.e), x = q.x + q.width / 2, y = q.y + q.height / 2, own = r.e.getBoundingClientRect()
-      const drawn = r.e.labels && r.e.labels[0] && (own.width < 3 || getComputedStyle(r.e).opacity === '0')
-      return {e: r.e, press: drawn ? r.e.labels[0] : r.e, x, y,
-        frei: q.width > 1 && x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight && !covered(r.e)}
+      return {...probe(r.e), destination: destination(r.e), form: r.e.form}
+    },
+    stillAt(code, t) {
+      const r = byCode.get(code)
+      if (!r || r.e !== t.e || !t.e.isConnected ||
+          destination(r.e) !== t.destination || r.e.form !== t.form) return false
+      const now = probe(r.e)
+      return now.frei && now.press === t.press && t.x === now.x && t.y === now.y &&
+        r.key === kindKey(r.e) + '|' + contextOf(r.e, labelOf(r.e))
+    },
+    forElement(e) {
+      const code = mine.get(e)?.code
+      const t = code && this.target(code)
+      return t?.e === e ? t : null
     },
     // What a map needs: places and names, no values. Rows stand for all rows of their kind.
     surface() {
-      const fixed = e => { for (let p = e; p; p = p.parentElement) if (['fixed', 'sticky'].includes(getComputedStyle(p).position)) return true; return false }
-      return scan().filter(r => r.e.type !== 'password' && (!hidden || !(new RegExp(hidden).test(r.e.href || '') || r.e.closest('article,[data-adid]')))).map(r => {
-        const q = seen(r.e), fest = fixed(r.e)
+      const cache = new Map()
+      const fixed = e => { for (let p = e; p; p = parentOf(p)) if (['fixed', 'sticky'].includes(getComputedStyle(p).position)) return true; return false }
+      return scan().filter(r => !r.e.matches(SECRET) && (!hidden || !(new RegExp(hidden).test(r.e.href || '') || r.e.closest('article,[data-adid]')))).map(r => {
+        const t = probe(r.e, cache), q = t.raw, fest = fixed(r.e)
         return {ziel: r.e.href || '', // to tell what belongs to the page from what people wrote; not kept
           // A header inside the content is the head of an ad or a conversation, not the frame of the page.
           rahmen: !!r.e.closest('nav,[role=navigation],[role=tablist],[role=banner],[role=contentinfo]') ||
             (!!r.e.closest('header,footer') && !r.e.closest('main,[role=main],article,section')),
           hier: !!r.e.hash && r.e.pathname === location.pathname, kennung: r.code, art: role(r.e), name: r.label, gruppe: r.context, in_zeile: !!r.e.closest(ROW),
           html: r.e.id || r.e.getAttribute('name') || '', fest, x: q.x + (fest ? 0 : scrollX), y: q.y + (fest ? 0 : scrollY),
-          breite: q.width, hoehe: q.height, frei: role(r.e) !== 'datei' && q.y >= 0 && q.bottom <= innerHeight && !covered(r.e)}
+          // Saved masks use the full box. Never export its centre for a clipped control.
+          breite: q.width, hoehe: q.height, frei: t.frei && !t.partial}
       })
     },
     geometry() {
@@ -289,9 +387,15 @@
     about(code) { scan(); const r = byCode.get(code); return r ? describe(r) : null },
     mark(code) { marked = code; place() },
     // How many controls a box at this place would lie on.
-    under(b) { return [...byCode.values()].filter(r => { const q = seen(r.e); return q.width > 1 && !r.under && q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top }).length },
+    overlapCounter() {
+      const cache = new Map()
+      const rects = [...byCode.values()].map(r => probe(r.e, cache, false).rect).filter(Boolean)
+      return b => rects.filter(q => q.left < b.right && q.right > b.left &&
+        q.top < b.bottom && q.bottom > b.top).length
+    },
+    under(b) { return this.overlapCounter()(b) },
     drawn() { return [...boxes].map(([code, b]) => ({code, x: parseFloat(b.style.left), y: parseFloat(b.style.top)})) },
-    boxOf(code) { const r = byCode.get(code); if (!r) return null; const q = seen(r.e); return {x: q.x, y: q.y} },
+    boxOf(code) { const r = byCode.get(code); if (!r) return null; const q = probe(r.e).rect; return q ? {x: q.x, y: q.y} : null },
   }
   refresh()
   return true

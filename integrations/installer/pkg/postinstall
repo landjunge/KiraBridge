@@ -1,0 +1,9 @@
+#!/bin/sh
+# Deploy only the immutable source as root. All user work runs in the console session.
+set -eu
+[ "$(/usr/bin/id -u)" = 0 ] && [ "${3:-}" = / ] || exit 1
+uid=$(/usr/bin/stat -f %u /dev/console)
+[ "$uid" -ge 501 ] || exit 1
+cd /
+exec /bin/launchctl asuser "$uid" /usr/bin/sudo -n -H -u "#$uid" -- \
+    /bin/sh "@LOCATION@/start-user.sh"

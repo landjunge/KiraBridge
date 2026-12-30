@@ -4,6 +4,12 @@ This document records the current source contract for the macOS app and the stan
 
 ## Layout and ownership
 
+Intel RC111 opens in the native macOS package installer. The package
+starts the visible Terminal transaction as the console user and waits for the
+embedded installer to verify and install KiraBridge and its local service.
+The installed app lives in `/Applications`. The console reports conflicting
+same-version user and bundled cards without changing either source.
+
 KiraBridge and KirOS build the same AppKit header from the desktop sources.
 `FamilyProductStatus` supplies the installation and release state for the six icons,
 the host version and the name buttons. `FamilyProductNavigation` owns the six
@@ -49,6 +55,16 @@ During work the Mac pulse accelerates to a 1.7-second cycle, using the
 existing task, message and team-work counts. Reduced-motion mode uses a solid
 indicator. The status has a tooltip and accessible text. The native restart arrow is centered on the indicator in its 26 × 28-point button.
 Restart keeps its existing confirmation and uses the existing restart path in each host.
+
+## Browser control overlay
+
+The [Atlas sheet](ATLAS-CARD-SELECTION.md) draws a frame only on a visible portion
+with a verified pointer hit. Orange K identifies a button, blue F an input, violet
+W a choice and gray L a link. D identifies a separate file operation without a
+click frame. The sheet rechecks the clipped rectangle on scroll and resize.
+The Chrome strip moves away from controls and keeps its human-only off switch.
+The Window Service supplies the desktop reference frame. Only fully matched,
+unclipped targets with a current positive hit can receive a screen coordinate.
 
 ## ChatGPT return channel
 

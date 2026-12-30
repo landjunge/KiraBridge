@@ -1,0 +1,16 @@
+#!/bin/sh
+# Installer.app runs this as root. Never follow an existing user-controlled target.
+set -eu
+[ "$(/usr/bin/id -u)" = 0 ] && [ "${3:-}" = / ] || exit 1
+[ "$(/usr/bin/uname -m)" = @CPU@ ] || exit 1
+if [ @CPU@ = x86_64 ]; then [ "$(/usr/sbin/sysctl -in hw.optional.arm64)" != 1 ] || exit 1; fi
+case "$(/usr/bin/sw_vers -productVersion)" in 15.*|26.*) ;; *) exit 1 ;; esac
+uid=$(/usr/bin/stat -f %u /dev/console)
+[ "$uid" -ge 501 ] && /bin/launchctl print "gui/$uid" >/dev/null || exit 1
+/bin/launchctl asuser "$uid" /usr/bin/sudo -n -H -u "#$uid" -- /bin/test -w /Applications || exit 1
+for path in "/Library/Application Support" "/Library/Application Support/KiraBridge Installer" "@LOCATION@"; do
+    [ ! -L "$path" ] || exit 1
+    if [ -e "$path" ]; then
+        [ -d "$path" ] && [ "$(/usr/bin/stat -f %u:%OLp "$path")" = 0:755 ] || exit 1
+    fi
+done

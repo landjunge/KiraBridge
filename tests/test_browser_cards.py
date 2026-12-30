@@ -527,6 +527,7 @@ async def test_chatgpt_uses_the_cards_through_mcp(tmp_path, site, monkeypatch):
     """Only the MCP tool, as the connected ChatGPT has it; the service answers over its socket."""
     import uuid
 
+    import classifieds_site
     from mcp.shared.memory import create_connected_server_and_client_session as connect
 
     from kirabridge.bridge_core.bridge import INPUTS, Bridge
@@ -535,6 +536,14 @@ async def test_chatgpt_uses_the_cards_through_mcp(tmp_path, site, monkeypatch):
     from kirabridge.mcp_gateway.server import create_server
 
     home = tmp_path / "home"
+    monkeypatch.setattr(
+        classifieds_site,
+        "NAV",
+        classifieds_site.NAV
+        + '<section><div style="width:160px;overflow:hidden;display:flex">'
+        + '<button style="flex:none;width:160px">Kategorien wählen</button>'
+        + '<button style="flex:none;width:160px">Musik, Filme</button></div></section>',
+    )
     monkeypatch.setattr(service, "folder", lambda: home)
     photos = tmp_path / "fotos"
     photos.mkdir()
@@ -577,6 +586,21 @@ async def test_chatgpt_uses_the_cards_through_mcp(tmp_path, site, monkeypatch):
             assert denied.get("state") != "completed" and "path_denied" in str(denied)
             opened = await call("browser.oeffnen", seite="meine_anzeigen")
             assert opened["result"]["seite"] == "Meine Anzeigen", opened
+            terms = "Kleinanzeigen Schablone sichtbare Schaltflächen browser sehen"
+            found = await client.call_tool("tool_search", {"query": terms})
+            (route,) = found.structuredContent["results"]
+            assert route["operation"] == "browser.card"
+            assert route["suggested_card"] == "browser.sehen" and "functions" not in route
+            matches = await call(route["arguments"]["card"], **route["arguments"]["params"])
+            chosen = matches["result"]["karten"]
+            assert [c["karte"] for c in chosen] == ["browser.sehen"]
+            visible = (await call(chosen[0]["karte"]))["result"]
+            names = {e["name"]: e for e in visible["elemente"]}
+            assert names["Kategorien wählen"]["bedienbar"] and "Musik, Filme" not in names
+            clipped = await call("browser.sehen", suche="Musik, Filme")
+            (item,) = clipped["result"]["elemente"]
+            assert not item["bedienbar"] and not item["im_bild"]
+            assert item["grund"] == "abgeschnitten" and not site.actions
             assert (await call("dienst.beenden"))["result"]["ok"]
         await asyncio.wait_for(serving, 10)
         assert not line.offered(line.address(home))

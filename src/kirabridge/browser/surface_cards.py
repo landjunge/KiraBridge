@@ -275,6 +275,9 @@ async def map_load(desk, fenster=None, suche="", reiter=""):
             "verdeckt": detail.get("verdeckt"),
             "im_bild": detail.get("im_bild"),
             "gesperrt": detail.get("gesperrt"),
+            "bedienbar": detail.get("bedienbar") is True,
+            "teilweise": detail.get("teilweise"),
+            "grund": detail.get("grund") if "bedienbar" in detail else "treffer_ungeprueft",
         }
         item = place(target, view, screen if valid else unknown("Kein eindeutiges Bedienelement"))
         items.append({**item, "funktion": meaning})

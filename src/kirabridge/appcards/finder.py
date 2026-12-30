@@ -4,7 +4,9 @@ Only for reading. Spotlight does not index everything, so "only one found" is no
 there is only one, and a change therefore still needs the full path.
 """
 
+import os
 import plistlib
+import stat
 import subprocess
 import sys
 import unicodedata
@@ -14,6 +16,39 @@ from kirabridge.bridge_core.models import BridgeError
 from kirabridge.filesystem_manager import PathScope
 
 SHOWN = 8
+
+
+def snapshot(value: str, scope: PathScope) -> dict:
+    """One scoped filesystem observation. Never follow a symlink or ask the app."""
+    root, relative = scope.split(value)
+    if not relative.parts:
+        with scope.directory(str(root)) as fd:
+            found = os.fstat(fd)
+    else:
+        with scope.parent(value) as (fd, name):
+            try:
+                found = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                return {"exists": False}
+    if not (stat.S_ISDIR(found.st_mode) or stat.S_ISREG(found.st_mode)):
+        raise BridgeError("path_denied", "Expected a regular file or directory")
+    folder = stat.S_ISDIR(found.st_mode)
+    info = {
+        "exists": True,
+        "kind": "directory" if folder else "file",
+        "name": Path(value).name,
+        "modified_unix_s": found.st_mtime,
+        "source": "filesystem_stat",
+    }
+    if not folder:
+        info["bytes"] = found.st_size
+        if hasattr(found, "st_blocks"):
+            info["allocated_bytes"] = found.st_blocks * 512
+    if hasattr(found, "st_birthtime"):
+        info["created_unix_s"] = found.st_birthtime
+    if hasattr(found, "st_flags") and hasattr(stat, "UF_IMMUTABLE"):
+        info["user_immutable"] = bool(found.st_flags & stat.UF_IMMUTABLE)
+    return info
 
 
 def spotlight(name: str, root: str) -> list[str]:

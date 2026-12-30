@@ -25,22 +25,14 @@ sie belegt keinen aktuellen Funktionsgleichstand oder eigenständigen Windows-In
 RC17, RC16 und RC15 bleiben Entwürfe. Quelle, Artefakt und antwortenden Dienst
 getrennt prüfen; die Versionsnummer allein identifiziert keinen Build.
 
-## Paket von GitHub statt lokalem Bau
+## macOS-Pakete
 
-Für ein freigegebenes Paket `KB_INTEL_PACKAGE_SHA` auf den geprüften vollständigen
-Commit von `main` setzen und `.github/workflows/macos-build-main.yml` auf `main`
-manuell starten. Der
-`macos-15-intel`-Runner baut den exakten Commit mit `scripts/build_release.py` und lädt
-`KiraBridge-macos-intel-<Commit-SHA>` hoch (14 Tage). Install-/Upgrade-/Rollback-Abnahme
-bleibt manuell (`macOS package acceptance`). Worker laden nur herunter, bauen nicht:
-
-```sh
-python3 scripts/fetch_release.py            # neuester main; oder --sha <Commit>
-```
-
-Mit `--wait` wartet das Skript auf einen wartenden oder laufenden Build, prüft `SHA256SUMS` und gibt das Verzeichnis
-mit `KiraBridge-macos.tar.gz` aus (authentifiziertes `gh` nötig). Manuell:
-`gh run download <run-id> -R landjunge/KiraBridge -n KiraBridge-macos-intel-<sha>`.
+Intel-Pakete werden ausschließlich lokal auf einem Intel-Mac nach der [Bauanleitung](INSTALL-DE.md) erstellt.
+Für Apple Silicon muss `KB_ARM_PACKAGE_SHA` dem geprüften vollständigen Commit auf
+`main` entsprechen. Der manuelle Workflow `macos-arm-pkg.yml` liefert
+`KiraBridge-macos-arm64-<SHA>`. Mit authentifizierter GitHub CLI lädt
+`python3.11 scripts/fetch_release.py --sha <SHA> --wait` das PKG und prüft die
+zugehörige Prüfsumme. Ein vorhandener Download bleibt erhalten.
 
 ## Entwicklereinstieg
 

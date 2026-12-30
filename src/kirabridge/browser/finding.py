@@ -83,6 +83,8 @@ def _load(stamps, version=None):
             ]
             if any(
                 not isinstance(f["id"], str)
+                or not isinstance(f.get("ablauf", []), list)
+                or not all(isinstance(step, str) for step in f.get("ablauf", []))
                 or not isinstance(f["website"], str)
                 or not isinstance(f["seite"], str)
                 or not isinstance(f["wirkung"], str)
@@ -210,6 +212,31 @@ def negated(text: str) -> bool:
     return bool(_NEGATIVE.search(fold(text)))
 
 
+_CONTROLS = frozenset(
+    "bedienelemente schaltflachen schaltflaechen knopfe knoepfe kennungen buttons controls".split()
+)
+_VISIBLE = frozenset(
+    "sichtbare sichtbaren sichtbar bedienbar anklickbar klickbar visible clickable enabled".split()
+)
+_CONTROL_TERMS = (
+    _CONTROLS
+    | _VISIBLE
+    | frozenset(
+        "auf zeige zeig mir bitte alle die der welche sind bei im in mit ihren jetzt aktuell hier "
+        "lesen sehen browser seite webseite schablone kleinanzeigen show me all the page which "
+        "are on this list current here please".split()
+    )
+)
+
+
+def controls_request(text: str) -> bool:
+    """A read-only request for controls in the current page, not a site's action."""
+    if negated(text) or _QUALIFIED.search(text):
+        return False
+    terms = set(re.findall(r"\w+", fold(text)))
+    return bool(terms & _CONTROLS and terms & _VISIBLE and terms <= _CONTROL_TERMS)
+
+
 def _draft_action(text):
     """Distinguish a saved local draft from a form and from a published listing."""
     if not re.search(r"\b(?:(?:anzeigen?|inserat[s]?)?entw(?:urf[s]?|urfe[n]?)|drafts?)\b", text):
@@ -305,6 +332,7 @@ class Catalog(list):
         super().__init__(offered)
         self.names = {}
         self.sites = defaultdict(set)
+        self.steps = defaultdict(list)
         self.postings = defaultdict(list)
         self.phrases = defaultdict(list)
         self.anchors = []
@@ -312,6 +340,8 @@ class Catalog(list):
         self.grams = defaultdict(set)
         for i, entry in enumerate(self):
             self.sites[entry.get("website", "")].add(i)
+            for step in dict.fromkeys(entry.get("ablauf", [])):
+                self.steps[step].append(i)
             for name in called(entry):
                 self.names[name] = entry["website"]
             weights = weighed(entry)
@@ -589,6 +619,12 @@ class Catalog(list):
 
 def _index(offered):
     return offered if isinstance(offered, Catalog) else Catalog(offered)
+
+
+def for_step(step: str) -> list[dict]:
+    """All profile bindings, even when the natural-language ranker omits a literal step."""
+    catalog = _index(functions())
+    return [catalog[i] for i in catalog.steps.get(step, ())]
 
 
 def named(request: str) -> list[dict]:

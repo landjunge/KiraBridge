@@ -246,7 +246,7 @@ async def read_query_async(bridge, principal: str, query: ReadQuery) -> dict:
 async def appcard_read(bridge, principal: str, query: ReadQuery) -> dict:
     from pydantic import ValidationError
 
-    from kirabridge.appcards import queries
+    from kirabridge.appcards import experience, queries
 
     if not bridge.security.authorize(principal, query.operation)["automatic"]:
         raise BridgeError("approval_required", "Submit this read with task_request")
@@ -257,7 +257,11 @@ async def appcard_read(bridge, principal: str, query: ReadQuery) -> dict:
         raise BridgeError("invalid_arguments", f"Check these arguments: {fields}") from None
     policy = bridge.security.principal(principal, query.operation)
     scope = PathScope(policy.roots, excluded=state_exclusions(bridge.config, policy))
-    return {"operation": query.operation, **await queries.run(query.operation, args, scope)}
+    answer = await queries.run(query.operation, args, scope)
+    return {
+        "operation": query.operation,
+        **await experience.summaries(bridge.config, principal, answer),
+    }
 
 
 def read_query(bridge, principal: str, query: ReadQuery) -> dict:

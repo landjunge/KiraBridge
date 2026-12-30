@@ -524,8 +524,15 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         App actions (Finder, Notes, Calendar, Music, system tools …):
         {operation:"appcard.find", arguments:{query:"notiz text lesen"}} returns
         card_id/action_id; appcard.describe explains parameters and how objects are
-        named; appcard.preflight checks values without running. Then run the action
-        with action_request operation appcard.run. Or run directly with
+        named. appcard.preflight checks values without running. For up to 8
+        independent steps add additional_steps=[{card_id,action_id,params},...]
+        with explicit IDs and targets throughout. Check blockers and per-step
+        route_proven. Finder file targets include a scoped filesystem snapshot
+        without opening Finder. App objects and permissions remain unchecked. Run
+        with action_request operation appcard.run. For appcard.run and browser.card, use
+        appcard.feedback with card_feedback.attempt and issue (e.g. mask_miss).
+        Optional steps are attempt IDs in order, alternative is a later attempt, completed
+        describes the whole goal. Never repeat an action to store feedback. Or run directly with
         {app:"Notizen", intent:"...", params:{}}: app object ids may be replaced by
         names, and left out where the app's default is meant. verification
         "not_confirmed": the change may have happened; look, do not repeat.
@@ -2969,11 +2976,15 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "Refurbed, Back Market, Rebuy, LapStore, buyZOXS: operation browser.card, "
             "arguments {card, params}. "
             "Start with {card:'karten', params:{suche:'the wish in the person's words'}}: it "
-            "answers the function, its steps in order and what each step takes. New ad: "
+            "answers the function, its steps in order and what each step takes. Include "
+            "function_binding from card_state.binding for shared web steps. For appcard.run "
+            "and browser.card report an issue via appcard.feedback {attempt,issue} using "
+            "card_feedback.attempt. A stored observation never proves an outcome. New ad: "
             "entwurf.anlegen, entwurf.vorschau, anzeige.ausfuellen, anzeige.veroeffentlichen; "
             "the person releases it by a click in the browser, then ask freigabe.stand. "
             "browser.sehen lists the controls on the page with codes for browser.klicken and "
-            "browser.eintragen. schablone.stand tells "
+            "browser.eintragen. im_bild is geometry only. Use bedienbar=true for a current "
+            "pointer target. Inspect grund and read again after changes. schablone.stand tells "
             "whether the overlay in the person's Chrome is on; switch it on only when the person "
             "asks. ok=false says what to do; never repeat 'unbestaetigt'. "
             "Discord: same operation, name Discord in suche. It opens Discord, lays a text ready "

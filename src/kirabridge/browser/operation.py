@@ -13,6 +13,11 @@ from . import service
 class BrowserCardInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     card: str = Field(min_length=1, max_length=64, description="e.g. 'karten', 'entwurf.anlegen'")
+    function_binding: str | None = Field(
+        default=None,
+        pattern="^[0-9a-f]{64}$",
+        description="card_state.binding from karten for shared steps. Never selects a target.",
+    )
     params: dict[str, Any] = Field(default_factory=dict, max_length=24)
     browser: Literal["", "chrome", "eigen"] = Field(
         default="", description="the person's Chrome with the overlay, or KiraBridge's own browser"

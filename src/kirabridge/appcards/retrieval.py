@@ -467,6 +467,8 @@ def contextual(terms, chosen, query, postings):
                 add.append("file")
             if "move" in bag:
                 omit.add("from")
+        if any(k.endswith(".paint") for k in chosen) and bag & _ALIASES["convert"]:
+            omit.add("es")
     if bag & _ALIASES["search"] and bag & _ALIASES["tab"]:
         omit |= {"offenen", "offene", "geoeffneten", "open", "opened"}
     if "make" in bag and bag & (_ALIASES["color"] - {"color", "farbe", "colour"}):
@@ -575,7 +577,9 @@ def question(text, platform=None):
     # A description may precede an explicit instruction in a separate sentence.
     if len(re.split(r"[.!?]\s+", text.strip())) > 1 and set(terms) & _WRITE_CUES:
         reading = False
-    return terms, reading and not bool(bag & {"highlight", "reveal"}), bool(bag & _FRAME)
+    if platform != "windows" and bag & {"highlight", "reveal"}:
+        reading = False
+    return terms, reading, bool(bag & _FRAME)
 
 
 _WRITE_CUES = (
@@ -603,6 +607,39 @@ _WRITE_CUES -= {
     "geoeffneten",
     "geoeffnete",
 }
+
+
+def _followup(text):
+    """A read question or description followed by a distinct direct instruction."""
+    clauses = re.split(r"[.!?]\s+", text.strip())
+    if len(clauses) != 2:
+        return None
+    before, request = map(search.tokens, clauses)
+    if set(before + request) & (_WRITE_CUES | {"and", "und", "then", "dann", "if", "wenn"}):
+        return None
+    if set(request) & (_READ | {"wie", "wo", "how", "where", "ob", "whether"}):
+        return None
+    if request and request[0] in {"bitte", "please"}:
+        request = request[1:]
+    addressed = tuple(request[:2]) in {
+        ("kannst", "du"),
+        ("koenntest", "du"),
+        ("can", "you"),
+        ("could", "you"),
+    }
+    if addressed:
+        request = request[2:]
+    if not request:
+        return None
+    for verbs, action in (
+        (task_language.REVEAL, ("windows.explorer", "reveal")),
+        (_ALIASES["convert"], ("windows.paint", "convert")),
+    ):
+        if request[0] in verbs or (addressed and request[-1] in verbs):
+            return action
+    return None
+
+
 _GENERIC = {
     "file",
     "datei",
@@ -804,6 +841,7 @@ class Index:
         chosen = self.select(app)
         terms, reading, framed = question(query, self.platform)
         inferred = False
+        followup = None
         ids = self.ids.get(search.fold(query.strip()))
         # A caller can paste a displayed title back into its exact card. Preserve
         # qualifications such as "without mounting" which are part of that title.
@@ -825,8 +863,33 @@ class Index:
                 )
             ):
                 return [], False
-            if chosen and not set(raw) & _NEGATED:
+            bag = set(raw)
+            if chosen and not bag & _NEGATED:
                 concept = task_language.intent(raw, query)
+                if self.platform == "windows":
+                    same_file = task_language.location_and_highlight(raw)
+                    if same_file:
+                        concept = ("windows.explorer", "reveal")
+                    calculator = any("windowscalculator" in k for k in chosen)
+                    if bag & {"oder", "or"} and (
+                        concept or calculator or bag & _ALIASES["convert"]
+                    ):
+                        return [], False
+                    if (
+                        not same_file
+                        and concept == ("windows.explorer", "reveal")
+                        and (
+                            bag & (_WRITE_CUES | {"and", "und", "dann", "then"})
+                            or (bag & _ALIASES["folder"] and not bag & _ALIASES["file"])
+                        )
+                    ):
+                        return [], False
+                    if calculator:
+                        concept = task_language.calculator_phrase(raw, terms, query, concept)
+                        if concept == ():
+                            return [], False
+                    if reading:
+                        followup = concept if same_file else _followup(query)
                 if concept:
                     bound = {
                         n
@@ -950,6 +1013,7 @@ class Index:
                     and kind != "read"
                     and not report
                     and route.get("adapter") != "windows.calculator"
+                    and task_language.concept(route) != followup
                 ):
                     continue
                 if sought & _MUTATE and kind == "read":

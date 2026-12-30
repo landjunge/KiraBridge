@@ -2,8 +2,7 @@ name: KirOS pin
 # Keeps KIROS in src/kirabridge/release-versions.json on the newest KirOS main commit whose own
 # CI passed. Pushes and pull requests made with GITHUB_TOKEN start no workflows, so
 # this job checks the bump itself, dispatches Verify (Linux plus Windows, no hosted macOS) on its branch, merges only after
-# Verify passed on an unchanged main, and then dispatches the main package build a
-# merge by a person would have started. Nothing is installed on any machine.
+# Verify passed on an unchanged main. Packaging requires a separate SHA approval.
 # KirOS CI dispatches this job after a green main push; the hourly run is a fallback
 # because GitHub starts schedules late or not at all.
 on:
@@ -191,5 +190,3 @@ jobs:
             exit 0
           fi
           gh pr merge "$BRANCH" --merge --delete-branch --match-head-commit "$commit"
-          # A merge by GITHUB_TOKEN starts no push workflows: start the main package build.
-          gh workflow run macos-build-main.yml --ref main

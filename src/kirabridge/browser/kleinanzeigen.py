@@ -186,7 +186,10 @@ def in_front(view: dict, wanted: list[dict]) -> None:
             knoepfe=[
                 {"kennung": e["kennung"], "name": e["name"]}
                 for e in view["elemente"]
-                if e["art"] == "knopf" and e["im_bild"] and not e.get("verdeckt")
+                if e["art"] == "knopf"
+                and e["im_bild"]
+                and not (e.get("verdeckt") or e.get("gesperrt"))
+                and e.get("bedienbar", True)
             ][:8],
         )
 

@@ -60,6 +60,18 @@ def project(changes, *, item=None, doc=None, entry=None):
     try:
         row = api.website(entry) if entry is not None else api.desktop(item, doc)
         labels, warnings = api.overlay(row, changes)
+        patch = changes.get(row["key"])
+        hints = {}
+        if isinstance(patch, dict) and patch.get("binding") == row["binding"]:
+            known = row["contract"].get("steps", []) if entry else row["source"]["routes"]
+            for name in ("open_steps", "segment_review"):
+                steps = patch.get(name)
+                if (
+                    isinstance(steps, list)
+                    and 0 < len(steps) <= 16
+                    and all(isinstance(s, str) and s in known for s in steps)
+                ):
+                    hints[name] = sorted(set(steps))
         return {
             "advice": {
                 "format": row["format"],
@@ -67,6 +79,7 @@ def project(changes, *, item=None, doc=None, entry=None):
                 "contract": row["contract"],
                 "discovery_terms": labels,
                 "review": warnings,
+                **({"navigation_hints": hints} if hints else {}),
             }
         }
     except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError):

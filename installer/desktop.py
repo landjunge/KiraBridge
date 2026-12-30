@@ -755,6 +755,13 @@ def start_app(api, app):
 SYSTEM_APPLICATIONS = Path("/Applications")
 
 
+def require_app_exchange(backup=None):
+    if not os.access(SYSTEM_APPLICATIONS, os.W_OK | os.X_OK):
+        raise RuntimeError("Cannot replace apps in /Applications as this user; preserved")
+    if backup is not None and SYSTEM_APPLICATIONS.lstat().st_dev != backup.lstat().st_dev:
+        raise RuntimeError("App backup and /Applications require the same filesystem")
+
+
 def system_app_files(path):
     # The standard Applications directory belongs to root and is admin-writable.
     # Retain strict ownership, canonical paths and signing for the actual app.
@@ -768,6 +775,7 @@ def system_app_files(path):
         or (parent.st_mode & 0o020 and parent.st_gid != 80)
     ):
         raise RuntimeError("Unsafe Applications directory")
+    require_app_exchange()
     if path.is_symlink():
         raise RuntimeError("Symlink application refused")
     if not path.exists():
@@ -1024,6 +1032,30 @@ def _verify_console_rollback(api, definition):
         raise RuntimeError("Approval rollback runtime can no longer load the configuration")
 
 
+def _stage_app(api, app):
+    """Only fresh app directories become public. Keep the staging parents private."""
+
+    def failed(error):
+        raise error
+
+    if app.is_symlink() or not app.is_dir():
+        raise RuntimeError("Unsafe staged app")
+    for _, dirs, names, fd in os.fwalk(app, topdown=False, onerror=failed):
+        info = os.fstat(fd)
+        if info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise RuntimeError("Unsafe staged app directory")
+        for name in dirs + names:
+            entry = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            if entry.st_uid != os.getuid() or not (
+                stat.S_ISDIR(entry.st_mode) or (stat.S_ISREG(entry.st_mode) and entry.st_nlink == 1)
+            ):
+                raise RuntimeError("Unsafe staged app member")
+        os.fchmod(fd, 0o755)
+        if stat.S_IMODE(os.fstat(fd).st_mode) != 0o755:
+            raise RuntimeError("Staged app directory mode mismatch")
+    api.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)], capture=True)
+
+
 def activate(api, args, release, active, current):
     state = active["desktop"]
     backup = Path(active["backup"])
@@ -1048,15 +1080,14 @@ def activate(api, args, release, active, current):
             raise RuntimeError("ChatGPT tunnel profile changed during preparation; preserved")
     # Stage and verify before stopping anything. copy_native rechecks every byte.
     staged = backup / "app-stage"
+    staged.mkdir(mode=0o700)
     api.copy_native(release, staged, active)
     source = staged / "native/KiraBridge.app"
-    api.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(source)], capture=True)
+    _stage_app(api, source)
     if "kiros_before" in state:
         peer = SYSTEM_APPLICATIONS / "KirOS.app"
         candidate = staged / "native/KirOS.app"
-        api.run(
-            ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(candidate)], capture=True
-        )
+        _stage_app(api, candidate)
         if (
             system_app_files(peer) != state["kiros_before"]
             or app_processes(peer, "KirOS")
@@ -1069,6 +1100,8 @@ def activate(api, args, release, active, current):
             peer.rename(backup / "kiros.before.app")
         candidate.rename(peer)
     state["app_expected"] = files(source)
+    if system_app_files(app) != state["app_before"]:
+        raise RuntimeError("Desktop app changed during staging; preserved")
     state["app_stopping"] = True
     save(api, current, active)
     stop_app(app)
@@ -1088,6 +1121,7 @@ def activate(api, args, release, active, current):
         row["changed"] = True
         save(api, current, active)
         current_definition = plistlib.loads(path.read_bytes()) if path.exists() else None
+        require_app_exchange(backup)
         stop(api, row["label"], path=path, definition=current_definition)
         if row.get("compatible_console_fallback"):
             _, approved_bytes = _saved_service_rollback(backup, row)
@@ -1218,6 +1252,8 @@ def restore(api, active, current=None):
         _restore_tunnel_profile(api, migration, backup, restored=row.get("restored", False))
         if not row.get("restored"):
             if not console_already_compatible:
+                if state.get("app_mutating") or "kiros_expected" in state:
+                    require_app_exchange(backup)
                 stop(api, row["label"], path=path, definition=definition)
             _restore_tunnel_profile(api, migration, backup, write=True)
             if saved is not None:

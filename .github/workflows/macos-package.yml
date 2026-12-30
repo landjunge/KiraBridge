@@ -8,51 +8,31 @@ concurrency:
   cancel-in-progress: false
 jobs:
   package:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15-intel
-            arch: x86_64
-            approval: KB_INTEL_ACCEPTANCE_SHA
-          - os: macos-15
-            arch: arm64
-            approval: KB_ARM_ACCEPTANCE_SHA
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'landjunge/KiraBridge' &&
+      github.run_attempt == '1' &&
+      github.ref == 'refs/heads/main' &&
+      vars.KB_ARM_ACCEPTANCE_SHA == github.sha
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      UV_PYTHON: '3.11'
+      PYTHONNOUSERSITE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Require approved installation source
-        id: source
         env:
-          APPROVED_SHA: ${{ vars[matrix.approval] }}
-        run: bash scripts/check_build_source.sh Darwin ${{ matrix.arch }}
-      - uses: ./.github/actions/build-source
-        id: family
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+          APPROVED_SHA: ${{ vars.KB_ARM_ACCEPTANCE_SHA }}
+        run: bash scripts/check_build_source.sh Darwin arm64
+      - name: Build and verify the pinned Apple Silicon installer
+        id: pkg
+        uses: ./.github/actions/macos-pkg
         with:
-          python-version: '3.11'
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
-        with:
-          version: '0.11.6'
-      - run: uv sync --locked --dev
-      - name: Fetch ThreadDesk, KirOS and TollGate Git objects (outside the work tree, which must stay clean)
-        env:
-          THREADDESK_PIN: ${{ steps.family.outputs.threaddesk }}
-          KIROS_PIN: ${{ steps.family.outputs.kiros }}
-          TOLLGATE_PIN: ${{ steps.family.outputs.tollgate }}
-        run: |
-          git clone --quiet --no-checkout https://github.com/landjunge/ThreadDesk.git "$RUNNER_TEMP/threaddesk"
-          test "$(git -C "$RUNNER_TEMP/threaddesk" rev-parse --verify "${THREADDESK_PIN}^{commit}")" = "$THREADDESK_PIN"
-          git clone --quiet --no-checkout https://github.com/landjunge/KirOS.git "$RUNNER_TEMP/kiros"
-          test "$(git -C "$RUNNER_TEMP/kiros" rev-parse --verify "${KIROS_PIN}^{commit}")" = "$KIROS_PIN"
-          git clone --quiet --no-checkout https://github.com/landjunge/TollGate.git "$RUNNER_TEMP/tollgate"
-          test "$(git -C "$RUNNER_TEMP/tollgate" rev-parse --verify "${TOLLGATE_PIN}^{commit}")" = "$TOLLGATE_PIN"
-      - name: Build twice and compare all artifact hashes
-        run: |
-          uv run python scripts/build_release.py --out dist/candidate --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros" --tollgate-repo "$RUNNER_TEMP/tollgate"
-          uv run python scripts/build_release.py --out dist/rebuild --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros" --tollgate-repo "$RUNNER_TEMP/tollgate"
-          diff dist/candidate/SHA256SUMS dist/rebuild/SHA256SUMS
+          reproduce: 'true'
       - name: Download current shipping wheel as upgrade fixture
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,17 +42,17 @@ jobs:
           echo '865641569c095dc6ed36449dde52ac4e4bca677b873be7a5c0387191a204313f  dist/previous/kirabridge-0.8.0rc84-py3-none-any.whl' | shasum -a 256 -c -
       - name: Actual isolated launchd install, upgrade, restart and rollback
         run: >-
-          uv run python scripts/accept_macos_release.py dist/candidate
+          uv run --no-sync python scripts/accept_macos_release.py dist/candidate
           --root dist/accept-ci-rc15
           --previous-wheel dist/previous/kirabridge-0.8.0rc84-py3-none-any.whl
           --previous-commit d0cacf4428b53cf4280fe9a39e1fd57bb83422c4
       - name: Collect isolated package acceptance report
-        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.family.outcome == 'success' && hashFiles('dist/accept-ci-rc15/evidence.json') != '' }}
+        if: ${{ !cancelled() && steps.pkg.outcome == 'success' && hashFiles('dist/accept-ci-rc15/evidence.json') != '' }}
         continue-on-error: true
         env:
-          KB_RELEASE_ACCEPTANCE_TARGET: ${{ matrix.os }}
+          KB_RELEASE_ACCEPTANCE_TARGET: macos-15
         run: |
-          python - <<'PYTHON'
+          python3.11 - <<'PYTHON'
           import json
           import os
           import platform
@@ -93,17 +73,16 @@ jobs:
           }
           Path("dist/accept-ci-rc15/report-context.json").write_text(json.dumps(context))
           PYTHON
-          python scripts/run_e2e_perspectives.py \
+          uv run --no-sync python scripts/run_e2e_perspectives.py \
             --context dist/accept-ci-rc15/report-context.json \
             --release-artifact dist/candidate/KiraBridge-macos.tar.gz \
             --release-evidence dist/accept-ci-rc15/evidence.json \
             --output dist/accept-ci-rc15/normalized
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: ${{ !cancelled() && steps.source.outcome == 'success' && steps.family.outcome == 'success' && (success() || hashFiles('dist/accept-ci-rc15/evidence.json') != '') }}
         with:
-          name: KiraBridge-macos-${{ matrix.os }}
+          name: KiraBridge-macos-arm64-${{ github.sha }}
           path: |
-            dist/candidate/
-            dist/accept-ci-rc15/evidence.json
-            dist/accept-ci-rc15/normalized/report.json
+            dist/KiraBridge-macOS-AppleSilicon.pkg
+            dist/KiraBridge-macOS-AppleSilicon.pkg.sha256
+          if-no-files-found: error
           retention-days: 14

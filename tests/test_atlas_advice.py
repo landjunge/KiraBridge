@@ -84,6 +84,44 @@ def test_desktop_contract_lookup_binding_refresh_and_strict_dispatch(tmp_path, m
     assert search.describe(tmp_path, cid, aid) == detail
 
 
+async def test_chatgpt_finds_and_describes_density_without_device_claim(
+    tmp_path, monkeypatch, bridge, config
+):
+    from mcp.shared.memory import create_connected_server_and_client_session as connect
+
+    from kirabridge.mcp_gateway.server import create_server
+
+    atlas = os.environ.get("KIRABRIDGE_ATLAS_DIST")
+    if not atlas or not advice.implementation():
+        pytest.skip("integration requires Atlas card coverage and search companions")
+    folder = tmp_path / "catalog"
+    library.add_source(folder, Path(atlas))
+    monkeypatch.setattr(runtime, "store", lambda: folder)
+    monkeypatch.setattr(runtime, "host_platform", lambda: "macos")
+    monkeypatch.setattr(runtime, "ranked", lambda _: (None, {}))
+    policy = config.principals["local"].model_copy(deep=True)
+    policy.capabilities.append("accessibility.action")
+    policy.permission_level = "medium"
+    policy.client_type = "chatgpt"
+    config.principals["chatgpt"] = policy
+    cid = "macos.com.apple.imageevents"
+    async with connect(create_server(bridge, principal="chatgpt")._mcp_server) as client:
+
+        async def read(operation, **arguments):
+            response = await client.call_tool(
+                "read_query", {"query": {"operation": operation, "arguments": arguments}}
+            )
+            return response.structuredContent
+
+        hits = await read("appcard.find", query="Pixeldichte in ppi", app=cid, catalog_only=True)
+        first = hits["results"][0]
+        assert first["action_id"] == "get.image.resolution" and first["available"] is None
+        info = await read("appcard.describe", card_id=cid, action_id=first["action_id"])
+        assert info["result"]["value_type"] == "number_pair"
+        assert info["advice"]["contract"]["result"]["unit"] == "ppi"
+        assert not info["available"] and not info["route_proven"]
+
+
 def test_web_contract_binding_and_rejection(tmp_path, monkeypatch):
     if not advice.implementation():
         pytest.skip("requires installed Atlas refinement API")
@@ -222,6 +260,7 @@ async def test_mcp_action_response_keeps_ack_and_separates_safe_alert(monkeypatc
     response = await execute.execute_appcard(None, None, AsyncMock())
     run.assert_called_once_with(plan)
     assert response["success"] and response["verification"] == (check or "reply_only")
+    assert response["result_state"] == ("checked" if check == "readback" else "unclear")
     if check == "readback":
         assert "atlas_alert" not in response
     else:

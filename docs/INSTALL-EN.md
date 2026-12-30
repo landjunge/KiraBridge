@@ -124,34 +124,43 @@ remain intact until that process exits.
 The launchd user service continues when Terminal/browser windows close; login,
 logout, sleep and shutdown are distinct. Presentation does not own the daemon.
 
-## Install from a published Intel DMG
+## Intel package with app and service
 
-Select the `KiraBridge-macOS-Intel.dmg` and matching `.sha256` file from the
-same Intel release. Run `shasum -a 256 KiraBridge-macOS-Intel.dmg` and compare
-the hash with the first field in the checksum file before opening the DMG.
-Drag `KiraBridge.app` to **Applications** and launch it. For the service and desktop update, follow
-the verified archive steps above.
-
-## Build a DMG from source
-
-For a conventional drag-and-drop install, a disk image can be built from the same
-exact release. It publishes and installs nothing. On the target Mac (same
-architecture as the release), with fully committed source (`build_release.py` creates `dist/release/KiraBridge-macos.tar.gz`;
-all outputs must be new, existing ones are never overwritten):
+Select both files from the same published Intel release. To download them
+with GitHub CLI, use a fresh directory.
 
 ```sh
-python3.11 scripts/build_release.py --out dist/release
-python3.11 scripts/build_installer_app.py --archive dist/release/KiraBridge-macos.tar.gz --out dist/KiraBridge-Installieren.app
-python3.11 scripts/build_installer_dmg.py --app dist/KiraBridge-Installieren.app --out dist/KiraBridge.dmg
+gh release download macos-0.8.0rc111-intel -R landjunge/KiraBridge -D intel-rc111 \
+  -p 'KiraBridge-macOS-Intel.pkg' -p 'KiraBridge-macOS-Intel.pkg.sha256'
+(cd intel-rc111 && shasum -a 256 -c KiraBridge-macOS-Intel.pkg.sha256)
 ```
 
-Open the DMG, drag `KiraBridge.app` to `Applications` and launch it. First launch
-verifies the package and then runs the same visible Terminal installation as above
-(backup, idle check, rollback; configuration, credentials and data preserved; an
-existing approval service is moved to the new release). There is no second
-installer lifecycle. Python 3.11 and uv remain prerequisites. The app is ad-hoc
-signed, the DMG is unsigned and not notarized, so macOS may require right-click →
-Open on first launch.
+Once the checksum passes, double-click **KiraBridge-macOS-Intel.pkg**.
+The unsigned package needs administrator authorization to stage its files in
+`/Library/Application Support/KiraBridge Installer/<commit>`.
+The installer verifies its embedded release again. A visible Terminal installs
+the app in `/Applications` and the local service, preserving the separate KirOS app.
+Requires Intel macOS 15 or 26, Python 3.11 and uv 0.11.6. Locked Python
+dependencies may require internet access. Both apps use ad hoc signatures.
+There is no Apple notarization.
+
+The older RC84 DMG provides the desktop-only variant. The previous Intel archive
+remains available separately for reproducibility. These commands only download
+the listed files. Use the rollback procedure below to recover a prior installation.
+
+```sh
+gh release download macos-0.8.0rc110-intel -R landjunge/KiraBridge -D intel-rc110 \
+  -p 'KiraBridge-macos.tar.gz' -p 'KiraBridge-macos.tar.gz.sha256'
+gh release download v0.8.0rc84 -R landjunge/KiraBridge -D intel-rc84 \
+  -p 'KiraBridge-macOS-Intel.dmg' -p 'KiraBridge-macOS-Intel.dmg.sha256'
+```
+
+To build the [RC111 package](RELEASE-0.8.0rc111.md) with pinned Git sources on an Intel Mac, use these commands.
+
+```sh
+python3.11 scripts/build_release.py --out dist/intel --atlas-repo "$ATLAS_REPO" --adapters-repo "$ADAPTERS_REPO"
+python3.11 scripts/build_installer_pkg.py --archive dist/intel/KiraBridge-macos.tar.gz --out dist/KiraBridge-macOS-Intel.pkg
+```
 
 ## Status, errors and rollback
 

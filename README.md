@@ -46,7 +46,7 @@ _More screenshots of the current UI will follow._
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-**Published downloads:** macOS Intel **0.8.0rc84**, Windows x64 and Debian Server x64 **0.8.0rc83**. The RC110 development build was verified in the project’s Intel Mac and Debian environments on 29 December 2026; this is not a newer public release. A public Apple Silicon installer is not yet available. See [GitHub Releases](https://github.com/landjunge/KiraBridge/releases) for published packages and checksums.
+**macOS** · Choose the button for your Mac’s processor and verify its SHA-256 checksum in [GitHub Releases](https://github.com/landjunge/KiraBridge/releases) before opening it. [Installation guide](docs/INSTALL-EN.md)
 
 <!-- family-discovery-v1 -->
 ## The KiraBridge Family
@@ -66,6 +66,10 @@ ChatGPT can call individual functions directly through KiraBridge. App cards des
 The six Family tools remain usable independently. Their closer cooperation is being developed and tested on desktop and server: [4AllPass](https://github.com/landjunge/4AllPass) manages protected access, [TollGate](https://github.com/landjunge/TollGate) manages model costs and budgets, and [Agent Authority](https://github.com/landjunge/AgentAuthority) makes agent activity and evidence reviewable. The complete Family workflow is not yet a production-ready public release.
 
 The [development version of card search](docs/ATLAS-SEARCH-WINDOWS.md) distinguishes local drafts from published listings. If a change remains unconfirmed, the card points to the check needed before proceeding.
+
+The [overlay in development](docs/ATLAS-CARD-SELECTION.md) checks whether the pointer can reach the visible part of a control. For example, buttons clipped by a category bar lose their outlines. ChatGPT can also check up to eight independent card actions for missing prerequisites in one request without running them.
+
+The [development version of card feedback](docs/ATLAS-CARD-SELECTION.md#erfahrung-pro-schritt) shows which routes have been tested and where evidence is missing. ChatGPT can report a failed step alongside a successful workaround. Local feedback never grants approval.
 
 Expanding and testing cards is a separate development area. Developers are welcome to use Atlas and the [App Adapters](https://github.com/landjunge/KiraBridge-App-Adapters-Public) tools to develop new cards and improve existing ones. Support of any kind is welcome: ideas, programming, practical tests, bug reports and suggestions for improvement.
 
@@ -108,22 +112,22 @@ Authorized team members can use `team_kiros_sessions` to see sessions on the sel
 <details>
 <summary>Download and installation guidance</summary>
 
-**Intel Mac:** The DMG button installs only the desktop app. For the app **and** the KiraBridge service, use `KiraBridge-macos.tar.gz` from the Intel release and follow the setup steps below.
+The card navigation source integrates 163 public macOS cards, their search index and matching adapters. Personal cards and receipts stay separate. Availability depends on app versions, permissions and device state.
 
 
-The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. The published Windows x64 preview is a standalone ZIP. Use the Windows setup guide below for installation. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
+The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Intel packages are built on an Intel Mac. Approved Apple Silicon packages use GitHub Actions. The published Windows x64 preview is a standalone ZIP. Use the Windows setup guide below for installation. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-arm-pkg.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
 
 
 
-<sub>macOS DMG builds: not notarized by Apple. On first launch, macOS may require approval in System Settings → Privacy & Security. The existing macOS archive is not a DMG.</sub>
+<sub>The Mac packages have no Apple notarization. Verify the source and checksum. Gatekeeper may block the installer.</sub>
 
 <p align="center"><strong>Talk to your AI. KiraBridge connects your voice to direct computer control.</strong></p>
 
 
 ### Which download do I need?
 
-- **Intel Mac, desktop app only:** Use the **macOS Intel** DMG button above. It does not install the KiraBridge service.
-- **Intel Mac, desktop app and service:** Download `KiraBridge-macos.tar.gz` and its SHA-256 checksum from the [same Intel release](https://github.com/landjunge/KiraBridge/releases/tag/v0.8.0rc84). Verify the archive and follow the [macOS installation guide](docs/INSTALL-EN.md) to run the included installer.
+- **macOS PKG** · Choose an installer marked PKG for Intel or Apple Silicon and double-click it. The visible Terminal installs the app in `/Applications` and the local service. Requires Python 3.11 and uv 0.11.6.
+- **Archive and older versions** · The older RC84 DMG contains only the desktop app. The [macOS guide](docs/INSTALL-EN.md) also explains installation from `KiraBridge-macos.tar.gz`.
 - **Windows x64:** Extract the Windows ZIP and double-click `Einrichtung-starten.cmd` to open the setup wizard. [Windows setup](docs/WINDOWS-SETUP.md)
 - **Debian Server x64:** Use the separate server download and follow the [Debian server guide](docs/INSTALL-LINUX-SERVER.md).
 
