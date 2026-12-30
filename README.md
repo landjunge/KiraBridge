@@ -80,9 +80,24 @@ The [updated card search](docs/APP-CARDS.md) (German, development version) route
 <!-- family-discovery-v1 -->
 ## The KiraBridge Family
 
-**Say what needs doing. Let several AI CLIs work on one task.**
+**Work with AI through natural language. Your ideas, your decisions, your tasks.**
 
-Give KiraBridge a task in ChatGPT by voice or text. In KirOS, you can build a team from CLIs like Codex and Claude and choose one to coordinate the others, even across providers. The coordinator splits the work, assigns parts to the other CLIs, and brings their results together. KirOS manages the terminal sessions and shows them side by side, so you don't have to guess which of three Codex windows belongs to your task.
+KiraBridge grew out of the wish to describe an idea or a task in natural language and have AI help carry it out on a computer. Our current focus is on ChatGPT, which makes this kind of direct spoken or written conversation possible. KiraBridge connects that conversation with computer programs, websites, computers and AI agents. Additional connections, such as Grok, are being prepared and tested.
+
+Tell ChatGPT about an idea. Through KiraBridge, ChatGPT can save it in [ThreadDesk](https://github.com/landjunge/ThreadDesk) and find it again later. If you want, ChatGPT can develop it into a plan. At your request, it can hand the resulting tasks to specific AI agents in [KirOS](https://github.com/landjunge/KirOS). The agents can work through the plan and report progress and results in ThreadDesk. For software projects, ThreadDesk can also compare the local and GitHub development states.
+
+You can ask ChatGPT to set up individual agents, workers or teams of different AI command-line tools in KirOS. Through KiraBridge, ChatGPT can read their work status and tell you who is working on what, what is finished and where help is needed. You decide when to record an idea, develop a plan, assign work or ask for an update.
+
+We have developed dedicated app cards for numerous programs. They make individual program functions accessible to ChatGPT through KiraBridge. Rather than interpreting a screenshot and looking for a control at every step, ChatGPT can call a supported function directly. Cards can use different technical approaches; practical tests help determine the fastest, most reliable method for each function. Comparison tests already show measurable speed gains for supported functions. The main desktop focus today is macOS; the same approach is planned for Windows.
+
+[App Atlas](https://github.com/landjunge/KiraBridge-App-Atlas-Public) is our development and testing tool for cards for desktop applications and websites. The website catalogue includes marketplaces such as Kleinanzeigen, eBay, Quoka and Reverb; social media and communication services such as YouTube, Instagram, Telegram and Discord; as well as creative and development services such as Suno, Google Flow, OpenRouter and GitHub. Supported workflows may include finding offers, preparing listings and other site-specific actions at your request. Coverage and test status differ by website; the cards respect the available interfaces and platform rules.
+
+The six Family tools remain usable independently. Their closer cooperation is being developed and tested on desktop and server: [4AllPass](https://github.com/landjunge/4AllPass) manages protected access, [TollGate](https://github.com/landjunge/TollGate) manages model costs and budgets, and [Agent Authority](https://github.com/landjunge/AgentAuthority) makes agent activity and evidence reviewable. The complete Family workflow is not yet a production-ready public release.
+
+Expanding and testing cards is a separate development area. Developers are welcome to use Atlas and the [App Adapters](https://github.com/landjunge/KiraBridge-App-Adapters-Public) tools to develop new cards and improve existing ones. Support of any kind is welcome: ideas, programming, practical tests, bug reports and suggestions for improvement.
+
+<details>
+<summary>Technical details for the current development state</summary>
 
 In KirOS, **Server agents** lists profiles from the connected server. Under **Housekeeper**, enter a ThreadDesk ID and start a local read-only check of metadata conflicts, project and mirror links. It runs without a model or a persistent role assignment. The local check has a 60-second timeout.
 
@@ -94,11 +109,7 @@ For a protected KirOS text turn on macOS, KiraBridge checks the live session and
 
 Authorized team members can use `team_kiros_sessions` to see sessions on the selected host, including separate instances of the same CLI. The read-only view reports process observations. On a Mac, older KirOS windows can be matched by their original session launch marker while that Bridge session remains active. Work status requires a separate team receipt. The Events connector can send signed progress, blocker and completion reports for an explicitly bound TeamWork assignment to its authorized chat. See [the return path setup](integrations/chat-events/README.md#direkter-rückruf-für-einen-gezielten-teamauftrag).
 
-ThreadDesk is the team's shared memory: it keeps ideas, decisions and progress together. If another agent takes over, it can see what has already been tried and where to pick up.
-
-The tools can be used separately. Together, they aim to make the whole task traceable: which session took it on, what access was approved, what it cost, and what evidence supports the result. That's where 4AllPass, TollGate and Agent Authority fit in. With KiraBridge, you can reach the tools by voice and also operate functions you have authorized on your computer.
-
-We're still building this. Each repository explains what you can try today and what is still in development. Testers, bug reports and contributions are welcome.
+</details>
 
 - [KirOS](https://github.com/landjunge/KirOS#readme): Standalone CLI and visible agent sessions.
 - [ThreadDesk](https://github.com/landjunge/ThreadDesk#readme): Project decisions and handoff context.
