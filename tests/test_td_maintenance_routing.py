@@ -30,8 +30,7 @@ def test_standalone_participant(tmp_path):
             sys.executable,
             "-B",
             "-c",
-            "from kirabridge.threaddesk_maintenance import participant\n"
-            "with participant(): pass",
+            "from kirabridge.threaddesk_maintenance import participant\nwith participant(): pass",
         ],
         cwd=tmp_path,
         env={**env, "PYTHONPATH": str(release / "src")},

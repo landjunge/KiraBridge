@@ -638,7 +638,10 @@ def test_builder_bundles_threaddesk_library_at_the_desktop_pin(tmp_path, monkeyp
     report = repo / "scripts/agent_reports.py"
     report.write_text("pinned")
     (repo / "scripts/other.py").touch()
-    for argv in (["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "td"]):
+    for argv in (
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "td"],
+    ):
         subprocess.run(["git", "-C", str(repo), *argv], check=True, env=env)
     head = module.git("-C", str(repo), "rev-parse", "HEAD")
     report.write_text("uncommitted")
