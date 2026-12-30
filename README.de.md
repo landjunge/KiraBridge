@@ -738,6 +738,10 @@ Antigravity IDE kann mit dem integrierten ripgrep eine einzelne Datei nach TODO 
 
 Die Karte für Android Studio listet Einträge von JAR- und APK-Dateien auf und zeigt öffentliche Deklarationen einer kompilierten Java-Klasse. Die Werkzeuge des mitgelieferten JDK schreiben jeweils eine neue Textdatei, ohne das Projekt zu starten.
 
+**App-Karten im Quellstand RC113.** Dateiname, Größe und Änderungsdatum lassen sich gemeinsam abfragen. ChatGPT kann mit `appcard_select` die Karte und ihre Funktionen ermitteln und mit `appcard_batch` alle Schritte für diese Karte in einem Auftrag senden, etwa eine Folge aus 37 Schritten oder einen größeren Auftrag. Unabhängige Eigenschaften lassen sich parallel lesen. Spätere Schritte können frühere Ergebnisse verwenden. Jeder Schritt behält eigene Rechte und einen eigenen Beleg. Nach einer Unterbrechung zuerst die ursprünglichen Auftrags-IDs prüfen.
+
+Für kompakte Katalogtreffer eignet sich `appcard.find` mit `compact=true`. Mit der Karten-ID allein listet `appcard.describe` die Funktionen seitenweise über `limit` und `offset`. Mit Aktions-ID liefert es aktuelle Details. Für einen einzelnen `appcard.run` lässt sich der zurückgegebene Wert `package_sha256` als `expected_package_sha256` übergeben, um Paketwechsel zu erkennen.
+
 **Finder im Quellstand RC112:** Wenn `action_request` die Option `finder_reads` anbietet, lassen sich bis zu 20 unabhängige Datei- oder Ordnereigenschaften mit einem Aufruf abfragen. Jede Abfrage braucht einen absoluten Pfad, eine eigene Auftrags-ID und einen eigenen Idempotenzschlüssel. KiraBridge prüft die Rechte einzeln und hält bei offener Freigabe oder einem Fehler an. Vor dem Fortsetzen `results` und `unsubmitted` prüfen.
 
 Bei einem nicht leeren Finder-Kommentar prüft KiraBridge den gespeicherten Text und die Identität der Datei oder des Ordners.

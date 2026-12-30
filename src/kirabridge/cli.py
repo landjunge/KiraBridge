@@ -335,6 +335,10 @@ async def _serve_http(config, principal):
         )
         async with bridge:
             entered = True
+            if sys.platform == "darwin":
+                from kirabridge.appcards import search
+
+                search.prewarm()
             await server.serve(sockets=listeners)
     finally:
         for listener in listeners:

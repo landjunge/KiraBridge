@@ -4,29 +4,28 @@ from copy import deepcopy
 
 from kirabridge.bridge_core.models import BridgeError, digest
 
+CARD_INSTRUCTIONS = (
+    "For app cards first use appcard_select for the relevant card and functions. "
+    "Send ONE appcard_batch with all steps, bind results and mark independent reads. "
+    "Stop on uncertainty. "
+)
+
 PROXY_INSTRUCTIONS = (
-    "Find operations with tool_search. "
-    "ChatGPT shell: terminal_control (terminal.visible): an idle confirmed "
-    "visible shell on macOS "
-    "or a fresh owned PTY on Linux; never type into a busy/unconfirmed window or use a hidden "
-    "fallback. Internal Codex/Grok and ThreadDesk are separate. "
-    "Refresh tools/list and operation_catalog after connection, version or session changes; "
-    "compare discovery.revision. Check each permission_decision; request local approval only "
-    "when approval_required is true. Call known schemas directly. Select "
-    "needed operations in operation_catalog. Batch independent reads with read_queries or "
-    "read_query tool.batch and "
-    "prefer structured results. Write once. Observe pending task_id, "
-    "never replay an uncertain request. Completed inline results need no poll. Terminal input "
-    "requires an exact pane_id and expected_pid. session.input sends literal text; "
-    "session_prompt targets a CLI by expected_agent_pid. "
-    "Read prompt_delivery. "
-    "Use one keyboard_sequence call for physical keys. Posting input does not prove app "
-    "processing. "
-    "Receipts do not prove execution or completion. Keep completion_receive active and ack only "
-    "after processing; ChatGPT chats are not awakened automatically. Use team tools for "
-    "addressed role-based work. Agent/CLI handoffs require assigned existing visible windows; "
-    "no background fallback. Historical buffers never auto-release. Eve relays Daniel's "
-    "dictation unchanged."
+    CARD_INSTRUCTIONS
+    + "Find operations with tool_search. ChatGPT shell: terminal_control (terminal.visible) "
+    "on an idle confirmed visible Mac shell or new owned Linux PTY. Never type in a "
+    "busy/unconfirmed window or use a hidden fallback. Internal Codex/Grok and ThreadDesk "
+    "are separate. Refresh tools/list and operation_catalog on connection, version or "
+    "session changes, compare discovery.revision. Check permission_decision. Request local "
+    "approval only if approval_required. Call known schemas directly. Batch independent "
+    "reads via read_queries or read_query tool.batch, prefer structured results. Write once, "
+    "observe pending task_id, never replay an uncertain request. No poll after completion. "
+    "Terminal input: exact pane_id and expected_pid. session.input sends literal text. "
+    "session_prompt needs expected_agent_pid. Read prompt_delivery. Use one keyboard_sequence "
+    "for physical keys. Input and receipts do not prove execution. Keep completion_receive "
+    "active, ack only after processing. No automatic chat wakeup. Use team tools for roles. "
+    "Agent/CLI handoffs require assigned existing visible windows. No background fallback. "
+    "Historical buffers never auto-release. Eve relays Daniel's dictation unchanged."
 )
 
 
@@ -158,3 +157,11 @@ async def require_dynamic_tool(call_tool, name):
     if item is None:
         raise BridgeError("threaddesk_tool_denied", "Dynamic tool is unavailable")
     return item
+
+
+def is_order(name, arguments):
+    return name == "appcard_batch" or (
+        name == "action_request"
+        and isinstance(arguments, dict)
+        and arguments.get("finder_reads") is not None
+    )

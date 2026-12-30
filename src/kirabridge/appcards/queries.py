@@ -38,14 +38,26 @@ class AppCardFindInput(BaseModel):
         strict=True,
         description="Skip host probes. Availability remains unknown until describe or preflight.",
     )
+    compact: bool = Field(
+        False,
+        strict=True,
+        description="Only names, effect, inputs and package identity. No probes.",
+    )
     offset: int = Field(default=0, ge=0, le=100_000)
 
 
 class AppCardDescribeInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     card_id: str = Field(min_length=1, max_length=128)
-    action_id: str = Field(min_length=1, max_length=128)
+    action_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="Omit to page through this card's functions without probing the device.",
+    )
     language: Literal["de", "en"] = "de"
+    limit: int = Field(default=search.PAGE, ge=1, le=search.PAGE)
+    offset: int = Field(default=0, ge=0, le=100_000)
 
 
 class AppCardPreflightInput(execute.AppCardRunInput):
@@ -96,6 +108,14 @@ def answer(operation: str, args, scope) -> dict:
                 }
             return execute.preflight(args, scope)
         if operation == "appcard.describe":
+            if args.action_id is None:
+                return search.card_details(
+                    runtime.store(),
+                    args.card_id,
+                    language=args.language,
+                    limit=args.limit,
+                    offset=args.offset,
+                )
             return search.describe(
                 runtime.store(), args.card_id, args.action_id, language=args.language
             )
@@ -109,6 +129,7 @@ def answer(operation: str, args, scope) -> dict:
             limit=args.limit,
             offset=args.offset,
             catalog_only=args.catalog_only,
+            compact=args.compact,
         )
     except schema.CardError as exc:
         raise BridgeError("not_found", str(exc)) from None

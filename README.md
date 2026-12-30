@@ -718,6 +718,10 @@ Antigravity IDE can use its bundled ripgrep to find TODO and FIXME lines or Git 
 
 The Android Studio card lists JAR or APK entries and reports public declarations from a compiled Java class using the bundled JDK. Each command writes a new text file without launching the project.
 
+**App cards in the RC113 source.** Ask for the file name, size and modification date together. ChatGPT can use `appcard_select` to find the card and its functions, then send all steps for that card in one `appcard_batch` order, including a 37-step sequence or a larger job. Independent property reads can overlap. Later steps can use earlier results. Each step retains its own permissions and receipt. Check the original task IDs after an interruption.
+
+For compact catalog results use `appcard.find` with `compact=true`. With a card ID alone, `appcard.describe` lists functions using `limit` and `offset`. Add an action ID for live details. Use the returned `package_sha256` as `expected_package_sha256` on individual `appcard.run` requests to detect package changes.
+
 **Finder in the RC112 source:** When `action_request` offers `finder_reads`, you can request up to 20 independent file or folder properties in one call. Give each request an absolute path, its own task ID and its own idempotency key. KiraBridge checks permissions for each request and stops if approval is pending or a step fails. Check `results` and `unsubmitted` before continuing.
 
 KiraBridge verifies a nonempty Finder comment against the stored text and the identity of the file or folder.

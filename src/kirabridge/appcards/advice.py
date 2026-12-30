@@ -35,8 +35,18 @@ def stamp(root):
     return None
 
 
+def read(version, *, strict=False):
+    try:
+        return _read(version)
+    except OSError:
+        # A failed read must never become the cached result for this stamp.
+        if strict:
+            raise
+        return {}
+
+
 @lru_cache(maxsize=8)
-def read(version):
+def _read(version):
     if not version:
         return {}
     try:
@@ -47,7 +57,7 @@ def read(version):
         data = json.loads(raw)
         if data.get("format") == "kb-discovery-delta/1" and isinstance(data.get("changes"), dict):
             return data["changes"]
-    except (ValueError, TypeError, RecursionError, AttributeError, OSError):
+    except (ValueError, TypeError, RecursionError, AttributeError):
         pass
     return {}
 

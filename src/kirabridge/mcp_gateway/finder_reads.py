@@ -4,13 +4,11 @@ from kirabridge.bridge_core.models import BridgeError, TaskRequest
 
 
 def validate_reads(reads: list[TaskRequest]) -> None:
-    if not 2 <= len(reads) <= 20 or any(
+    if len(reads) < 2 or any(
         len({getattr(r, field) for r in reads}) != len(reads)
         for field in ("task_id", "idempotency_key")
     ):
-        raise BridgeError("invalid_arguments", "Expected 2–20 distinct task IDs and keys")
-    if sum(len(r.model_dump_json().encode()) for r in reads) > 65536:
-        raise BridgeError("payload_limit", "Finder requests exceed 64 KiB")
+        raise BridgeError("invalid_arguments", "Expected at least two distinct task IDs and keys")
     for r in reads:
         args = r.arguments
         params = args.get("params")

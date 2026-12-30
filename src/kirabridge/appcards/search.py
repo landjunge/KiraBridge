@@ -12,6 +12,7 @@ import re
 import threading
 import unicodedata
 from collections import OrderedDict
+from copy import deepcopy
 from functools import lru_cache
 from pathlib import Path
 
@@ -37,6 +38,9 @@ _REQUEST_WORDS = frozenset("bitte mir zeig zeige kannst du please me can you cou
 PATH_APPS = ("com.apple.finder", "com.apple.systemevents")
 
 _lock = threading.Lock()
+_index_lock = threading.Lock()
+_warm_lock = threading.Lock()
+_warming = {}
 _catalogs = OrderedDict()  # most recent four (directory, platform) snapshots
 _synced: dict = {}  # store -> (signature of the source folders, problems of that sync)
 
@@ -78,9 +82,40 @@ def query_words(text: str) -> list[str]:
     return result
 
 
-def _stamp(path):
-    found = os.stat(path)
+def _stamp(path, stat=os.stat):
+    found = stat(path)
     return found.st_dev, found.st_ino, found.st_ctime_ns, found.st_mtime_ns, found.st_size
+
+
+class _Revision:
+    """Track inputs while loading. A hot read checks metadata, never a timer or just the root."""
+
+    def __init__(self):
+        self.files = {}
+        self.complete = True
+
+    def observe(self, path, stat=os.stat):
+        try:
+            stamp = _stamp(path, stat)
+        except FileNotFoundError:
+            stamp = None
+        except OSError:
+            self.complete = False
+            return None
+        self.files.setdefault((str(path), stat), stamp)
+        return stamp
+
+    def unchanged(self):
+        for (path, stat), expected in self.files.items():
+            try:
+                if _stamp(path, stat) != expected:
+                    return False
+            except FileNotFoundError:
+                if expected is not None:
+                    return False
+            except OSError:
+                return False
+        return True
 
 
 @lru_cache(maxsize=2048)
@@ -90,38 +125,54 @@ def _members(folder, stamp):
         return tuple(sorted((Path(e.path), e.is_dir()) for e in entries))
 
 
-def members(folder):
+def members(folder, revision=None):
     try:
-        return _members(folder, _stamp(folder))
+        stamp = revision.observe(folder) if revision else _stamp(folder)
+        return _members(folder, stamp) if stamp is not None else ()
     except OSError:
+        if revision:
+            revision.complete = False
         return ()
 
 
-def files(folder, suffix):
-    for path, directory in members(folder):
+def files(folder, suffix, revision=None):
+    for path, directory in members(folder, revision):
         if not directory and path.name.endswith(suffix):
             try:
-                yield path, _stamp(path)
+                stamp = revision.observe(path) if revision else _stamp(path)
+                if stamp is not None:
+                    yield path, stamp
             except OSError:
                 continue
 
 
-def sync(root) -> list:
+def sync(root, revision=None, *, configured=None) -> list:
     """Check all sources, including corrected checksums, before using an active card."""
     signature = []
-    for folder in (root / "incoming", *library.sources(root)):
+    if configured is None:
+        configured = library.sources(root)
+    for folder in (root / "incoming", *configured):
         signature.append(folder)
-        signature.extend(files(folder, ".kbcard"))
-        for path, directory in members(folder):
+        signature.extend(files(folder, ".kbcard", revision))
+        for path, directory in members(folder, revision):
             if directory and path.name != "search":
-                signature.extend(files(path, ".kbcard"))
+                signature.extend(files(path, ".kbcard", revision))
         try:
-            signature.append(_stamp(folder / "SHA256SUMS"))
+            path = folder / "SHA256SUMS"
+            stamp = revision.observe(path) if revision else _stamp(path)
+            if stamp is not None:
+                signature.append(stamp)
         except OSError:
             pass
     kept = _synced.get(str(root))
     if not kept or kept[0] != signature:
-        kept = _synced[str(root)] = (signature, library.sync(root))
+        problems, complete = library.sync_sources(root, configured)
+        if not complete:
+            _synced.pop(str(root), None)
+            if revision:
+                revision.complete = False
+            return problems
+        kept = _synced[str(root)] = (signature, problems)
     return kept[1]
 
 
@@ -133,12 +184,16 @@ def _companion(path, stamp, digest=None):
     return json.loads(raw)
 
 
-def _wheel_companions(public):
+def _wheel_companions(public, revision=None):
     """Use only the wheel's own index, never a path supplied by an index entry."""
     if not public:
         return {}
     directory = next(iter(public.values()))[0].path.parent / "search"
     index = directory / "index.json"
+    if revision:
+        revision.observe(directory, os.lstat)
+        if revision.observe(index, os.lstat) is None:
+            return {}
     try:
         stamp = library.regular_stamp(index)
         if stamp[-1] > MAX_COMPANION or directory.is_symlink():
@@ -149,11 +204,17 @@ def _wheel_companions(public):
         rows = {r["package"]: r for r in data["entries"]}
         if len(rows) != len(data["entries"]):
             return {}
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+    except OSError:
+        if revision:
+            revision.complete = False
+        return {}
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return {}
     found = {}
     for cid, (entry, _) in public.items():
         path = directory / entry.path.with_suffix(".json").name
+        if revision:
+            revision.observe(path, os.lstat)
         try:
             row = rows[entry.path.name]
             if row["package_sha256"] != entry.digest or row["search"] != path.name:
@@ -171,23 +232,29 @@ def _wheel_companions(public):
             }:
                 continue
             found[entry.digest] = ((str(path), *stamp, digest), data)
-        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        except OSError:
+            if revision:
+                revision.complete = False
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
             continue
     return found
 
 
-def companions(root) -> dict:
+def companions(root, revision=None, *, configured=None) -> dict:
     """package digest -> (file stamp, data) of every readable companion file."""
     found = {}
-    for folder in library.sources(root):
-        for path, stamp in files(folder / "search", ".json"):
+    for folder in library.sources(root) if configured is None else configured:
+        for path, stamp in files(folder / "search", ".json", revision):
             try:
                 if stamp[-1] > MAX_COMPANION:
                     continue
                 data = _companion(path, stamp)
                 if data.get("format") == FORMAT:
                     found[data["card"]["package_sha256"]] = ((str(path), *stamp), data)
-            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            except OSError:
+                if revision:
+                    revision.complete = False
+            except (ValueError, KeyError, TypeError, AttributeError):
                 continue
     return found
 
@@ -299,13 +366,19 @@ def _package(path, stamp):
 class Catalog(list):
     """One local snapshot. Posting lists cross package boundaries, never devices."""
 
-    def __init__(self, pairs, version=None):
+    def __init__(self, pairs, version=None, *, revision=None):
         super().__init__(pairs)
         from .retrieval import Index
 
-        self.paths, self.extras = [], {}
+        self.revision = None
         self.version = version
-        changes = advice.read(version)
+        try:
+            changes = advice.read(version, strict=True)
+        except OSError:
+            changes = {}
+            self.version = None
+            if revision:
+                revision.complete = False
         self.review = {}
         self.package_states = {}
 
@@ -319,81 +392,58 @@ class Catalog(list):
             return details.get("discovery_terms", [])
 
         self.lookup = Index(self, enrichment=phrases if changes else None)
+        self.by_id = {item["card"]["id"]: item for item, _ in self}
+        self.actions = {
+            (item["card"]["id"], doc["action"]["id"]): doc for item, doc, _ in self.lookup.rows
+        }
 
 
-def _current(version, extra, prior):
-    """Fast path after source sync. Validate every directory and active package.
-
-    New versions change the parent directory. In-place changes to a package or
-    companion change its own stamp. No clock-based freshness assumption.
-    """
-    if not prior or prior.version != version or prior.extras != extra or not prior.paths:
-        return False
-    try:
-        return all(
-            not os.path.exists(path) if expected is None else _stamp(path) == expected
-            for path, expected in prior.paths
-        )
-    except OSError:
-        return False
-
-
-def _active(folder, paths):
-    # Collect stamps in the same pass used to build the catalog. An incomplete
-    # traversal must be retried on the next query, even if its parent is unchanged.
-    def listing(path):
-        stamp = _stamp(path)
-        paths.append((str(path), stamp))
-        return _members(path, stamp)
-
-    try:
-        folders = listing(folder)
-    except FileNotFoundError:
-        paths.append((str(folder), None))
-        return
-    except OSError:
-        paths.clear()
-        return
-    complete = True
-    for directory, is_dir in folders:
+def _active(folder, revision):
+    for directory, is_dir in members(folder, revision):
         if not is_dir:
             continue
-        try:
-            latest = max(
-                (
-                    p
-                    for p, nested in listing(directory)
-                    if not nested and p.name.endswith(".kbcard")
-                ),
-                key=library._order,
-                default=None,
-            )
-            if latest is not None:
-                stamp = _stamp(latest)
-                paths.append((str(latest), stamp))
-                yield directory, latest, stamp
-        except OSError:
-            complete = False
-    if not complete:
-        paths.clear()
+        latest = max(
+            (
+                path
+                for path, nested in members(directory, revision)
+                if not nested and path.name.endswith(".kbcard")
+            ),
+            key=library._order,
+            default=None,
+        )
+        if latest is not None and (stamp := revision.observe(latest)) is not None:
+            yield directory, latest, stamp
 
 
-def _wheel(platform, problems):
+def _wheel(platform, problems, revision=None):
+    if revision and platform == "macos":
+        revision.observe(library._BUNDLED.parent, os.lstat)
+        revision.observe(library._BUNDLED, os.lstat)
+        if revision.observe(library._BUNDLED / "SHA256SUMS", os.lstat) is None:
+            return {}
     result = {}
-    for cid, entry in library.bundled(platform, problems).items():
+    entries = library.bundled(platform, problems)
+    if revision and problems:
+        # library.bundled reports manifest I/O errors through the same list.
+        revision.complete = False
+    for cid, entry in entries.items():
+        if revision:
+            revision.observe(entry.path, os.lstat)
         try:
             stamp = library.regular_stamp(entry.path)
             entry.check(_package(entry.path, stamp))
             result[cid] = (entry, stamp)
         except (OSError, ValueError) as exc:
             problems.append(f"{entry.path.name}: {exc}")
+            if revision and isinstance(exc, OSError):
+                revision.complete = False
     return result
 
 
-def _selected(folder, paths, public):
+def _selected(folder, revision, public):
     """Use the same newest-version rule as library.card, with local ties."""
     pending = dict(public)
-    for directory, path, stamp in _active(folder, paths):
+    for directory, path, stamp in _active(folder, revision):
         cid = directory.name
         if cid in public and public[cid][0].version > library._order(path):
             continue
@@ -403,57 +453,109 @@ def _selected(folder, paths, public):
         yield cid, entry.path, stamp, True
 
 
-def index(root) -> list:
-    """Refresh changed packages and replace the whole retrieval view atomically."""
+def prewarm(root=None):
+    """Start one read-only background load per store. A normal lookup can always retry."""
+    root = Path(runtime.store() if root is None else root)
+    key = root, runtime.host_platform()
+
+    def load():
+        try:
+            index(root, warm=True)
+        except Exception:  # noqa: BLE001 - optional optimization, no private paths in logs
+            return
+        finally:
+            with _warm_lock:
+                _warming.pop(key, None)
+
+    with _warm_lock:
+        if key in _warming:
+            return _warming[key]
+        thread = threading.Thread(target=load, name="atlas-prewarm", daemon=True)
+        _warming[key] = thread
+        try:
+            thread.start()
+        except RuntimeError:
+            del _warming[key]
+            return None
+        return thread
+
+
+def index(root, *, warm=False) -> Catalog:
+    """Share one index between readers. Never hold the execution sync lock while ranking."""
     root = Path(root).resolve()
     platform = runtime.host_platform()
-    key = root, platform
-    with _lock:
-        sync(root)
-        extra = companions(root)
-        public = _wheel(platform, [])
-        exported = _wheel_companions(public)
-        version = advice.stamp(root)
+    key = root, platform, library._BUNDLED
+    with _index_lock:
         old = _catalogs.get(key)
-        extras = {sha: value[0] for sha, value in extra.items()}
-        extras["wheel"] = (public, {sha: value[0] for sha, value in exported.items()})
-        if old is not None and _current(version, extras, old[1]):
+        if old is not None and old[1].revision.complete and old[1].revision.unchanged():
             _catalogs.move_to_end(key)
             return old[1]
-        packages, paths = {}, []
-        for cid, path, stamp, bundled in _selected(root / platform, paths, public):
-            try:
-                item = _package(path, stamp)
-                card = item["card"]
-                if card["platform"] != platform or card["id"] != cid:
-                    continue
-                sha = item["sha256"]
-                side, data = exported.get(sha, (None, None))
-                if not bundled:
-                    side, data = extra.get(sha, (side, data))
-                prior = old[0].get(path) if old else None
-                if prior and prior[:2] == (stamp, side):
-                    packages[path] = prior
-                    continue
-                found = enrichment(card, data)
-                docs = Documents(document(card, a, found.get(a["id"], {})) for a in card["actions"])
-                packages[path] = (stamp, side, item, docs)
-            except (OSError, ValueError, TypeError, AttributeError):
+        # An edit during decoding must not bind old bytes to a new snapshot.
+        for _ in range(2):
+            revision = _Revision()
+            packages, catalog = _build(root, platform, revision, old, warm)
+            if revision.unchanged():
+                catalog.revision = revision
+                _catalogs[key] = packages, catalog
+                _catalogs.move_to_end(key)
+                while len(_catalogs) > 4:
+                    _catalogs.popitem(last=False)
+                return catalog
+        raise schema.CardError("Card catalog changed during lookup. Read the cards again.")
+
+
+def _build(root, platform, revision, old, warm):
+    sources = revision.observe(root / "sources.json")
+    revision.observe(root / "evolution.json", os.lstat)
+    try:
+        configured = library.sources(root, strict=True)
+    except OSError:
+        revision.complete = False
+        configured = []
+    if warm:
+        # Importing incoming cards can write to the user's store. Only a foreground
+        # lookup may do that. Still warm the installed packages and the postings.
+        incoming = revision.observe(root / "incoming")
+        revision.complete = sources is None and incoming is None and revision.complete
+    else:
+        with _lock:
+            sync(root, revision, configured=configured)
+    extra = companions(root, revision, configured=configured)
+    public = _wheel(platform, [], revision)
+    exported = _wheel_companions(public, revision)
+    version = advice.stamp(root)
+    packages = {}
+    for cid, path, stamp, bundled in _selected(root / platform, revision, public):
+        try:
+            item = _package(path, stamp)
+            card = item["card"]
+            if card["platform"] != platform or card["id"] != cid:
                 continue
-        if (
-            not old
-            or old[1].version != version
-            or len(packages) != len(old[0])
-            or any(old[0].get(p) is not value for p, value in packages.items())
-        ):
-            catalog = Catalog([(v[2], v[3]) for v in packages.values()], version)
-            _catalogs[key] = (packages, catalog)
-        current = _catalogs[key][1]
-        current.paths, current.extras = paths, extras
-        _catalogs.move_to_end(key)
-        while len(_catalogs) > 4:
-            _catalogs.popitem(last=False)
-        return _catalogs[key][1]
+            sha = item["sha256"]
+            side, data = exported.get(sha, (None, None))
+            if not bundled:
+                side, data = extra.get(sha, (side, data))
+            prior = old[0].get(path) if old else None
+            if prior and prior[:2] == (stamp, side):
+                packages[path] = prior
+                continue
+            found = enrichment(card, data)
+            docs = Documents(document(card, a, found.get(a["id"], {})) for a in card["actions"])
+            packages[path] = (stamp, side, item, docs)
+        except OSError:
+            revision.complete = False
+        except (ValueError, TypeError, AttributeError):
+            continue
+    if (
+        not old
+        or old[1].version != version
+        or len(packages) != len(old[0])
+        or any(old[0].get(p) is not value for p, value in packages.items())
+    ):
+        catalog = Catalog([(v[2], v[3]) for v in packages.values()], version, revision=revision)
+    else:
+        catalog = old[1]
+    return packages, catalog
 
 
 def expansions(token: str) -> set:
@@ -677,6 +779,60 @@ def exact_find(
     }
 
 
+def _function(card, doc, language, pathway):
+    """Conservative catalog signature. Only a selected route can relax more inputs."""
+    action = doc["action"]
+    names = sorted(action["params"])
+    optional = set(names) if card["app"]["id"] not in PATH_APPS else set()
+    for route in action["routes"]:
+        if not optional:
+            break
+        optional.intersection_update(optimal.may_omit(pathway, action, route))
+    return {
+        "action_id": action["id"],
+        "title": doc["title"][language],
+        "effect": action.get("effect", "read"),
+        "parameters": names,
+        "required": [name for name in names if name not in optional],
+    }
+
+
+def _identity(item):
+    card = item["card"]
+    return {
+        "card_id": card["id"],
+        "card_version": card["version"],
+        "package_sha256": item["sha256"],
+        "app": card["app"]["name"],
+    }
+
+
+def card_details(root, card_id, *, language="de", limit=PAGE, offset=0):
+    """One exact card and its paginated functions. No permission, app or device probe."""
+    catalog = index(root)
+    item = catalog.by_id.get(card_id)
+    if item is None:
+        raise schema.CardError("card not installed")
+    card = item["card"]
+    numbers = catalog.lookup.by_card[card_id]
+    limit, offset = max(1, min(int(limit), PAGE)), max(0, int(offset))
+    language = "en" if language == "en" else "de"
+    pathway = runtime.atlas_pathway()
+    return {
+        **_identity(item),
+        "app_id": card["app"]["id"],
+        "platform": card["platform"],
+        "status": "not_probed",
+        "total": len(numbers),
+        "offset": offset,
+        "next_offset": offset + limit if offset + limit < len(numbers) else None,
+        "actions": [
+            _function(card, catalog.lookup.rows[i][1], language, pathway)
+            for i in numbers[offset : offset + limit]
+        ],
+    }
+
+
 def find(
     root,
     query="",
@@ -688,6 +844,7 @@ def find(
     offset=0,
     catalog_only=False,
     surface=None,
+    compact=False,
 ) -> dict:
     """Discovery only. Dispatch by intent deliberately uses the narrower exact_find contract."""
     cards = index(root)
@@ -696,14 +853,30 @@ def find(
     lang = "en" if language == "en" else "de"
     platform = runtime.host_platform()
     if not query.strip() and not (app or effect or surface):
-        return {"platform": platform, "apps": lookup.apps, "total": lookup.count, "results": []}
+        return {
+            "platform": platform,
+            "apps": [dict(row) for row in lookup.apps],
+            "total": lookup.count,
+            "results": [],
+        }
     hits, partial = lookup.matches(query, app, effect, surface)
     limit, offset = max(1, min(int(limit), PAGE)), max(0, int(offset))
     results, ranked = [], {}
+    pathway = runtime.atlas_pathway() if compact and hits else None
     for score, number, why in hits[offset : offset + limit]:
         item, doc, masks = lookup.rows[number]
         card, action = item["card"], doc["action"]
         warnings = catalog.review.get(card["id"] + "/" + action["id"])
+        if compact:
+            results.append(
+                {
+                    **_identity(item),
+                    **_function(card, doc, lang, pathway),
+                    "status": "not_probed",
+                    **({"review": list(warnings)} if warnings else {}),
+                }
+            )
+            continue
         if number not in catalog.package_states:
             projected = advice.project(advice.read(catalog.version), item=item, doc=doc)
             catalog.package_states[number] = card_state.package_state(item, doc, projected)
@@ -733,7 +906,7 @@ def find(
                 "card_state": card_state.desktop(
                     catalog.package_states[number], details, installed, routes.get(action["id"], ())
                 ),
-                **({"surfaces": masks} if masks else {}),
+                **({"surfaces": deepcopy(masks)} if masks else {}),
                 **({"review": list(warnings)} if warnings else {}),
                 "parameters": sorted(action["params"]),
                 "matched_in": why,
@@ -881,13 +1054,14 @@ def feedback_document(root, card_id: str, action_id: str):
 
 
 def locate(root, card_id: str, action_id: str):
-    for item, docs in index(root):
-        if item["card"]["id"] == card_id:
-            for doc in docs:
-                if doc["action"]["id"] == action_id:
-                    return item, doc
-            raise schema.CardError("card has no such action")
-    raise schema.CardError("card not installed")
+    catalog = index(root)
+    item = catalog.by_id.get(card_id)
+    if item is None:
+        raise schema.CardError("card not installed")
+    doc = catalog.actions.get((card_id, action_id))
+    if doc is None:
+        raise schema.CardError("card has no such action")
+    return item, doc
 
 
 def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
@@ -896,7 +1070,7 @@ def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
     item, doc = locate(root, card_id, action_id)
     card, action, entry = item["card"], doc["action"], doc["entry"]
     language = "en" if language == "en" else "de"
-    app, routes = runtime.ranked(item)
+    app, routes = runtime.ranked({**item, "card": {**card, "actions": [action]}})
     # Targets and omissions are those of the route that would run.
     route = runtime.run_route(action, routes)[1]
     permissions = entry.get("requires", {})
@@ -907,31 +1081,36 @@ def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
     examples = entry.get("examples") if isinstance(entry.get("examples"), list) else []
     projected = advice.project(advice.read(advice.stamp(root)), item=item, doc=doc)
     details = route_info(card, action, app, routes)
-    return {
-        "card_id": card["id"],
-        "card_version": card["version"],
-        **projected,
-        "card_state": card_state.desktop(
-            card_state.package_state(item, doc, projected), details, app, routes.get(action_id, ())
-        ),
-        "platform": card["platform"],
-        "app_id": card["app"]["id"],
-        "surfaces": surfaces.for_action(card, action, entry),
-        "action_id": action["id"],
-        "title": doc["title"][language],
-        "description": texts(entry.get("description")).get(language),
-        "app": card["app"]["name"],
-        "app_version": app and f"{app['version']} ({app['build']})",
-        "effect": action.get("effect", "read"),
-        "on_existing": action.get("on_existing"),
-        "parameters": parameters(card, action, entry, language, route),
-        # Only examples App Atlas ties to a test plan; nothing is made up here.
-        "examples": [e["params"] for e in examples[:3] if isinstance(e, dict) and "params" in e],
-        "result": {"kind": result.get("kind"), "value_type": result.get("value_type")},
-        "routes": [{"id": r["id"], "kind": r["kind"]} for r in action["routes"]],
-        "permissions": [p for p in permissions if isinstance(p, str)][:8],
-        **details,
-    }
+    return deepcopy(
+        {
+            **_identity(item),
+            **projected,
+            "card_state": card_state.desktop(
+                card_state.package_state(item, doc, projected),
+                details,
+                app,
+                routes.get(action_id, ()),
+            ),
+            "platform": card["platform"],
+            "app_id": card["app"]["id"],
+            "surfaces": surfaces.for_action(card, action, entry),
+            "action_id": action["id"],
+            "title": doc["title"][language],
+            "description": texts(entry.get("description")).get(language),
+            "app_version": app and f"{app['version']} ({app['build']})",
+            "effect": action.get("effect", "read"),
+            "on_existing": action.get("on_existing"),
+            "parameters": parameters(card, action, entry, language, route),
+            # Only examples App Atlas ties to a test plan; nothing is made up here.
+            "examples": [
+                e["params"] for e in examples[:3] if isinstance(e, dict) and "params" in e
+            ],
+            "result": {"kind": result.get("kind"), "value_type": result.get("value_type")},
+            "routes": [{"id": r["id"], "kind": r["kind"]} for r in action["routes"]],
+            "permissions": [p for p in permissions if isinstance(p, str)][:8],
+            **details,
+        }
+    )
 
 
 def state(root) -> dict:

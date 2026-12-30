@@ -52,6 +52,51 @@ geht vor. Ein erfolgreicher passender nativer Lauf mit mindestens einer Variante
   Bei `/1` wird Atlas ebenfalls verwendet, wenn vorhanden; nur alte Installationen ohne
   Atlas behalten die bisherige Übersetzung.
 
+## Ein Auftrag über ChatGPT ab RC113
+
+1. Mit `appcard_select` gezielt nach der gewünschten Funktion suchen, etwa
+   mit `{"query":"Finder Dateigröße"}`. Bei mehreren Treffern die passende
+   `card_id` auswählen. Mit dieser ID lassen sich die Funktionen seitenweise
+   laden. Mit zusätzlicher `action_id` die konkreten Eingaben prüfen.
+2. In einem Aufruf von `appcard_batch` das Feld `order` mit `card_id`,
+   `package_sha256` aus der Auswahl und `steps` für alle Schritte senden.
+   Alle Schritte gehören zur selben Kartenversion. Die Prüfsumme erteilt keine
+   Rechte. Ein Wechsel des Pakets stoppt die Ausführung.
+3. Pro Schritt eine neue `task_id`, einen eigenen `idempotency_key`,
+   die `action_id` und die konkreten `params` angeben. Für Finder-Ziele
+   absolute Pfade innerhalb der freigegebenen Ordner verwenden.
+4. Der Standard ist die angegebene Reihenfolge. `after` darf nur frühere IDs
+   enthalten. Mit `"bind":{"object":{"task_id":"lesen1","field":"value","path":["id"]}}`
+   erhält `object` den skalaren Wert von `results.lesen1.result.value.id`,
+   wenn der erste Schritt diese Struktur erfolgreich zurückgegeben hat.
+   Für direkte Werte den Pfad weglassen. Alternativ ist `field:"ref"` möglich.
+   Gebundene Werte nicht zusätzlich unter `params` setzen.
+5. Nur unabhängige Leseaktionen mit explizitem Ziel und Apple-Event-Routen
+   `get` oder `exists` mit `independent:true` markieren. Bis zu drei solcher
+   direkt aufeinanderfolgenden Schritte können parallel laufen. Die Zahl der
+   verfügbaren Worker kann die Parallelität begrenzen.
+
+Eine Folge aus 37 oder 1.000 Schritten braucht nur einen Aufruf. Es gibt
+weder eine feste Schrittzahl noch eine gemeinsame Zeit- oder Antwortquote.
+Die gleiche Regel gilt ab RC113 für `action_request` mit `finder_reads`.
+Die Parallelität entscheidet nur darüber, wie viele Lesezugriffe gleichzeitig
+laufen. Jede Aktion erhält eine eigene Rechteprüfung und Quittung.
+
+Der lokale HTTP-Dienst akzeptiert pro JSON-RPC-Nachricht höchstens
+`max_task_bytes + 65536` Bytes. Mit der Standardkonfiguration ergaben
+2.162.688 Bytes HTTP 200 und 2.162.689 Bytes HTTP 413. Das gilt inklusive
+Umschlag. Der [Tunnel](https://github.com/openai/tunnel-client/blob/v0.0.23/docs/protocol.md)
+kann für einen einzelnen Befehl eine eigene `response_timeout` vorgeben.
+Sie umfasst ab Poll-Empfang auch die Rücklieferung. Eine feste ChatGPT-Grenze
+lässt sich daraus nicht ableiten.
+
+Bei ausstehender Freigabe, unbestätigter Änderung, erkanntem Verbindungsabbruch
+oder Fehler startet keine weitere Gruppe. Bereits angenommene Aufträge können
+noch fertig werden. Bei `appcard_batch` enthält `results` die Belege je ID,
+`uncertain` nennt ungeklärte Ergebnisse und `unsubmitted` die sicher noch
+nicht eingereichten Schritte. Fehlt die Antwort, zuerst über `task_get` den
+Stand der ursprünglichen IDs klären. Den Auftrag niemals automatisch erneut senden.
+
 ## Finden, ansehen, prüfen
 
 Vor dem Ausführen lesen drei Operationen den Katalog. Sie starten, fragen und ändern keine

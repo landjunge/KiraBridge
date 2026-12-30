@@ -19,6 +19,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.exceptions import McpError
 
 from kirabridge.bridge_core.models import BridgeError, digest
+from kirabridge.mcp_gateway.proxy_contract import is_order
 from kirabridge.mcp_gateway.schema_validation import SchemaValidatorCache
 
 # The SDK raises these (with an empty message) when the peer end of a stdio pipe is gone.
@@ -29,6 +30,22 @@ def connection_closed_error():
     return McpError(
         types.ErrorData(code=types.CONNECTION_CLOSED, message="MCP peer connection closed")
     )
+
+
+async def local_order_timeout(request: httpx.Request):
+    # The SDK writes each POST on its own task, outside the caller context.
+    # Change only this buffered JSON-RPC request, never the shared client.
+    if request.method != "POST":
+        return
+    body = request.content
+    if b"appcard_batch" not in body and b"finder_reads" not in body:
+        return
+    message = json.loads(body)
+    if not isinstance(message, dict) or message.get("method") != "tools/call":
+        return
+    params = message.get("params")
+    if isinstance(params, dict) and is_order(params.get("name"), params.get("arguments")):
+        request.extensions["timeout"] = {**request.extensions["timeout"], "read": None}
 
 
 class ObservedClientSession(ClientSession):
@@ -104,11 +121,13 @@ class MCPClientPool:
         call_timeout: float = 30,
         observer=None,
         *,
+        local_order_proxy: bool = False,
         max_catalog_bytes: int = 8 * 1024 * 1024,
     ):
         if type(max_catalog_bytes) is not int or max_catalog_bytes < 2:
             raise ValueError("Catalog byte budget must be an integer of at least 2")
         self.max_connections, self.call_timeout = max_connections, call_timeout
+        self.local_order_proxy = local_order_proxy
         self.max_catalog_bytes = max_catalog_bytes
         self.owners: dict[str, asyncio.Task] = {}
         self.sessions: dict[str, ClientSession] = {}
@@ -280,6 +299,9 @@ class MCPClientPool:
                                 )
                                 | ({"X-KiraBridge-Session": peer.session} if peer.session else {}),
                                 timeout=httpx.Timeout(self.call_timeout, read=300),
+                                event_hooks={"request": [local_order_timeout]}
+                                if self.local_order_proxy
+                                else None,
                                 trust_env=False,
                                 follow_redirects=False,
                                 verify=verify,
@@ -607,7 +629,7 @@ class MCPClientPool:
         dispatched = False
         generation = (peer_id, id(session), id(owner), connection_id)
         try:
-            async with asyncio.timeout_at(deadline), self.gate:
+            async with asyncio.timeout_at(deadline) as timer, self.gate:
                 if loop.time() >= deadline:
                     raise TimeoutError
                 if not current_generation():
@@ -618,6 +640,11 @@ class MCPClientPool:
                         "peer_recovering", "MCP catalogue recovery awaits in-flight tools"
                     )
                     raise predispatch_failure
+                if self.local_order_proxy:
+                    # Keep connection, catalogue and queue timeouts. Once dispatched,
+                    # the HTTP transport and caller own the lifetime of a whole order.
+                    if is_order(tool, arguments):
+                        timer.reschedule(None)
                 dispatched = True
                 self._active_calls[generation] = self._active_calls.get(generation, 0) + 1
                 if meta is None:
