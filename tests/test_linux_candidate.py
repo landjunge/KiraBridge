@@ -1,127 +1,17 @@
-"""Offline dispatch, integrity and source gates. No network or runner required."""
+"""Linux hosted dispatch, encrypted transfer and isolated source checks."""
 
-import hashlib
 import os
 import subprocess
 from pathlib import Path
 
 import pytest
-from test_release_package_contract import script
 
-candidate = script("plan_linux_candidate")
 ROOT = Path(__file__).resolve().parents[1]
 SHA = "a" * 40
 
 
-def binding():
-    run = dict(
-        id=45,
-        actor={"login": "fixture"},
-        triggering_actor={"login": "fixture"},
-        workflow_id=388408753,
-        path=candidate.WORKFLOW,
-        event="workflow_dispatch",
-        head_branch="main",
-        head_sha=SHA,
-        run_attempt=1,
-        status="in_progress",
-        conclusion=None,
-        repository={"full_name": candidate.REPO},
-        head_repository={"full_name": candidate.REPO},
-    )
-    job = dict(
-        id=77,
-        run_id=45,
-        run_attempt=1,
-        head_sha=SHA,
-        name="Linux x64 package and smoke",
-        labels=["kirabridge-linux-smoke-45-1"],
-        status="queued",
-        conclusion=None,
-        runner_id=None,
-        runner_name=None,
-    )
-    return run, dict(
-        total_count=2,
-        jobs=[job, dict(job, id=78, status="completed", conclusion="skipped", name="package")],
-    )
-
-
-def test_one_job():
-    run, page = binding()
-    result = candidate.plan(SHA, SHA, "fixture", 45, run, page)
-    assert result["job"] == 77 and result["name"] == "kb-linux-45-1"
-    assert result["label"] == "kirabridge-linux-smoke-45-1"
-    assert result["flags"] == ["--ephemeral", "--no-default-labels", "--disableupdate"]
-
-
-@pytest.mark.parametrize(
-    "changes",
-    [
-        {"head_sha": "b" * 40},
-        {"head_branch": "other"},
-        {"actor": {"login": "other"}},
-        {"triggering_actor": {"login": "other"}},
-        {"event": "pull_request"},
-        {"repository": {"full_name": "another/repo"}},
-        {"head_repository": {"full_name": "another/repo"}},
-        {"run_attempt": 2},
-        {"id": 99},
-        {"workflow_id": 123},
-        {"path": "other.yml"},
-        {"status": "completed"},
-    ],
-)
-def test_wrong_run(changes):
-    run, page = binding()
-    with pytest.raises(ValueError):
-        candidate.plan(SHA, SHA, "fixture", 45, run | changes, page)
-
-
-@pytest.mark.parametrize(
-    "changes",
-    [
-        {"labels": ["kirabridge"]},
-        {"labels": ["kirabridge-linux-smoke"]},
-        {"labels": ["kirabridge-linux-smoke-45-1", "self-hosted"]},
-        {"run_id": 42},
-        {"run_attempt": 2},
-        {"name": "ARM"},
-        {"runner_id": 12},
-        {"status": "in_progress"},
-        {"head_sha": "0" * 40},
-    ],
-)
-def test_wrong_job(changes):
-    run, page = binding()
-    page["jobs"][0].update(changes)
-    with pytest.raises(ValueError):
-        candidate.plan(SHA, SHA, "fixture", 45, run, page)
-
-
-def test_ambiguous_or_drift():
-    run, page = binding()
-    for approved, main in [("0" * 40, "0" * 40), (SHA, "b" * 40), ("", SHA)]:
-        with pytest.raises(ValueError):
-            candidate.plan(approved, main, "fixture", 45, run, page)
-    page["jobs"].append(dict(page["jobs"][0], id=99))
-    for count in (2, 3):
-        with pytest.raises(ValueError):
-            candidate.plan(SHA, SHA, "fixture", 45, run, page | {"total_count": count})
-
-
-def test_archive(tmp_path, monkeypatch):
-    path = tmp_path / candidate.RUNNER
-    path.write_bytes(b"fixture")
-    monkeypatch.setattr(candidate, "DIGEST", hashlib.sha256(b"fixture").hexdigest())
-    candidate.verify_archive(path)
-    path.write_bytes(b"other")
-    with pytest.raises(ValueError):
-        candidate.verify_archive(path)
-
-
 def test_separate_platform_contract():
-    text = (ROOT / candidate.WORKFLOW).read_text()
+    text = (ROOT / ".github/workflows/release-candidate.yml").read_text()
     arm, linux = text.split("\n  linux-x64:\n")
     assert "inputs.target == 'arm64'" in arm
     assert "KB_ARM_CANDIDATE_SHA" in arm and "KB_LINUX_CANDIDATE_SHA" not in arm
@@ -133,7 +23,7 @@ def test_separate_platform_contract():
         "inputs.target == 'linux-x64'",
         "vars.KB_LINUX_CANDIDATE_SHA == github.sha",
         "github.repository == 'landjunge/KiraBridge'",
-        "runs-on: kirabridge-linux-smoke-${{ github.run_id }}-${{ github.run_attempt }}",
+        "runs-on: ubuntu-24.04",
         "persist-credentials: false",
         "APPROVED_SHA: ${{ vars.KB_LINUX_CANDIDATE_SHA }}",
     ]:
@@ -145,12 +35,34 @@ def test_separate_platform_contract():
         "uv sync --locked --dev",
         "--target linux-server",
         "sh scripts/ci_linux_release_smoke.sh dist/candidate",
+        "sh scripts/ci_linux_release_smoke.sh dist/candidate debian",
+        "openssl cms -encrypt -binary -aes-256-gcm",
         "actions/upload-artifact@",
     ]
     indices = [linux.index(gate) for gate in gates]
     assert indices == sorted(indices)
-    smoke = linux.split("      - name: Smoke Linux")[1].split("      - name:")[0]
+    smoke = linux.split("      - name: Smoke Linux")[1].split("      - name: Collect")[0]
     assert "continue-on-error" not in smoke and "if:" not in smoke
+    assert "self-hosted" not in linux and "path: dist/candidate" not in linux
+    assert linux.count("actions/upload-artifact@") == 1
+    assert "path: ${{ runner.temp }}/candidate.cms" in linux
+    assert "retention-days: 1" in linux
+
+
+def test_container_isolation():
+    script = (ROOT / "scripts/ci_linux_release_smoke.sh").read_text()
+    for flag in (
+        "--read-only",
+        "--cap-drop ALL",
+        "--security-opt no-new-privileges",
+        "assert os.getuid() != 0",
+        "ubuntu:24.04@sha256:",
+        "debian:13-slim@sha256:",
+        "suffix=-debian13",
+        "Unsupported smoke userspace",
+    ):
+        assert flag in script
+    assert "docker.sock" not in script and "--privileged" not in script
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX source gate")

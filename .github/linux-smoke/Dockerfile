@@ -1,6 +1,6 @@
 # Only this small directory is sent as build context; no checkout or credentials.
-ARG UBUNTU_IMAGE
-FROM ${UBUNTU_IMAGE}
+ARG SMOKE_IMAGE
+FROM ${SMOKE_IMAGE}
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         ca-certificates curl git python3 \
