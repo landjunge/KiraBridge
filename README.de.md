@@ -738,6 +738,8 @@ Antigravity IDE kann mit dem integrierten ripgrep eine einzelne Datei nach TODO 
 
 Die Karte für Android Studio listet Einträge von JAR- und APK-Dateien auf und zeigt öffentliche Deklarationen einer kompilierten Java-Klasse. Die Werkzeuge des mitgelieferten JDK schreiben jeweils eine neue Textdatei, ohne das Projekt zu starten.
 
+**Finder im Quellstand RC112:** Wenn `action_request` die Option `finder_reads` anbietet, lassen sich bis zu 20 unabhängige Datei- oder Ordnereigenschaften mit einem Aufruf abfragen. Jede Abfrage braucht einen absoluten Pfad, eine eigene Auftrags-ID und einen eigenen Idempotenzschlüssel. KiraBridge prüft die Rechte einzeln und hält bei offener Freigabe oder einem Fehler an. Vor dem Fortsetzen `results` und `unsubmitted` prüfen.
+
 Bei einem nicht leeren Finder-Kommentar prüft KiraBridge den gespeicherten Text und die Identität der Datei oder des Ordners.
 
 Finder prüft neue Ordner am Zielpfad. Beim Umbenennen und Verschieben auf demselben Volume prüft KiraBridge zusätzlich die Dateiidentität. Bei `not_confirmed` zuerst den Zielpfad kontrollieren, bevor ein weiterer Auftrag erteilt wird.
