@@ -82,5 +82,8 @@ def local_source(workspace, thread_id):
     from threaddesk.api.service import ThreadService
     from threaddesk.storage.json_store import JsonStore
 
-    service = ThreadService(JsonStore(workspace))
-    return ThreadDeskSource(service.get, thread_id)
+    from kirabridge.threaddesk_maintenance import participant
+
+    with participant():
+        service = ThreadService(JsonStore(workspace))
+    return ThreadDeskSource(participant()(service.get), thread_id)

@@ -631,6 +631,24 @@ def test_builder_bundles_threaddesk_library_at_the_desktop_pin(tmp_path, monkeyp
         pin,
         {"threaddesk/pyproject.toml": b"[project]\n", "threaddesk/src/threaddesk/__init__.py": b""},
     )
+    # The maintenance launcher resolves this one script relative to its pinned src.
+    (repo / "src/threaddesk/storage").mkdir()
+    (repo / "src/threaddesk/storage/maintenance_launch.py").touch()
+    (repo / "scripts").mkdir()
+    report = repo / "scripts/agent_reports.py"
+    report.write_text("pinned")
+    (repo / "scripts/other.py").touch()
+    for argv in (
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "td"],
+    ):
+        subprocess.run(["git", "-C", str(repo), *argv], check=True, env=env)
+    head = module.git("-C", str(repo), "rev-parse", "HEAD")
+    report.write_text("uncommitted")
+    _, files = module.threaddesk_library(repo, pin=head)
+    assert files["threaddesk/scripts/agent_reports.py"] == b"pinned"
+    assert "threaddesk/scripts/other.py" not in files
+    assert "threaddesk/scripts/agent_reports.py" not in module.threaddesk_library(repo, pin=pin)[1]
     monkeypatch.setattr(module, "THREADDESK", "c" * 40)
     with pytest.raises((SystemExit, subprocess.CalledProcessError)):
         module.threaddesk_library(repo)

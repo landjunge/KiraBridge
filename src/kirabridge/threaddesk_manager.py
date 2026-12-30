@@ -28,6 +28,7 @@ from kirabridge.bridge_core.models import (
 from kirabridge.filesystem_manager import PathScope
 from kirabridge.mcp_gateway.client import TRANSPORT_CLOSED, MCPClientPool, Peer
 from kirabridge.threaddesk_contract import safe_peer_error, validate_management
+from kirabridge.threaddesk_maintenance import startup, verify_peer
 
 READ_KEYS = {
     "list_threads": {"include_archived"},
@@ -323,9 +324,11 @@ class ThreadDeskManager:
         """Return True only when this caller established and catalogued the peer."""
         self.check_configuration()
         if "threaddesk" in self.pool.sessions:
+            verify_peer(self.pool)
             return False
-        async with self.connect_lock:
+        async with self.connect_lock, startup() as binding:
             if "threaddesk" in self.pool.sessions:
+                verify_peer(self.pool)
                 return False
             wait = self.retry_at - time.monotonic()
             if wait > 0:
@@ -341,6 +344,7 @@ class ThreadDeskManager:
                 )
             await self.pool.disconnect("threaddesk")
             env = {
+                **binding,
                 "THREADDESK_HOME": self.settings.workspace,
                 "THREADDESK_STORAGE": self.settings.storage,
             }
@@ -362,6 +366,7 @@ class ThreadDeskManager:
                         cwd=self.settings.workspace,
                     )
                 )
+                verify_peer(self.pool)
                 await self.refresh_catalog()
                 if not {"list_threads", "get_thread", "thread_manage"}.issubset(
                     self.available_tools
