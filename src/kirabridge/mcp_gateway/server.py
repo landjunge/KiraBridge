@@ -34,6 +34,9 @@ from kirabridge.kiros_team_setup import (
     KirosTeamMemberAdd,
     KirosWorkerModelSet,
 )
+from kirabridge.mcp_gateway import card_workflow
+from kirabridge.mcp_gateway.card_workflow import CardOrder
+from kirabridge.mcp_gateway.proxy_contract import CARD_INSTRUCTIONS
 from kirabridge.message_manager import MessageSend
 from kirabridge.permissions import messaging_automatic
 from kirabridge.readiness import ReadinessInput, readiness
@@ -141,7 +144,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
     config = bridge.config
     server = FastMCP(
         "KiraBridge",
-        instructions="Direct ChatGPT terminal commands use terminal_control (terminal.visible); "
+        instructions=CARD_INSTRUCTIONS
+        + "Direct ChatGPT terminal commands use terminal_control (terminal.visible); "
         "terminal.execute for chatgpt uses the same native direct route: a confirmed visible "
         "shell on macOS, a fresh short-lived owned PTY with exact argv on Linux. "
         "On macOS, if no suitable idle window exists, open a separate visible window "
@@ -522,6 +526,7 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         When approval is required, submit the same operation using task_request.
         No shell input or process attachment.
         App actions (Finder, Notes, Calendar, Music, system tools …):
+        Prefer appcard_select then ONE appcard_batch for app cards. Older clients:
         {operation:"appcard.find", arguments:{query:"notiz text lesen"}} returns
         card_id/action_id; appcard.describe explains parameters and how objects are
         named. appcard.preflight checks values without running. For up to 8
@@ -2967,6 +2972,71 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             }
 
         return safe(action)
+
+    @server.tool(annotations=read)
+    async def appcard_select(
+        ctx: Context,
+        query: str = Field(default="", max_length=200),
+        card_id: str | None = Field(default=None, min_length=1, max_length=128),
+        action_id: str | None = Field(default=None, min_length=1, max_length=128),
+        language: Literal["de", "en"] = "de",
+        limit: int = Field(default=20, ge=1, le=25),
+        offset: int = Field(default=0, ge=0, le=100000),
+    ) -> dict[str, Any]:
+        """First, find the relevant app card and functions by query or exact card_id.
+        Choose explicitly on ambiguity. Use card_id with action_id for parameter details.
+        Pass card_id and package_sha256 to ONE appcard_batch. No execution or grant.
+        """
+        actor = identity(ctx)
+        try:
+            answer = await asyncio.to_thread(
+                card_workflow.lookup,
+                bridge,
+                actor,
+                query,
+                card_id,
+                action_id,
+                language,
+                limit,
+                offset,
+            )
+            if identity(ctx) != actor:
+                raise BridgeError("forbidden", "Caller changed")
+            for operation in (["appcard.find"] if not card_id else []) + (
+                ["appcard.describe"] if card_id or "card_id" in answer else []
+            ):
+                if not bridge.security.authorize(actor, operation)["automatic"]:
+                    raise BridgeError("approval_required", "Check card permissions")
+            return answer
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}}
+        except Exception as exc:
+            return _internal_error(exc)
+
+    @server.tool(annotations=write)
+    async def appcard_batch(
+        order: CardOrder, ctx: Context, completion_target: str | None = None
+    ) -> dict[str, Any]:
+        """After appcard_select, send ONE order with card_id, package_sha256 and 1–20 steps.
+        Each step requires a unique task_id, idempotency_key, action_id and explicit params.
+        Steps run in order. after lists prior task IDs. bind maps parameter names to
+        {task_id,field:"value"|"ref",path:[keys]} in earlier successful results.
+        Set independent=true only for independent explicit Apple event getters (up to 3
+        concurrently). Every task has its own permissions and receipt. Failure, pending
+        approval or uncertainty stops later groups. Inspect results by ID and unsubmitted.
+        No transaction or automatic replay. Never resend an uncertain order.
+        """
+        try:
+            return await card_workflow.run(
+                bridge,
+                lambda: identity(ctx),
+                order,
+                lambda request, deadline: submit_one(request, ctx, completion_target, deadline),
+            )
+        except BridgeError as exc:
+            return {"error": {"code": exc.code, "message": str(exc)}, "automatic_retry": False}
+        except Exception as exc:
+            return {**_internal_error(exc), "automatic_retry": False}
 
     async def action_request(
         request: TaskRequest,
