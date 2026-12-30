@@ -80,9 +80,24 @@ Die [überarbeitete Kartensuche](docs/APP-CARDS.md) im Entwicklungsstand führt 
 <!-- family-discovery-v1 -->
 ## Die KiraBridge Family
 
-**Sag, was erledigt werden soll. Lass mehrere KI-CLIs an einem gemeinsamen Auftrag arbeiten.**
+**Mit KI in natürlicher Sprache arbeiten. Deine Ideen, deine Entscheidungen, deine Aufgaben.**
 
-Über KiraBridge gibst du den Auftrag in ChatGPT per Sprache oder Text. In KirOS stellst du ein Team aus CLIs wie Codex und Claude zusammen und bestimmst, welche davon die anderen koordiniert, auch über Anbietergrenzen hinweg. Der Koordinator teilt den Auftrag auf, gibt Teile an die anderen CLIs und führt die Ergebnisse zusammen. KirOS verwaltet die Terminal-Sitzungen selbst und zeigt sie nebeneinander. Du musst also nicht raten, welches von drei offenen Codex-Fenstern zu deinem Auftrag gehört.
+KiraBridge entstand aus dem Wunsch, eine Idee oder Aufgabe in natürlicher Sprache zu beschreiben und mit Hilfe einer KI am Computer umzusetzen. Im Mittelpunkt steht derzeit ChatGPT, das diesen direkten Dialog per Sprache oder Text ermöglicht. KiraBridge verbindet diesen Dialog mit Programmen, Webseiten, Rechnern und KI-Agenten. Weitere Zugänge, etwa Grok, werden vorbereitet und erprobt.
+
+Du besprichst deine Ideen mit ChatGPT. Über KiraBridge hält ChatGPT sie in [ThreadDesk](https://github.com/landjunge/ThreadDesk) fest und kann sie später wiederfinden. Wenn du möchtest, entwickelt ChatGPT daraus einen Plan. Auf deinen Wunsch hin gibt es die daraus entstehenden Aufgaben gezielt an bestimmte KI-Agenten in [KirOS](https://github.com/landjunge/KirOS) weiter. Die Agenten können den Plan abarbeiten und ihre Fortschritte und Ergebnisse in ThreadDesk zurückmelden. Bei Softwareprojekten lassen sich dort auch der lokale Entwicklungsstand und die GitHub-Stände abgleichen.
+
+Du kannst ChatGPT bitten, einzelne KI-Agenten, Worker oder ganze Teams aus unterschiedlichen KI-CLIs in KirOS einzurichten. Über KiraBridge kann ChatGPT ihre Arbeitsstände auslesen und dir sagen, wer gerade woran arbeitet, was bereits erledigt ist und wo noch Unterstützung benötigt wird. Du entscheidest, wann eine Idee festgehalten, ein Plan entwickelt, eine Aufgabe verteilt oder ein Arbeitsstand abgefragt wird.
+
+Für zahlreiche Programme haben wir spezielle Bedienkarten entwickelt. Sie machen ChatGPT über KiraBridge einzelne Programmfunktionen zugänglich. Statt bei jedem Schritt einen Screenshot auszuwerten und nach dem richtigen Bedienelement zu suchen, kann ChatGPT die passende Funktion gezielt aufrufen. Die Karten nutzen unterschiedliche technische Wege. Für jede Funktion wird in praktischen Tests der schnellste und zuverlässigste Weg gesucht. Vergleichstests zeigen für unterstützte Funktionen bereits messbare Geschwindigkeitsgewinne. Der Schwerpunkt bei Desktop-Programmen liegt derzeit auf macOS. Dasselbe Konzept soll auch für Windows umgesetzt werden.
+
+[App Atlas](https://github.com/landjunge/KiraBridge-App-Atlas-Public) ist unser Entwicklungs- und Prüfwerkzeug für Bedienkarten von Desktop-Programmen und Webseiten. Zum Website-Katalog gehören Marktplätze wie Kleinanzeigen, eBay, Quoka und Reverb, soziale Medien und Kommunikationsdienste wie YouTube, Instagram, Telegram und Discord sowie Kreativ- und Entwicklungsdienste wie Suno, Google Flow, OpenRouter und GitHub. Bei unterstützten Abläufen geht es nicht nur um die Suche nach Angeboten, sondern auch um das Erstellen und Vorbereiten eigener Anzeigen und weitere Webseitenfunktionen auf deinen Wunsch. Die Karten sind unterschiedlich weit entwickelt und getestet; die verfügbaren Schnittstellen und Regeln der Plattformen werden berücksichtigt.
+
+Die sechs Family-Werkzeuge bleiben eigenständig nutzbar. Ihr engeres Zusammenspiel auf Desktop und Server wird weiterentwickelt und getestet: [4AllPass](https://github.com/landjunge/4AllPass) verwaltet geschützte Zugänge, [TollGate](https://github.com/landjunge/TollGate) die Modellkosten und Budgets, und [Agent Authority](https://github.com/landjunge/AgentAuthority) macht Agentenaktivitäten und Belege nachvollziehbar. Der durchgängige Family-Ablauf ist noch nicht als produktionsreife öffentliche Version freigegeben.
+
+Die Erweiterung und Prüfung der Bedienkarten ist ein eigener Entwicklungsbereich. Entwickler, die mitarbeiten möchten, können Atlas und die [App Adapters](https://github.com/landjunge/KiraBridge-App-Adapters-Public) nutzen, neue Karten erstellen und bestehende verbessern. Auch jede weitere Unterstützung bei der Entwicklung ist willkommen, ob durch neue Ideen, Programmierung, Praxistests, Fehlerberichte oder Verbesserungsvorschläge.
+
+<details>
+<summary>Technische Details zum aktuellen Entwicklungsstand</summary>
 
 In KirOS zeigt **Server-Agenten** die Profile des verbundenen Servers. Unter **Hausmeister** lässt sich mit einer ThreadDesk-ID lokal prüfen, ob Metadatenkonflikte bestehen und ein Projekt oder Spiegel zugeordnet ist. Der Prüflauf liest nur und benötigt weder Modell noch dauerhafte Rollenzuweisung. Die lokale Prüfung hat ein Zeitlimit von 60 Sekunden.
 
@@ -94,11 +109,7 @@ Für einen geschützten KirOS-Textauftrag auf dem Mac prüft KiraBridge die lauf
 
 Berechtigte Teammitglieder können mit `team_kiros_sessions` die KirOS-Sitzungen auf dem gewählten Rechner sehen. Auch mehrere Sitzungen derselben CLI bleiben unterscheidbar. Die Ansicht liest den Prozessstatus. Auf dem Mac kann sie ältere KirOS-Fenster über die ursprüngliche Startkennung zuordnen, solange die Bridge-Sitzung aktiv ist. Der Auftragsstatus braucht eine eigene Teamquittung. Der Events-Anschluss kann Fortschritt, Blocker und Abschluss eines eindeutig gebundenen Teamauftrags an den freigegebenen Chat melden. Siehe [Rückkanal für Teamaufträge](integrations/chat-events/README.md#direkter-rückruf-für-einen-gezielten-teamauftrag).
 
-ThreadDesk hält den Auftrag zusammen: von der ersten Idee über Entscheidungen bis zum Arbeitsstand. Wenn ein anderer Agent übernimmt, kann er dort nachsehen, was schon versucht wurde und wo es weitergeht.
-
-Die Werkzeuge bleiben eigenständig. Zusammen sollen sie einen Auftrag durchgängig nachvollziehbar machen: Welche Sitzung hat ihn übernommen? Welcher Zugang war freigegeben? Was hat es gekostet und welches Ergebnis ist belegt? Dafür greifen 4AllPass, TollGate und Agent Authority ineinander. KiraBridge ist der Zugang per Sprache, auch für freigegebene Funktionen auf deinem Rechner.
-
-Wir bauen daran noch. Was du heute ausprobieren kannst und was noch in Entwicklung ist, steht im jeweiligen Repo. Wer testen, Fehler melden oder mitentwickeln möchte, ist willkommen.
+</details>
 
 - [KirOS](https://github.com/landjunge/KirOS#readme): Eigenständige CLI und sichtbare Sitzungen für KI-Teams.
 - [ThreadDesk](https://github.com/landjunge/ThreadDesk#readme): Entscheidungen, Arbeitsstände und Übergaben festhalten.
