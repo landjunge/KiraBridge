@@ -137,25 +137,57 @@ liegt im Rückweg-Backup, der Dienst wird neu gestartet; der ChatGPT-Tunnel wird
 Neustart, bleibt diese plist unverändert und die Zusammenfassung nennt sie; das Update
 selbst gilt trotzdem. `rollback` stellt die umgestellten plists wieder her.
 
-## Intel-PKG mit App und Dienst
+## macOS-PKG für App und Dienst
 
-Wähle die beiden Dateien im selben veröffentlichten Intel-Release. Optional
-lädst du sie mit der GitHub CLI in ein neues Verzeichnis.
+Prüfe unter **Apple-Menü → Über diesen Mac**, ob ein Intel-Prozessor oder ein Apple-Chip verbaut ist.
+Wähle in der [Downloadleiste](../README.de.md) das passende PKG und hole die
+zugehörige Datei `.sha256` aus demselben Release. Prüfe beides vor dem Öffnen.
+
+### RC113 für einen Rückweg sichern
+
+Falls du später zu RC113 zurückkehren möchtest, sichere vor dem Update das
+Paket für deinen Prozessor zusammen mit dem Installationsbeleg und der
+Transaktionssicherung. Verwende nur den passenden Befehlsblock in einem neuen
+Verzeichnis. Die Befehle laden Dateien herunter und prüfen sie. Ein Downgrade
+findet dabei nicht statt. Beachte für die Wiederherstellung den Abschnitt
+[Status und Rückweg](#status-und-rückweg).
+
+**[RC113 · Intel](https://github.com/landjunge/KiraBridge/releases/tag/macos-0.8.0rc113-intel)**
+
+```sh
+gh release download macos-0.8.0rc113-intel -R landjunge/KiraBridge -D intel-rc113 \
+  -p 'KiraBridge-macOS-Intel.pkg' -p 'KiraBridge-macOS-Intel.pkg.sha256'
+(cd intel-rc113 && shasum -a 256 -c KiraBridge-macOS-Intel.pkg.sha256)
+```
+
+**[RC113 · Apple Silicon](https://github.com/landjunge/KiraBridge/releases/tag/macos-0.8.0rc113-arm64)**
+
+```sh
+gh release download macos-0.8.0rc113-arm64 -R landjunge/KiraBridge -D arm64-rc113 \
+  -p 'KiraBridge-macOS-AppleSilicon.pkg' -p 'KiraBridge-macOS-AppleSilicon.pkg.sha256'
+(cd arm64-rc113 && shasum -a 256 -c KiraBridge-macOS-AppleSilicon.pkg.sha256)
+```
+
+### Installation
+
+Öffne für die Installation die gewünschte, geprüfte PKG-Datei per Doppelklick.
+macOS benötigt Administratorrechte für die Installationsdateien in
+`/Library/Application Support/KiraBridge Installer/<commit>`. Das PKG ist unsigniert.
+Der Installer prüft den eingebetteten Stand erneut. Das sichtbare Terminal installiert
+die App in `/Applications` und den lokalen Dienst. Die eigenständige KirOS-App
+bleibt erhalten. macOS 15 oder 26, Python 3.11 und uv 0.11.6 sind
+erforderlich. Die gesperrten Python-Abhängigkeiten können Internetzugang erfordern.
+App und Installer sind ad hoc signiert. Es liegt keine Apple-Notarisierung vor.
+
+### Frühere Intel-Versionen
+
+Für einen Abgleich mit der vorherigen Intel-Version kannst du RC111 separat sichern.
 
 ```sh
 gh release download macos-0.8.0rc111-intel -R landjunge/KiraBridge -D intel-rc111 \
   -p 'KiraBridge-macOS-Intel.pkg' -p 'KiraBridge-macOS-Intel.pkg.sha256'
 (cd intel-rc111 && shasum -a 256 -c KiraBridge-macOS-Intel.pkg.sha256)
 ```
-
-Öffne nach erfolgreicher Prüfung **KiraBridge-macOS-Intel.pkg** per Doppelklick.
-macOS benötigt Administratorrechte für die Installationsdateien in
-`/Library/Application Support/KiraBridge Installer/<commit>`. Das PKG ist unsigniert.
-Der Installer prüft den eingebetteten Stand erneut. Das sichtbare Terminal installiert
-die App in `/Applications` und den lokalen Dienst. Die eigenständige KirOS-App
-bleibt erhalten. macOS 15 oder 26 auf Intel, Python 3.11 und uv 0.11.6 sind
-erforderlich. Die gesperrten Python-Abhängigkeiten können Internetzugang erfordern.
-App und Installer sind ad hoc signiert. Es liegt keine Apple-Notarisierung vor.
 
 Das DMG von RC84 bietet die ältere Desktop-Variante. Für reproduzierbare Vergleiche
 bleibt das vorherige Intel-Archiv separat verfügbar. Jeder Befehl lädt ausschließlich

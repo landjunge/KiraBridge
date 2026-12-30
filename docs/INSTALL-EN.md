@@ -124,25 +124,56 @@ remain intact until that process exits.
 The launchd user service continues when Terminal/browser windows close; login,
 logout, sleep and shutdown are distinct. Presentation does not own the daemon.
 
-## Intel package with app and service
+## macOS package for the app and service
 
-Select both files from the same published Intel release. To download them
-with GitHub CLI, use a fresh directory.
+Open **Apple menu → About This Mac** to check for an Intel processor or Apple silicon.
+Choose the matching PKG in the [download bar](../README.md) and get its
+`.sha256` file from the same release. Verify the checksum before opening the package.
+
+### Keep RC113 for recovery
+
+To retain a way back to RC113, save the package for your processor with the
+installation receipt and transaction backup before an update. Use just the
+matching command block in a fresh directory. These commands download and verify
+files without changing the installed version. For recovery, see
+[Status, errors and rollback](#status-errors-and-rollback).
+
+**[RC113 · Intel](https://github.com/landjunge/KiraBridge/releases/tag/macos-0.8.0rc113-intel)**
+
+```sh
+gh release download macos-0.8.0rc113-intel -R landjunge/KiraBridge -D intel-rc113 \
+  -p 'KiraBridge-macOS-Intel.pkg' -p 'KiraBridge-macOS-Intel.pkg.sha256'
+(cd intel-rc113 && shasum -a 256 -c KiraBridge-macOS-Intel.pkg.sha256)
+```
+
+**[RC113 · Apple Silicon](https://github.com/landjunge/KiraBridge/releases/tag/macos-0.8.0rc113-arm64)**
+
+```sh
+gh release download macos-0.8.0rc113-arm64 -R landjunge/KiraBridge -D arm64-rc113 \
+  -p 'KiraBridge-macOS-AppleSilicon.pkg' -p 'KiraBridge-macOS-AppleSilicon.pkg.sha256'
+(cd arm64-rc113 && shasum -a 256 -c KiraBridge-macOS-AppleSilicon.pkg.sha256)
+```
+
+### Installation
+
+To install the version you chose, double-click its verified PKG.
+The unsigned package needs administrator authorization to stage its files in
+`/Library/Application Support/KiraBridge Installer/<commit>`.
+The installer verifies its embedded release again. A visible Terminal installs
+the app in `/Applications` and the local service, preserving the separate KirOS app.
+Requires macOS 15 or 26, Python 3.11 and uv 0.11.6. Locked Python
+dependencies may require internet access. Both apps use ad hoc signatures.
+There is no Apple notarization.
+
+### Earlier Intel versions
+
+For comparison with the previous Intel release, you can keep a separate copy of RC111.
 
 ```sh
 gh release download macos-0.8.0rc111-intel -R landjunge/KiraBridge -D intel-rc111 \
   -p 'KiraBridge-macOS-Intel.pkg' -p 'KiraBridge-macOS-Intel.pkg.sha256'
 (cd intel-rc111 && shasum -a 256 -c KiraBridge-macOS-Intel.pkg.sha256)
 ```
-
-Once the checksum passes, double-click **KiraBridge-macOS-Intel.pkg**.
-The unsigned package needs administrator authorization to stage its files in
-`/Library/Application Support/KiraBridge Installer/<commit>`.
-The installer verifies its embedded release again. A visible Terminal installs
-the app in `/Applications` and the local service, preserving the separate KirOS app.
-Requires Intel macOS 15 or 26, Python 3.11 and uv 0.11.6. Locked Python
-dependencies may require internet access. Both apps use ad hoc signatures.
-There is no Apple notarization.
 
 The older RC84 DMG provides the desktop-only variant. The previous Intel archive
 remains available separately for reproducibility. These commands only download
