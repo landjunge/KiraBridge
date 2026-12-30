@@ -229,16 +229,17 @@ def sync(root: Path) -> list[str]:
     return problems
 
 
-def _card(folder, platform, public):
+def _card(folder, platform, public, *, reader=package.read):
     local = max(folder.glob("*.kbcard"), key=_order, default=None)
     if public and (local is None or public.version > _order(local)):
         try:
-            return public.read()
+            regular_stamp(public.path)
+            return public.check(reader(public.path))
         except (OSError, ValueError):
             if local is None:
                 raise
     if local is not None:
-        item = package.read(local)
+        item = reader(local)
         if item["card"]["id"] != folder.name or item["card"]["platform"] != platform:
             raise schema.CardError("package does not match its store location")
         return item
@@ -249,7 +250,7 @@ def card(root: Path, platform: str, card_id: str) -> dict | None:
     """The newest version. The local package wins a tie, including all its evidence."""
     try:
         folder = root / platform / schema.ident(card_id, "id")
-        return _card(folder, platform, bundled(platform).get(card_id))
+        return _card(folder, platform, bundled(platform).get(card_id), reader=package.read_active)
     except (OSError, ValueError):
         return None
 

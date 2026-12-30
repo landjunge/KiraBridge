@@ -42,6 +42,7 @@ class TaskManager:
         self.lock = RuntimeLock(config.state_path / "dispatcher.lock.runtime")
         self.workers: list[asyncio.Task] = []
         self.wake = asyncio.Event()
+        self._observers: dict[str, set[asyncio.Event]] = {}
         self.preflight = preflight
         self.runtime = runtime
         self.maintenance = None
@@ -708,7 +709,24 @@ class TaskManager:
             )
         finally:
             heartbeat.cancel()
+            for observer in self._observers.pop(task["id"], ()):
+                observer.set()
             await asyncio.gather(heartbeat, return_exceptions=True)
+
+    async def wait_for_worker(self, task_id: str, delay: float):
+        """A wakeup is only a hint. Callers must recheck durable state and rights."""
+        event = asyncio.Event()
+        observers = self._observers.setdefault(task_id, set())
+        observers.add(event)
+        try:
+            async with asyncio.timeout(delay):
+                await event.wait()
+        except TimeoutError:
+            pass
+        finally:
+            observers.discard(event)
+            if not observers and self._observers.get(task_id) is observers:
+                del self._observers[task_id]
 
     async def wait_delivery(self, task_id: str) -> dict:
         """Observe the original native attempt; never release historical work."""

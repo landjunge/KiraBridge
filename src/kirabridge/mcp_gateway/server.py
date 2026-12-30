@@ -1703,11 +1703,17 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         import asyncio
 
+        from kirabridge.task_observation import MAX_WAIT_SECONDS
+
+        return await submit_one(
+            request, ctx, completion_target, asyncio.get_running_loop().time() + MAX_WAIT_SECONDS
+        )
+
+    async def submit_one(request, ctx, completion_target, deadline):
         from kirabridge.grok_connector.conversation import enabled_for, result_for_conversation
-        from kirabridge.task_observation import MAX_WAIT_SECONDS, observe_submitted_task
+        from kirabridge.task_observation import observe_submitted_task
 
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + MAX_WAIT_SECONDS
         principal = identity(ctx)
 
         def prepare_readable():
@@ -2962,15 +2968,61 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
 
         return safe(action)
 
+    async def action_request(
+        request: TaskRequest,
+        ctx: Context,
+        completion_target: str | None = None,
+        finder_reads: list[TaskRequest] | None = None,
+    ) -> dict[str, Any]:
+        if finder_reads is None:
+            return await task_request(request, ctx, completion_target)
+
+        from kirabridge.mcp_gateway.finder_reads import validate_reads
+        from kirabridge.task_observation import MAX_WAIT_SECONDS
+
+        reads = [request, *finder_reads]
+        error = safe(lambda: validate_reads(reads))
+        if error:
+            return error
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + MAX_WAIT_SECONDS
+        results = []
+        result_bytes = 0
+        for read in reads:
+            if loop.time() >= deadline or result_bytes >= 1024 * 1024:
+                break
+            result = await submit_one(read, ctx, completion_target, deadline)
+            results.append(result)
+            result_bytes += len(json.dumps(result, ensure_ascii=False).encode())
+            if result.get("state") != "completed" or result.get("error"):
+                break
+            if (result.get("result") or {}).get("success") is not True:
+                break
+
+        # A later admission or wait can outlast the first grant.
+        def deliver():
+            bridge.security.principal(identity(ctx), "task.read")
+            return {
+                "results": results,
+                "unsubmitted": len(reads) - len(results),
+                "automatic_retry": False,
+            }
+
+        return safe(deliver)
+
     # Fresh names provide a clean contract for clients retaining the historical
     # task_* schema. Authentication, authorization and idempotency stay identical.
     server.add_tool(
-        task_request,
+        action_request,
         name="action_request",
         annotations=write,
         description=(
             "Execute any authorized catalog operation; no Events subscription required. "
-            "Poll task_get for evidence. Same idempotent task_request implementation. "
+            "Use the inline result. Only inspect task_get for unfinished tasks. "
+            "For independent Finder appcard.run getters (macos.com.apple.finder, get.file.* "
+            "or get.folder.*, params.object absolute), send the first request plus finder_reads "
+            "with 1–19 additional full requests, distinct IDs and keys. Ordered results, "
+            "separate approvals, stops on non-success. Check unsubmitted. Never replay. "
             "Kleinanzeigen, Discord, eBay, Quoka, Reverb, Suno, OpenRouter, YouTube, Telegram, "
             "Facebook, TikTok, Instagram, GitHub, Reddit, LinkedIn, AliExpress, Alibaba, Amazon, "
             "Refurbed, Back Market, Rebuy, LapStore, buyZOXS: operation browser.card, "
