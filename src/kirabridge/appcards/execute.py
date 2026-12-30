@@ -371,6 +371,7 @@ def prepare(args: AppCardRunInput, scope: PathScope, *, batch: bool = False) -> 
         "values": dict(args.params),
         "translate": translate,
         "check": lambda values: check_params(card, action, values, scope),
+        "scope": scope,
         "finder_allowed": lambda path: allowed_path(path, scope),
         # With a target still open there is nothing to translate before the app was asked.
         "steps": [] if plan["open"] else [("launch", {}), translate(route, args.params)],
@@ -704,9 +705,24 @@ def run_apple(plan: dict) -> dict:
         observe = finder.observe_change(
             plan["action"]["id"], plan["values"], plan["finder_allowed"]
         )
+    duplicate = (
+        plan["card"]["app"]["id"] == "com.apple.finder"
+        and plan["action"]["id"] == "script.duplicate"
+        and plan["route"].get("command") == "duplicate"
+        and plan["route"].get("class") == "file"
+    )
+    if duplicate:
+        copy_matches = finder.duplicate_observer(plan["values"]["object"], plan["scope"])
     result = dispatch(plan)
     if result["success"]:
-        if observe is None:
+        if duplicate:
+            if copy_matches and copy_matches(result):
+                result["verification"] = "readback"
+            else:
+                result.update(
+                    verification="not_confirmed", blocker="Check the copy. Do not repeat."
+                )
+        elif observe is None:
             result.update(optimal.confirm(plan, result))
         elif observe():
             result["verification"] = "readback"

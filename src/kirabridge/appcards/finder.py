@@ -222,3 +222,76 @@ def observe_change(action_id, values, allowed):
         return verified
     except (OSError, ValueError, KeyError, TypeError, BridgeError):
         return None
+
+
+def duplicate_observer(value, scope):
+    """Observe one new regular file next to the source. Never guess a copy suffix."""
+
+    def stamp(info):
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+    def regular(folder, name):
+        info = os.stat(name, dir_fd=folder, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("not a file")
+        return info
+
+    def open_checked(folder, name, expected):
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+        stream = os.fdopen(fd, "rb")
+        if stamp(os.fstat(fd)) != expected:
+            stream.close()
+            raise ValueError("file changed")
+        return stream
+
+    try:
+        source = Path(value)
+        parent = str(source.parent)
+        scope.split(str(source))
+        with scope.directory(parent) as folder:
+            directory = stamp(os.fstat(folder))[:2]
+            before = set(os.listdir(folder))
+            original = stamp(regular(folder, source.name))
+    except (OSError, ValueError, TypeError, BridgeError):
+        return None
+
+    def verify(reply):
+        try:
+            with scope.directory(parent) as folder:
+                if stamp(os.fstat(folder))[:2] != directory:
+                    return False
+                after = set(os.listdir(folder))
+                (name,) = after - before
+                target = source.with_name(name)
+                scope.split(str(target))
+                info = regular(folder, name)
+                copy = stamp(info)
+                if info.st_nlink != 1 or copy[:2] == original[:2] or copy[2] != original[2]:
+                    return False
+                answer = reply.get("value")
+                if isinstance(answer, dict) and "name" in answer and answer["name"] != name:
+                    return False
+                if isinstance(answer, str) and answer.startswith("/") and answer != str(target):
+                    return False
+                with (
+                    open_checked(folder, source.name, original) as src,
+                    open_checked(folder, name, copy) as dst,
+                ):
+                    left = original[2]
+                    while left:
+                        n = min(left, 1024 * 1024)
+                        chunk = src.read(n)
+                        if len(chunk) != n or chunk != dst.read(n):
+                            return False
+                        left -= n
+                with scope.directory(parent) as current:
+                    return (
+                        stamp(os.fstat(current))[:2] == directory
+                        and stamp(regular(current, source.name)) == original
+                        and stamp(regular(current, name)) == copy
+                        and set(os.listdir(current)) == after
+                    )
+        except (OSError, ValueError, TypeError, BridgeError):
+            return False
+
+    return verify

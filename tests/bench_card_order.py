@@ -239,3 +239,72 @@ asyncio.run(main())
             child.stdin.close()
             assert await asyncio.wait_for(child.wait(), 10) == 0
             assert not path.exists()
+
+
+# Capture the production entrypoint before the getter-only fixture substitutes it.
+real_apple = execute.run_apple
+
+
+@pytest.mark.parametrize("note,count,index", [(False, 37, 22), (True, 42, 4)])
+async def test_creation_through_proxy(finder_http, http_bridge, monkeypatch, note, count, index):
+    from appatlas import jxa, pathway, runners
+
+    from kirabridge.appcards import optimal
+
+    app = "com.apple.Notes" if note else "com.apple.finder"
+    card_id = "macos." + app.lower()
+    operation = "script.make.note" if note else "script.duplicate"
+    monkeypatch.setattr(library, "_BUNDLED", Path(os.environ["ATLAS"]) / "dist/macos")
+    monkeypatch.setattr(runtime, "atlas_apple_translation", lambda: jxa)
+    monkeypatch.setattr(runtime, "atlas_modules", lambda: (runners, None))
+    monkeypatch.setattr(runtime, "atlas_pathway", lambda: pathway)
+    monkeypatch.setattr(runtime, "execution_fingerprint", lambda *_: "fixture")
+    monkeypatch.setattr(runtime, "apple_path_fingerprint", lambda *_: "fixture")
+    _, api = runtime.adapter_modules()
+    api.AppleEventsAdapter.for_app = lambda _: SimpleNamespace(bundle_id=app, dictionary={})
+    monkeypatch.setattr(
+        runtime, "adapter_modules", lambda: (SimpleNamespace(AdapterError=ValueError), api)
+    )
+    monkeypatch.setattr(execute, "run_apple", real_apple)
+    async with chat_proxy(finder_http, http_bridge, monkeypatch) as (session, target, calls):
+
+        def dispatch(plan):
+            name = plan["action"]["id"]
+            calls.append(name)
+            if name == operation and not note:
+                target.with_name("sample copy.txt").write_bytes(target.read_bytes())
+            return dict(success=True, value={"id": "N"} if name == operation and note else None)
+
+        def one(plan, op, params):
+            if op == "launch":
+                return SimpleNamespace(status="ok", error=None)
+            assert op == "get"
+            value = {"body": "<div>test</div>", "container": {"id": "F"}, "id": {"id": "N"}}[
+                params["property"]
+            ]
+            return SimpleNamespace(status="ok", error=None, data={"value": value})
+
+        monkeypatch.setattr(execute, "dispatch", dispatch)
+        monkeypatch.setattr(optimal, "one", one)
+        steps = order(target, count)["steps"]
+        params = (
+            {"body": "test", "container": 'kbref:[{"class":"folder","id":"F"}]'}
+            if note
+            else {"object": str(target)}
+        )
+        for i, s in enumerate(steps):
+            s.update(
+                action_id=operation if i == index else "get.note.name" if note else "get.file.size",
+                params=params
+                if i == index
+                else {"object": 'kbref:[{"class":"note","id":"N"}]' if note else str(target)},
+            )
+        payload = dict(card_id=card_id, package_sha256=runtime.find(card_id)["sha256"], steps=steps)
+        reply = await session.call_tool("appcard_batch", {"order": payload})
+        data = reply.structuredContent
+        print(card_id, len(calls), calls.count(operation), data.get("stopped"))
+        assert data.get("stopped", "error") is None, str(
+            data.get("results", {}).get(data.get("stopped"), data)
+        )[:1300]
+        assert len(calls) == count and calls.count(operation) == 1
+        assert data["results"][f"get-{index}"]["result"]["verification"] == "readback"

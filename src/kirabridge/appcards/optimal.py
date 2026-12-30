@@ -271,7 +271,7 @@ def confirm(plan: dict, result: dict) -> dict:
     def execute(reader: dict, route: dict, values: dict) -> dict:
         operation, params = plan["translate"](route, values)
         reply = one(plan, operation, params)
-        if reply is None or reply.status != "ok":
+        if reply is None or reply.status != "ok" or (reply.data or {}).get("truncated"):
             return {"accepted": False, "value": None}
         return {"accepted": True, "value": plain((reply.data or {}).get("value"))}
 
@@ -288,6 +288,15 @@ def confirm(plan: dict, result: dict) -> dict:
         values = {**values, "calendar": values.get("container")}
         reply = {"value": plain(result.get("value"))}
     try:
+        if (
+            plan["card"]["app"]["id"] == "com.apple.Notes"
+            and action["id"] == "script.make.note"
+            and route.get("command") == "make"
+            and route.get("class") == "note"
+        ):
+            if _created_note_matches(plan, result, execute):
+                return {"verification": "readback"}
+            raise ValueError("Creation not verified")
         # Calendar uses its name as the lookup key. Reading the old name
         # after a rename cannot confirm the write. Check both keys.
         if (
@@ -323,3 +332,72 @@ def confirm(plan: dict, result: dict) -> dict:
         "blocker": "Die App hat den Aufruf angenommen; die Prüfung bestätigt ihn nicht. "
         "Nicht wiederholen, erst nachsehen.",
     }
+
+
+def _notes_id(value, kind):
+    import json
+
+    value = plain(value)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Missing Notes ID")
+    if value.startswith("kbref:"):
+        chain = json.loads(value[6:])
+        if not isinstance(chain, list) or not chain:
+            raise ValueError("Invalid reference")
+        for item in chain:
+            if (
+                set(item) != {"class", "id"}
+                or not isinstance(item["id"], str)
+                or not item["id"].strip()
+                or item["class"] not in {"account", "folder", "note"}
+            ):
+                raise ValueError("Expected stable Notes reference")
+        if chain[-1]["class"] != kind or any(x["class"] == "note" for x in chain[:-1]):
+            raise ValueError("Wrong Notes object")
+        return chain[-1]["id"]
+    return value
+
+
+def _note_body_matches(expected, actual):
+    """Only allow exact text and known lossless Notes serializations."""
+    import html
+
+    if not isinstance(actual, str) or not isinstance(expected, str) or not expected.strip():
+        return False
+    forms = {expected}
+    if "<" not in expected and ">" not in expected and "\n" not in expected:
+        forms.add("<div>" + html.escape(expected, quote=False) + "</div>")
+    title = re.fullmatch(r"<div><h1>([^<>\r\n]+)</h1></div>", expected)
+    if title:
+        formatted = f'<div><b><span style="font-size: 24px">{title[1]}</span></b></div>'
+        forms.update((formatted, formatted.replace("&amp; ", "&amp ")))
+    return actual in forms or any(s.endswith("</div>") and actual == s + "\n" for s in forms)
+
+
+def _created_note_matches(plan, result, execute):
+    note = _notes_id(result.get("ref") or result.get("value"), "note")
+    if result.get("value") is not None and _notes_id(result["value"], "note") != note:
+        return False
+    folder = _notes_id(plan["values"]["container"], "folder")
+
+    def read(prop):
+        ((reader, route),) = [
+            (a, r)
+            for a in plan["card"]["actions"]
+            if a["id"] == "get.note." + prop and a["effect"] == "read"
+            for r in a["routes"]
+            if r.get("kind") == "apple_event"
+            and r.get("command") == "get"
+            and r.get("class") == "note"
+            and r.get("property") == prop
+        ]
+        seen = execute(reader, route, {"object": note})
+        if not seen["accepted"]:
+            raise ValueError("Unreadable note")
+        return seen["value"]
+
+    return (
+        read("id") == note
+        and read("container") == folder
+        and _note_body_matches(plan["values"]["body"], read("body"))
+    )
