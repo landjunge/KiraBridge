@@ -24,6 +24,12 @@ class AppCardFindInput(BaseModel):
         "Empty without app or effect lists the apps.",
     )
     app: str | None = Field(default=None, max_length=128, description="App name, id or card id")
+    surface: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="Exact known surface, state or control ID on this host. Never clicks.",
+    )
     effect: Literal["read", "write", "destructive"] | None = None
     language: Literal["de", "en"] = "de"
     limit: int = Field(default=10, ge=1, le=search.PAGE)
@@ -62,6 +68,7 @@ def answer(operation: str, args, scope) -> dict:
             args.query,
             app=args.app,
             effect=args.effect,
+            surface=args.surface,
             language=args.language,
             limit=args.limit,
             offset=args.offset,

@@ -10,7 +10,10 @@ import json
 import os
 import re
 import threading
+import unicodedata
+from collections import OrderedDict
 from functools import lru_cache
+from pathlib import Path
 
 from . import library, optimal, package, runtime, schema, words
 
@@ -33,12 +36,12 @@ _REQUEST_WORDS = frozenset("bitte mir zeig zeige kannst du please me can you cou
 PATH_APPS = ("com.apple.finder", "com.apple.systemevents")
 
 _lock = threading.Lock()
-_parsed: dict = {}  # package path -> (stamp, companion stamp, item, documents)
+_catalogs = OrderedDict()  # most recent four (directory, platform) snapshots
 _synced: dict = {}  # store -> (signature of the source folders, problems of that sync)
 
 
 def fold(text: str) -> str:
-    text = text.casefold()
+    text = unicodedata.normalize("NFC", text).casefold()
     for plain, spelled in (("ä", "ae"), ("ö", "oe"), ("ü", "ue")):
         text = text.replace(plain, spelled)
     return text
@@ -79,22 +82,49 @@ def _stamp(path):
     return found.st_dev, found.st_ino, found.st_ctime_ns, found.st_mtime_ns, found.st_size
 
 
-def sync(root) -> list:
-    """Take new cards over only when something in a source folder changed."""
-    signature = []
-    for folder in (root / "incoming", *library.sources(root)):
-        for path in sorted([*folder.glob("*.kbcard"), *folder.glob("*/*.kbcard")]):
+@lru_cache(maxsize=2048)
+def _members(folder, stamp):
+    """Reuse directory listings only. Check individual file stamps even on in-place edits."""
+    with os.scandir(folder) as entries:
+        return tuple(sorted((Path(e.path), e.is_dir()) for e in entries))
+
+
+def members(folder):
+    try:
+        return _members(folder, _stamp(folder))
+    except OSError:
+        return ()
+
+
+def files(folder, suffix):
+    for path, directory in members(folder):
+        if not directory and path.name.endswith(suffix):
             try:
-                signature.append((str(path), *_stamp(path)))
+                yield path, _stamp(path)
             except OSError:
                 continue
+
+
+def sync(root) -> list:
+    """Check all sources, including corrected checksums, before using an active card."""
+    signature = []
+    for folder in (root / "incoming", *library.sources(root)):
+        signature.append(folder)
+        signature.extend(files(folder, ".kbcard"))
+        for path, directory in members(folder):
+            if directory and path.name != "search":
+                signature.extend(files(path, ".kbcard"))
+        try:
+            signature.append(_stamp(folder / "SHA256SUMS"))
+        except OSError:
+            pass
     kept = _synced.get(str(root))
     if not kept or kept[0] != signature:
         kept = _synced[str(root)] = (signature, library.sync(root))
     return kept[1]
 
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=1024)
 def _companion(path, stamp):
     return json.loads(path.read_bytes())
 
@@ -103,9 +133,8 @@ def companions(root) -> dict:
     """package digest -> (file stamp, data) of every readable companion file."""
     found = {}
     for folder in library.sources(root):
-        for path in sorted((folder / "search").glob("*.json")):
+        for path, stamp in files(folder / "search", ".json"):
             try:
-                stamp = _stamp(path)
                 if stamp[-1] > MAX_COMPANION:
                     continue
                 data = _companion(path, stamp)
@@ -205,32 +234,64 @@ def document(card: dict, action: dict, entry: dict) -> dict:
     }
 
 
+@lru_cache(maxsize=1024)
+def _package(path, stamp):
+    return package.read(path)
+
+
+class Catalog(list):
+    """One local snapshot. Posting lists cross package boundaries, never devices."""
+
+    def __init__(self, pairs):
+        super().__init__(pairs)
+        from .retrieval import Index
+
+        self.lookup = Index(self)
+
+
 def index(root) -> list:
-    """(item, documents) per stored card. Unchanged packages are not read again."""
-    result = []
+    """Refresh changed packages and replace the whole retrieval view atomically."""
+    root = Path(root).resolve()
+    platform = runtime.host_platform()
+    key = root, platform
     with _lock:
         sync(root)
         extra = companions(root)
-        base = root / runtime.host_platform()
-        for folder in sorted(base.iterdir()) if base.is_dir() else []:
-            versions = sorted(folder.glob("*.kbcard"), key=library._order)
-            if not versions:
+        old = _catalogs.get(key)
+        packages = {}
+        for folder, directory in members(root / platform):
+            if not directory:
                 continue
-            path = versions[-1]
+            latest = max(files(folder, ".kbcard"), key=lambda f: library._order(f[0]), default=None)
+            if latest is None:
+                continue
+            path, stamp = latest
             try:
-                stamp = _stamp(path)
-                kept = _parsed.get(str(path))
-                item = kept[2] if kept and kept[0] == stamp else package.read(path)
+                item = _package(path, stamp)
+                card = item["card"]
+                if card["platform"] != platform or card["id"] != folder.name:
+                    continue
                 side, data = extra.get(item["sha256"], (None, None))
-                if not kept or kept[0] != stamp or kept[1] != side:
-                    card = item["card"]
-                    found = enrichment(card, data)
-                    documents = [document(card, a, found.get(a["id"], {})) for a in card["actions"]]
-                    kept = _parsed[str(path)] = (stamp, side, item, Documents(documents))
-                result.append((kept[2], kept[3]))
-            except (OSError, ValueError):
-                continue  # The catalog view reports damaged packages.
-    return result
+                prior = old[0].get(path) if old else None
+                if prior and prior[:2] == (stamp, side):
+                    packages[path] = prior
+                    continue
+                found = enrichment(card, data)
+                docs = Documents(document(card, a, found.get(a["id"], {})) for a in card["actions"])
+                packages[path] = (stamp, side, item, docs)
+            except (OSError, ValueError, TypeError, AttributeError):
+                continue
+        if (
+            not old
+            or len(packages) != len(old[0])
+            or any(old[0].get(p) is not value for p, value in packages.items())
+        ):
+            catalog = Catalog([(v[2], v[3]) for v in packages.values()])
+            _catalogs[key] = (packages, catalog)
+        _catalogs.move_to_end(key)
+        while len(_catalogs) > 4:
+            _catalogs.popitem(last=False)
+        return _catalogs[key][1]
 
 
 def expansions(token: str) -> set:
@@ -306,7 +367,7 @@ def available(app, action: dict) -> tuple[bool, str | None]:
     return True, None
 
 
-def find(
+def exact_find(
     root, query="", *, app=None, effect=None, language="de", limit=10, offset=0, catalog_only=False
 ) -> dict:
     cards = index(root)
@@ -432,6 +493,69 @@ def find(
     }
 
 
+def find(
+    root,
+    query="",
+    *,
+    app=None,
+    effect=None,
+    language="de",
+    limit=10,
+    offset=0,
+    catalog_only=False,
+    surface=None,
+) -> dict:
+    """Discovery only. Dispatch by intent deliberately uses the narrower exact_find contract."""
+    cards = index(root)
+    lookup = (cards if isinstance(cards, Catalog) else Catalog(cards)).lookup
+    lang = "en" if language == "en" else "de"
+    platform = runtime.host_platform()
+    if not query.strip() and not (app or effect or surface):
+        return {"platform": platform, "apps": lookup.apps, "total": lookup.count, "results": []}
+    hits, partial = lookup.matches(query, app, effect, surface)
+    limit, offset = max(1, min(int(limit), PAGE)), max(0, int(offset))
+    results, ranked = [], {}
+    for score, number, why in hits[offset : offset + limit]:
+        item, doc, masks = lookup.rows[number]
+        card, action = item["card"], doc["action"]
+        usable, reason, status = None, None, "not_probed"
+        if not catalog_only:
+            if card["id"] not in ranked:
+                ranked[card["id"]] = runtime.ranked(item)
+            installed, routes = ranked[card["id"]]
+            usable, reason = available(installed, action)
+            if platform != "macos" and installed is None:
+                reason = "platform_runner_unavailable"
+            status = status_of(routes, action["id"])
+        results.append(
+            {
+                "card_id": card["id"],
+                "action_id": action["id"],
+                "title": doc["title"][lang],
+                "app": card["app"]["name"],
+                "app_id": card["app"]["id"],
+                "platform": platform,
+                "effect": action.get("effect", "read"),
+                "status": status,
+                "available": usable,
+                **({"unavailable_reason": reason} if reason else {}),
+                **({"surfaces": masks} if masks else {}),
+                "parameters": sorted(action["params"]),
+                "matched_in": why,
+                "score": round(score, 3),
+            }
+        )
+    return {
+        "platform": platform,
+        "total": len(hits),
+        "offset": offset,
+        "partial_match": partial,
+        "ambiguous": len(hits) > 1 and hits[0][0] == hits[1][0],
+        "results": results,
+        "next_offset": offset + limit if offset + limit < len(hits) else None,
+    }
+
+
 def addressing(card: dict, action: dict, route: dict) -> dict:
     """How each app object is named, read off the tested translator, never guessed.
     Plain texts that name a container (a calendar) are recognised the same way.
@@ -538,11 +662,15 @@ def locate(root, card_id: str, action_id: str):
 
 
 def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
+    from . import surfaces
+
     item, doc = locate(root, card_id, action_id)
     card, action, entry = item["card"], doc["action"], doc["entry"]
     language = "en" if language == "en" else "de"
     app, routes = runtime.ranked(item)
     usable, reason = available(app, action)
+    if card["platform"] != "macos" and app is None:
+        reason = "platform_runner_unavailable"
     # Targets and omissions are those of the route that would run.
     route = runtime.run_route(action, routes)[1]
     permissions = entry.get("requires", {})
@@ -554,6 +682,9 @@ def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
     return {
         "card_id": card["id"],
         "card_version": card["version"],
+        "platform": card["platform"],
+        "app_id": card["app"]["id"],
+        "surfaces": surfaces.for_action(card, action, entry),
         "action_id": action["id"],
         "title": doc["title"][language],
         "description": texts(entry.get("description")).get(language),

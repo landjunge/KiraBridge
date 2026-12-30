@@ -3,7 +3,8 @@
 from kirabridge.appcards.search import tokens
 from kirabridge.appcards.words import FILLERS
 from kirabridge.bridge_core.models import BridgeError
-from kirabridge.browser.finding import selection
+from kirabridge.browser.finding import find, selection
+from kirabridge.browser.site_selection import function_result
 from kirabridge.mcp_gateway.search_intent import card_app, desktop_operation, focused
 
 ALIASES = {
@@ -158,7 +159,8 @@ def matches(
         found.append(((exact, len(hits), len(hits & names)), entry))
     found.sort(key=lambda pair: pair[0], reverse=True)
     # A named website has cards of its own; no other tool may be tried on it first.
-    if selection(query)[0]:
+    sites, _ = selection(query)
+    if sites:
         if not can_read or "browser.card" not in rows:
             return [], True
         entry = {
@@ -168,6 +170,25 @@ def matches(
             "help": "Submit exactly these arguments. The answer names the function, its cards in "
             "order and what each takes. Read-only; asks nothing of the website.",
         }
+        # Only catalog metadata is projected here. Keep the read-only route, even for
+        # intents that ultimately require confirmation or multiple website steps.
+        if len(sites) == 1 and rows["browser.card"].get("permission_decision", {}).get("automatic"):
+            functions = [
+                {
+                    "website": f["website"],
+                    "id": f["id"],
+                    "title": f["titel"][language],
+                    "effect": f["wirkung"],
+                    "masks": [
+                        {"id": mask["karte"], "state": mask["zustand"], "version": mask["version"]}
+                        for mask in function_result(f).get("masken", [])
+                    ],
+                }
+                for f in find(query, most=min(limit, 5))
+                if f["website"] == sites[0]
+            ]
+            if functions:
+                entry["functions"] = functions
         return [entry], True
     # Do not suggest sending another prompt for an acknowledgement query.
     # Prefer exact tool names, then complete matches, before considering partials.

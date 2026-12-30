@@ -146,7 +146,13 @@ async def test_console_shows_real_access_without_token_names(bridge, config, mon
 def test_real_atlas_companion_titles_the_finder_size_action(tmp_path, monkeypatch):
     dist = Path(os.environ["KIRABRIDGE_ATLAS_DIST"])
     store = tmp_path / "store"
-    library.add(store, (dist / "macos.com.apple.finder-1.kbcard").read_bytes())
+    library.add(
+        store,
+        max(
+            dist.glob("macos.com.apple.finder-*.kbcard"),
+            key=lambda p: int(p.stem.rsplit("-", 1)[1]),
+        ).read_bytes(),
+    )
     (store / "sources.json").write_text(json.dumps([str(dist)]))
     monkeypatch.setattr(runtime, "store", lambda: store)
     monkeypatch.setattr(runtime, "host_platform", lambda: "macos")

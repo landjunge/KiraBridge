@@ -9,10 +9,14 @@
   // A login or a payment on the page: everything of ours goes away, the person is on their own.
   const secret = () => [...document.querySelectorAll(SECRET)].some(e => e.getClientRects().length)
 
+  const frame = () => ({x: window.screenX, y: window.screenY, breite: outerWidth, hoehe: outerHeight})
+  const sameFrame = m => m && m.breite === innerWidth && m.hoehe === innerHeight &&
+    m.dpr === devicePixelRatio && Object.entries(frame()).every(([k, v]) => m.window[k] === v)
+
   function touched(e) {
     if (!e.isTrusted) return
     if (e.type !== 'pointermove') human = Date.now()
-    else mouse = {sx: e.screenX, sy: e.screenY, cx: e.clientX, cy: e.clientY, breite: innerWidth, hoehe: innerHeight}
+    else mouse = {window: frame(), dpr: devicePixelRatio, sx: e.screenX, sy: e.screenY, cx: e.clientX, cy: e.clientY, breite: innerWidth, hoehe: innerHeight}
   }
   const EVENTS = ['pointerdown', 'keydown', 'pointermove']
   function begin(options) {
@@ -72,7 +76,7 @@
     rows: () => kira().rows(), text: () => kira().text(), about: c => kira().about(c),
     note: o => kira().note(o), pictures: () => kira().pictures(), surface: () => kira().surface(),
     configure: o => kira().configure(o),
-    geometry: () => ({...kira().geometry(), maus: mouse && mouse.breite === innerWidth && mouse.hoehe === innerHeight ? mouse : null}),
+    geometry: () => ({...kira().geometry(), maus: sameFrame(mouse) ? mouse : null}),
     // Leaving what may be thrown away: an emptied document has nothing unsaved left, so Chrome does
     // not ask "Leave site?". Opening it anew also takes the page's own listeners away.
     leave() { document.open(); document.close(); return true },

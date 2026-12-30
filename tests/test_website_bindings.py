@@ -1,0 +1,76 @@
+"""The search contract is offline. No browser, profile or form data is needed."""
+
+import asyncio
+
+import pytest
+
+from kirabridge.browser import cards, finding, site_selection
+
+
+def ask(request):
+    return asyncio.run(cards.cards_list(None, request))
+
+
+def test_suggestions_carry_the_selected_states_and_original_effect():
+    response = ask("Ändere den Preis auf Kleinanzeigen")
+    hit = response["funktionen"][0]
+    assert hit["website"] == "kleinanzeigen" and hit["funktion"] == "anzeigen.bearbeiten"
+    original = next(row for row in finding.functions() if row["id"] == hit["funktion"])
+    assert hit["wirkung"] == original["wirkung"] == "freigabe"
+    assert hit["geprueft"] == original["geprueft"]
+    assert [c["karte"] for c in response["karten"]] == original["ablauf"]
+    assert hit["masken"] == original["masken"]
+    assert [ref["zustand"] for ref in hit["masken"]] == ["meine-anzeigen", "anzeige-formular"]
+    form = hit["masken"][1]
+    assert form["karte"] == "p-anzeige-aufgeben-schritt2" and "preis" in form["anker"]
+    assert "masken" not in ask("Discord Status")["funktionen"][0]
+
+
+def test_grouped_search_keeps_maps_on_the_right_website():
+    answer = ask("Kleinanzeigen und Discord Nachrichten lesen")
+    sites = {row["website"]: row for row in answer["funktionen"]}
+    assert sites["kleinanzeigen"]["masken"][0]["karte"] == "m-nachrichten"
+    assert "masken" not in sites["discord"]
+
+
+def test_only_symbolic_references_are_forwarded():
+    entry = next(row for row in finding.functions() if row["id"] == "nachrichten.lesen")
+    ref = entry["masken"][0]
+
+    def show(**overrides):
+        return site_selection.function_result({**entry, "masken": [{**ref, **overrides}]})
+
+    assert show(name="test", relativ=[0, 0, 1, 1], url="example.invalid")["masken"] == [ref]
+    for bad in [
+        {"host": "another.invalid"},
+        {"karte": "https://example.invalid"},
+        {"version": True},
+        {"sha256": "short"},
+        {"anker": ["a", "123456"]},
+        {"anker": ["text", "name@example.invalid"]},
+    ]:
+        assert "masken" not in show(**bad)
+
+
+@pytest.mark.parametrize(
+    "request_",
+    [
+        "Auf Kleinanzeigen die Anzeige nicht löschen",
+        "Don't send anything on Discord",
+        "Don't search on eBay or Quoka",
+        "Kleinanzeigen und Discord nichts senden",
+        "Keine Anzeige aufgeben",
+    ],
+)
+def test_negation_never_falls_back_to_positive_actions(request_):
+    response = ask(request_)
+    assert not response["genau"] and not response["karten"]
+    assert not response.keys() & {"funktionen", "auch_moeglich", "zur_wahl", "vorhanden"}
+
+
+def test_draft_does_not_offer_publication_as_an_alternative():
+    response = ask("Auf Kleinanzeigen die Anzeige ausfüllen ohne sie zu veröffentlichen")
+    assert [f["funktion"] for f in response["funktionen"]] == ["anzeige.ausfuellen"]
+    assert "auch_moeglich" not in response
+    assert "zur_wahl" not in response
+    assert all(c["wirkung"] != "freigabe" for c in response["karten"])

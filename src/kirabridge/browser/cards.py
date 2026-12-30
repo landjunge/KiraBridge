@@ -234,29 +234,24 @@ def notification(title: str, text: str) -> bool:
     suche="der Wunsch in eigenen Worten, z. B. 'Hat mir jemand geschrieben?'; leer = alle",
 )
 async def cards_list(desk, suche=""):
-    from .site_selection import grouped
+    from .site_selection import function_result, grouped, unclear_negation
 
     if suche and (group := grouped(suche, CARDS, described)) is not None:
         return group
     plain = fold(suche).split()
-    named = [n for n, c in CARDS.items() if all(w in fold(n + " " + c["titel"]) for w in plain)]
     if not plain:
-        return {"karten": [described(n) for n in named], "genau": True}
+        return {"karten": [described(n) for n in CARDS], "genau": True}
+    negative = finding.negated(suche)
     hits = finding.find(suche)
+    named = []
     if (exact := str(suche).strip()) in CARDS:  # asked by its name: nothing that only sounds alike
         hits, named = [f for f in hits if exact in f["ablauf"]], [exact]
-    shown = [
-        {
-            "funktion": f["id"],
-            "titel": f["titel"]["de"],
-            "wirkung": f["wirkung"],
-            "ablauf": f["ablauf"],
-            "geprueft": f["geprueft"],
-            **({"hinweis": f["hinweis"]} if "hinweis" in f else {}),
-        }
-        for f in hits
-    ]
+    shown = [function_result(f) for f in hits]
     steps = [n for n in hits[0]["ablauf"] if n in CARDS] if hits else []
+    if negative and not steps:
+        return unclear_negation()
+    if not steps and not named:
+        named = [n for n, c in CARDS.items() if all(w in fold(n + " " + c["titel"]) for w in plain)]
     if not steps and not named and (choice := finding.named(suche)):
         return {
             "karten": [],
@@ -279,7 +274,7 @@ async def cards_list(desk, suche=""):
     chosen = steps or named[:8]
     reply = {"funktionen": shown, "karten": [described(n) for n in chosen], "genau": True}
     # Words alone put some requests in the wrong place. Who reads the answer can tell.
-    others = [f for f in finding.named(suche) if f not in hits]
+    others = [] if negative else [f for f in finding.named(suche) if f not in hits]
     if others:
         reply["auch_moeglich"] = {f["ablauf"][0]: f["titel"]["de"] for f in others}
         reply["hinweis"] = (

@@ -1,31 +1,103 @@
 """Resolve named sites independently before ranking any browser function."""
 
+import re
+
 from . import finding
+from .kleinanzeigen import Kleinanzeigen
+
+# These are static references into the Atlas. They grant no right to navigate or click.
+_HOSTS = {Kleinanzeigen.name: Kleinanzeigen().host}
+_SYMBOL = re.compile(r"(?!.*\d{5})[a-z0-9][a-z0-9._-]{0,127}", re.ASCII | re.I)
+
+
+def _references(entry):
+    """Forward only the exported identifiers, never page values, URLs or screen geometry."""
+    host = _HOSTS.get(entry["website"])
+    refs = entry.get("masken")
+    if not host or not isinstance(refs, list):
+        return []
+    result = []
+    for ref in refs:
+        if not isinstance(ref, dict) or ref.get("host") != host:
+            return []
+        version, sha, anchors = ref.get("version"), ref.get("sha256"), ref.get("anker")
+        if not (
+            type(version) is int
+            and version >= 1
+            and isinstance(sha, str)
+            and re.fullmatch(r"[a-f0-9]{64}", sha)
+            and isinstance(anchors, list)
+            and len(anchors) >= 2
+            and all(
+                isinstance(s, str) and _SYMBOL.fullmatch(s)
+                for s in (ref.get("zustand"), ref.get("karte"), *anchors)
+            )
+            and len(set(anchors)) == len(anchors)
+        ):
+            return []
+        result.append(
+            {
+                "zustand": ref["zustand"],
+                "karte": ref["karte"],
+                "version": version,
+                "sha256": sha,
+                "anker": list(anchors),
+                "host": host,
+            }
+        )
+    return result
+
+
+def function_result(hit):
+    """Identical function and surface identity for single and multi-site answers."""
+    result = {
+        "website": hit["website"],
+        "funktion": hit["id"],
+        "titel": hit["titel"]["de"],
+        "wirkung": hit["wirkung"],
+        "ablauf": hit["ablauf"],
+        "geprueft": hit["geprueft"],
+        **({"hinweis": hit["hinweis"]} if "hinweis" in hit else {}),
+    }
+    if refs := _references(hit):
+        result["masken"] = refs
+    return result
+
+
+def unclear_negation():
+    return {
+        "karten": [],
+        "genau": False,
+        "hinweis": "Bitte die gewünschte Funktion für eine einzelne Website positiv benennen.",
+    }
 
 
 def grouped(request, registry, describe):
     """One result per requested site. Return None for the ordinary single-site path."""
     sites, rest = finding.selection(request)
-    if not sites and finding.excludes_web(request, finding.functions()):
-        return {"karten": [], "genau": False, "hinweis": "Bitte die App-Suche verwenden."}
-    if not sites:
-        return None
     catalog = finding.functions()
-    present = {entry["website"] for entry in catalog}
-    if len(sites) == 1 and sites[0] in present:
+    if not isinstance(catalog, finding.Catalog):
+        catalog = finding.Catalog(catalog)
+    if not set(sites).difference(catalog.sites) and finding.excludes_web(request, catalog):
+        return {"karten": [], "genau": False, "hinweis": "Bitte die App-Suche verwenden."}
+    if not sites or (len(sites) == 1 and sites[0] in catalog.sites):
         return None
+    # The per-site split drops grammatical context, including which product was negated.
+    if finding.negated(request):
+        return unclear_negation()
     functions, cards, missing, unresolved = [], {}, [], []
     choices = {}
     for site in sites:
-        options = [f for f in catalog if f["website"] == site]
-        if not options:
+        scope = catalog.sites.get(site)
+        if not scope:
             missing.append(site)
             continue
-        hits = finding.ranked(" ".join(rest), rest, options, 2) if rest else []
+        hits = catalog.rank(" ".join(rest), rest, scope, 2) if rest else []
         if len(hits) != 1:
+            options = hits or [catalog[i] for i in sorted(scope)]
             choices[site] = [
                 {"funktion": f["id"], "titel": f["titel"]["de"], "wirkung": f["wirkung"]}
-                for f in hits or options
+                for f in options
                 if all(name in registry for name in f["ablauf"])
             ]
             unresolved.append(site)
@@ -34,17 +106,7 @@ def grouped(request, registry, describe):
         if not all(name in registry for name in hit["ablauf"]):
             missing.append(site)
             continue
-        functions.append(
-            {
-                "website": site,
-                "funktion": hit["id"],
-                "titel": hit["titel"]["de"],
-                "wirkung": hit["wirkung"],
-                "ablauf": hit["ablauf"],
-                "geprueft": hit["geprueft"],
-                **({"hinweis": hit["hinweis"]} if "hinweis" in hit else {}),
-            }
-        )
+        functions.append(function_result(hit))
         for name in hit["ablauf"]:
             cards[name] = describe(name)
     return {

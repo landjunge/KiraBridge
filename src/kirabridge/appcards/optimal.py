@@ -175,7 +175,7 @@ def best_match(cards: list, intent: str) -> tuple[str, str] | None:
     of every word that stands alone at the top counts."""
     rows = []
     for item in cards:
-        found = search.find(runtime.store(), intent, app=item["card"]["id"])
+        found = search.exact_find(runtime.store(), intent, app=item["card"]["id"])
         if not found.get("partial_match"):
             allowed = {a["id"] for a in item["card"]["actions"]}
             rows += [r for r in found["results"] if r["action_id"] in allowed]

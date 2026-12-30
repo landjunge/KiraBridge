@@ -1501,6 +1501,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
                 return cards
             data = cards.get("result", cards)
             result["partial_match"] = data.get("partial_match", False)
+            result["ambiguous"] = data.get("ambiguous", False)
+            if "platform" in data:
+                result["platform"] = data["platform"]
             app_hits = data["results"]
             if app:
                 app_hits = [c for c in app_hits if c["app"].casefold() == app.casefold()]

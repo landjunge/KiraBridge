@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 
+from . import windows_catalog
 from .flags import APP_COMMANDS, FLAGS, REQUIRED
 
 FORMAT = "kb-appcard/1"
@@ -293,7 +294,7 @@ def validate(card):
     need(isinstance(card["actions"], list) and card["actions"], "actions: required")
     unique(card["actions"], "actions")
     for action in card["actions"]:
-        validate_action(action, layers, card["format"] == FORMAT_2)
+        validate_action(action, layers, card["format"] == FORMAT_2, card=card)
     return card
 
 
@@ -337,7 +338,7 @@ def validate_adapter_route(action, route, where):
             )
 
 
-def validate_action(action, layers, second=False):
+def validate_action(action, layers, second=False, *, card=None):
     where = f"action {action.get('id')}"
     required = ("id", "title", "params", "routes") + (("capability", "effect") if second else ())
     keys(
@@ -367,6 +368,11 @@ def validate_action(action, layers, second=False):
                 strings(phrases, f"{where}.intents.{language}")
     need(isinstance(action["routes"], list) and action["routes"], f"{where}: routes required")
     unique(action["routes"], f"{where}.routes")
+    # These four adapter profiles are discoverable only. Keep the executable
+    # adapter allowlist separate and require the complete reviewed route.
+    if card is not None and card["id"] in windows_catalog.CARD_IDS:
+        need(windows_catalog.matches(card, action), f"{where}: unknown Windows card contract")
+        return
     for route in action["routes"]:
         kind = route.get("kind")
         need(isinstance(kind, str) and kind in ROUTES, f"{where}: unknown route kind {kind!r}")

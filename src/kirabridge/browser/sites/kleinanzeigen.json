@@ -53,7 +53,46 @@
     "freigabe.stand"
    ],
    "geprueft": "uebungsseite",
-   "hinweis": "Fehlende Angaben zuerst erfragen: Preis, Zustand, Versand oder Abholung, PLZ, Fotos."
+   "hinweis": "Fehlende Angaben zuerst erfragen: Preis, Zustand, Versand oder Abholung, PLZ, Fotos.",
+   "masken": [
+    {
+     "zustand": "kategorie-waehlen",
+     "karte": "p-anzeige-aufgeben",
+     "version": 1,
+     "sha256": "bdbb4bbd8250fb135836d0c838ce6603da5e74191e8c432ecee829c3c0ea9c61",
+     "anker": [
+      "abmelden",
+      "erste",
+      "haus",
+      "letzte",
+      "logo"
+     ],
+     "host": "www.kleinanzeigen.de"
+    },
+    {
+     "zustand": "anzeige-formular",
+     "karte": "p-anzeige-aufgeben-schritt2",
+     "version": 2,
+     "sha256": "17c3781ab56107b91b9a3c0986649c1a59bcf75f0b034f3737bee5769c098a2f",
+     "anker": [
+      "abmelden",
+      "aufgeben",
+      "beschreibung",
+      "biete",
+      "galerie",
+      "kategorie",
+      "logo",
+      "plz",
+      "preis",
+      "preistyp",
+      "speichern",
+      "titel",
+      "vorschau",
+      "zustand"
+     ],
+     "host": "www.kleinanzeigen.de"
+    }
+   ]
   },
   {
    "id": "anzeige.ausfuellen",
@@ -80,7 +119,46 @@
     "entwurf.anlegen",
     "anzeige.ausfuellen"
    ],
-   "geprueft": "live"
+   "geprueft": "live",
+   "masken": [
+    {
+     "zustand": "kategorie-waehlen",
+     "karte": "p-anzeige-aufgeben",
+     "version": 1,
+     "sha256": "bdbb4bbd8250fb135836d0c838ce6603da5e74191e8c432ecee829c3c0ea9c61",
+     "anker": [
+      "abmelden",
+      "erste",
+      "haus",
+      "letzte",
+      "logo"
+     ],
+     "host": "www.kleinanzeigen.de"
+    },
+    {
+     "zustand": "anzeige-formular",
+     "karte": "p-anzeige-aufgeben-schritt2",
+     "version": 2,
+     "sha256": "17c3781ab56107b91b9a3c0986649c1a59bcf75f0b034f3737bee5769c098a2f",
+     "anker": [
+      "abmelden",
+      "aufgeben",
+      "beschreibung",
+      "biete",
+      "galerie",
+      "kategorie",
+      "logo",
+      "plz",
+      "preis",
+      "preistyp",
+      "speichern",
+      "titel",
+      "vorschau",
+      "zustand"
+     ],
+     "host": "www.kleinanzeigen.de"
+    }
+   ]
   },
   {
    "id": "entwurf.verwalten",
@@ -172,7 +250,22 @@
    "ablauf": [
     "anzeigen.liste"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "uebungsseite",
+   "masken": [
+    {
+     "zustand": "meine-anzeigen",
+     "karte": "m-meine-anzeigen",
+     "version": 1,
+     "sha256": "35c7f5a4fba4fac7e8f542ddfaf21af813b3651dd5df0fcd1998a619543cf4e1",
+     "anker": [
+      "abmelden",
+      "finden",
+      "logo",
+      "profil"
+     ],
+     "host": "www.kleinanzeigen.de"
+    }
+   ]
   },
   {
    "id": "anzeigen.bearbeiten",
@@ -218,7 +311,45 @@
     "anzeige.veroeffentlichen",
     "freigabe.stand"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "uebungsseite",
+   "masken": [
+    {
+     "zustand": "meine-anzeigen",
+     "karte": "m-meine-anzeigen",
+     "version": 1,
+     "sha256": "35c7f5a4fba4fac7e8f542ddfaf21af813b3651dd5df0fcd1998a619543cf4e1",
+     "anker": [
+      "abmelden",
+      "finden",
+      "logo",
+      "profil"
+     ],
+     "host": "www.kleinanzeigen.de"
+    },
+    {
+     "zustand": "anzeige-formular",
+     "karte": "p-anzeige-aufgeben-schritt2",
+     "version": 2,
+     "sha256": "17c3781ab56107b91b9a3c0986649c1a59bcf75f0b034f3737bee5769c098a2f",
+     "anker": [
+      "abmelden",
+      "aufgeben",
+      "beschreibung",
+      "biete",
+      "galerie",
+      "kategorie",
+      "logo",
+      "plz",
+      "preis",
+      "preistyp",
+      "speichern",
+      "titel",
+      "vorschau",
+      "zustand"
+     ],
+     "host": "www.kleinanzeigen.de"
+    }
+   ]
   },
   {
    "id": "anzeigen.reservieren",
@@ -246,7 +377,22 @@
     "anzeigen.reservieren",
     "freigabe.stand"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "uebungsseite",
+   "masken": [
+    {
+     "zustand": "meine-anzeigen",
+     "karte": "m-meine-anzeigen",
+     "version": 1,
+     "sha256": "35c7f5a4fba4fac7e8f542ddfaf21af813b3651dd5df0fcd1998a619543cf4e1",
+     "anker": [
+      "abmelden",
+      "finden",
+      "logo",
+      "profil"
+     ],
+     "host": "www.kleinanzeigen.de"
+    }
+   ]
   },
   {
    "id": "anzeigen.reservierung_aufheben",
@@ -276,7 +422,22 @@
     "anzeigen.reservierung_aufheben",
     "freigabe.stand"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "uebungsseite",
+   "masken": [
+    {
+     "zustand": "meine-anzeigen",
+     "karte": "m-meine-anzeigen",
+     "version": 1,
+     "sha256": "35c7f5a4fba4fac7e8f542ddfaf21af813b3651dd5df0fcd1998a619543cf4e1",
+     "anker": [
+      "abmelden",
+      "finden",
+      "logo",
+      "profil"
+     ],
+     "host": "www.kleinanzeigen.de"
+    }
+   ]
   },
   {
    "id": "anzeigen.verlaengern",
@@ -306,7 +467,22 @@
     "anzeigen.verlaengern",
     "freigabe.stand"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "uebungsseite",
+   "masken": [
+    {
+     "zustand": "meine-anzeigen",
+     "karte": "m-meine-anzeigen",
+     "version": 1,
+     "sha256": "35c7f5a4fba4fac7e8f542ddfaf21af813b3651dd5df0fcd1998a619543cf4e1",
+     "anker": [
+      "abmelden",
+      "finden",
+      "logo",
+      "profil"
+     ],
+     "host": "www.kleinanzeigen.de"
+    }
+   ]
   },
   {
    "id": "anzeigen.entfernen",
@@ -337,7 +513,22 @@
     "anzeigen.entfernen",
     "freigabe.stand"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "uebungsseite",
+   "masken": [
+    {
+     "zustand": "meine-anzeigen",
+     "karte": "m-meine-anzeigen",
+     "version": 1,
+     "sha256": "35c7f5a4fba4fac7e8f542ddfaf21af813b3651dd5df0fcd1998a619543cf4e1",
+     "anker": [
+      "abmelden",
+      "finden",
+      "logo",
+      "profil"
+     ],
+     "host": "www.kleinanzeigen.de"
+    }
+   ]
   },
   {
    "id": "nachrichten.lesen",
@@ -374,7 +565,22 @@
     "anfragen.liste",
     "anfragen.lesen"
    ],
-   "geprueft": "live"
+   "geprueft": "live",
+   "masken": [
+    {
+     "zustand": "nachrichten",
+     "karte": "m-nachrichten",
+     "version": 1,
+     "sha256": "5e7b3be56b32fac7781584641a3b6b899284d786c4258dd36a7ed2cb0ee96c07",
+     "anker": [
+      "abmelden",
+      "auswaehlen",
+      "finden",
+      "logo"
+     ],
+     "host": "www.kleinanzeigen.de"
+    }
+   ]
   },
   {
    "id": "nachrichten.antworten",
@@ -415,7 +621,22 @@
     "antwort.senden",
     "freigabe.stand"
    ],
-   "geprueft": "uebungsseite"
+   "geprueft": "uebungsseite",
+   "masken": [
+    {
+     "zustand": "nachrichten",
+     "karte": "m-nachrichten",
+     "version": 1,
+     "sha256": "5e7b3be56b32fac7781584641a3b6b899284d786c4258dd36a7ed2cb0ee96c07",
+     "anker": [
+      "abmelden",
+      "auswaehlen",
+      "finden",
+      "logo"
+     ],
+     "host": "www.kleinanzeigen.de"
+    }
+   ]
   },
   {
    "id": "suche.schnaeppchen",
@@ -461,7 +682,36 @@
     "suche.oeffnen"
    ],
    "geprueft": "uebungsseite",
-   "hinweis": "Kleinanzeigen verbietet das automatische Auslesen. Neue Treffer kommen über die Mail des Suchauftrags."
+   "hinweis": "Kleinanzeigen verbietet das automatische Auslesen. Neue Treffer kommen über die Mail des Suchauftrags.",
+   "masken": [
+    {
+     "zustand": "start",
+     "karte": "start",
+     "version": 1,
+     "sha256": "f169f542a90fce97074c290b885aba723001bd540eef70ef408643c378cb0d8a",
+     "anker": [
+      "abmelden",
+      "finden",
+      "logo",
+      "suchort",
+      "suchwort"
+     ],
+     "host": "www.kleinanzeigen.de"
+    },
+    {
+     "zustand": "suchauftraege",
+     "karte": "m-meine-suchen",
+     "version": 1,
+     "sha256": "503a8979fc7c7529a65ae4af180a4715703302d1da1d54c29630ad2964e35071",
+     "anker": [
+      "abmelden",
+      "finden",
+      "logo",
+      "unternehmen"
+     ],
+     "host": "www.kleinanzeigen.de"
+    }
+   ]
   },
   {
    "id": "suche.verwalten",
@@ -610,7 +860,23 @@
     "schablone.karte",
     "schablone.erfassen"
    ],
-   "geprueft": "live"
+   "geprueft": "live",
+   "masken": [
+    {
+     "zustand": "start",
+     "karte": "start",
+     "version": 1,
+     "sha256": "f169f542a90fce97074c290b885aba723001bd540eef70ef408643c378cb0d8a",
+     "anker": [
+      "abmelden",
+      "finden",
+      "logo",
+      "suchort",
+      "suchwort"
+     ],
+     "host": "www.kleinanzeigen.de"
+    }
+   ]
   }
  ]
 }

@@ -177,6 +177,9 @@ enum SystemBridge {
             throw fail("macos_windows_unavailable", "Public window inventory is unavailable")
         }
         guard windows.count <= 10000 else { throw fail("system_result_limit", "Window inventory exceeds limit") }
+        return try windowRows(windows, titles: titles)
+    }
+    static func windowRows(_ windows: [[String: Any]], titles: Bool) throws -> [[String: Any]] {
         var rows: [[String: Any]] = []
         for window in windows {
             guard let number = window[kCGWindowNumber as String] as? NSNumber,
@@ -189,6 +192,8 @@ enum SystemBridge {
                 "layer": (window[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0,
                 "on_screen": true]
             row["revision"] = try hash(row)
+            row["owner_bundle_id"] = app.bundleIdentifier
+            row["owner_active"] = app.isActive
             row["title_available"] = titles
             if titles, let title = window[kCGWindowName as String] as? String { row["title"] = String(title.prefix(4096)) }
             rows.append(row)
@@ -214,6 +219,13 @@ enum SystemBridge {
                 "display_uuid": uuidText as String, "built_in": CGDisplayIsBuiltin(id) != 0,
                 "pixel_width": CGDisplayPixelsWide(id), "pixel_height": CGDisplayPixelsHigh(id),
                 "main": CGDisplayIsMain(id) != 0, "rotation": CGDisplayRotation(id)]
+            // On Retina displays CGDisplayPixelsWide can report the logical width.
+            // Backing pixels belong to this particular display, never to the global origin.
+            if let screen = NSScreen.screens.first(where: {
+                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id
+            }) {
+                row["backing_scale"] = screen.backingScaleFactor
+            }
             row["revision"] = try hash(row)
             return row
         }
