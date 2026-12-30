@@ -19,6 +19,46 @@ Format und Vertrag (`kb-appcard/1` und `/2`) gehören dem eigenständigen Werkze
   `carried` bei passendem begründetem Übertragungsnachweis.
 - Der Import erteilt keine Rechte.
 
+## GitHub-Import im laufenden Betrieb
+
+Im selben Benutzer- und Datenprofil wie der Dienst ausführen.
+
+```sh
+kirabridge appcards github
+kirabridge appcards github --commit "$ATLAS_MAIN_SHA"
+```
+
+Der zweite Aufruf ist eine Alternative für einen vorab geprüften, vollständigen Commit.
+KiraBridge fragt ausschließlich `main` von [KiraBridge-App-Atlas](https://github.com/landjunge/KiraBridge-App-Atlas)
+ab und lädt das Archiv per HTTPS über den festen SHA. Bei abweichendem Pin bricht der
+Import ab. Die normale Suche läuft offline. Nur der ausdrückliche CLI-Aufruf greift auf
+GitHub zu. Es gibt keine zusätzliche Netzfreigabe für ChatGPT.
+
+1. Nur die Dateiinhalte unter `dist/macos` bzw. `dist/windows` werden übernommen.
+   Für Linux veröffentlicht Atlas derzeit keinen solchen Katalog. Der Import übernimmt
+   keine Programme, Adapter, Arbeitsentwürfe oder Roboterläufe. Das Archiv darf bis zu
+   64 MiB übertragen und 256 MiB entpackt belegen. Die Paketgrenzen gelten weiterhin.
+2. KiraBridge prüft Dateityp und Vollständigkeit, SHA256SUMS, Kartenstandard 2,
+   native Belege jeder Aktion, Suchindex, Paketbindung und Aktionsprüfsummen.
+   Fehlende Karten einer früheren GitHub-Ausgabe, Versionsrückschritte oder Konflikte
+   brechen die Aktualisierung ab. Ein gleich neuer oder neuerer lokaler Eintrag hat
+   Vorrang. Lokale Dateien und frühere GitHub-Ausgaben bleiben erhalten.
+3. Der Import baut den Suchindex zur Prüfung auf und ersetzt erst danach den Verweis
+   `appcards/.atlas/<plattform>/current` atomar. Die Ausgabe nennt Commit, geprüfte
+   Pakete, lokale Vorränge und Indexgröße. Ein bereits laufender Prozess erkennt den
+   Wechsel beim nächsten Zugriff. Er prüft die gespeicherte Ausgabe beim ersten Laden
+   und nach Änderungen erneut. Ein alter Paketpin passt nicht zur neuen Karte.
+4. Eine Prüfsumme ist keine Signatur oder Ausführungsfreigabe. Die vorhandenen Einzelrechte,
+   Genehmigungen und die Prüfung auf passende lokale Adapter gelten weiter.
+   Neue Adapter oder ein neues Kartenformat können weiterhin ein Softwareupdate erfordern.
+
+Für `appcard_select` etwa „Wie groß ist die Datei im Finder, dann benenne die Datei um“
+oder „List all tabs in Safari, then create a new folder in Notes“. Das Feld `workflow`
+liefert pro Schritt geordnete Kandidaten aus demselben RAM-Stand. Es erfolgt keine Ausführung.
+Bei `requires_clarification` die offenen Zuordnungen klären. `inherited_app` zeigt eine
+aus dem vorigen Schritt übernommene App an. Die Auswahl ersetzt weder Parameterprüfung
+noch Einzelzulassung. Ein ausführbarer Sammelauftrag bleibt an eine Karte gebunden.
+
 ## Automatische Übernahme
 
 KiraBridge liest beim Öffnen der Ansicht, bei `list` und vor jeder Ausführung die mit

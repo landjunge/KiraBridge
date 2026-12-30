@@ -553,6 +553,13 @@ Logic Pro track selection recognises muted tracks. If two tracks share a name, s
 
 The live card reads the displayed track number when adding a track. Deletion requires a unique name, matching number and a single verified selection. Mute is checked on the track header. With Cycle active the playhead can return to bar 1 independently of the left locator. Marker edits reuse one temporary marker list for the checks before and after the edit. Close an existing marker list first.
 
+**Update App Atlas from GitHub.** On macOS or Windows, run `kirabridge appcards github`
+to check and activate the published cards for this computer. Use `--commit` with the full
+Atlas main commit to require a specific revision. The running service picks up the verified
+catalog on its next lookup. No new permissions or rebuild are needed for compatible cards.
+For a sequence, separate requests with “then” in `appcard_select` and review each suggestion.
+See the [import and verification guide](docs/APP-CARDS.md) (German).
+
 **App cards — tried privately since RC94.** Card packages from KiraBridge App Atlas can be
 imported, listed and run: in the Mac app under **Tools → App cards**, in the console, or with the `appcard.run`
 operation, under the normal KiraBridge permissions. App actions need the separate KiraBridge

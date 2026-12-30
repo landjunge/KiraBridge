@@ -2996,6 +2996,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         offset: int = Field(default=0, ge=0, le=100000),
     ) -> dict[str, Any]:
         """First, find the relevant app card and functions by query or exact card_id.
+        Separate ordered requests with "then" or "dann" for workflow suggestions.
+        Resolve ambiguous, missing or inherited steps explicitly before creating an order.
         Choose explicitly on ambiguity. Use card_id with action_id for parameter details.
         Pass card_id and package_sha256 to ONE appcard_batch. No execution or grant.
         """

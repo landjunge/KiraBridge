@@ -572,6 +572,13 @@ Die Spurauswahl in Logic Pro erkennt stummgeschaltete Spuren. Bei gleichen Namen
 
 Die Live-Karte liest beim Anlegen die angezeigte Spurnummer aus. Vor dem Löschen prüft sie den eindeutigen Namen, die Nummer und die Einzelauswahl. Sie kontrolliert die Stummschaltung am Spurkopf. Bei aktivem Cycle kann der Abspielkopf unabhängig vom linken Locator zu Takt 1 zurückkehren. Bei Markeränderungen prüft die Karte den Stand vorher und nachher in derselben temporären Markerliste. Eine bereits geöffnete Markerliste bitte vorher schließen.
 
+**App Atlas aus GitHub aktualisieren.** Unter macOS und Windows prüft und aktiviert
+`kirabridge appcards github` die veröffentlichten Karten für diesen Rechner. Mit `--commit`
+kannst du den vollständigen SHA des erwarteten Atlas-Hauptstands vorgeben. Die nächste Suche
+im laufenden Dienst nutzt die geprüften Karten. Für kompatible Karten bleiben die App und
+alle Rechte unverändert. Trenne mehrere Wünsche in `appcard_select` durch „dann“ und prüfe
+die Vorschläge pro Schritt. [Anleitung und Prüfungen](docs/APP-CARDS.md).
+
 **App-Karten — ab RC94 privat erprobt.** Kartenpakete aus KiraBridge App Atlas lassen sich
 importieren, auflisten und ausführen: in der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole oder als
 Auftrag `appcard.run`, mit den normalen KiraBridge-Rechten. App-Aktionen brauchen die

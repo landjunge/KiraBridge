@@ -1333,6 +1333,9 @@ def main() -> None:
     appcards_actions.add_parser(
         "import", help="Store .kbcard packages locally; grants no permissions"
     ).add_argument("packages", nargs="+")
+    appcards_actions.add_parser(
+        "github", help="Verify and activate the official App Atlas distribution"
+    ).add_argument("--commit", help="Require this exact 40-character Atlas main SHA")
     appcards_actions.add_parser("list", help="Stored cards with computed status")
     appcards_actions.add_parser(
         "source", help="Take new card versions from a folder automatically; grants no permissions"

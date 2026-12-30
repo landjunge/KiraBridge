@@ -442,3 +442,54 @@ async def test_real_proxy_removes_only_order_read_timeout(finder_http, http_brid
     normal = observed["appcard_select"]
     assert normal == {"connect": 30, "pool": 30, "write": 30, "read": 300}
     assert observed["appcard_batch"] == observed["action_request"] == {**normal, "read": None}
+
+
+async def test_ordered_discovery_keeps_denials_and_never_dispatches(remote):
+    conn, _, bridge, _, calls = remote
+    query = "get.file.property32 then get.file.property33"
+    result = (await conn.call_tool("appcard_select", {"query": query})).structuredContent
+    assert not result["executed"]
+    assert [row["results"][0]["action_id"] for row in result["workflow"]] == query.split(" then ")
+    assert result["requires_clarification"]
+    bridge.config.principals["local"].approval_mode = "manual"
+    denied = (await conn.call_tool("appcard_select", {"query": query})).structuredContent
+    assert denied["error"]["code"] == "approval_required"
+    assert not calls
+
+
+async def test_same_mcp_connection_discovers_verified_github_update(remote, monkeypatch, tmp_path):
+    import io
+    import tarfile
+
+    from test_appcard_github import publish
+
+    from kirabridge.appcards import github
+
+    conn, _, bridge, _, calls = remote
+
+    async def lookup(query):
+        return (await conn.call_tool("appcard_select", {"query": query})).structuredContent
+
+    assert not (await lookup("Kupferdraht"))["results"]
+
+    def fetch(client, url, limit, accept):
+        if url == github.HEAD:
+            return pin.encode()
+        return stream.getvalue()
+
+    monkeypatch.setattr(github, "fetch", fetch)
+    for version, label in [(2, "Kupferdraht"), (3, "Wolkenbruch")]:
+        pin = str(version) * 40
+        folder = tmp_path / f"source-{version}"
+        publish(folder, version, label)
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode="w:gz") as archive:
+            archive.add(folder, arcname=f"KiraBridge-App-Atlas-{pin}/dist/macos")
+        github.update(runtime.store(), pin)
+        result = await lookup(label)
+        assert result["card_id"] == "macos.cp" and result["card_version"] == version
+        assert result["matches"][0]["action_id"] == "copy-file"
+    assert not (await lookup("Kupferdraht"))["results"]
+    bridge.config.principals["local"].approval_mode = "manual"
+    assert (await lookup("Wolkenbruch"))["error"]["code"] == "approval_required"
+    assert not calls
