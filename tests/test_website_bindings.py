@@ -11,6 +11,25 @@ def ask(request):
     return asyncio.run(cards.cards_list(None, request))
 
 
+@pytest.mark.parametrize(
+    ("request_", "last"),
+    [
+        ("Kleinanzeigen Preis meines lokalen Entwurfs ändern", "entwurf.aendern"),
+        ("Kleinanzeigen delete my draft listing", "entwurf.loeschen"),
+        ("Kleinanzeigen zeige meinen Entwurf", "entwurf.lesen"),
+        ("Kleinanzeigen Entwurf für mein Fahrrad anzeigen, nicht veröffentlichen", "entwurf.lesen"),
+        ("Kleinanzeigen Entwurf löschen oder ändern", "entwurf.lesen"),
+    ],
+)
+def test_draft_menu_only_exposes_the_requested_branch(request_, last):
+    result = ask(request_)
+    steps = [card["karte"] for card in result["karten"]]
+    assert steps == result["funktionen"][0]["ablauf"]
+    assert steps == list(dict.fromkeys(["entwurf.liste", "entwurf.lesen", last]))
+    original = next(row for row in finding.functions() if row["id"] == "entwurf.verwalten")
+    assert len(original["ablauf"]) == 4
+
+
 def test_suggestions_carry_the_selected_states_and_original_effect():
     response = ask("Ändere den Preis auf Kleinanzeigen")
     hit = response["funktionen"][0]

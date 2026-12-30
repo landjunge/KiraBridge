@@ -234,7 +234,7 @@ def notification(title: str, text: str) -> bool:
     suche="der Wunsch in eigenen Worten, z. B. 'Hat mir jemand geschrieben?'; leer = alle",
 )
 async def cards_list(desk, suche=""):
-    from .site_selection import function_result, grouped, unclear_negation
+    from .site_selection import draft_steps, function_result, grouped, unclear_negation
 
     if suche and (group := grouped(suche, CARDS, described)) is not None:
         return group
@@ -248,6 +248,9 @@ async def cards_list(desk, suche=""):
         hits, named = [f for f in hits if exact in f["ablauf"]], [exact]
     shown = [function_result(f) for f in hits]
     steps = [n for n in hits[0]["ablauf"] if n in CARDS] if hits else []
+    if hits and (selected := draft_steps(suche, hits[0])) is not None:
+        steps = named or [n for n in selected if n in CARDS]
+        shown[0]["ablauf"] = list(steps)
     if negative and not steps:
         return unclear_negation()
     if not steps and not named:

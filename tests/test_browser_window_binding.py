@@ -308,12 +308,16 @@ async def test_rejects_rebinding_and_ambiguous_or_foreign_cards(tmp_path, change
         await map_load(desk, MAC, reiter=7 if change == "wrong_tab" else 2)
 
 
-@pytest.mark.parametrize("change", [None, "covered", "identity"])
+@pytest.mark.parametrize("change", [None, "covered", "identity", "reused"])
 async def test_native_readback_and_topmost_window_at_point(tmp_path, change):
     desk = Fixture(tmp_path)
     desk.geometry_reads = [WIN_VIEW, WIN_VIEW]
     desk.row.update(x=80, y=232, breite=160, hoehe=46.4)
     replies = [WINDOWS, WINDOWS]
+    frame = WINDOWS
+    if change == "reused":
+        frame = dict(WINDOWS, target=dict(TARGET, process_created_100ns="133700000000000002"))
+        replies = [frame, frame]
     if change == "identity":
         replies[1] = dict(WINDOWS, target=dict(TARGET, hwnd="124"))
 
@@ -327,13 +331,29 @@ async def test_native_readback_and_topmost_window_at_point(tmp_path, change):
     )
     api = SimpleNamespace(user=user, physical_coordinates=nullcontext)
     desk.native = SimpleNamespace(service=SimpleNamespace(api=api))
-    result = await map_load(desk, WINDOWS, "titel")
+    result = await map_load(desk, frame, "titel")
     assert result["passt"] and "dpr" in result["darstellung_anders"]
     item = result["elemente"][0]
     if change:
         assert "bildschirm" not in item and result["abgleich"]["sicher"] == "unbekannt"
     else:
         assert item["bildschirm"] == [-1692, 121]
+
+
+def test_window_service_display_agrees_with_browser_screen_and_backing_scale():
+    bounds = {"x": -1920, "y": -300, "width": 1920, "height": 1200}
+    screen = {"bounds": bounds, "backing_scale": 2}
+    frame = {"window": MAC, "displays": [screen]}
+    assert on_screen(MAC_VIEW, frame)["sicher"] == "berechnet"
+    for bad in (
+        [],
+        None,
+        [screen, screen],
+        [dict(screen, backing_scale=1)],
+        [dict(screen, bounds=dict(bounds, x=0))],
+        [dict(screen, backing_scale=True)],
+    ):
+        assert on_screen(MAC_VIEW, dict(frame, displays=bad))["sicher"] == "unbekannt"
 
 
 @pytest.mark.parametrize(

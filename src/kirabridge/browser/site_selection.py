@@ -56,6 +56,25 @@ def sanitized(hit):
     return entry
 
 
+def draft_steps(request, hit):
+    """Constrain the local draft menu to a single intent. Keep the underlying card intact."""
+    if hit["website"] != "kleinanzeigen" or hit["id"] != "entwurf.verwalten":
+        return None
+    text = finding.fold(request)
+    if finding.negated(request):
+        text = finding._NEGATIVE.split(text, 1)[0]
+    operations = {
+        "entwurf.aendern": r"\b(?:ander\w*|aender\w*|aktualisier\w*|change|update|edit)\b",
+        "entwurf.loeschen": r"\b(?:losch\w*|loesch\w*|delete|remove)\b",
+    }
+    wanted = [step for step, pattern in operations.items() if re.search(pattern, text)]
+    # Listing and reading are safe starting points for an ambiguous request.
+    steps = ["entwurf.liste", "entwurf.lesen"]
+    if len(wanted) == 1:
+        steps.extend(wanted)
+    return [step for step in steps if step in hit["ablauf"]]
+
+
 def function_result(hit):
     """Identical function and surface identity for single and multi-site answers."""
     result = {

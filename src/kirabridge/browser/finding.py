@@ -207,6 +207,25 @@ def negated(text: str) -> bool:
     return bool(_NEGATIVE.search(fold(text)))
 
 
+def _draft_action(text):
+    """Distinguish a saved local draft from a form and from a published listing."""
+    if not re.search(r"\b(?:(?:anzeigen?|inserat[s]?)?entw(?:urf[s]?|urfe[n]?)|drafts?)\b", text):
+        return None
+    if re.search(r"\b(?:vorschau|preview)\b", text):
+        return "entwurf.vorschau"
+    if _PUBLISH.search(text) or re.search(
+        r"\b(?:formular|form|ausfull\w*|fill|chat|nachricht|message|reply)\b", text
+    ):
+        return None
+    if re.search(
+        r"\b(?:ander\w*|aktualisier\w*|losch\w*|an(?:sehen|zeigen)|zeig\w*|lies|liste\w*|"
+        r"delete|remove|update|change|edit|show|list|read|view)\b",
+        text,
+    ):
+        return "entwurf.verwalten"
+    return None
+
+
 def _terms(request):
     if "." in request:
         # Keep a domain together. A website in a subdomain does not authorize another host.
@@ -369,6 +388,28 @@ class Catalog(list):
             for i, parts in self.phrases[w]:
                 if i in scope and _phrase(parts, said):
                     totals[i] += 2
+        sites = self.requested(said)
+        if sites == {UNNAMED} and not negated(request):
+            draft = _draft_action(text)
+            if draft:
+                return [
+                    self[i]
+                    for i in sorted(scope)
+                    if self[i]["id"] == draft and self[i]["wirkung"] in {"bedienen", "schreiben"}
+                ][:most]
+        # "TEST" in a search term or title isn't an instruction to start an auction.
+        if sites == {"ebay"} and not negated(request):
+            title = said & {"titelentwurf", "beschreibungstext"} or (
+                said & {"titel", "title", "beschreibung", "description"} and _PREPARE.search(text)
+            )
+            search = said & {"such", "suche", "suchen", "find", "finde", "search"}
+            if bool(title) != bool(search):
+                selected = "ebay.text" if title else "ebay.suchen"
+                return [
+                    self[i]
+                    for i in sorted(scope)
+                    if self[i]["id"] == selected and self[i]["wirkung"] == "bedienen"
+                ][:most]
         # A simulation and an actual auction are different requests, despite shared words.
         if said & {
             "simulate",
@@ -377,8 +418,6 @@ class Catalog(list):
             "trial",
             "ub",
             "uben",
-            "test",
-            "testen",
             "testauktion",
             "biettraining",
             "gebotstraining",
@@ -386,7 +425,7 @@ class Catalog(list):
             "ubungsauktion",
             "practice",
             "practise",
-        }:
+        } or (said & {"test", "testen"} and said & {"bid", "gebot", "auktion", "auction"}):
             for i in self.sites.get("ebay", set()).intersection(scope):
                 if not (said & {"ebay", "bid", "gebot", "auktion", "auction"}):
                     continue
@@ -468,6 +507,16 @@ class Catalog(list):
         # "without publishing: fill the form" and "fill it, don't publish" have the
         # same positive clause. German also puts "nicht" after the opposed verb.
         positive = before
+        if self.requested(_terms(request)) == {UNNAMED} and re.match(
+            r"\s*(?:ver(?:o|oe)ffentlichen|publish)(?:\s+it)?[.! ]*$", after
+        ):
+            draft = _draft_action(positive)
+            if draft:
+                return [
+                    self[i]
+                    for i in sorted(scope)
+                    if self[i]["id"] == draft and self[i]["wirkung"] in {"bedienen", "schreiben"}
+                ][:most]
         if not _PREPARE.search(before) and _PUBLISH.search(after):
             clauses = re.split(r"[:,;]|\b(?:sondern|instead)\b", after, maxsplit=1)
             if len(clauses) == 2 and _PUBLISH.search(clauses[0]):

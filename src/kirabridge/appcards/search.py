@@ -249,10 +249,16 @@ class Catalog(list):
         self.paths, self.extras = [], {}
         self.version = version
         changes = advice.read(version)
+        self.review = {}
 
         def phrases(item, doc):
             key = item["card"]["id"] + "/" + doc["action"]["id"]
-            return advice.enrich(changes, key, item=item, doc=doc)
+            if key not in changes:
+                return []
+            details = advice.project(changes, item=item, doc=doc).get("advice", {})
+            if details.get("review"):
+                self.review[key] = tuple(details["review"])
+            return details.get("discovery_terms", [])
 
         self.lookup = Index(self, enrichment=phrases if changes else None)
 
@@ -568,7 +574,8 @@ def find(
 ) -> dict:
     """Discovery only. Dispatch by intent deliberately uses the narrower exact_find contract."""
     cards = index(root)
-    lookup = (cards if isinstance(cards, Catalog) else Catalog(cards)).lookup
+    catalog = cards if isinstance(cards, Catalog) else Catalog(cards)
+    lookup = catalog.lookup
     lang = "en" if language == "en" else "de"
     platform = runtime.host_platform()
     if not query.strip() and not (app or effect or surface):
@@ -579,6 +586,7 @@ def find(
     for score, number, why in hits[offset : offset + limit]:
         item, doc, masks = lookup.rows[number]
         card, action = item["card"], doc["action"]
+        warnings = catalog.review.get(card["id"] + "/" + action["id"])
         usable, reason, status = None, None, "not_probed"
         if not catalog_only:
             if card["id"] not in ranked:
@@ -601,6 +609,7 @@ def find(
                 "available": usable,
                 **({"unavailable_reason": reason} if reason else {}),
                 **({"surfaces": masks} if masks else {}),
+                **({"review": list(warnings)} if warnings else {}),
                 "parameters": sorted(action["params"]),
                 "matched_in": why,
                 "score": round(score, 3),

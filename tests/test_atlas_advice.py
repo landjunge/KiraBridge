@@ -68,7 +68,12 @@ def test_desktop_contract_lookup_binding_refresh_and_strict_dispatch(tmp_path, m
         )
         return search.find(tmp_path, query, app=cid, catalog_only=True)["results"]
 
-    assert update()[0]["action_id"] == aid
+    result = update()[0]
+    assert result["action_id"] == aid
+    assert result["review"] == ["check_postcondition"]
+    result["review"].clear()
+    reread = search.find(tmp_path, query, app=cid, catalog_only=True)["results"]
+    assert reread[0]["review"] == ["check_postcondition"]
     assert search.describe(tmp_path, cid, aid)["advice"]["review"] == ["check_postcondition"]
     assert search.exact_find(tmp_path, query, app=cid) == before
     assert not update(binding="0" * 64)
@@ -108,6 +113,10 @@ def test_web_contract_binding_and_rejection(tmp_path, monkeypatch):
         ("Crop and resize to 800 by 600 pixels", None),
         ("Wann wurde die Aufgabe abgehakt?", ("reminder", "completion date")),
         ("Wann war die erledigte Aufgabe fällig?", None),
+        ('Replace all occurrences of "A" with "B" in the note text', ("macos.notes", "edit")),
+        ("Open a file from the note in this folder", None),
+        ("Replace the whole note body", ("macos.notes", "replace")),
+        ("Replace all dates in the note text", None),
     ],
 )
 def test_distinguish_operands_and_conflicting_verbs(text, wanted):
@@ -162,3 +171,62 @@ def test_no_stale_catalog_after_in_place_update_or_new_version(tmp_path, monkeyp
     assert lookup()[0][0]["card"]["version"] == new["version"]
     (folder / (str(new["version"]) + ".kbcard")).unlink()
     assert lookup()[0][0]["card"]["version"] == card["version"]
+
+
+def test_linux_copy_schemas_agree_on_exact_arguments():
+    if not os.environ.get("ATLAS"):
+        pytest.skip("requires matching Atlas Linux candidates")
+    from appatlas import competition
+    from appatlas import schema as atlas_schema
+
+    from kirabridge.appcards import schema
+
+    host = {"platform": "linux", "version": "1", "build": "test", "arch": "x86_64", "locale": "de"}
+    cards = list(competition.candidates("file.copy", host))
+    assert len(cards) == 2
+    for card in cards:
+        validators = (atlas_schema.validate, schema.validate)
+        for validate in validators:
+            validate(card)
+        card["actions"][0]["routes"][0]["args"].insert(0, "-f")
+        for validate in validators:
+            with pytest.raises(ValueError):
+                validate(card)
+
+
+@pytest.mark.parametrize("check", [None, "not_confirmed", "readback"])
+async def test_mcp_action_response_keeps_ack_and_separates_safe_alert(monkeypatch, check):
+    from unittest.mock import AsyncMock, Mock
+
+    from kirabridge.appcards import execute
+
+    route = {"id": "adapter", "kind": "adapter", "operation": "edit", "adapter": "macos.notes"}
+    action = {"id": "edit", "effect": "write", "routes": [route], "params": {}}
+    card = {"app": {"id": "com.apple.Notes"}, "platform": "macos", "actions": [action]}
+    plan = {
+        "card": card,
+        "action": action,
+        "card_id": "test",
+        "action_id": "edit",
+        "route": route,
+        "kind": "adapter",
+        "route_id": "adapter",
+        "status": "unknown",
+        "version": 1,
+        "package_sha256": "a" * 64,
+        "targets": {"note": "private title"},
+    }
+    run = Mock(return_value={"success": True, "verification": check, "value": "private body"})
+    monkeypatch.setattr(execute, "prepare", lambda *_: plan)
+    monkeypatch.setattr(execute, "run_adapter", run)
+    response = await execute.execute_appcard(None, None, AsyncMock())
+    run.assert_called_once_with(plan)
+    assert response["success"] and response["verification"] == (check or "reply_only")
+    if check == "readback":
+        assert "atlas_alert" not in response
+    else:
+        assert response["result_confirmed"] is response["automatic_retry"] is False
+        alert = response["atlas_alert"]
+        assert alert["reason"] == (check or "reply_only")
+        assert "private" not in json.dumps(alert)
+        assert len(alert["attempt"]) == len(alert["subject"]) == 64

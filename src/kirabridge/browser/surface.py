@@ -349,6 +349,27 @@ def check_layers(frame: dict, items: list[dict]) -> None:
             item["sichtbar"] = False
 
 
+def _display_matches(view: dict, frame: dict, scale: float) -> bool:
+    """Chrome and Core Graphics use different display IDs. Compare their logical frames."""
+    displays, screen = frame.get("displays"), view.get("bildschirm")
+    if not isinstance(displays, list) or not isinstance(screen, dict):
+        return False
+    chrome = _rect({key: screen.get(key) for key in _RECT})
+    if not chrome:
+        return False
+    matches = []
+    for row in displays:
+        rect = isinstance(row, dict) and _rect(row.get("bounds"), _BOUNDS, _CG)
+        if not rect:
+            return False
+        if _close(rect, chrome):
+            matches.append(row)
+    if len(matches) != 1:
+        return False
+    backing = matches[0].get("backing_scale")
+    return _number(backing) and 0 < backing <= 16 and abs(backing - scale) <= 0.01
+
+
 def on_screen(view: dict, frame: dict | None = None) -> dict:
     """Map CSS to screen points or native Windows pixels. Recheck a supplied service frame."""
     if view.get("aktiv") is False or view.get("im_vordergrund") is False:
@@ -364,6 +385,8 @@ def on_screen(view: dict, frame: dict | None = None) -> dict:
         return unknown("Fenster oder Zoom nicht bekannt")
     if not matches_window(view, frame, window):
         return unknown("Window-Service und Chrome nennen kein eindeutiges gemeinsames Fenster")
+    if frame and "displays" in frame and not _display_matches(view, frame, view["dpr"] / zoom):
+        return unknown("Bildschirm oder Skalierung stimmen nicht mit dem Window Service überein")
     width, height = view["breite"] * zoom, view["hoehe"] * zoom
     x, y = window["x"], window["y"] + window["hoehe"] - height
     sure = "berechnet"

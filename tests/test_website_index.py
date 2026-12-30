@@ -8,6 +8,41 @@ import pytest
 from kirabridge.browser import finding
 
 
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        (
+            "Kleinanzeigen ändere den Preis meines lokalen Anzeigenentwurfs auf 85 Euro",
+            "entwurf.verwalten",
+        ),
+        ("Kleinanzeigen lösche nur meinen lokalen Entwurf", "entwurf.verwalten"),
+        ("Kleinanzeigen show a preview of my local draft", "entwurf.vorschau"),
+        ("Kleinanzeigen change the price of my draft listing", "entwurf.verwalten"),
+        (
+            "Kleinanzeigen Entwurf für mein Fahrrad anzeigen, nicht veröffentlichen",
+            "entwurf.verwalten",
+        ),
+        ("Kleinanzeigen zeige meine laufenden Anzeigen", "anzeigen.liste"),
+        ("Kleinanzeigen ändere den Preis meiner veröffentlichten Anzeige", "anzeigen.bearbeiten"),
+        (
+            "eBay suche gebrauchte Fahrräder bis 150 Euro nach Preis inklusive Versand",
+            "ebay.suchen",
+        ),
+        ("eBay suche TEST Fahrrad gebraucht bis 150 EUR", "ebay.suchen"),
+        ("eBay Titelentwurf für TEST Herrenrad vorbereiten", "ebay.text"),
+        ("eBay Testauktion mit fiktivem Gegenspieler üben", "ebay.uebung"),
+        ("Kleinanzeigen zeige meine Anfragen", "nachrichten.lesen"),
+    ],
+)
+def test_local_drafts_live_listings_and_auction_intent(query, expected):
+    matches = finding.find(query)
+    assert matches[0]["id"] == expected
+    if expected.startswith("entwurf."):
+        assert all(m["wirkung"] != "freigabe" for m in matches)
+    if expected in {"ebay.suchen", "ebay.text"}:
+        assert all(m["wirkung"] == "bedienen" for m in matches)
+
+
 def example(identifier, word, **fields):
     return {
         "id": identifier,

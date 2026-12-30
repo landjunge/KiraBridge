@@ -11,6 +11,118 @@ def intent(raw, text):
     words = set(raw)
     if not words or words & {"whether", "falls", "sollte", "should", "would", "stattdessen"}:
         return None
+    # A title or a destination is an operand, never an action argument here.
+    # Only use these shortcuts for a single operation in a scoped product.
+    if not words & {
+        "delete",
+        "remove",
+        "loesche",
+        "loeschen",
+        "rename",
+        "umbenennen",
+        "und",
+        "and",
+        "then",
+        "dann",
+        "or",
+        "oder",
+    }:
+        if words & {"etikett", "etikettennummer", "etikettenindex", "label", "labelindex"}:
+            folders = bool(words & {"ordner", "folder", "verzeichnis"})
+            files = bool(words & {"datei", "file"})
+            if (
+                folders != files
+                and words
+                & {
+                    "lies",
+                    "welche",
+                    "welchen",
+                    "what",
+                    "read",
+                    "show",
+                    "zeige",
+                    "zeig",
+                    "auslesen",
+                    "which",
+                }
+                and not words
+                & {"setzen", "setze", "set", "change", "aendere", "aendern", "soll", "should"}
+            ):
+                return ("folder" if folders else "file"), "label index"
+        if not words & {
+            "show",
+            "read",
+            "zeige",
+            "zeig",
+            "lies",
+            "list",
+            "find",
+            "suche",
+            "which",
+            "welche",
+            "where",
+            "wo",
+            "ist",
+            "is",
+            "does",
+            "open",
+            "oeffne",
+            "oeffnen",
+            "search",
+            "export",
+            "exportiere",
+        }:
+            if words & {"note", "notiz"} and not words & {
+                "erstelle",
+                "anlegen",
+                "create",
+                "new",
+                "neue",
+                "an",
+            }:
+                if (
+                    (
+                        words & {"move", "verschiebe", "verschieben", "ablegen", "leg", "lege"}
+                        or re.search(r"\bfile (?:this |the |my )?note\b", text, re.I)
+                    )
+                    and (
+                        words
+                        & {"nach", "into", "under", "ordner", "folder", "verschieben", "verschiebe"}
+                    )
+                    and not words & {"copy", "kopiere", "duplicate", "export", "replace", "ersetze"}
+                ):
+                    return "macos.notes", "move"
+                # "Replace all occurrences of A" requests a passage edit, not a rewrite.
+                if (
+                    words & {"replace", "ersetze", "ersetzen"}
+                    and re.search(
+                        r"\b(?:(?:kompletten|gesamten|ganzen) (?:notiz)?(?:text|inhalt)|"
+                        r"(?:entire|whole|all(?: the)?) (?:note )?(?:text|body|contents?))\b",
+                        text,
+                        re.I,
+                    )
+                    and len(re.findall(r'["„“”«»]', text)) < 4
+                ):
+                    return "macos.notes", "replace"
+            if (
+                words & {"backup", "sicherungskopie", "sicherheitskopie"}
+                and words & {"copy", "make", "anlegen", "erstelle", "create", "kopiere"}
+                and not words
+                & {
+                    "move",
+                    "verschiebe",
+                    "restore",
+                    "wiederherstellen",
+                    "directory",
+                    "folderbackup",
+                    "komprimiere",
+                    "compress",
+                    "zip",
+                    "archive",
+                }
+            ):
+                if words & {"file", "datei", "dokument", "document", "spreadsheet", "tabelle"}:
+                    return "windows.explorer", "copy"
     if words & {"marker", "markierung", "locator"} and words & {
         "drop",
         "place",

@@ -159,6 +159,7 @@ class Native:
         if not (window := self.find(title, around, scale)):
             return None
         return {
+            "target": dict(window["target"]),
             "fenster": scaled(window["rect"]),
             "innen": self.inside(window),
             "seite": None if window["minimized"] else self.page(window),

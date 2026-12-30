@@ -319,6 +319,7 @@ def confirm(plan: dict, result: dict) -> dict:
         return {"verification": method}
     return {
         "verification": "not_confirmed",
+        **({"partial_verification": method} if method == "container_only" else {}),
         "blocker": "Die App hat den Aufruf angenommen; die Prüfung bestätigt ihn nicht. "
         "Nicht wiederholen, erst nachsehen.",
     }

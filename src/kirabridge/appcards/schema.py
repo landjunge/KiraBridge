@@ -416,6 +416,26 @@ def validate_action(action, layers, second=False, *, card=None):
                     f"{where}: literal path in argument {arg!r}",
                 )
             tool = route["tool"]
+            if tool in {"linux-copy", "linux-cat"}:
+                # The two fixed Atlas file-copy candidates have different output transports.
+                stream = tool == "linux-cat"
+                need(
+                    card is not None
+                    and card["platform"] == "linux"
+                    and card["app"]["id"] == tool
+                    and second
+                    and action["capability"] == "file.copy"
+                    and action["effect"] == "write"
+                    and action.get("on_existing") == "fail"
+                    and action["params"]
+                    == {
+                        "source": {"type": "input_file", "kind": "file"},
+                        "target": {"type": "output_file", "kind": "file"},
+                    }
+                    and route["args"] == (["{source}"] if stream else ["{source}", "{target}"])
+                    and (route.get("stdout") == "{target}" if stream else "stdout" not in route),
+                    f"{where}: require an exact Linux copy to a new file",
+                )
             if tool in APP_COMMANDS:
                 args = route["args"]
                 need(

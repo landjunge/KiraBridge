@@ -138,14 +138,13 @@ async def _geometry(browser, page: dict) -> dict:
     view = await browser.geometry()
     if not view.get("nativ") or not browser.native:
         return view
-    # Native.place supplies the render area but not the generation of its HWND. Ask the
-    # existing browser-scoped, read-only finder for that identity and cross-check its frame.
+    # Never attach a newly found HWND to a render area captured from a different
+    # generation. Even twins with identical titles and rectangles are distinct.
     scale = view["dpr"] / (view.get("zoom") or 1)
     row = await browser.of_system(
         "find", view.get("titel") or page["titel"], view.get("fenster"), scale
     )
-    if row:
-        view = {**view, "nativ": {**view["nativ"], "target": row["target"]}}
+    if row and row.get("target") and row["target"] == view["nativ"].get("target"):
         if matches_window(view, row, view["nativ"]["fenster"]):
             return view
     return {**view, "nativ": None}

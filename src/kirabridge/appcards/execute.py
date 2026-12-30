@@ -9,6 +9,7 @@ import inspect
 import json
 import os
 import plistlib
+import secrets
 import stat
 import tempfile
 import time
@@ -29,7 +30,7 @@ from pydantic import (
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.filesystem_manager import PathScope
 
-from . import finder, logic_session, optimal, runtime, schema
+from . import finder, logic_session, note_move, optimal, runtime, schema
 
 TIMEOUT = 20
 # Finder objects are files and folders. Anything but a path would escape the root check.
@@ -211,6 +212,7 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         raise BridgeError("unsupported_route", "No route of this action has a reviewed runner")
     plan = {
         "card_id": card_id,
+        "package_sha256": item.get("sha256"),
         "action_id": action_id,
         "action": action,
         "open": [name for name in optional if name not in args.params],
@@ -536,6 +538,10 @@ NOTHING_CHANGED = {
 def run_scripted(plan: dict) -> dict:
     """One Notes or Safari operation: the adapter resolves the target, acts once and reads back."""
     script, app = plan["script"], plan["app_name"]
+    route = plan["route"]
+    moving = route.get("adapter") == "macos.notes" and route.get("operation") == "move"
+    if moving:
+        before = note_move.snapshot(plan, plan["values"]["note"])
     try:
         reply = script.run(plan["route"], plan["values"])
     except script.Uncertain:
@@ -555,6 +561,8 @@ def run_scripted(plan: dict) -> dict:
             **choices,
         }
     checked = {"verification": reply["verification"]} if reply.get("verification") else {}
+    if moving and not note_move.confirmed(plan, before, reply):
+        checked["verification"] = "not_confirmed"
     if checked.get("verification") == "not_confirmed":
         checked["blocker"] = f"{app} zeigt das Ergebnis nicht. Nicht wiederholen, erst nachsehen."
     return {"success": True, "value": reply.get("value"), **checked}
@@ -794,6 +802,38 @@ CALLER_CAN_FIX = frozenset(
 )
 
 
+def review_write(plan, result, verification):
+    """Keep the original adapter acknowledgement, but never count it as a confirmed change."""
+    if not result.get("success") or plan.get("action", {}).get("effect") not in {
+        "write",
+        "destructive",
+    }:
+        return {}
+    if verification and verification not in {"none", "reply_only", "not_confirmed", "unreadable"}:
+        return {}
+    review = {
+        "result_confirmed": False,
+        "automatic_retry": False,
+        "next_step": "reconcile_by_readback_before_retry_or_cleanup",
+    }
+    if plan.get("package_sha256"):
+        # This is the entire exportable signal. Never log the arguments, target,
+        # title, response body, names or the user's search query.
+        subject = schema.digest(
+            [
+                plan["package_sha256"],
+                schema.action_digest(plan["card"], plan["action"], plan["route"]),
+            ]
+        )
+        review["atlas_alert"] = {
+            "format": "kb-action-alert/1",
+            "subject": subject,
+            "attempt": secrets.token_hex(32),
+            "reason": "not_confirmed" if verification == "not_confirmed" else "reply_only",
+        }
+    return review
+
+
 async def execute_appcard(args, scope, running):
     try:
         plan = await asyncio.to_thread(prepare, args, scope)
@@ -840,6 +880,7 @@ async def execute_appcard(args, scope, running):
         "route": {"id": plan["route_id"], "kind": plan["kind"]},
         "targets": plan["targets"],
         "duration_ms": round((time.monotonic() - begun) * 1000),
+        **review_write(plan, result, checked),
         # "reply_only": nothing but what the app or program answered. Any other value names
         # the separate check that was made after a change.
         "verification": (checked or "reply_only") if result.get("success") else "none",

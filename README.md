@@ -65,6 +65,8 @@ We have developed dedicated app cards for numerous programs. They make individua
 
 The six Family tools remain usable independently. Their closer cooperation is being developed and tested on desktop and server: [4AllPass](https://github.com/landjunge/4AllPass) manages protected access, [TollGate](https://github.com/landjunge/TollGate) manages model costs and budgets, and [Agent Authority](https://github.com/landjunge/AgentAuthority) makes agent activity and evidence reviewable. The complete Family workflow is not yet a production-ready public release.
 
+The [development version of card search](docs/ATLAS-SEARCH-WINDOWS.md) distinguishes local drafts from published listings. If a change remains unconfirmed, the card points to the check needed before proceeding.
+
 Expanding and testing cards is a separate development area. Developers are welcome to use Atlas and the [App Adapters](https://github.com/landjunge/KiraBridge-App-Adapters-Public) tools to develop new cards and improve existing ones. Support of any kind is welcome: ideas, programming, practical tests, bug reports and suggestions for improvement.
 
 <details>

@@ -65,6 +65,8 @@ Für zahlreiche Programme haben wir spezielle Bedienkarten entwickelt. Sie mache
 
 Die sechs Family-Werkzeuge bleiben eigenständig nutzbar. Ihr engeres Zusammenspiel auf Desktop und Server wird weiterentwickelt und getestet: [4AllPass](https://github.com/landjunge/4AllPass/blob/main/README.de.md) verwaltet geschützte Zugänge, [TollGate](https://github.com/landjunge/TollGate/blob/main/README.de.md) die Modellkosten und Budgets, und [Agent Authority](https://github.com/landjunge/AgentAuthority/blob/master/README.de.md) macht Agentenaktivitäten und Belege nachvollziehbar. Der durchgängige Family-Ablauf ist noch nicht als produktionsreife öffentliche Version freigegeben.
 
+In der [Entwicklungsversion der Kartensuche](docs/ATLAS-SEARCH-WINDOWS.md) unterscheidet KiraBridge lokale Entwürfe von veröffentlichten Anzeigen. Bleibt nach einer Änderung die Bestätigung aus, weist die Karte auf die nötige Nachkontrolle hin.
+
 Die Erweiterung und Prüfung der Bedienkarten ist ein eigener Entwicklungsbereich. Entwickler, die mitarbeiten möchten, können Atlas und die [App Adapters](https://github.com/landjunge/KiraBridge-App-Adapters-Public) nutzen, neue Karten erstellen und bestehende verbessern. Auch jede weitere Unterstützung bei der Entwicklung ist willkommen, ob durch neue Ideen, Programmierung, Praxistests, Fehlerberichte oder Verbesserungsvorschläge.
 
 <details>

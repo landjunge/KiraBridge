@@ -565,6 +565,7 @@ def question(text, platform=None):
             "how",
             "where",
             "sind",
+            "ist",
             "brauche",
             "benoetige",
             "does",
@@ -693,6 +694,8 @@ class Index:
         self.titles = defaultdict(set)
         self.apps = []
         self.by_card = defaultdict(list)
+        self.by_surface = defaultdict(set)
+        self.by_effect = defaultdict(set)
         for item, docs in cards:
             card = item["card"]
             cid, app = card["id"], card["app"]
@@ -715,6 +718,7 @@ class Index:
                 masks = surfaces.for_action(card, action, doc["entry"])
                 self.rows.append((item, doc, masks))
                 self.by_card[cid].append(i)
+                self.by_effect[action.get("effect", "read")].add(i)
                 for key in (action["id"], cid + "/" + action["id"]):
                     self.ids[search.fold(key)].add(i)
                 for title in doc.get("title", {}).values():
@@ -731,6 +735,9 @@ class Index:
                             if isinstance(label, str):
                                 self.add(i, "contract", 3, search.tokens(label))
                 for mask in masks:
+                    for alias in (mask.get("id"), mask["state"], *mask.get("anchors", [])):
+                        if alias:
+                            self.by_surface[alias].add(i)
                     self.add(
                         i,
                         "surface",
@@ -809,6 +816,15 @@ class Index:
         if not ids:
             terms, chosen = self.scoped(terms, chosen)
             raw = search.tokens(query)
+            if (
+                chosen
+                and set(raw) & {"etikett", "label", "etikettennummer"}
+                and (
+                    set(raw) & {"should", "soll", "sollte"}
+                    and set(raw) & {"farbe", "color", "colour"}
+                )
+            ):
+                return [], False
             if chosen and not set(raw) & _NEGATED:
                 concept = task_language.intent(raw, query)
                 if concept:
@@ -857,6 +873,17 @@ class Index:
         ):
             chosen = {k for k in chosen if k.endswith(".project")}
         scope = {i for k in chosen for i in self.by_card[k]} if chosen else None
+        # Narrow before postings and fallback scoring. An empty filter must not
+        # turn into an unrestricted search, even on a large device catalogue.
+        eligible = scope
+        for value, table in ((surface, self.by_surface), (effect, self.by_effect)):
+            if value:
+                bucket = table.get(value)
+                if not bucket:
+                    return [], False
+                eligible = bucket if eligible is None else eligible & bucket
+                if not eligible:
+                    return [], False
         allow_partial = bool(
             scope
             and len(terms) > 1
@@ -872,9 +899,12 @@ class Index:
                     continue
                 rarity = 1 + math.log1p(self.count / len(bucket)) * 0.15
                 factor = rarity * (1 if word == term else 0.68)
-                for i, (weight, field) in bucket.items():
-                    if scope is not None and i not in scope:
-                        continue
+                matches = (
+                    bucket.items()
+                    if eligible is None
+                    else ((i, bucket[i]) for i in bucket.keys() & eligible)
+                )
+                for i, (weight, field) in matches:
                     value = weight * factor
                     if i not in hits or value > hits[i][0]:
                         hits[i] = (value, field)
@@ -886,15 +916,11 @@ class Index:
             scores.append(hits)
         suggestions = {}
         if allow_partial and not candidates:
-            suggestions = evidence(terms, scores, scope, self.rows)
+            suggestions = evidence(terms, scores, eligible, self.rows)
             candidates = suggestions.keys()
             omitted = True
         if candidates is None:
-            candidates = (
-                range(self.count)
-                if chosen is None
-                else (n for key in chosen for n in self.by_card[key])
-            )
+            candidates = range(self.count) if eligible is None else eligible
         out = []
         for i in candidates:
             item, doc, masks = self.rows[i]
