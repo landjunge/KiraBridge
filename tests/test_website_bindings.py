@@ -26,8 +26,20 @@ def test_draft_menu_only_exposes_the_requested_branch(request_, last):
     steps = [card["karte"] for card in result["karten"]]
     assert steps == result["funktionen"][0]["ablauf"]
     assert steps == list(dict.fromkeys(["entwurf.liste", "entwurf.lesen", last]))
+    if "advice" in result["funktionen"][0]:
+        assert result["funktionen"][0]["advice"]["contract"]["steps"] == steps
     original = next(row for row in finding.functions() if row["id"] == "entwurf.verwalten")
     assert len(original["ablauf"]) == 4
+
+
+def test_grouped_draft_projection_keeps_delete_out_of_a_read(monkeypatch):
+    original = next(row for row in finding.functions() if row["id"] == "entwurf.verwalten")
+    other = next(row for row in finding.functions() if row["id"] == "github.stand")
+    catalog = finding.Catalog([original, other])
+    monkeypatch.setattr(finding, "functions", lambda: catalog)
+    result = ask("GitHub und Kleinanzeigen Entwurf lesen")
+    assert "entwurf.lesen" in [card["karte"] for card in result["karten"]]
+    assert "entwurf.loeschen" not in repr(result)
 
 
 def test_suggestions_carry_the_selected_states_and_original_effect():

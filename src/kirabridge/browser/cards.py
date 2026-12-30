@@ -234,9 +234,10 @@ def notification(title: str, text: str) -> bool:
     suche="der Wunsch in eigenen Worten, z. B. 'Hat mir jemand geschrieben?'; leer = alle",
 )
 async def cards_list(desk, suche=""):
-    from .site_selection import draft_steps, function_result, grouped, unclear_negation
+    from .site_selection import function_result, grouped, unclear_negation
 
-    if suche and (group := grouped(suche, CARDS, described)) is not None:
+    exact = str(suche).strip()
+    if suche and exact not in CARDS and (group := grouped(suche, CARDS, described)) is not None:
         return group
     plain = fold(suche).split()
     if not plain:
@@ -244,13 +245,10 @@ async def cards_list(desk, suche=""):
     negative = finding.negated(suche)
     hits = finding.find(suche)
     named = []
-    if (exact := str(suche).strip()) in CARDS:  # asked by its name: nothing that only sounds alike
+    if exact in CARDS:  # asked by its name: nothing that only sounds alike
         hits, named = [f for f in hits if exact in f["ablauf"]], [exact]
-    shown = [function_result(f) for f in hits]
-    steps = [n for n in hits[0]["ablauf"] if n in CARDS] if hits else []
-    if hits and (selected := draft_steps(suche, hits[0])) is not None:
-        steps = named or [n for n in selected if n in CARDS]
-        shown[0]["ablauf"] = list(steps)
+    shown = [function_result(f, request=suche, exact=exact) for f in hits]
+    steps = [n for n in shown[0]["ablauf"] if n in CARDS] if shown else []
     if negative and not steps:
         return unclear_negation()
     if not steps and not named:

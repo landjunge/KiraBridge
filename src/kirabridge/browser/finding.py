@@ -172,6 +172,9 @@ _DOMAIN = re.compile(
     r"(?:com|org|net|de|eu|co|io|gg|ai|app|invalid|test|example)(?![\w-]|\.[\w-])",
     re.I,
 )
+_QUALIFIED = re.compile(
+    r"(?<![\w.-])(?:[a-z0-9-]+\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]+)(?![\w-]|\.[\w-])", re.I
+)
 _NEGATIVE = re.compile(
     r"\b(?:nicht|nichts|nie|niemals|ohne|kein(?:e|en|em|er|es)?|not|never|no|without|"
     r"don['’]?t|do\s+not|leave (?:the )?(?:publishing|posting|sending|submission) to me|"
@@ -487,7 +490,7 @@ class Catalog(list):
             and said & {"preis", "titel", "beschreibung", "price", "title", "description"}
             and said & {"andere", "andern", "setze", "setz", "change", "set", "aktualisiere"}
         ):
-            for i in scope:
+            for i in totals:
                 if self[i]["id"] == "anzeigen.bearbeiten":
                     totals[i] += 12
         if negated(request):
@@ -673,6 +676,13 @@ def _excluded(request, terms, catalog):
         asked & {"ausfall", "outage", "offline", "stoerung", "storung"}
         or "down" in asked
         and asked & {"cloud", "service", "server", "platform"}
+    ):
+        return True
+    # Also catch brand names under a foreign suffix. A dotted filename or
+    # symbolic card ID by itself is not a request to visit a different website.
+    if "." in request and any(
+        not _known_host(name) and set(name.casefold().split(".")) & catalog.names.keys()
+        for name in _QUALIFIED.findall(request)
     ):
         return True
     if "." in request and any(

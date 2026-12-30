@@ -115,6 +115,7 @@ def catalog(tmp_path_factory):
         ("Microsoft.Paint", "Rotate this image 180 degrees", None),
         ("Microsoft.Paint", "Do not rotate this page.", None),
         ("Microsoft.Windows.Explorer", "Was liegt im Archivordner?", "folder.list"),
+        ("Microsoft.Windows.Explorer", "Show me the last file I put in the Recycle Bin", None),
         ("Microsoft.Windows.Explorer", "What's inside the invoices folder?", "folder.list"),
         ("Microsoft.WindowsCalculator", "I spent 21 out of 95. How much is left?", "math.subtract"),
         (

@@ -75,7 +75,7 @@ def draft_steps(request, hit):
     return [step for step in steps if step in hit["ablauf"]]
 
 
-def function_result(hit):
+def function_result(hit, *, request=None, exact=None):
     """Identical function and surface identity for single and multi-site answers."""
     result = {
         "website": hit["website"],
@@ -90,6 +90,18 @@ def function_result(hit):
 
     clean = sanitized(hit)
     result.update(advice.project(advice.read(advice.stamp(runtime.store())), entry=clean))
+    if request is not None and (steps := draft_steps(request, hit)) is not None:
+        if exact and exact in hit["ablauf"]:
+            steps = [exact]
+        result["ablauf"] = steps
+        if "advice" in result:
+            # Keep the original binding for revision checks. Only project the requested branch.
+            contract = result["advice"]["contract"]
+            result["advice"]["contract"] = {
+                **contract,
+                "steps": list(steps),
+                "steps_scope": "selection",
+            }
     if "masken" in clean:
         result["masken"] = clean["masken"]
     return result
@@ -134,11 +146,12 @@ def grouped(request, registry, describe):
             unresolved.append(site)
             continue
         hit = hits[0]
-        if not all(name in registry for name in hit["ablauf"]):
+        selected = function_result(hit, request=request)
+        if not all(name in registry for name in selected["ablauf"]):
             missing.append(site)
             continue
-        functions.append(function_result(hit))
-        for name in hit["ablauf"]:
+        functions.append(selected)
+        for name in selected["ablauf"]:
             cards[name] = describe(name)
     return {
         "funktionen": functions,

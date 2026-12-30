@@ -340,6 +340,25 @@ async def test_native_readback_and_topmost_window_at_point(tmp_path, change):
         assert item["bildschirm"] == [-1692, 121]
 
 
+async def test_missing_native_windows_service_is_never_a_point_estimate(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from kirabridge.browser import session
+    from kirabridge.browser.chrome import tab
+
+    for module, browser in ((session, session.Browser), (tab, tab.ChromeTab)):
+        monkeypatch.setattr(module, "sys", SimpleNamespace(platform="win32"))
+        desk = SimpleNamespace(
+            native=None,
+            call=AsyncMock(return_value=MAC_VIEW),
+            frame=AsyncMock(return_value={}),
+            _each=AsyncMock(return_value=[(None, dict(MAC_VIEW))]),
+        )
+        view = await browser.geometry(desk)
+        assert view["nativ"] is None
+        assert on_screen(view)["sicher"] == "unbekannt"
+
+
 def test_window_service_display_agrees_with_browser_screen_and_backing_scale():
     bounds = {"x": -1920, "y": -300, "width": 1920, "height": 1200}
     screen = {"bounds": bounds, "backing_scale": 2}

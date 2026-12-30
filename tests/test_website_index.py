@@ -112,7 +112,15 @@ def test_an_absent_or_foreign_site_cannot_fall_back_to_another_marketplace():
     assert not finding.find("Suche auf kleinanzeigen.beispiel.invalid ein Handy")
     assert not finding.find("Suche auf Webseite Unbekannt ein Handy")
     assert finding.find("GitHub.com Status")[0]["id"] == "github.stand"
+    assert finding.find("GitHub Status zu README.md")[0]["id"] == "github.stand"
+    for domain in ("github.xyz", "github.com.au", "github.com.hostile.example"):
+        assert not finding.find(domain + " Status")
     assert finding.find("Öffne YouTube Studio", most=0) == []
+
+
+def test_terms_in_description_cannot_revive_a_filtered_publication():
+    query = "Ändere auf Kleinanzeigen die Beschreibung der Anzeige zum Thema Rückgabefrist"
+    assert all(f["wirkung"] == "lesen" for f in finding.find(query))
 
 
 @pytest.mark.parametrize(

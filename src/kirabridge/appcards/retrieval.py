@@ -936,7 +936,8 @@ class Index:
                 continue
             route = action["routes"][0]
             op = route.get("operation", route.get("command"))
-            if not ids and query.strip():
+            # Only exact IDs or exact displayed titles bypass language guards.
+            if (not ids or inferred) and query.strip():
                 # Some readers emit a new report file. Keep the write effect visible.
                 report = (
                     route.get("kind") == "cli"
