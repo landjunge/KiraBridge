@@ -77,9 +77,9 @@ Expanding and testing cards is a separate development area. Developers are welco
 
 How long does a task take with KiraBridge cards over MCP and with native Codex mouse and keyboard control (CUA)? Both runs on the same Mac produced the archive copy. Only the card run moved the main note to its destination.
 
-![KiraBridge versus Codex Computer Use in seconds. Finder 86.812 versus at least 210.410. Notes 91.614 versus 395.354.](https://raw.githubusercontent.com/landjunge/KiraBridge-App-Atlas/3eb5d2f2dce646840cf803b9ea70d05d7f26069c/docs/benchmark-2026-12-30/times.en.svg)
+![KiraBridge RC114 vs Codex Computer Use. Finder 7.274 s vs at least 210.410 s; eBay 20.655 s vs 281.998 s.](https://raw.githubusercontent.com/landjunge/KiraBridge-App-Atlas/eb862094bcd50811be65ee0c61a55d1ffb61af43/docs/benchmark-2026-12-30/times-rc114.en.svg)
 
-On 30 December 2026 the MCP runs took **at least 58.74% less time in Finder** and **76.83% less in Notes**. These elapsed-time ratios (at least 2.42× and 4.32×) include partial results. One MCP text change lacked confirmation. Only the card run included an eBay mock auction. On Kleinanzeigen the visual run stopped at the precheck. An overall speedup would be misleading.
+On 30 December 2026, KiraBridge RC114 took **7.274 seconds for all 37 Finder steps in one batch** (byte-identical archive copy) and **20.655 seconds for nine eBay card calls**. The elapsed-time ratios against the documented Computer Use runs are at least 28.93× and 13.65× respectively (96.54% and 92.68% less time). CUA outcomes and verification coverage differ; the eBay CUA run includes a browser switch and did not complete the mock auction. There is no combined ratio.
 
 [Timings, individual tasks and calculations](https://github.com/landjunge/KiraBridge-App-Atlas/blob/main/docs/benchmark-2026-12-30/README.md)
 
