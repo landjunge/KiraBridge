@@ -224,8 +224,13 @@ def threaddesk_library(repo, *, pin=None):
     pin = pin or THREADDESK
     if git("-C", str(repo), "rev-parse", "--verify", pin + "^{commit}") != pin:
         raise SystemExit(f"ThreadDesk {pin} not in {repo}")
+    paths = ["src", "pyproject.toml"]
+    # Preserve the exact contents of pre-maintenance libraries under their existing pin.
+    launcher = "src/threaddesk/storage/maintenance_launch.py"
+    if git("-C", str(repo), "ls-tree", "--name-only", pin, "--", launcher):
+        paths.append("scripts/agent_reports.py")
     archive = subprocess.check_output(
-        ["git", "-C", str(repo), "archive", "--format=tar", pin, "src", "pyproject.toml"]
+        ["git", "-C", str(repo), "archive", "--format=tar", pin, *paths]
     )
     files = {}
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:

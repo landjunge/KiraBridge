@@ -19,6 +19,7 @@ from uuid import uuid4
 
 from kirabridge.bridge_core.models import BridgeError
 from kirabridge.filesystem_manager import PathScope
+from kirabridge.threaddesk_maintenance import participant
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 _CONTENT_LIMIT = 65536
@@ -214,6 +215,7 @@ def _inside(root: Path, path: Path) -> Path:
     return resolved
 
 
+@participant()
 def append_whiteboard(
     workspace: str,
     thread_id: str,

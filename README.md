@@ -59,15 +59,25 @@ Tell ChatGPT about an idea. Through KiraBridge, ChatGPT can save it in [ThreadDe
 
 You can ask ChatGPT to set up individual agents, workers or teams of different AI command-line tools in KirOS. Through KiraBridge, ChatGPT can read their work status and tell you who is working on what, what is finished and where help is needed. You decide when to record an idea, develop a plan, assign work or ask for an update.
 
-We have developed dedicated app cards for numerous programs. They make individual program functions accessible to ChatGPT through KiraBridge. Rather than interpreting a screenshot and looking for a control at every step, ChatGPT can call a supported function directly. Cards can use different technical approaches; practical tests help determine the fastest, most reliable method for each function. Comparison tests already show measurable speed gains for supported functions. The main desktop focus today is macOS; the same approach is planned for Windows.
+ChatGPT can call individual functions directly through KiraBridge. App cards describe the available methods and their prerequisites. Practical comparisons help us find a fast, reliable way to complete each task. The current focus is macOS, with Windows support for this approach planned.
 
-[App Atlas](https://github.com/landjunge/KiraBridge-App-Atlas-Public) is our development and testing tool for cards for desktop applications and websites. The website catalogue includes marketplaces such as Kleinanzeigen, eBay, Quoka and Reverb; social media and communication services such as YouTube, Instagram, Telegram and Discord; as well as creative and development services such as Suno, Google Flow, OpenRouter and GitHub. Supported workflows may include finding offers, preparing listings and other site-specific actions at your request. Coverage and test status differ by website; the cards respect the available interfaces and platform rules.
+[App Atlas](https://github.com/landjunge/KiraBridge-App-Atlas#readme) is our development and testing tool for cards for desktop applications and websites. The website catalogue includes marketplaces such as Kleinanzeigen, eBay, Quoka and Reverb; social media and communication services such as YouTube, Instagram, Telegram and Discord; as well as creative and development services such as Suno, Google Flow, OpenRouter and GitHub. Supported workflows may include finding offers, preparing listings and other site-specific actions at your request. Coverage and test status differ by website; the cards respect the available interfaces and platform rules.
 
 The six Family tools remain usable independently. Their closer cooperation is being developed and tested on desktop and server: [4AllPass](https://github.com/landjunge/4AllPass) manages protected access, [TollGate](https://github.com/landjunge/TollGate) manages model costs and budgets, and [Agent Authority](https://github.com/landjunge/AgentAuthority) makes agent activity and evidence reviewable. The complete Family workflow is not yet a production-ready public release.
 
 The [development version of card search](docs/ATLAS-SEARCH-WINDOWS.md) distinguishes local drafts from published listings. If a change remains unconfirmed, the card points to the check needed before proceeding.
 
 Expanding and testing cards is a separate development area. Developers are welcome to use Atlas and the [App Adapters](https://github.com/landjunge/KiraBridge-App-Adapters-Public) tools to develop new cards and improve existing ones. Support of any kind is welcome: ideas, programming, practical tests, bug reports and suggestions for improvement.
+
+### App cards and native Codex Computer Use compared
+
+How long does a task take with KiraBridge cards over MCP and with native Codex mouse and keyboard control (CUA)? Both runs on the same Mac produced the archive copy. Only the card run moved the main note to its destination.
+
+![KiraBridge versus Codex Computer Use in seconds. Finder 86.812 versus at least 210.410. Notes 91.614 versus 395.354.](https://raw.githubusercontent.com/landjunge/KiraBridge-App-Atlas/3eb5d2f2dce646840cf803b9ea70d05d7f26069c/docs/benchmark-2026-12-30/times.en.svg)
+
+On 30 December 2026 the MCP runs took **at least 58.74% less time in Finder** and **76.83% less in Notes**. These elapsed-time ratios (at least 2.42× and 4.32×) include partial results. One MCP text change lacked confirmation. Only the card run included an eBay mock auction. On Kleinanzeigen the visual run stopped at the precheck. An overall speedup would be misleading.
+
+[Timings, individual tasks and calculations](https://github.com/landjunge/KiraBridge-App-Atlas/blob/main/docs/benchmark-2026-12-30/README.md)
 
 <details>
 <summary>Technical details for the current development state</summary>
