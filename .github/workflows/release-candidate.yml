@@ -1,6 +1,12 @@
 name: Private release candidate
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Build exactly one approved candidate
+        type: choice
+        required: true
+        options: [linux-x64, arm64]
 permissions:
   contents: read
 concurrency:
@@ -8,6 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   package:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'arm64'
     strategy:
       fail-fast: false
       matrix:
@@ -17,28 +24,11 @@ jobs:
             system: Darwin
             arch: arm64
             approval: KB_ARM_CANDIDATE_SHA
-          - os: ubuntu-24.04-container-on-debian-13
-            runner: kirabridge-linux-smoke
-            system: Linux
-            arch: x86_64
-            approval: KB_LINUX_CANDIDATE_SHA
     runs-on: ${{ matrix.runner }}
     env:
       UV_PYTHON: '3.11'
     timeout-minutes: 15
     steps:
-      - name: Prepare Linux packaging scratch on runner storage
-        if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
-        shell: bash
-        run: |
-          test -d "$RUNNER_TEMP"
-          filesystem=$(findmnt -n -o FSTYPE --target "$RUNNER_TEMP")
-          case "$filesystem" in
-            tmpfs|ramfs|devtmpfs|hugetlbfs) echo "Linux release scratch requires disk-backed runner storage." >&2; exit 2 ;;
-          esac
-          umask 077
-          scratch=$(mktemp -d "$RUNNER_TEMP/kb-release.XXXXXXXX")
-          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Require approved installation source
         id: source
@@ -71,6 +61,60 @@ jobs:
       - name: Build macOS candidate
         if: ${{ matrix.runner == 'macos-15' }}
         run: uv run python scripts/build_release.py --out dist/candidate --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros" --tollgate-repo "$RUNNER_TEMP/tollgate"
+      - name: Smoke macOS package natively
+        if: ${{ matrix.runner != 'kirabridge-linux-smoke' }}
+        run: uv run python scripts/release_smoke.py dist/candidate
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: KiraBridge-candidate-${{ matrix.os }}
+          path: dist/candidate/
+          retention-days: 14
+  linux-x64:
+    name: Linux x64 package and smoke
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'landjunge/KiraBridge' &&
+      github.run_attempt == '1' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.target == 'linux-x64' &&
+      vars.KB_LINUX_CANDIDATE_SHA == github.sha
+    runs-on: kirabridge-linux-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+    timeout-minutes: 15
+    env:
+      UV_PYTHON: '3.11'
+      PYTHONNOUSERSITE: '1'
+    steps:
+      - name: Prepare Linux packaging scratch on runner storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(uname -s)-$(uname -m)" = Linux-x86_64
+          test "$RUNNER_NAME" = "kb-linux-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test -d "$RUNNER_TEMP"
+          filesystem=$(findmnt -n -o FSTYPE --target "$RUNNER_TEMP")
+          case "$filesystem" in
+            tmpfs|ramfs|devtmpfs|hugetlbfs) echo "Linux release scratch requires disk-backed runner storage." >&2; exit 2 ;;
+          esac
+          umask 077
+          scratch=$(mktemp -d "$RUNNER_TEMP/kb-release.XXXXXXXX")
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require approved installation source
+        id: source
+        env:
+          APPROVED_SHA: ${{ vars.KB_LINUX_CANDIDATE_SHA }}
+        run: bash scripts/check_build_source.sh Linux x86_64
+      - uses: ./.github/actions/build-source
+        id: family
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        with:
+          version: '0.11.6'
+          enable-cache: false
+      - run: uv sync --locked --dev
       - name: Fetch KirOS and package the headless Linux CLI
         env:
           KIROS_PIN: ${{ steps.family.outputs.kiros }}
@@ -78,15 +122,12 @@ jobs:
           git clone --quiet --no-checkout https://github.com/landjunge/KirOS.git "$TMPDIR/kiros"
           test "$(git -C "$TMPDIR/kiros" rev-parse --verify "${KIROS_PIN}^{commit}")" = "$KIROS_PIN"
           uv run python scripts/build_release.py --target linux-server --out dist/candidate --kiros-repo "$TMPDIR/kiros"
-        if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
       - name: Smoke Linux package in non-root Ubuntu 24.04 userland
-        if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
         run: sh scripts/ci_linux_release_smoke.sh dist/candidate
       - name: Collect Linux container package smoke report
-        if: ${{ matrix.runner == 'kirabridge-linux-smoke' }}
         continue-on-error: true
         env:
-          KB_RELEASE_ACCEPTANCE_TARGET: ${{ matrix.os }}
+          KB_RELEASE_ACCEPTANCE_TARGET: ubuntu-24.04-container-on-debian-13
         run: |
           set -- dist/candidate/KiraBridge-*-Linux-x86_64.tar.gz
           test "$#" -eq 1
@@ -119,11 +160,9 @@ jobs:
             --release-artifact "$1" \
             --release-evidence dist/candidate/smoke-linux-server-Linux-x86_64.json \
             --output dist/candidate/normalized
-      - name: Smoke macOS package natively
-        if: ${{ matrix.runner != 'kirabridge-linux-smoke' }}
-        run: uv run python scripts/release_smoke.py dist/candidate
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: KiraBridge-candidate-${{ matrix.os }}
+          name: KiraBridge-candidate-ubuntu-24.04-container-on-debian-13
           path: dist/candidate/
           retention-days: 14
+          if-no-files-found: error
