@@ -89,8 +89,8 @@ Each runner's existing artifact carries the archive, raw evidence and
 `accept-ci-rc15/normalized/report.json`. The report step also collects evidence
 left by a failed acceptance and preserves that job's original result.
 
-The existing [private release candidate workflow](../.github/workflows/release-candidate.yml)
-includes `normalized/report.json` in the Linux candidate artifact after its
+The [release candidate workflow](../.github/workflows/release-candidate.yml)
+with `target=linux-x64` attempts to include `normalized/report.json` in the Linux candidate artifact after its
 successful Ubuntu container smoke on the Debian runner. The format is
 `kirabridge.package-smoke.container`. Native Linux acceptance uses the existing
 authorized [`accept_linux_server.py`](../scripts/accept_linux_server.py) run on a systemd

@@ -1,28 +1,41 @@
-# Linux package smoke on the existing Debian runner
+# Internal Linux x64 package
 
-`sh scripts/ci_linux_release_smoke.sh dist/candidate` runs the packaged installer
-and smoke check as the non-root runner UID inside digest-pinned official Ubuntu
-24.04 **userspace**, sharing the Debian host kernel. This establishes neither
-native Ubuntu-kernel nor macOS/launchd acceptance. The installer's Ubuntu guard
-remains intact; Debian installation support is not claimed.
+Use the manual **Private release candidate** workflow on the reviewed main commit.
+Choose `linux-x64` for the server candidate. ARM requires its own selection
+and approval. Linux runs on a standard GitHub-hosted Ubuntu 24.04 x64 VM.
+Do not register a runner or connect a production Docker daemon.
 
-Docker must already be available to the runner. Only the image build installs
-packages; the host receives no apt/sudo changes. The container has a read-only
-filesystem, a read-only smoke script and candidate mount, a bounded executable
-temporary filesystem and a separate private evidence output directory. No host
-Docker socket, credentials, host networking or privileged mode is passed inside.
-Pinned installer downloads use Docker's normal bridge network.
+1. Check main and its CI. Obtain approval for the full commit SHA. Record the
+   previous value or absence of `KB_LINUX_CANDIDATE_SHA`, set it to the approved
+   SHA and verify it independently. Do not change the ARM variable.
+2. Generate an ephemeral RSA certificate locally. Supply **only the public
+   certificate** as single-line base64 DER in `linux_recipient`. Keep the
+   private key off GitHub. Launch one dispatch, record the run ID and verify
+   the actual checkout. A skipped job is not package evidence.
+3. The same server archive must pass both non-root container smokes.
+   `sh scripts/ci_linux_release_smoke.sh dist/candidate` uses Ubuntu 24.04.
+   Add `debian` for Debian 13. Both use digest-pinned images, a read-only
+   filesystem, bounded temporary storage and separate proof files. They
+   share the runner kernel. Neither tests native systemd activation.
+4. Only the encrypted CMS envelope is uploaded, with one day of retention.
+   Public workflow logs can show metadata and checksums. Compare the downloaded
+   artifact digest and CMS SHA256 with the approved run. Decrypt into private
+   temporary storage with OpenSSL 3 or newer. Check the exit status before
+   opening the result. Inspect archive paths before extracting, check
+   SHA256SUMS and the release manifest, then compare both smoke reports with
+   the exact archive SHA256 and commit. Keep the candidate internal.
+5. On completion or failure restore the previous approval only if the
+   variable still contains this operation's SHA. Verify the resulting state.
+   If main, the approval or the checkout changed, stop and reconcile.
 
-The helper removes its exact labelled container/image and propagates failures.
-It retains diagnostics and fails if cleanup cannot be confirmed. Docker's normal
-shared build cache and the official base image are not globally pruned. Only
-successful `smoke-Linux-x86_64.json` and separate container-environment evidence are copied into the candidate output,
-including the observed userspace, non-root UID, architecture and base-image pin.
-The macOS workflow still runs its smoke check natively.
+Example local key preparation and decryption in a fresh private directory
 
-The package lane uses label `kirabridge-linux-smoke`, separate from the existing
-`kirabridge` Verify runners. A runner must already possess Docker access; the
-workflow grants no group, socket or sudo permissions. For this acceptance an
-ephemeral single-job runner under the already authorized server user is used,
-with only this label and no default labels/service. Remove/observe its ephemeral
-registration after that job; do not leave a permanent additional worker implicitly.
+```sh
+umask 077
+openssl req -x509 -newkey rsa:3072 -nodes -days 5 -subj /CN=internal-candidate \
+  -outform DER -keyout recipient.key -out recipient.der
+openssl base64 -A -in recipient.der -out public-input.txt
+# After verifying the downloaded envelope
+openssl cms -decrypt -binary -inform DER -in candidate.cms \
+  -inkey recipient.key -out candidate.tar
+```
