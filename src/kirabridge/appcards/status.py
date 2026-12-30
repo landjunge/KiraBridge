@@ -3,6 +3,7 @@
 from . import schema
 
 MIN_REPEATS = 5
+PROVEN = ("tested_once", "reported", "native_verified", "approved")
 MIN_VARIANTS = 3
 REQUIRED = ("positive", "negative", "control_unchanged")
 GUI_REQUIRED = ("wrong_window", "restart", "layout_change")

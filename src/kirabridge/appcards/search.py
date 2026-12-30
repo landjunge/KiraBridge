@@ -16,6 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import advice, library, optimal, package, runtime, schema, words
+from .status import PROVEN
 
 FORMAT = "kb-cardsearch/1"
 MAX_COMPANION = 1_000_000
@@ -411,6 +412,28 @@ def status_of(ranked_routes: dict, action_id: str) -> str:
     return next((r["status"] for r in ranked_routes.get(action_id, [])), "unknown")
 
 
+def route_info(card, action, app, routes):
+    """Report the runner that prepare would actually select. No permission prompts."""
+    chosen, route = runtime.run_route(action, routes)
+    state = next(
+        (r["status"] for r in routes.get(action["id"], []) if r["route"] == chosen), "unknown"
+    )
+    if chosen is None:
+        usable, reason = False, "unsupported_route"
+    else:
+        usable, reason = available(app, {**action, "routes": [route]})
+        if card["platform"] != "macos" and app is None:
+            reason = "platform_runner_unavailable"
+    return {
+        "available": usable,
+        **({"unavailable_reason": reason} if reason else {}),
+        "selected_route": chosen,
+        "status": state,
+        "route_proven": state in PROVEN,
+        "permission_status": "not_checked",
+    }
+
+
 def available(app, action: dict) -> tuple[bool, str | None]:
     """Whether this computer has what it takes to try the action. No permission is checked."""
     if app is None:
@@ -587,15 +610,18 @@ def find(
         item, doc, masks = lookup.rows[number]
         card, action = item["card"], doc["action"]
         warnings = catalog.review.get(card["id"] + "/" + action["id"])
-        usable, reason, status = None, None, "not_probed"
+        details = {
+            "available": None,
+            "status": "not_probed",
+            "permission_status": "not_checked",
+            "selected_route": None,
+            "route_proven": None,
+        }
         if not catalog_only:
             if card["id"] not in ranked:
                 ranked[card["id"]] = runtime.ranked(item)
             installed, routes = ranked[card["id"]]
-            usable, reason = available(installed, action)
-            if platform != "macos" and installed is None:
-                reason = "platform_runner_unavailable"
-            status = status_of(routes, action["id"])
+            details = route_info(card, action, installed, routes)
         results.append(
             {
                 "card_id": card["id"],
@@ -605,9 +631,7 @@ def find(
                 "app_id": card["app"]["id"],
                 "platform": platform,
                 "effect": action.get("effect", "read"),
-                "status": status,
-                "available": usable,
-                **({"unavailable_reason": reason} if reason else {}),
+                **details,
                 **({"surfaces": masks} if masks else {}),
                 **({"review": list(warnings)} if warnings else {}),
                 "parameters": sorted(action["params"]),
@@ -738,9 +762,6 @@ def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
     card, action, entry = item["card"], doc["action"], doc["entry"]
     language = "en" if language == "en" else "de"
     app, routes = runtime.ranked(item)
-    usable, reason = available(app, action)
-    if card["platform"] != "macos" and app is None:
-        reason = "platform_runner_unavailable"
     # Targets and omissions are those of the route that would run.
     route = runtime.run_route(action, routes)[1]
     permissions = entry.get("requires", {})
@@ -769,9 +790,7 @@ def describe(root, card_id: str, action_id: str, *, language="de") -> dict:
         "result": {"kind": result.get("kind"), "value_type": result.get("value_type")},
         "routes": [{"id": r["id"], "kind": r["kind"]} for r in action["routes"]],
         "permissions": [p for p in permissions if isinstance(p, str)][:8],
-        "status": status_of(routes, action["id"]),
-        "available": usable,
-        **({"unavailable_reason": reason} if reason else {}),
+        **route_info(card, action, app, routes),
     }
 
 

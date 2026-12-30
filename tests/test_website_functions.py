@@ -57,7 +57,13 @@ def test_the_answer_carries_the_steps_with_what_they_take(tmp_path):
     answer = ask("Hat mir jemand geschrieben?")
     assert answer["ok"] and answer["genau"]
     assert [c["karte"] for c in answer["karten"]] == answer["funktionen"][0]["ablauf"]
-    assert answer["karten"][1]["angaben"]["anfrage"]["noetig"]
+    assert [c["karte"] for c in answer["karten"]] == ["anfragen.liste"]
+    assert answer["funktionen"][0]["separat"] == [
+        {"karte": "anfragen.lesen", "wirkung": "bedienen"}
+    ]
+    conversation = ask("anfragen.lesen")
+    assert conversation["karten"][0]["angaben"]["anfrage"]["noetig"]
+    assert conversation["funktionen"][0]["wirkung"] == "bedienen"
     assert len(str(answer)) < 4000
     nothing = ask("Wie wird das Wetter?")
     assert not nothing["genau"] and not nothing["karten"]

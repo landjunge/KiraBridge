@@ -6,6 +6,45 @@ into action arguments. A compound request is not permission for any of its steps
 
 import re
 
+REVEAL = {"markier", "markiere", "markieren", "highlight", "reveal"}
+
+
+def location_and_highlight(tokens):
+    """Showing a file and highlighting that same file is one Explorer operation."""
+    return bool(
+        re.fullmatch(
+            r"(?:please )?show (?:me )?(?:where )?(?:the |my |this )?(?:file|document)"
+            r"(?: is)?(?: in (?:windows )?explorer)? and (?:highlight|select) it",
+            " ".join(tokens),
+        )
+    )
+
+
+def calculator_phrase(raw, terms, text, fallback):
+    """Resolve German grammar before filler removal. An empty tuple means ambiguity."""
+    words = set(raw)
+    # "mal" is conversational filler except between numeric operands. The card
+    # takes exactly two numbers. Ignore decimal separators, never a third operand.
+    if "mal" in words and re.search(r"\d\s+mal\s+\d", text, re.I):
+        if (
+            len(re.findall(r"\d+(?:[.,]\d+)?", text)) != 2
+            or any(not t.isdecimal() and t not in {"viel", "ergibt", "macht"} for t in terms)
+            or re.search(r"[+*/×÷=]", text)
+        ):
+            return ()
+        return "windows.calculator", "multiply"
+    # The separable verb abziehen requires a source and its final particle.
+    if words & {"zieh", "ziehe", "ziehen"} and words & {"von", "vom"} and "ab" in words:
+        if (
+            raw[-1] != "ab"
+            or words & {"und", "and", "dann", "then", "plus", "minus", "geteilt"}
+            or len(re.findall(r"\d+(?:[.,]\d+)?", text)) > 2
+            or re.search(r"[+*/×÷=]", text)
+        ):
+            return ()
+        return "windows.calculator", "subtract"
+    return fallback
+
 
 def intent(raw, text):
     words = set(raw)
@@ -198,7 +237,7 @@ def intent(raw, text):
         "subtrahiere",
     }:
         return "windows.calculator", "add"
-    if words & {"markier", "markiere", "markieren", "highlight", "reveal"}:
+    if words & REVEAL:
         return "windows.explorer", "reveal"
     if (
         ({"recycle", "bin"} <= words or "papierkorb" in words)

@@ -11,6 +11,7 @@ import os
 import plistlib
 import secrets
 import stat
+import subprocess
 import tempfile
 import time
 import unicodedata
@@ -30,14 +31,13 @@ from pydantic import (
 from kirabridge.bridge_core.models import BridgeError, UncertainExecution
 from kirabridge.filesystem_manager import PathScope
 
-from . import finder, logic_session, note_move, optimal, runtime, schema
+from . import finder, library, logic_session, note_move, optimal, runtime, schema
+from .status import PROVEN
 
 TIMEOUT = 20
 # Finder objects are files and folders. Anything but a path would escape the root check.
 PATH_APPS = ("com.apple.finder",)
 TYPES = {"integer": int, "boolean": bool}
-# Card statuses that rest on a passing receipt for the code installed here.
-PROVEN = ("tested_once", "reported", "native_verified", "approved")
 
 
 class AppCardRunInput(BaseModel):
@@ -179,14 +179,21 @@ def missing_files(reader, project: str, scope: PathScope) -> dict:
     return {**found, "unresolved": [*found["unresolved"], *held]}
 
 
-def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
+def prepare(args: AppCardRunInput, scope: PathScope, *, batch: bool = False) -> dict:
     """Resolve card, app, route and executing code. Nothing is run here."""
     card_id, action_id = args.card_id, args.action_id
-    if card_id is None:
+    if card_id is None and not batch:
         args = args.model_copy(update={"params": optimal.spelled(args.app, args.params)})
         card_id, action_id = optimal.identify(args.app, args.intent, args.params)
     try:
-        item = runtime.find(card_id)
+        if batch:
+            # runtime.find syncs configured sources, which can import new packages.
+            platform = runtime.host_platform()
+            item = library.card(runtime.store(), platform, card_id)
+            if item is None or item["card"]["platform"] != platform:
+                raise BridgeError("not_found", "Card is not installed for this platform")
+        else:
+            item = runtime.find(card_id)
         card = item["card"]
         action = next((a for a in card["actions"] if a["id"] == action_id), None)
         if action is None:
@@ -201,8 +208,18 @@ def prepare(args: AppCardRunInput, scope: PathScope) -> dict:
         if card["app"]["id"] in PATH_APPS:
             # A file is never a default; a bare name is looked up inside the caller's folders.
             optional = []
-            params = finder.by_name(action, args.params, scope, lambda p: allowed_path(p, scope))
-            args = args.model_copy(update={"params": params})
+            if not batch:
+                params = finder.by_name(
+                    action, args.params, scope, lambda p: allowed_path(p, scope)
+                )
+                args = args.model_copy(update={"params": params})
+        if batch:
+            # Never infer one step's target from an app default or another step.
+            for name, spec in action["params"].items():
+                if spec["type"] == "app_object":
+                    value = args.params.get(name)
+                    if not isinstance(value, str) or not value.strip():
+                        raise BridgeError("invalid_arguments", f"{name}: explicit target required")
         check_params(card, action, args.params, scope, optional)
     except schema.CardError as exc:
         raise BridgeError("not_found", str(exc)) from None
@@ -683,14 +700,14 @@ def describe_path(value: str) -> dict:
     }
 
 
-def preflight(args: AppCardRunInput, scope: PathScope) -> dict:
+def preflight(args: AppCardRunInput, scope: PathScope, *, batch: bool = False) -> dict:
     """Everything `run` checks before the first effect, and nothing after it. No app is
     started, asked or changed; whether an app object exists is therefore not known here.
     """
     problem = None
     plan = None
     try:
-        plan = prepare(args, scope)
+        plan = prepare(args, scope, batch=batch)
         if plan["kind"] == "cli":
             runner = plan["runner"]
             try:
@@ -699,6 +716,8 @@ def preflight(args: AppCardRunInput, scope: PathScope) -> dict:
                 problem = {"code": "rejected_by_runner", "message": str(exc)}
     except BridgeError as exc:
         problem = {"code": exc.code, "message": str(exc)}
+    except (OSError, subprocess.SubprocessError):
+        problem = {"code": "probe_failed", "message": "Could not check the local app or target"}
     result = {
         "card_id": args.card_id,
         "action_id": args.action_id,
@@ -719,7 +738,22 @@ def preflight(args: AppCardRunInput, scope: PathScope) -> dict:
         entry = {"parameter": name, "value": value}
         # check_params has already held every path against the caller's roots.
         if path and (kind != "app_object" or plan["card"]["app"]["id"] in PATH_APPS):
-            entry.update(checked=True, **describe_path(value))
+            try:
+                details = finder.snapshot(value, scope)
+            except (OSError, BridgeError):
+                details = {"exists": None}
+            entry.update(checked=details["exists"] is not None, **details)
+            if details["exists"] is None:
+                result["ready"] = False
+                result["problems"].append({"code": "probe_failed", "message": name})
+            elif (
+                kind == "output_file" and details["exists"] and action.get("on_existing") == "fail"
+            ):
+                result["ready"] = False
+                result["problems"].append({"code": "target_exists", "message": name})
+            elif kind == "input_file" and not details["exists"]:
+                result["ready"] = False
+                result["problems"].append({"code": "target_missing", "message": name})
         else:
             entry.update(checked=False, reason="only the app itself knows its objects")
         targets.append(entry)
@@ -727,6 +761,7 @@ def preflight(args: AppCardRunInput, scope: PathScope) -> dict:
         **result,
         "card_version": plan["version"],
         "card_status": plan["status"],
+        "permission_status": "not_checked",
         "route_proven": plan["status"] in PROVEN,
         "route": {"id": plan["route_id"], "kind": plan["kind"]},
         "effect": action.get("effect", "read"),
@@ -802,6 +837,21 @@ CALLER_CAN_FIX = frozenset(
 )
 
 
+def result_state(plan, result, verification):
+    """Keep adapter replies separate from what was independently observed."""
+    if not result.get("success"):
+        if result.get("outcome") in {"rejected", "unavailable"}:
+            return "blocked"
+        return "unclear"
+    if verification in {"readback", "page_readback", "absent", "name_changed", "reread"}:
+        return "checked"
+    if verification in {"output_file", "exists"} or result.get("partial_verification"):
+        return "partial"
+    if plan.get("action", {}).get("effect") in {"write", "destructive"}:
+        return "unclear"
+    return "returned" if verification in {None, "reply_only", "none"} else "unclear"
+
+
 def review_write(plan, result, verification):
     """Keep the original adapter acknowledgement, but never count it as a confirmed change."""
     if not result.get("success") or plan.get("action", {}).get("effect") not in {
@@ -809,13 +859,16 @@ def review_write(plan, result, verification):
         "destructive",
     }:
         return {}
-    if verification and verification not in {"none", "reply_only", "not_confirmed", "unreadable"}:
+    if result_state(plan, result, verification) == "checked":
         return {}
     review = {
         "result_confirmed": False,
         "automatic_retry": False,
         "next_step": "reconcile_by_readback_before_retry_or_cleanup",
     }
+    if result_state(plan, result, verification) == "partial" and verification != "not_confirmed":
+        # A file stamp or object existence alone says nothing about the requested contents.
+        return review
     if plan.get("package_sha256"):
         # This is the entire exportable signal. Never log the arguments, target,
         # title, response body, names or the user's search query.
@@ -848,6 +901,7 @@ async def execute_appcard(args, scope, running):
             "error": exc.code,
             "message": str(exc),
             "outcome": "rejected",
+            "result_state": "blocked",
             **({"offered": offered} if offered else {}),
         }
     await running(
@@ -880,6 +934,7 @@ async def execute_appcard(args, scope, running):
         "route": {"id": plan["route_id"], "kind": plan["kind"]},
         "targets": plan["targets"],
         "duration_ms": round((time.monotonic() - begun) * 1000),
+        "result_state": result_state(plan, result, checked),
         **review_write(plan, result, checked),
         # "reply_only": nothing but what the app or program answered. Any other value names
         # the separate check that was made after a change.

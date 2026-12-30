@@ -237,6 +237,8 @@ async def cards_list(desk, suche=""):
     from .site_selection import function_result, grouped, unclear_negation
 
     exact = str(suche).strip()
+    if finding.controls_request(exact):
+        return {"karten": [described("browser.sehen")], "genau": True, "funktionen": []}
     if suche and exact not in CARDS and (group := grouped(suche, CARDS, described)) is not None:
         return group
     plain = fold(suche).split()
@@ -322,7 +324,7 @@ async def browser_open(desk, seite="start", verwerfen=False):
 @card(
     "browser.sehen",
     "Bedienelemente der Seite mit ihren Kennungen lesen",
-    suche="nur Elemente mit diesem Wort",
+    suche="Name oder Kennung, auch für abgeschnittene und verdeckte Elemente",
     alles="true: auch außerhalb des sichtbaren Bereichs",
 )
 async def browser_look(desk, suche="", alles=False):
@@ -341,6 +343,17 @@ async def browser_look(desk, suche="", alles=False):
         "elemente": items[:120],
         "meldungen": view["meldungen"],
         "weitere": more + max(0, len(items) - 120),
+        "legende": {
+            "K": "Knopf (orange)",
+            "F": "Feld (blau)",
+            "W": "Auswahl (violett)",
+            "L": "Link (grau)",
+            "D": "Dateifeld (separater Dateiweg)",
+        },
+        "bedienhinweis": (
+            "im_bild beschreibt die Lage auf der Seite. Nur bedienbar=true hat aktuell "
+            "einen freien Treffer. Bei grund zuerst die Ansicht prüfen und neu lesen."
+        ),
     }
     if view["ausgelassen"]:
         reply["ausgelassen"] = view["ausgelassen"]
@@ -372,10 +385,7 @@ async def browser_click(desk, kennung, name=""):
             _, again = await desk.browser.element(kennung)
             if (again["name"], again.get("gehoert_zu")) != (about["name"], about.get("gehoert_zu")):
                 raise Refused("anderes_element", "Das Element heißt jetzt anders. Nichts geklickt.")
-            desk.browser.accept_dialog = True
-            await desk.browser.click(kennung)
-            view = await desk.browser.settle()
-            desk.browser.accept_dialog = False
+            view = await approved_click(desk.browser, kennung)
             return {
                 "ok": True,
                 "geklickt": about["name"],
@@ -967,6 +977,16 @@ async def ad_edit(desk, anzeige):
     }
 
 
+async def approved_click(browser, code):
+    """A dialog approval belongs only to this attempt, even if the target disappears."""
+    browser.accept_dialog = True
+    try:
+        await browser.click(code)
+        return await browser.settle()
+    finally:
+        browser.accept_dialog = False
+
+
 async def manage(desk, number: str, title: str, pattern: str, confirm: str, reached) -> dict:
     """One action on one own ad: release, click, the site's own question, then look again."""
     ad = await desk.own(number)
@@ -980,10 +1000,7 @@ async def manage(desk, number: str, title: str, pattern: str, confirm: str, reac
             raise Refused("anderes_element", "Unter dieser Nummer steht jetzt eine andere Anzeige.")
         button = await desk.control_of(fresh, pattern)
         before = {e["kennung"] for e in (await desk.browser.look())["elemente"]}
-        desk.browser.accept_dialog = True
-        await desk.browser.click(button["kennung"])
-        view = await desk.browser.settle()
-        desk.browser.accept_dialog = False
+        view = await approved_click(desk.browser, button["kennung"])
         ask = [
             e
             for e in view["elemente"]

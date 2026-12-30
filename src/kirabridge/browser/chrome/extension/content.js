@@ -2,12 +2,16 @@
 (() => {
   if (globalThis.__kiraTab) return
   globalThis.__kiraTab = true
-  const SECRET = 'input[type=password],input[autocomplete~=webauthn],input[autocomplete="one-time-code"],' +
-    'input[autocomplete*=password],input[autocomplete^=cc-]'
+  const SECRET = 'input[type=password],[autocomplete~=webauthn i],[autocomplete~="one-time-code" i],' +
+    '[autocomplete*=password i],[autocomplete*="cc-" i]'
   let strip = null, human = 0, mouse = null, on = false, clock = 0
   const kira = () => window.__kiraBridge
   // A login or a payment on the page: everything of ours goes away, the person is on their own.
-  const secret = () => [...document.querySelectorAll(SECRET)].some(e => e.getClientRects().length)
+  function secret(root = document) {
+    for (const e of root.querySelectorAll(SECRET)) if (e.getClientRects().length) return true
+    for (const e of root.querySelectorAll('*')) if (e.shadowRoot && secret(e.shadowRoot)) return true
+    return false
+  }
 
   const frame = () => ({x: window.screenX, y: window.screenY, breite: outerWidth, hoehe: outerHeight})
   const sameFrame = m => m && m.breite === innerWidth && m.hoehe === innerHeight &&
@@ -46,7 +50,8 @@
   function makeWay() {
     if (!strip || strip.matches(':hover')) return
     const {width: w, height: h} = strip.getBoundingClientRect()
-    const lies = (x, y) => kira()?.under({left: x, top: y, right: x + w, bottom: y + h}) || 0
+    const count = kira().overlapCounter()
+    const lies = (x, y) => count({left: x, top: y, right: x + w, bottom: y + h})
     const spots = []
     for (const y of [innerHeight - h - 12, 12, (innerHeight - h) / 2]) for (const x of [12, innerWidth - w - 28]) spots.push([x, y])
     const now = strip.getBoundingClientRect()
@@ -61,12 +66,23 @@
 
   const no = (fehler, hinweis) => { throw Object.assign(new Error(hinweis), {fehler}) }
   const wait = ms => new Promise(r => setTimeout(r, ms))
+  function current(code, before) {
+    if (!on || secret()) no('pausiert', 'Seite pausiert. Nichts erneut auslösen.')
+    if (Date.now() - human < 1200) no('mensch_bedient', 'Der Mensch bedient die Seite gerade selbst.')
+    const t = kira().target(code)
+    if (!t || (before && (t.e !== before.e || t.press !== before.press ||
+        t.destination !== before.destination || t.form !== before.form)))
+      no('kennung_weg', `${code} hat sich geändert. Mit browser.sehen neu nachsehen.`)
+    return t
+  }
   async function target(code) {
-    if (Date.now() - human < 1200) no('mensch_bedient', 'Der Mensch bedient die Seite gerade selbst. Gleich noch einmal.')
-    let t = kira().target(code)
-    if (!t) no('kennung_weg', `${code} gibt es auf dieser Seite nicht mehr. Mit browser.sehen neu nachsehen.`)
-    if (!t.frei) { t.e.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}); await wait(80); t = kira().target(code) }
-    if (!t?.frei) no('nicht_klickbar', 'Etwas liegt darüber oder das Element ist nicht sichtbar.')
+    let t = current(code)
+    if (t.grund === 'ausserhalb' && !t.gesperrt) {
+      t.press.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'})
+      await wait(80)
+      t = current(code, t)
+    }
+    if (!t.frei) no('nicht_klickbar', `${code} ist nicht bedienbar (${t.grund}). Mit browser.sehen neu prüfen.`)
     kira().mark(code)
     return t
   }
@@ -81,14 +97,17 @@
     // not ask "Leave site?". Opening it anew also takes the page's own listeners away.
     leave() { document.open(); document.close(); return true },
     async click(code) {
-      const {press: e, x, y} = await target(code)
-      // The answer goes out first: the click may replace this page.
-      setTimeout(() => {
-        const at = {bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, view: window}
-        for (const [kind, name] of [['P', 'pointerdown'], ['M', 'mousedown'], ['P', 'pointerup'], ['M', 'mouseup']])
-          e.dispatchEvent(kind === 'P' ? new PointerEvent(name, {...at, pointerType: 'mouse', isPrimary: true}) : new MouseEvent(name, at))
-        e.click()
-      }, 15)
+      const t = current(code, await target(code))
+      if (!t.frei) no('nicht_klickbar', 'Das Ziel ist nicht mehr frei. Mit browser.sehen neu prüfen.')
+      const {press: e, x, y} = t
+      const at = {bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, view: window}
+      // A pointer handler can replace the control. Never retry after the first event.
+      const uncertain = () => no('unbestaetigt', 'Ziel während des Klicks geändert. Ergebnis vor jedem weiteren Versuch prüfen.')
+      for (const [kind, name] of [['P', 'pointerdown'], ['M', 'mousedown'], ['P', 'pointerup'], ['M', 'mouseup']]) {
+        e.dispatchEvent(kind === 'P' ? new PointerEvent(name, {...at, pointerType: 'mouse', isPrimary: true}) : new MouseEvent(name, at))
+        if (!on || secret() || !kira()?.stillAt(code, t)) uncertain()
+      }
+      e.click()
       return true
     },
     async fill(code, value) {

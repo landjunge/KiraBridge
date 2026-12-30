@@ -396,23 +396,45 @@ class Browser:
         await self._press(element)
         return about
 
+    @staticmethod
+    async def _target(element):
+        """Resolve the same live control before input. Only scroll an off-viewport target."""
+        target = await element.evaluate_handle("""e => {
+            const sheet = window.__kiraBridge
+            let t = sheet?.forElement(e)
+            if (t?.grund === 'ausserhalb' && !t.gesperrt) {
+                t.press.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'})
+                const now = sheet.forElement(e)
+                if (now?.press !== t.press || now.destination !== t.destination ||
+                    now.form !== t.form) return null
+                t = now
+            }
+            return t
+        }""")
+        if not await target.evaluate("t => !!t?.frei"):
+            raise Refused(
+                "nicht_klickbar", "Kein freier Treffer auf diesem Ziel. Mit browser.sehen prüfen."
+            )
+        return target
+
     async def _press(self, element) -> None:
-        try:
-            await element.click(timeout=4000)
-        except Exception:
-            # A drawn radio or checkbox: the person clicks its label.
-            label = (await element.evaluate_handle("e => e.labels && e.labels[0]")).as_element()
-            if not label:
-                raise Refused(
-                    "nicht_klickbar", "Etwas liegt darüber oder das Element ist nicht sichtbar."
-                ) from None
-            await label.click(timeout=4000)
+        target = await self._target(element)
+        press = (await target.get_property("press")).as_element()
+        position = await target.evaluate("""t => {
+            if (!t.partial) return null
+            return {x: t.x - t.raw.left - t.press.clientLeft,
+                    y: t.y - t.raw.top - t.press.clientTop}
+        }""")
+        # A failed click may already have reached the page. Never repeat via the label.
+        await press.click(timeout=4000, position=position)
 
     async def _type(self, element, value: str) -> None:
+        await self._target(element)
         await element.fill(value)
         await element.evaluate("e => e.blur()")
 
     async def _choose(self, element, label: str) -> None:
+        await self._target(element)
         await element.select_option(label=label)
 
     async def fill(self, code: str, value: str) -> dict:

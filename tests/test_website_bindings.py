@@ -27,7 +27,14 @@ def test_draft_menu_only_exposes_the_requested_branch(request_, last):
     assert steps == result["funktionen"][0]["ablauf"]
     assert steps == list(dict.fromkeys(["entwurf.liste", "entwurf.lesen", last]))
     if "advice" in result["funktionen"][0]:
-        assert result["funktionen"][0]["advice"]["contract"]["steps"] == steps
+        contract = result["funktionen"][0]["advice"]["contract"]
+        assert contract["steps"] == steps
+        if "step_contracts" in contract:
+            assert [s["id"] for s in contract["step_contracts"]] == steps
+            assert set(contract["result"]["outcomes"]) == set(steps)
+    if last == "entwurf.lesen":
+        assert result["funktionen"][0]["wirkung"] == "lesen"
+        assert "entwurf.loeschen" not in repr(result)
     original = next(row for row in finding.functions() if row["id"] == "entwurf.verwalten")
     assert len(original["ablauf"]) == 4
 
@@ -40,6 +47,30 @@ def test_grouped_draft_projection_keeps_delete_out_of_a_read(monkeypatch):
     result = ask("GitHub und Kleinanzeigen Entwurf lesen")
     assert "entwurf.lesen" in [card["karte"] for card in result["karten"]]
     assert "entwurf.loeschen" not in repr(result)
+
+
+def test_map_read_never_suggests_capturing_as_part_of_a_read():
+    result = ask("schablone.karte")
+    assert [c["karte"] for c in result["karten"]] == ["schablone.karte"]
+    assert result["funktionen"][0]["separat"] == [
+        {"karte": "schablone.erfassen", "wirkung": "schreiben"}
+    ]
+    assert ask("schablone.erfassen")["karten"][0]["wirkung"] == "schreiben"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Welche Schaltflächen sind hier sichtbar?",
+        "Kleinanzeigen Schablone sichtbare Schaltflächen browser sehen",
+        "Show me the clickable buttons on this page",
+    ],
+)
+def test_look_at_buttons_is_not_overlay_state(query):
+    assert [c["karte"] for c in ask(query)["karten"]] == ["browser.sehen"]
+    assert not finding.controls_request("Bitte keine sichtbaren Schaltflächen lesen")
+    assert not finding.controls_request("Klicke alle sichtbaren Schaltflächen")
+    assert not finding.controls_request("Zeige sichtbare Schaltflächen auf fremd.invalid")
 
 
 def test_missing_site_never_disables_host_validation(monkeypatch):

@@ -3,7 +3,7 @@
 from kirabridge.appcards.search import tokens
 from kirabridge.appcards.words import FILLERS
 from kirabridge.bridge_core.models import BridgeError
-from kirabridge.browser.finding import find, selection
+from kirabridge.browser.finding import controls_request, find, selection
 from kirabridge.browser.site_selection import function_result
 from kirabridge.mcp_gateway.search_intent import card_app, desktop_operation, focused
 
@@ -160,7 +160,8 @@ def matches(
     found.sort(key=lambda pair: pair[0], reverse=True)
     # A named website has cards of its own; no other tool may be tried on it first.
     sites, _ = selection(query)
-    if sites:
+    controls = controls_request(query)
+    if sites or controls:
         if not can_read or "browser.card" not in rows:
             return [], True
         entry = {
@@ -172,20 +173,24 @@ def matches(
         }
         # Only catalog metadata is projected here. Keep the read-only route, even for
         # intents that ultimately require confirmation or multiple website steps.
-        if len(sites) == 1 and rows["browser.card"].get("permission_decision", {}).get("automatic"):
+        automatic = rows["browser.card"].get("permission_decision", {}).get("automatic")
+        if controls and automatic:
+            entry["suggested_card"] = "browser.sehen"
+        elif len(sites) == 1 and automatic:
             functions = [
                 {
                     "website": f["website"],
                     "id": f["id"],
                     "title": f["titel"][language],
-                    "effect": f["wirkung"],
+                    "effect": selected["wirkung"],
                     "masks": [
                         {"id": mask["karte"], "state": mask["zustand"], "version": mask["version"]}
-                        for mask in function_result(f).get("masken", [])
+                        for mask in selected.get("masken", [])
                     ],
                 }
                 for f in find(query, most=min(limit, 5))
                 if f["website"] == sites[0]
+                for selected in [function_result(f, request=query)]
             ]
             if functions:
                 entry["functions"] = functions

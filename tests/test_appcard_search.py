@@ -168,6 +168,26 @@ def test_real_atlas_companion_titles_the_finder_size_action(tmp_path, monkeypatc
     assert [r["action_id"] for r in found[:2]] == ["get.file.size", "get.file.physical-size"]
 
 
+def test_search_describes_evidence_for_selected_route_only(tmp_path, monkeypatch):
+    store, card = install(tmp_path, monkeypatch)
+    hit = search.find(store, "Datei löschen")["results"][0]
+    assert hit["available"] and hit["selected_route"] == "jxa"
+    assert not hit["route_proven"] and hit["permission_status"] == "not_checked"
+    offline = search.find(store, "Datei löschen", catalog_only=True)["results"][0]
+    assert offline["route_proven"] is offline["available"] is offline["selected_route"] is None
+    action = card["actions"][0]
+    action["routes"].insert(0, {"kind": "visual", "id": "overlay"})
+    routes = {
+        action["id"]: [
+            {"route": "overlay", "status": "approved"},
+            {"route": "jxa", "status": "unverified"},
+        ]
+    }
+    actual = search.route_info(card, action, {}, routes)
+    assert actual["selected_route"] == "jxa" and actual["status"] == "unverified"
+    assert actual["available"] and not actual["route_proven"]
+
+
 def test_compound_query_words_are_split_and_fillers_dropped():
     assert search.query_words("Dateigröße im Finder") == ["datei", "groesse", "finder"]
     assert search.query_words("Erstellungsdatum der Datei") == ["erstellungsdatum", "datei"]

@@ -90,18 +90,51 @@ def function_result(hit, *, request=None, exact=None):
 
     clean = sanitized(hit)
     result.update(advice.project(advice.read(advice.stamp(runtime.store())), entry=clean))
-    if request is not None and (steps := draft_steps(request, hit)) is not None:
-        if exact and exact in hit["ablauf"]:
-            steps = [exact]
-        result["ablauf"] = steps
-        if "advice" in result:
-            # Keep the original binding for revision checks. Only project the requested branch.
-            contract = result["advice"]["contract"]
-            result["advice"]["contract"] = {
-                **contract,
-                "steps": list(steps),
-                "steps_scope": "selection",
-            }
+    if request is not None:
+        from .cards import CARDS
+
+        steps = draft_steps(request, hit)
+        # A profile with a read title can also mention an optional action, e.g.
+        # recording a new map. Never put that action into the read recipe.
+        if hit["wirkung"] == "lesen":
+            steps = [s for s in hit["ablauf"] if CARDS.get(s, {}).get("wirkung") == "lesen"]
+            if exact in hit["ablauf"] and exact not in steps:
+                steps = [exact]
+            elif steps != hit["ablauf"]:
+                result["separat"] = [
+                    {"karte": s, "wirkung": CARDS[s]["wirkung"]}
+                    for s in hit["ablauf"]
+                    if s in CARDS and s not in steps
+                ]
+        if steps is not None and (steps != hit["ablauf"] or exact in steps):
+            if exact in hit["ablauf"]:
+                steps = [exact]
+            result["ablauf"] = list(steps)
+            effects = [CARDS[s]["wirkung"] for s in steps if s in CARDS]
+            if effects and len(set(effects)) == 1 and effects[0] != hit["wirkung"]:
+                result["wirkung_gesamt"] = hit["wirkung"]
+                result["wirkung"] = effects[0]
+            if "advice" in result:
+                contract = result["advice"]["contract"]
+                # Keep the original binding. Only show inputs and outcomes in the selection.
+                selected = {**contract, "steps": list(steps), "steps_scope": "selection"}
+                selected.pop("terms", None)
+                if "step_contracts" in contract:
+                    selected["step_contracts"] = [
+                        spec for spec in contract["step_contracts"] if spec["id"] in steps
+                    ]
+                outcome = contract.get("result", {})
+                if "outcomes" in outcome:
+                    selected["result"] = {
+                        **outcome,
+                        "outcomes": {k: v for k, v in outcome["outcomes"].items() if k in steps},
+                    }
+                selected["effect"] = result["wirkung"]
+                if result["wirkung"] == "lesen":
+                    selected["side_effects"] = [
+                        v for v in contract["side_effects"] if v != "may_change_local_records"
+                    ]
+                result["advice"]["contract"] = selected
     if "masken" in clean:
         result["masken"] = clean["masken"]
     return result

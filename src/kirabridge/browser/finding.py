@@ -210,6 +210,31 @@ def negated(text: str) -> bool:
     return bool(_NEGATIVE.search(fold(text)))
 
 
+_CONTROLS = frozenset(
+    "bedienelemente schaltflachen schaltflaechen knopfe knoepfe kennungen buttons controls".split()
+)
+_VISIBLE = frozenset(
+    "sichtbare sichtbaren sichtbar bedienbar anklickbar klickbar visible clickable enabled".split()
+)
+_CONTROL_TERMS = (
+    _CONTROLS
+    | _VISIBLE
+    | frozenset(
+        "auf zeige zeig mir bitte alle die der welche sind bei im in mit ihren jetzt aktuell hier "
+        "lesen sehen browser seite webseite schablone kleinanzeigen show me all the page which "
+        "are on this list current here please".split()
+    )
+)
+
+
+def controls_request(text: str) -> bool:
+    """A read-only request for controls in the current page, not a site's action."""
+    if negated(text) or _QUALIFIED.search(text):
+        return False
+    terms = set(re.findall(r"\w+", fold(text)))
+    return bool(terms & _CONTROLS and terms & _VISIBLE and terms <= _CONTROL_TERMS)
+
+
 def _draft_action(text):
     """Distinguish a saved local draft from a form and from a published listing."""
     if not re.search(r"\b(?:(?:anzeigen?|inserat[s]?)?entw(?:urf[s]?|urfe[n]?)|drafts?)\b", text):

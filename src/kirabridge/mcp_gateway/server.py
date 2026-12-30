@@ -524,7 +524,11 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         App actions (Finder, Notes, Calendar, Music, system tools …):
         {operation:"appcard.find", arguments:{query:"notiz text lesen"}} returns
         card_id/action_id; appcard.describe explains parameters and how objects are
-        named; appcard.preflight checks values without running. Then run the action
+        named. appcard.preflight checks values without running. For up to 8
+        independent steps add additional_steps=[{card_id,action_id,params},...]
+        with explicit IDs and targets throughout. Check blockers and per-step
+        route_proven. Finder file targets include a scoped filesystem snapshot
+        without opening Finder. App objects and permissions remain unchecked. Run
         with action_request operation appcard.run. Or run directly with
         {app:"Notizen", intent:"...", params:{}}: app object ids may be replaced by
         names, and left out where the app's default is meant. verification
@@ -2973,7 +2977,8 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
             "entwurf.anlegen, entwurf.vorschau, anzeige.ausfuellen, anzeige.veroeffentlichen; "
             "the person releases it by a click in the browser, then ask freigabe.stand. "
             "browser.sehen lists the controls on the page with codes for browser.klicken and "
-            "browser.eintragen. schablone.stand tells "
+            "browser.eintragen. im_bild is geometry only. Use bedienbar=true for a current "
+            "pointer target. Inspect grund and read again after changes. schablone.stand tells "
             "whether the overlay in the person's Chrome is on; switch it on only when the person "
             "asks. ok=false says what to do; never repeat 'unbestaetigt'. "
             "Discord: same operation, name Discord in suche. It opens Discord, lays a text ready "

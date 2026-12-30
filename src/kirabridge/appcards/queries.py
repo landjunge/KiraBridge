@@ -6,7 +6,7 @@ None of them starts, asks or changes an app. They need the same capability as `a
 import asyncio
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from kirabridge.bridge_core.models import BridgeError
 
@@ -48,16 +48,52 @@ class AppCardDescribeInput(BaseModel):
     language: Literal["de", "en"] = "de"
 
 
+class AppCardPreflightInput(execute.AppCardRunInput):
+    additional_steps: list[execute.AppCardRunInput] = Field(
+        default_factory=list,
+        strict=True,
+        max_length=7,
+        description="Check up to seven more independent actions on installed cards. "
+        "Give card_id, action_id and explicit targets for every step, including the first. "
+        "No execution, dependencies or approval.",
+    )
+
+    @model_validator(mode="after")
+    def check_batch(self):
+        if self.additional_steps:
+            length = 0
+            for step in (self, *self.additional_steps):
+                schema.ident(step.card_id, "card_id")
+                schema.ident(step.action_id, "action_id")
+                for key, value in step.params.items():
+                    length += len(key) + (len(value) if isinstance(value, str) else 0)
+            if length > 32_768:
+                raise ValueError("At most 32768 characters of parameter names and text per batch")
+        return self
+
+
 INPUTS = {
     "appcard.find": AppCardFindInput,
     "appcard.describe": AppCardDescribeInput,
-    "appcard.preflight": execute.AppCardRunInput,
+    "appcard.preflight": AppCardPreflightInput,
 }
 
 
 def answer(operation: str, args, scope) -> dict:
     try:
         if operation == "appcard.preflight":
+            if isinstance(args, AppCardPreflightInput) and args.additional_steps:
+                steps, blockers = [], []
+                for number, action in enumerate((args, *args.additional_steps), start=1):
+                    result = execute.preflight(action, scope, batch=True)
+                    steps.append({"step": number, **result})
+                    blockers.extend({"step": number, **p} for p in result["problems"])
+                return {
+                    "scope": "independent_actions",
+                    "executed": False,
+                    "steps": steps,
+                    "blockers": blockers,
+                }
             return execute.preflight(args, scope)
         if operation == "appcard.describe":
             return search.describe(

@@ -492,6 +492,9 @@ def place(entry: dict, view: dict, screen: dict) -> dict:
     middle = (left + width * view["breite"] / 2, top + height * view["hoehe"] / 2)
     visible = (
         entry.get("frei") is True
+        and entry.get("bedienbar") is not False
+        and not entry.get("gesperrt")
+        and not entry.get("teilweise")
         and not entry.get("verdeckt")
         and entry.get("im_bild", True) is True
         and width > 0
@@ -500,6 +503,10 @@ def place(entry: dict, view: dict, screen: dict) -> dict:
         and 0 <= middle[1] < view["hoehe"]
     )
     result = {"id": entry["id"], "kennung": entry["kennung"], "sichtbar": visible}
+    if not visible and entry.get("grund"):
+        result["grund"] = entry["grund"]
+    elif entry.get("teilweise"):
+        result["grund"] = "teilweise_sichtbar"
     result["seite"] = [round(v, 1) for v in middle]
     # The same place as in a map: in shares of the visible area, whatever its size is now.
     result["rechteck"] = entry["relativ"]

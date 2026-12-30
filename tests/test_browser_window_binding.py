@@ -163,6 +163,9 @@ def test_unconfirmed_frame_never_gives_away_origins_or_titles(view, frame):
     "change",
     [
         {"frei": False},
+        {"bedienbar": False},
+        {"teilweise": True},
+        {"gesperrt": True},
         {"in_jeder_zeile": True},
         {"relativ": [0, 0.25, 0, 0.05]},
         {"relativ": [-0.5, 0.25, 0.1, 0.05]},
@@ -203,7 +206,7 @@ class Fixture:
             "titel": "Fixture",
             "geburt": 301,
             "bereit": True,
-            "elemente": [{"kennung": "F1", "im_bild": True, "wert": "private"}],
+            "elemente": [{"kennung": "F1", "im_bild": True, "bedienbar": True, "wert": "private"}],
         }
         self.tabs = [
             {"id": 32, "fenster": 85, "url": self.before["url"], "zustand": "an", "aktiv": True}
@@ -251,6 +254,15 @@ async def test_exact_tab_window_and_card_readback(tmp_path):
     assert result["passt"] and result["elemente"][0]["bildschirm"] == [-1275, 40]
     assert "private" not in str(result) and desk.maps.all() == old
     assert not desk.geometry_reads and not desk.bindings and not desk.surface_reads
+
+
+async def test_old_sheet_with_only_viewport_flag_has_no_screen_point(tmp_path):
+    desk = Fixture(tmp_path)
+    for view in (desk.before, desk.after):
+        del view["elemente"][0]["bedienbar"]
+    result = await map_load(desk, MAC)
+    (item,) = result["elemente"]
+    assert "bildschirm" not in item and item["grund"] == "treffer_ungeprueft"
 
 
 @pytest.mark.parametrize(
