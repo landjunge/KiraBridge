@@ -1,6 +1,8 @@
 """Read-only checks around the existing Notes adapter. Never reissue a move."""
 
 import json
+import re
+import unicodedata
 
 from .schema import digest
 
@@ -31,7 +33,16 @@ def _folder(note):
     return folder["id"]
 
 
-def snapshot(plan, note):
+def _title(text):
+    """Match the Notes driver's whole-title normalization. IDs stay opaque."""
+    text = unicodedata.normalize("NFC", text)
+    text = re.sub(r"[\u2018\u2019\u201a\u2032\u00b4\x60]", "'", text)
+    text = re.sub(r"[\u201c\u201d\u201e\u00ab\u00bb]", '"', text)
+    text = re.sub(r"[\u2010-\u2015\u2212]", "-", text)
+    return " ".join(text.replace("\u2026", "...").split()).lower()
+
+
+def snapshot(plan, note, *, by_id=False):
     """Retain a digest only. Missing, truncated or ambiguous reads cannot confirm a move."""
     try:
         row = _read(plan, "read", note=note)
@@ -39,7 +50,15 @@ def snapshot(plan, note):
             row["truncated"] is not False
             or not isinstance(row["text"], str)
             or not row["note"]
-            or note not in (row["note"], row["title"])
+            or (
+                note != row["note"]
+                and (
+                    by_id
+                    or note.strip().startswith("x-coredata://")
+                    or not _title(note)
+                    or _title(note) != _title(row["title"])
+                )
+            )
         ):
             return None
         source = _folder(row)
@@ -78,4 +97,4 @@ def confirmed(plan, before, reply):
         return False
     # The driver already checks absence from the origin. Read again using the
     # stable ID, never by title or by a reference relative to the old folder.
-    return snapshot(plan, note) == (note, destination, destination, content)
+    return snapshot(plan, note, by_id=True) == (note, destination, destination, content)

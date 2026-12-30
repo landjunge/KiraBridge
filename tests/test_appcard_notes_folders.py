@@ -39,6 +39,9 @@ def test_notes_effect_and_parameters(operation, effect, names):
         "wrong_id",
         "read_error",
         "ambiguous",
+        "partial_title",
+        "wrong_object_id",
+        "typography",
     ],
 )
 def test_verify_one_move_by_id_and_preserved_content(issue):
@@ -56,19 +59,25 @@ def test_verify_one_move_by_id_and_preserved_content(issue):
         )
 
     calls = []
+    requested = {
+        "partial_title": "Tri",
+        "wrong_object_id": "x-coredata://n",
+        "typography": "  TRIP -   'Cafe\u0301'...  ",
+    }.get(issue, "Trip")
+    title = {"wrong_object_id": "x-coredata://N", "typography": "Trip — ‘Café’…"}.get(issue, "Trip")
 
     def run(selected, values):
         op = selected["operation"]
         calls.append(op)
         moved = "move" in calls
         if op == "read":
-            assert values["note"] == ("N" if moved else "Trip")
+            assert values["note"] == ("N" if moved else requested)
             if moved and issue == "read_error":
                 raise OSError("private")
             value = dict(
                 note="N",
                 ref=reference("B" if moved or issue == "same_folder" else "A"),
-                title="Trip",
+                title=title,
                 text="PRIVATE" + ("!" if moved and issue == "changed" else ""),
                 attachments=0,
                 truncated=bool(moved and issue == "truncated"),
@@ -99,9 +108,11 @@ def test_verify_one_move_by_id_and_preserved_content(issue):
         card={"actions": actions},
         app_name="Notes",
         route=route("move"),
-        values={"note": "Trip", "folder": "Archive"},
+        values={"note": requested, "folder": "Archive"},
     )
     reply = execute.run_scripted(plan)
     assert reply["success"] and calls.count("move") == 1
     assert "PRIVATE" not in repr(reply)
-    assert reply["verification"] == ("not_confirmed" if issue else "readback")
+    assert reply["verification"] == (
+        "readback" if issue in (None, "typography") else "not_confirmed"
+    )
