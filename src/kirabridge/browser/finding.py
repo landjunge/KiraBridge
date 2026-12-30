@@ -664,11 +664,11 @@ def selection(request):
     return list(sites), rest
 
 
-def excludes_web(request, offered):
-    return _excluded(request, _terms(request), _index(offered))
+def excludes_web(request, offered, *, allow_missing=False):
+    return _excluded(request, _terms(request), _index(offered), allow_missing=allow_missing)
 
 
-def _excluded(request, terms, catalog):
+def _excluded(request, terms, catalog, *, allow_missing=False):
     asked = set(terms)
     # "down" can mean an outage or removing a listing. Never presume the latter
     # for an unnamed or unknown provider.
@@ -681,12 +681,13 @@ def _excluded(request, terms, catalog):
     # Also catch brand names under a foreign suffix. A dotted filename or
     # symbolic card ID by itself is not a request to visit a different website.
     if "." in request and any(
-        not _known_host(name) and set(name.casefold().split(".")) & catalog.names.keys()
+        not _known_host(name) and set(name.casefold().split(".")) & (catalog.names.keys() | _KNOWN)
         for name in _QUALIFIED.findall(request)
     ):
         return True
     if "." in request and any(
-        not _known_host(name) or name.casefold().split(".")[-2] not in catalog.names
+        not _known_host(name)
+        or (not allow_missing and name.casefold().split(".")[-2] not in catalog.names)
         for name in _DOMAIN.findall(request)
     ):
         return True
@@ -720,4 +721,4 @@ def _excluded(request, terms, catalog):
         "status",
     }:
         return True
-    return bool((asked & _KNOWN) - catalog.sites.keys())
+    return not allow_missing and bool((asked & _KNOWN) - catalog.sites.keys())

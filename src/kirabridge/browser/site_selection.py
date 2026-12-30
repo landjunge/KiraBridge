@@ -121,7 +121,8 @@ def grouped(request, registry, describe):
     catalog = finding.functions()
     if not isinstance(catalog, finding.Catalog):
         catalog = finding.Catalog(catalog)
-    if not set(sites).difference(catalog.sites) and finding.excludes_web(request, catalog):
+    # A missing product can be reported per site. It must not bypass host validation.
+    if finding.excludes_web(request, catalog, allow_missing=True):
         return {"karten": [], "genau": False, "hinweis": "Bitte die App-Suche verwenden."}
     if not sites or (len(sites) == 1 and sites[0] in catalog.sites):
         return None

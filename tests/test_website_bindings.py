@@ -42,6 +42,15 @@ def test_grouped_draft_projection_keeps_delete_out_of_a_read(monkeypatch):
     assert "entwurf.loeschen" not in repr(result)
 
 
+def test_missing_site_never_disables_host_validation(monkeypatch):
+    only = finding.Catalog([row for row in finding.functions() if row["website"] == "github"])
+    monkeypatch.setattr(finding, "functions", lambda: only)
+    assert ask("GitHub und eBay Status")["nicht_verfuegbar"] == ["ebay"]
+    for domain in ("github.xyz", "github.com.au", "github.hostile.com"):
+        result = ask(f"{domain} und eBay Status")
+        assert not result["karten"] and not result.get("funktionen")
+
+
 def test_suggestions_carry_the_selected_states_and_original_effect():
     response = ask("Ändere den Preis auf Kleinanzeigen")
     hit = response["funktionen"][0]
