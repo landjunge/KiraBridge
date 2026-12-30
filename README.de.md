@@ -749,6 +749,8 @@ Notizen lassen sich per Titel anlegen, suchen, lesen, ergänzen, ersetzen, umben
 Mit der Textkarte v2 lassen sich auch Ordner erstellen und umbenennen, deren Notizen auflisten, Accounts und Anhangnamen anzeigen und leere Ordner mit ID und passendem Namen löschen.
 In keinem veröffentlichten Release enthalten. Details: [App-Karten](docs/APP-CARDS.md). Jede App und jeder Treffer in der Liste beginnt mit dem Icon der installierten App; Systemwerkzeuge teilen sich ein Symbol, und fehlt ein Icon, steht dort ein Platzhalter mit dem Anfangsbuchstaben (noch nicht installiert).
 
+Das macOS-Entwicklungspaket verwendet für KirOS ein eigenes Dock-Symbol mit Rand und lässt das randfüllende Symbol in der Family-Kopfleiste unverändert.
+
 ## Downloads
 
 Dem rc88-Adapter fehlt die kontogebundene TollGate-Reservierung. Kostenpflichtige OpenRouter-Modelle bleiben auch mit gesetzter Preisgrenze gesperrt.

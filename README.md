@@ -728,6 +728,8 @@ Notes can be created, found, read, appended to, replaced, renamed, moved and del
 Not part of any published release. Details:
 [App cards](docs/APP-CARDS.md). Each app and result in the list starts with the icon of the installed app; system tools share one symbol, and a placeholder with the initial stands in when no icon is available (not installed yet).
 
+The development macOS bundle uses dedicated, padded KirOS artwork for the Dock while preserving the original full-bleed Family header icon.
+
 ## Downloads
 
 The rc88 adapter has no account-bound TollGate dispatcher. Paid OpenRouter models are blocked even when a price limit is configured.
