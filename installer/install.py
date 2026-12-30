@@ -171,6 +171,13 @@ def final_check(args, release):
             report("ok", section.get("title", "?"), detail=f"{count} Prüfungen in Ordnung")
             continue
         for entry in problems:
+            # Login approval belongs in doctor. Skip it here without reporting a false OK.
+            if (
+                section.get("title") == "macOS · Autostart"
+                and entry.get("status") == "warn"
+                and entry.get("detail") == "Autostart braucht Freigabe"
+            ):
+                continue
             report(
                 DOCTOR_KINDS.get(entry.get("status"), "note"),
                 f"{section.get('title', '?')}: {entry.get('label', '?')}",

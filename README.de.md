@@ -184,7 +184,7 @@ Bei einem sichtbaren Terminal muss der CLI-Prozess selbst das Thread-Protokoll s
 
 In der Entwicklungsversion sucht `tool_search` nach erlaubten Aktionen und App-Funktionen. Probiere „Terminal Agent Prompt senden“, „Auftrag Rückmeldung Status“ oder „Fehler Ursache“. Prüfe die Verfügbarkeit einer App mit `appcard.describe`. Bei `read_query` mit `task.observe` liefert `return_on_event=true` schon den nächsten Fortschritt. Verwende dieselbe `task_id` und setze `events_after` auf den letzten Wert von `next_after`.
 
-Wenn die Verbindung nach der Mac-Anmeldung fehlt, prüfe im Entwicklungsstand mit `kirabridge doctor --live` die [Autostartfreigaben](docs/INSTALL-DE.md#status-und-rückweg). macOS kann für den nächsten Start eine Freigabe verlangen, auch wenn der Dienst gerade läuft.
+Wenn die Verbindung nach der Mac-Anmeldung fehlt, prüfe mit `kirabridge doctor --live` die [Autostartfreigaben](docs/INSTALL-DE.md#status-und-rückweg). macOS kann für den nächsten Start eine Freigabe verlangen, auch wenn der Dienst gerade läuft. Im Entwicklungsstand zeigt die Diagnose diese Hinweise weiterhin an. Das Installationsprotokoll lässt sie aus und zeigt Fehler wie gewohnt.
 
 In der Entwicklungsversion findest du laufende Agenten in Terminal.app mit `session_catalog` und `session_read`. Übergib den Text mit `session_prompt` an die genaue Ansicht, Shell-PID und Agenten-PID. `prompt_delivery` zeigt am selben Auftrag getrennt an, ob der Text eingefügt, Enter gesendet und eine Antwort beobachtet wurde. Einen vorhandenen Entwurf kannst du weiter bearbeiten und den gemeinsamen Text mit `session_enter` bestätigen. Für Shell-Befehle gibt es `terminal_control`.
 
