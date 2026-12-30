@@ -44,6 +44,11 @@ class AppCardRunInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     card_id: str | None = Field(default=None, min_length=1, max_length=128)
     action_id: str | None = Field(default=None, min_length=1, max_length=128)
+    expected_package_sha256: StrictStr | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{64}$",
+        description="With explicit card_id and action_id, require this exact package.",
+    )
     app: str | None = Field(
         default=None,
         min_length=1,
@@ -63,6 +68,8 @@ class AppCardRunInput(BaseModel):
             (False, False, True, True),
         ):
             raise ValueError("Give card_id and action_id, or app and intent")
+        if self.expected_package_sha256 is not None and self.card_id is None:
+            raise ValueError("A package pin requires card_id and action_id")
         return self
 
 
@@ -89,16 +96,16 @@ def allowed_path(value: str, scope: PathScope) -> bool:
     return True
 
 
-def check_params(
-    card: dict, action: dict, values: dict, scope: PathScope, optional: list | tuple = ()
-) -> None:
-    if set(values) - set(action["params"]) or set(action["params"]) - set(values) - set(optional):
+def check_param_values(action: dict, values: dict, optional: list | tuple = ()) -> None:
+    """Validate names and literal values before resolving any paths or bound objects."""
+    expected = set(action["params"])
+    given = set(values) | set(optional)
+    if given != expected:
         raise BridgeError(
             "invalid_arguments",
             f"Parameters required: {', '.join(sorted(set(action['params']) - set(optional)))}"
             + (f"; optional: {', '.join(sorted(optional))}" if optional else ""),
         )
-    tool = any(r["kind"] == "cli" for r in action["routes"])
     for name, spec in action["params"].items():
         if name not in values:
             continue
@@ -109,12 +116,23 @@ def check_params(
             spec.get("min", value) <= value <= spec.get("max", value)
         ):
             raise BridgeError("invalid_arguments", f"{name}: outside the allowed range")
+
+
+def check_params(
+    card: dict, action: dict, values: dict, scope: PathScope, optional: list | tuple = ()
+) -> None:
+    check_param_values(action, values, optional)
+    tool = any(r["kind"] == "cli" for r in action["routes"])
+    for name, spec in action["params"].items():
+        if name not in values:
+            continue
+        value = values[name]
         if spec["type"] in ("input_file", "output_file"):
             check_path(value, scope)
         elif spec["type"] == "app_object":
             if value.startswith("/") or card["app"]["id"] in PATH_APPS:
                 check_path(value, scope)
-        elif tool and kind is str:
+        elif tool and isinstance(value, str):
             # A tool may open any argument as a file, whatever the card calls it.
             if ".." in Path(value).parts:
                 raise BridgeError("path_denied", f"{name}: '..' is not allowed here")
@@ -194,6 +212,10 @@ def prepare(args: AppCardRunInput, scope: PathScope, *, batch: bool = False) -> 
                 raise BridgeError("not_found", "Card is not installed for this platform")
         else:
             item = runtime.find(card_id)
+        if args.expected_package_sha256 is not None and (
+            item.get("sha256") != args.expected_package_sha256
+        ):
+            raise BridgeError("card_changed", "Card package changed. Read the card again.")
         card = item["card"]
         action = next((a for a in card["actions"] if a["id"] == action_id), None)
         if action is None:
@@ -775,6 +797,7 @@ def preflight(args: AppCardRunInput, scope: PathScope, *, batch: bool = False) -
     return {
         **result,
         "card_version": plan["version"],
+        "package_sha256": plan.get("package_sha256"),
         "card_status": plan["status"],
         "permission_status": "not_checked",
         "route_proven": plan["status"] in PROVEN,

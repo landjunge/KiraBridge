@@ -238,6 +238,9 @@ def test_single_action_and_intent_keep_existing_behavior(installed, monkeypatch)
     monkeypatch.setattr(execute.optimal, "identify", lambda *args: (FIRST["card_id"], "read"))
     old = execute.preflight(execute.AppCardRunInput(**FIRST), PathScope([]))
     assert old["ready"] and "steps" not in old
+    assert old["package_sha256"] == library.card(installed, "macos", FIRST["card_id"])["sha256"]
+    pinned = execute.AppCardRunInput(**FIRST, expected_package_sha256=old["package_sha256"])
+    assert execute.preflight(pinned, PathScope([])) == old
     for given in (FIRST, {"app": "Notes", "intent": "read", "params": FIRST["params"]}):
         args = queries.INPUTS[OP].model_validate(given)
         assert queries.answer(OP, args, PathScope([])) == old

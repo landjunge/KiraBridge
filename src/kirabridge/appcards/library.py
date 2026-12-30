@@ -166,11 +166,15 @@ def _add(root: Path, data: bytes) -> dict:
     return {**item, "imported": True}
 
 
-def sources(root: Path) -> list[Path]:
+def sources(root: Path, *, strict=False) -> list[Path]:
     """Folders the user chose to take cards from."""
     try:
         value = json.loads((root / "sources.json").read_bytes())
-    except (OSError, ValueError):
+    except (FileNotFoundError, ValueError):
+        return []
+    except OSError:
+        if strict:
+            raise
         return []
     return [Path(v) for v in value if isinstance(v, str)] if isinstance(value, list) else []
 
@@ -200,21 +204,31 @@ def _add_source(root: Path, directory: Path) -> list[str]:
 def _sums(folder: Path) -> dict[str, str]:
     try:
         lines = (folder / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
+    except (FileNotFoundError, UnicodeDecodeError):
         return {}
     return {name.strip(): digest for digest, _, name in (x.partition("  ") for x in lines)}
 
 
 def sync(root: Path) -> list[str]:
     """Take over every new card version from the sources; report what could not be taken."""
+    return sync_sources(root, sources(root))[0]
+
+
+def sync_sources(root: Path, configured: list[Path]) -> tuple[list[str], bool]:
+    """Keep stable validation errors, but retry I/O failures even with unchanged metadata."""
     problems = []
-    configured = sources(root)
+    complete = True
     for folder in (root / "incoming", *configured):
         if not folder.is_dir():
             if folder in configured:
                 problems.append(f"{folder}: source folder is missing")
             continue
-        sums = _sums(folder)
+        try:
+            sums = _sums(folder)
+        except OSError as exc:
+            problems.append(f"{folder}/SHA256SUMS: {exc}")
+            complete = False
+            continue
         for path in sorted([*folder.glob("*.kbcard"), *folder.glob("*/*.kbcard")]):
             try:
                 if path.stat().st_size > package.MAX_TOTAL:
@@ -225,8 +239,10 @@ def sync(root: Path) -> list[str]:
                     raise schema.CardError("does not match SHA256SUMS")
                 add(root, data)
             except (OSError, ValueError) as exc:
+                if isinstance(exc, OSError):
+                    complete = False
                 problems.append(f"{path.name}: {exc}")
-    return problems
+    return problems, complete
 
 
 def _card(folder, platform, public, *, reader=package.read):
