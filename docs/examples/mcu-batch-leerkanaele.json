@@ -1,0 +1,19 @@
+{
+  "format": "kirabridge.mcu-batch/1",
+  "id": "leerkanaele-probe",
+  "daw": "logic",
+  "dry_run": true,
+  "channels": {
+    "a": {"number": 1, "name": "Test1"},
+    "b": {"number": 2, "name": "Test2"},
+    "c": {"number": 9, "name": "Test9"}
+  },
+  "steps": [
+    {"op": "read", "channel": "a"},
+    {"op": "read", "channel": "b"},
+    {"op": "read", "channel": "c"},
+    {"op": "fader", "channel": "a", "value": 0.5},
+    {"op": "fader", "channel": "c", "value": 0.25},
+    {"op": "mute", "channel": "b", "value": true}
+  ]
+}
