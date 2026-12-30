@@ -207,7 +207,13 @@ def success(receipt, action):
         and result.get("success") is True
         and result.get("result_state")
         in ({"checked", "returned"} if action["effect"] == "read" else {"checked"})
+        and result.get("result_confirmed") is not False
         and result.get("verification") != "not_confirmed"
+        and (
+            action["effect"] == "read"
+            or result.get("verification")
+            in {"readback", "page_readback", "absent", "name_changed", "reread"}
+        )
     )
 
 
