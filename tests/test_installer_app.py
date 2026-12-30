@@ -5,12 +5,8 @@ import importlib.util
 import io
 import json
 import plistlib
-import shutil
 import tarfile
-import tomllib
-from contextlib import nullcontext
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -27,7 +23,7 @@ def builder():
     return value
 
 
-def package(path, *, extra=None, mutate=None, dual=False, desktop=False):
+def package(path, *, extra=None, mutate=None, dual=False):
     binary = "native/KiraBridge.app/Contents/MacOS/KiraBridge"
     kiros_binary = "native/KirOS.app/Contents/MacOS/KirOS"
     files = {
@@ -108,19 +104,6 @@ def package(path, *, extra=None, mutate=None, dual=False, desktop=False):
             }
         )
         manifest["file_modes"] = modes
-    if desktop:
-        manifest["wheel"] = "wheel/kirabridge-test-py3-none-any.whl"
-        files.update(
-            {
-                manifest["wheel"]: b"fixture wheel",
-                "installer/desktop.py": b"desktop",
-                "installer/presentation.py": b"presentation",
-                "payload/uv.lock": b"lock",
-                "KiraBridge.command": b"fixture start command",
-            }
-        )
-        manifest["files"] = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
-        modes = {**modes, "KiraBridge.command": 0o755}
     files["release.json"] = json.dumps(manifest).encode()
     if mutate:
         mutate(files)
@@ -241,145 +224,3 @@ def test_native_companion_metadata_must_match_signed_release(tmp_path, builder):
     package(archive, mutate=mutate)
     with pytest.raises(RuntimeError, match="Native app identity"):
         builder.release_files(archive, COMMIT, VERSION, "x86_64")
-
-
-@pytest.fixture
-def dmg(tmp_path, monkeypatch):
-    """Exercise Python staging only. No compiler, signing, app or disk-image commands run."""
-    root = Path(__file__).parents[1]
-    spec = importlib.util.spec_from_file_location(
-        "dmg_test", root / "scripts/build_installer_dmg.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    project = tomllib.loads((root / "pyproject.toml").read_text())["project"]
-    monkeypatch.setitem(globals(), "VERSION", project["version"])
-    monkeypatch.setattr(module.sys, "platform", "darwin")
-    monkeypatch.setattr(module.platform, "machine", lambda: "x86_64")
-
-    def output(args, **kwargs):
-        if args[0] == "git" and args[-2:] == ["status", "--porcelain"]:
-            return ""
-        if args[0] == "git" and args[-2:] == ["rev-parse", "HEAD"]:
-            return COMMIT
-        if args[:2] == ["/usr/bin/lipo", "-archs"]:
-            return "x86_64"
-        pytest.fail(f"Unexpected tool: {args}")
-
-    def run(args, **kwargs):
-        if args[:2] == ["/usr/bin/xcrun", "swiftc"]:
-            assert args[args.index("-target") + 1] == "x86_64-apple-macosx12.0"
-            Path(args[-1]).write_bytes(b"fixture launcher")
-        elif args[0] == "/usr/bin/codesign":
-            pass
-        elif args[1:] == ["--verify-package"] and Path(args[0]).name == "KiraBridgeInstaller":
-            return SimpleNamespace(stdout='{"verified":true,"installation_performed":false}')
-        elif args[0] == "/usr/bin/ditto":
-            shutil.copytree(args[1], args[2])
-        elif args[:2] == ["/usr/bin/hdiutil", "create"]:
-            stage = Path(args[args.index("-srcfolder") + 1])
-            shutil.copytree(stage, tmp_path / "volume", symlinks=True)
-            Path(args[-1]).write_bytes(b"fixture disk image")
-        elif args[:2] == ["/usr/bin/hdiutil", "verify"]:
-            assert Path(args[-1]).read_bytes() == b"fixture disk image"
-        else:
-            pytest.fail(f"Unexpected tool: {args}")
-
-    monkeypatch.setattr(module.subprocess, "check_output", output)
-    monkeypatch.setattr(module.subprocess, "run", run)
-    return module
-
-
-def test_intel_dmg_contains_only_double_click_app_and_exact_runtime(tmp_path, dmg, capsys):
-    archive = tmp_path / "KiraBridge-macos.tar.gz"
-    expected = package(archive, dual=True, desktop=True)
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    out = tmp_path / "Intel.dmg"
-    dmg.main(["--double-click-intel", "--archive", str(archive), "--out", str(out)])
-    result = json.loads(capsys.readouterr().out)
-    assert result["runtime_archive_sha256"] == digest
-    assert result["source_commit"] == COMMIT
-    assert result["installation_performed"] is False
-    assert result["architecture"] == "x86_64"
-    assert Path(result["sha256_file"]).read_text() == result["sha256"] + "  Intel.dmg\n"
-    volume = tmp_path / "volume"
-    app = volume / "KiraBridge installieren.app"
-    assert list(volume.iterdir()) == [app]
-    resources = app / "Contents/Resources"
-    runtime = resources / "Runtime"
-    assert {
-        p.relative_to(runtime).as_posix(): p.read_bytes() for p in runtime.rglob("*") if p.is_file()
-    } == expected
-    assert not list(resources.rglob("*.tar.gz"))
-    command = resources / "KiraBridge-Installieren.command"
-    assert command.stat().st_mode & 0o111
-    assert 'sh "$resources/Runtime/install.sh"' in command.read_text()
-    assert "--bridge-only" in command.read_text()
-    envelope = json.loads((resources / "installer-package.json").read_bytes())
-    assert envelope["runtime_archive_sha256"] == digest
-    assert envelope["files"] == {
-        **{"Runtime/" + key: hashlib.sha256(data).hexdigest() for key, data in expected.items()},
-        command.name: hashlib.sha256(command.read_bytes()).hexdigest(),
-    }
-
-
-def test_original_drag_dmg_preserves_applications_link(tmp_path, builder, dmg):
-    archive = tmp_path / "legacy.tar.gz"
-    package(archive)
-    app = tmp_path / "legacy.app"
-    builder.build(app, archive)
-    dmg.main(["--app", str(app), "--out", str(tmp_path / "legacy.dmg")])
-    volume = tmp_path / "volume"
-    assert (volume / "Applications").readlink() == Path("/Applications")
-    assert (volume / "KiraBridge.app/Contents/Info.plist").is_file()
-
-
-@pytest.mark.parametrize("dual,desktop", [(False, True), (True, False)])
-def test_intel_dmg_refuses_legacy_or_incomplete_manifest(tmp_path, dmg, dual, desktop):
-    archive = tmp_path / "KiraBridge-macos.tar.gz"
-    package(archive, dual=dual, desktop=desktop)
-    with pytest.raises(RuntimeError, match="current Intel"):
-        dmg.build(tmp_path / "reject.dmg", archive=archive)
-    assert not (tmp_path / "volume").exists()
-
-
-def test_intel_dmg_refuses_other_cpu(tmp_path, dmg, monkeypatch):
-    monkeypatch.setattr(dmg.platform, "machine", lambda: "arm64")
-    with pytest.raises(RuntimeError, match="x86_64"):
-        dmg.build(tmp_path / "reject.dmg", archive=tmp_path / "archive")
-
-
-def test_intel_dmg_refuses_oversized_runtime_member_before_extraction(tmp_path, dmg, monkeypatch):
-    archive = tmp_path / "KiraBridge-macos.tar.gz"
-    archive.write_bytes(b"fixture")
-    member = tarfile.TarInfo("KiraBridge/payload/too-large")
-    member.size = 64 * 1024 * 1024 + 1
-    monkeypatch.setattr(tarfile, "open", lambda *args: nullcontext([member]))
-    with pytest.raises(RuntimeError, match="Unsafe release archive member"):
-        dmg.build(tmp_path / "reject.dmg", archive=archive)
-    assert not (tmp_path / "volume").exists()
-
-
-@pytest.mark.parametrize("suffix", [".dmg", ".dmg.sha256"])
-def test_intel_dmg_preserves_existing_artifacts(tmp_path, dmg, suffix):
-    previous = tmp_path / ("intel" + suffix)
-    previous.write_bytes(b"previous")
-    with pytest.raises(RuntimeError, match="preserved"):
-        dmg.build(tmp_path / "intel.dmg", archive=tmp_path / "unused")
-    assert previous.read_bytes() == b"previous"
-
-
-@pytest.mark.parametrize(
-    "args",
-    [
-        ["--double-click-intel"],
-        ["--archive", "release"],
-        ["--app", "legacy", "--archive", "release"],
-        ["--app", "legacy", "--double-click-intel", "--archive", "release"],
-        ["--double-click-intel", "--archive", "release", "--private-cpu", "x86_64"],
-    ],
-)
-def test_dmg_source_is_unambiguous(tmp_path, dmg, args):
-    with pytest.raises(SystemExit) as exc:
-        dmg.main([*args, "--out", str(tmp_path / "invalid.dmg")])
-    assert exc.value.code == 2

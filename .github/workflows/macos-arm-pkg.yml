@@ -1,0 +1,42 @@
+name: macOS ARM PKG on main
+# Manual exact-commit build for scripts/fetch_release.py. No release publishing.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  package:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'landjunge/KiraBridge' &&
+      github.run_attempt == '1' &&
+      github.ref == 'refs/heads/main' &&
+      vars.KB_ARM_PACKAGE_SHA == github.sha
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      UV_PYTHON: '3.11'
+      PYTHONNOUSERSITE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require approved installation source
+        env:
+          APPROVED_SHA: ${{ vars.KB_ARM_PACKAGE_SHA }}
+        run: bash scripts/check_build_source.sh Darwin arm64
+      - name: Build and verify the pinned Apple Silicon installer
+        id: pkg
+        uses: ./.github/actions/macos-pkg
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: KiraBridge-macos-arm64-${{ github.sha }}
+          path: |
+            dist/KiraBridge-macOS-AppleSilicon.pkg
+            dist/KiraBridge-macOS-AppleSilicon.pkg.sha256
+          if-no-files-found: error
+          retention-days: 14

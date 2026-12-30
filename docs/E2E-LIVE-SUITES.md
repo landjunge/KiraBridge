@@ -59,9 +59,8 @@ The importer checks the raw proof against the declared source and environment. O
 
 After an explicitly authorized acceptance run, collect its original package archive
 and JSON evidence. Use the full source commit and the archive SHA-256 from the
-verified release download in the context. For an Intel package from main, the
-existing [fetch script](../scripts/fetch_release.py) downloads the exact GitHub-built
-archive and verifies `SHA256SUMS`. Set `environment.scope` to `isolated` for the
+verified release download in the context. For Intel, use the local source-pinned release archive. The
+[fetch script](../scripts/fetch_release.py) verifies the Apple Silicon PKG separately. Set `environment.scope` to `isolated` for the
 isolated acceptance harnesses, and use a stable target per runner and platform.
 
 ```sh

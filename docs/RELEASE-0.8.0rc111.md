@@ -1,14 +1,16 @@
 # KiraBridge 0.8.0rc111 · Intel macOS
 
-The Intel disk image contains **KiraBridge installieren.app**. A double-click
-checks the embedded archive contents and starts the visible local installer
+The **KiraBridge-macOS-Intel.pkg** distribution installs its immutable resources under
+`/Library/Application Support/KiraBridge Installer/<commit>`. It then verifies the
+embedded release as the console user and waits for the visible Terminal transaction
 for KiraBridge.app in `/Applications` and the user service. It leaves the
 standalone KirOS app in place. Requires Intel macOS 15 or 26, Python 3.11
-and uv 0.11.6. Locked Python dependencies may be downloaded. Ad hoc signatures,
-no Apple notarization. Verify the SHA-256 before opening the image.
+and uv 0.11.6. Locked Python dependencies may be downloaded. The apps are
+ad hoc signed. The PKG is unsigned and has no Apple notarization. Verify the
+SHA-256 before opening it.
 
 The [build inputs](../src/kirabridge/appcards/bundle.json) identify the exact
-[Atlas](https://github.com/landjunge/KiraBridge-App-Atlas/commit/d2cccd2d570d5ea293af8b34f1b7c4b0a5e31768)
+[Atlas](https://github.com/landjunge/KiraBridge-App-Atlas/commit/ddae7fb9007de2a052b3c3624e6d8ebbfe6efaa5)
 and [public adapters](https://github.com/landjunge/KiraBridge-App-Adapters-Public/commit/80c5baa0615ee89783fd4a526f8c29a761e29f73).
 Set `ATLAS_REPO` and `ADAPTERS_REPO` to local Git checkouts containing these
 objects and use the [Intel build commands](INSTALL-EN.md). Both inputs are

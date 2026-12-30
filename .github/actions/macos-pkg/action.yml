@@ -1,0 +1,74 @@
+name: Build Apple Silicon PKG
+description: Package the exact approved ARM release with its pinned Family and Atlas sources
+inputs:
+  reproduce:
+    description: Rebuild the runtime and compare hashes during package acceptance
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      with:
+        python-version: '3.11'
+        architecture: arm64
+    - uses: ./.github/actions/build-source
+      id: family
+    - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+      with:
+        version: '0.11.6'
+        enable-cache: false
+    - name: Verify the native build environment
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "$RUNNER_ENVIRONMENT" = github-hosted
+        test "$RUNNER_ARCH" = ARM64
+        test "$(python3.11 -I -c 'import platform; print(platform.machine())')" = arm64
+        uv sync --locked --dev
+    - name: Fetch only the exact pinned commits outside the checkout
+      shell: bash
+      env:
+        THREADDESK_PIN: ${{ steps.family.outputs.threaddesk }}
+        KIROS_PIN: ${{ steps.family.outputs.kiros }}
+        TOLLGATE_PIN: ${{ steps.family.outputs.tollgate }}
+      run: |
+        set -euo pipefail
+        fetch_pin() {
+          local repo="$1" path="$2" pin="$3"
+          [[ "$pin" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid pin for $repo"; exit 1; }
+          mkdir "$path"
+          git init -q "$path"
+          git -C "$path" fetch --quiet --no-tags --depth=1 "https://github.com/landjunge/$repo.git" "$pin"
+          test "$(git -C "$path" rev-parse --verify 'FETCH_HEAD^{commit}')" = "$pin"
+        }
+        pins=src/kirabridge/appcards/bundle.json
+        fetch_pin ThreadDesk "$RUNNER_TEMP/threaddesk" "$THREADDESK_PIN"
+        fetch_pin KirOS "$RUNNER_TEMP/kiros" "$KIROS_PIN"
+        fetch_pin TollGate "$RUNNER_TEMP/tollgate" "$TOLLGATE_PIN"
+        fetch_pin KiraBridge-App-Atlas "$RUNNER_TEMP/atlas" "$(jq -er '.atlas' "$pins")"
+        fetch_pin KiraBridge-App-Adapters-Public "$RUNNER_TEMP/adapters" "$(jq -er '.adapters' "$pins")"
+    - name: Build and verify the local runtime and Apple Silicon PKG
+      shell: bash
+      env:
+        KB_MACOS_TARGET: arm64
+        REPRODUCE: ${{ inputs.reproduce }}
+      run: |
+        set -euo pipefail
+        build_runtime() {
+          python3.11 scripts/build_release.py \
+            --atlas-repo "$RUNNER_TEMP/atlas" --adapters-repo "$RUNNER_TEMP/adapters" \
+            --threaddesk-repo "$RUNNER_TEMP/threaddesk" --kiros-repo "$RUNNER_TEMP/kiros" \
+            --tollgate-repo "$RUNNER_TEMP/tollgate" --out "$1"
+          (cd "$1" && shasum -a 256 -c SHA256SUMS)
+        }
+        build_runtime dist/candidate
+        if [ "$REPRODUCE" = true ]; then
+          build_runtime dist/rebuild
+          diff dist/candidate/SHA256SUMS dist/rebuild/SHA256SUMS
+        fi
+        python3.11 scripts/build_installer_pkg.py \
+          --archive dist/candidate/KiraBridge-macos.tar.gz \
+          --out dist/KiraBridge-macOS-AppleSilicon.pkg
+        cd dist
+        shasum -a 256 -c KiraBridge-macOS-AppleSilicon.pkg.sha256

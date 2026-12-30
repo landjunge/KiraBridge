@@ -1157,8 +1157,12 @@ def native_contract(root, manifest, commit, version):
 
 def copy_native(root, destination, contract):
     """Copy verified bytes once; never execute the app or modify user Applications."""
+    private_dir(destination)
+    (destination / "native").mkdir(mode=0o700)
     for name, expected in contract["files"].items():
         source = bundle_member(root, name)
+        if not name.startswith(("native/KiraBridge.app/", "native/KirOS.app/")):
+            raise RuntimeError("Unexpected native app member")
         fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
             before = os.fstat(fd)
@@ -1183,7 +1187,16 @@ def copy_native(root, destination, contract):
                 raise RuntimeError("Native app changed during verified copy")
         finally:
             os.close(fd)
-        atomic(destination / name, data, contract["file_modes"][name], exact_mode=True)
+        target = destination / name
+        mode = contract["file_modes"][name]
+        atomic(target, data, mode, exact_mode=True, no_replace=True)
+        info = target.lstat()
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != mode
+        ):
+            raise RuntimeError("Native app copy has unexpected ownership or mode")
 
 
 def prepare_bundle(args):
@@ -4551,6 +4564,8 @@ def activate(args, release):
                         "Configuration/credentials changed during preparation; no switch"
                     )
                 require_visible_terminal(args)
+                if (before.get("desktop") or {}).get("app"):
+                    desktop_module(args).require_app_exchange(backup)
                 jwrite(current, before)  # Durable recovery record before any switch.
                 stop_service(args)
                 atomic(args.launcher, launcher_script(release, args.config), 0o700)
@@ -4945,6 +4960,9 @@ def rollback(args, *, _compensating=False):
         if not _compensating:
             require_visible_terminal(args)
         if not active.get("rollback_core_restored"):
+            desktop = active.get("desktop") or {}
+            if desktop.get("app_mutating") or "kiros_expected" in desktop:
+                desktop_module(args).require_app_exchange(backup)
             stop_service(args)
             if args.service == "systemd-user" and not active["had_plist"]:
                 result = _systemctl(args, "disable", "--", args.plist.name)
@@ -5484,7 +5502,7 @@ def _main():
         if not all(flag in sys.argv for flag in required):
             parser.error("--test-label requires explicit isolated paths for all destinations")
         LABEL = args.test_label
-    if os.getuid() == 0:
+    if os.getuid() == 0 or os.geteuid() == 0:
         parser.error("Run as your normal user without sudo")
     if args.require_visible_terminal:
         if args.action not in {"install", "rollback"}:

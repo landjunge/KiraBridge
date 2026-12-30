@@ -137,18 +137,20 @@ liegt im Rückweg-Backup, der Dienst wird neu gestartet; der ChatGPT-Tunnel wird
 Neustart, bleibt diese plist unverändert und die Zusammenfassung nennt sie; das Update
 selbst gilt trotzdem. `rollback` stellt die umgestellten plists wieder her.
 
-## Intel-DMG mit App und Dienst
+## Intel-PKG mit App und Dienst
 
 Wähle die beiden Dateien im selben veröffentlichten Intel-Release. Optional
 lädst du sie mit der GitHub CLI in ein neues Verzeichnis.
 
 ```sh
 gh release download macos-0.8.0rc111-intel -R landjunge/KiraBridge -D intel-rc111 \
-  -p 'KiraBridge-macOS-Intel.dmg' -p 'KiraBridge-macOS-Intel.dmg.sha256'
-(cd intel-rc111 && shasum -a 256 -c KiraBridge-macOS-Intel.dmg.sha256)
+  -p 'KiraBridge-macOS-Intel.pkg' -p 'KiraBridge-macOS-Intel.pkg.sha256'
+(cd intel-rc111 && shasum -a 256 -c KiraBridge-macOS-Intel.pkg.sha256)
 ```
 
-Öffne nach erfolgreicher Prüfung das DMG und doppelklicke auf **KiraBridge installieren**.
+Öffne nach erfolgreicher Prüfung **KiraBridge-macOS-Intel.pkg** per Doppelklick.
+macOS benötigt Administratorrechte für die Installationsdateien in
+`/Library/Application Support/KiraBridge Installer/<commit>`. Das PKG ist unsigniert.
 Der Installer prüft den eingebetteten Stand erneut. Das sichtbare Terminal installiert
 die App in `/Applications` und den lokalen Dienst. Die eigenständige KirOS-App
 bleibt erhalten. macOS 15 oder 26 auf Intel, Python 3.11 und uv 0.11.6 sind
@@ -170,30 +172,8 @@ Für einen lokalen Intel-Bau mit den Git-Quellen aus dem [RC111-Bericht](RELEASE
 
 ```sh
 python3.11 scripts/build_release.py --out dist/intel --atlas-repo "$ATLAS_REPO" --adapters-repo "$ADAPTERS_REPO"
-python3.11 scripts/build_installer_dmg.py --double-click-intel --archive dist/intel/KiraBridge-macos.tar.gz --out dist/KiraBridge-macOS-Intel.dmg
+python3.11 scripts/build_installer_pkg.py --archive dist/intel/KiraBridge-macos.tar.gz --out dist/KiraBridge-macOS-Intel.pkg
 ```
-
-## DMG aus dem Quellcode bauen
-
-Für eine übliche Installation per Ziehen und Ablegen lässt sich aus demselben
-exakten Release ein Disk-Image bauen. Es veröffentlicht und installiert nichts.
-Auf dem Ziel-Mac (gleiche Architektur wie das Release), bei vollständig
-committetem Quellstand (`build_release.py` legt `dist/release/KiraBridge-macos.tar.gz`
-an; alle Ausgaben müssen neu sein, vorhandene werden nicht überschrieben):
-
-```sh
-python3.11 scripts/build_release.py --out dist/release
-python3.11 scripts/build_installer_app.py --archive dist/release/KiraBridge-macos.tar.gz --out dist/KiraBridge-Installieren.app
-python3.11 scripts/build_installer_dmg.py --app dist/KiraBridge-Installieren.app --out dist/KiraBridge.dmg
-```
-
-DMG öffnen, `KiraBridge.app` in `Programme` ziehen und starten. Der erste Start
-prüft das Paket und führt dann dieselbe sichtbare Terminal-Installation wie oben
-aus (Backup, Leerlaufprüfung, Rollback; Konfiguration, Zugangsdaten und Daten
-bleiben erhalten; ein vorhandener Freigabedienst wird auf die neue Release
-umgestellt). Es gibt keinen zweiten Installationsablauf. Python 3.11 und uv
-bleiben Voraussetzung. App ad-hoc signiert, DMG unsigniert, keine Notarisierung:
-macOS verlangt daher beim ersten Öffnen ggf. Rechtsklick → Öffnen.
 
 ## Status und Rückweg
 

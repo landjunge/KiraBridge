@@ -46,7 +46,7 @@ _More screenshots of the current UI will follow._
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-**Intel Mac** · The RC111 disk image includes the KiraBridge app, local service and App Atlas installer. Check the version and checksum in [GitHub Releases](https://github.com/landjunge/KiraBridge/releases). Buttons show the available packages. [Installation guide](docs/INSTALL-EN.md)
+**macOS** · Choose the button for your Mac’s processor and verify its SHA-256 checksum in [GitHub Releases](https://github.com/landjunge/KiraBridge/releases) before opening it. [Installation guide](docs/INSTALL-EN.md)
 
 <!-- family-discovery-v1 -->
 ## The KiraBridge Family
@@ -112,21 +112,21 @@ Authorized team members can use `team_kiros_sessions` to see sessions on the sel
 <details>
 <summary>Download and installation guidance</summary>
 
-The Intel package with card navigation includes 163 public macOS cards, their search index and matching adapters. Personal cards and receipts stay separate. Availability depends on app versions, permissions and device state.
+The card navigation source integrates 163 public macOS cards, their search index and matching adapters. Personal cards and receipts stay separate. Availability depends on app versions, permissions and device state.
 
 
-The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Successful macOS builds on `main` store temporary artifacts in GitHub Actions. The published Windows x64 preview is a standalone ZIP. Use the Windows setup guide below for installation. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
+The buttons link to published installers from the latest eligible desktop release and the separate Debian Server release track. Intel packages are built on an Intel Mac. Approved Apple Silicon packages use GitHub Actions. The published Windows x64 preview is a standalone ZIP. Use the Windows setup guide below for installation. [macOS builds on main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-arm-pkg.yml) · [Windows setup](docs/WINDOWS-SETUP.md)
 
 
 
-<sub>macOS DMG builds: not notarized by Apple. On first launch, macOS may require approval in System Settings → Privacy & Security. The existing macOS archive is not a DMG.</sub>
+<sub>The Mac packages have no Apple notarization. Verify the source and checksum. Gatekeeper may block the installer.</sub>
 
 <p align="center"><strong>Talk to your AI. KiraBridge connects your voice to direct computer control.</strong></p>
 
 
 ### Which download do I need?
 
-- **Intel Mac from RC111** · Open the verified DMG and double-click **KiraBridge installieren**. The visible Terminal installs the app in `/Applications` and the local service. Requires Python 3.11 and uv 0.11.6. No Apple notarization.
+- **macOS PKG** · Choose an installer marked PKG for Intel or Apple Silicon and double-click it. The visible Terminal installs the app in `/Applications` and the local service. Requires Python 3.11 and uv 0.11.6.
 - **Archive and older versions** · The older RC84 DMG contains only the desktop app. The [macOS guide](docs/INSTALL-EN.md) also explains installation from `KiraBridge-macos.tar.gz`.
 - **Windows x64:** Extract the Windows ZIP and double-click `Einrichtung-starten.cmd` to open the setup wizard. [Windows setup](docs/WINDOWS-SETUP.md)
 - **Debian Server x64:** Use the separate server download and follow the [Debian server guide](docs/INSTALL-LINUX-SERVER.md).

@@ -6,8 +6,8 @@ never to a release page, so one click starts the download. Drafts are ignored;
 prereleases count because the products currently ship previews only.
 
 Based on the shared family updater. KiraBridge selects the newest completed
-download per desktop platform from ``v*`` releases. A ``macos-<version>-intel``
-release may supply only its Intel DMG with a matching checksum file. Its Debian
+download per desktop platform from ``v*`` releases. A ``macos-<version>-<arch>``
+release may supply only its architecture's PKG with a matching checksum file. Its Debian
 server track (``linux-*`` tags) shows as ``Debian Server``. ``windows-*`` tags stay unused.
 Only the block between the AUTO-DOWNLOADS markers in README.md / README.de.md
 and the generated ``assets/readme/download-<platform>.svg`` buttons are
@@ -69,8 +69,11 @@ MAC = re.compile(r"(?:mac|darwin|osx|apple|intel|\.dmg$|\.pkg$)", re.IGNORECASE)
 ARM = re.compile(r"(?:arm64|aarch64|apple.?silicon)", re.IGNORECASE)
 UNIVERSAL = re.compile(r"universal", re.IGNORECASE)
 # Match the release version grammar in kirabridge.release_versions in isolated Python.
-INTEL_TAG = re.compile(r"macos-([0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?)-intel")
-INTEL_DMG = "KiraBridge-macOS-Intel.dmg"
+MAC_TAG = re.compile(r"macos-([0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?)-(intel|arm64)")
+MAC_PACKAGES = {
+    "intel": ("macOS Intel", "KiraBridge-macOS-Intel.pkg"),
+    "arm64": ("macOS Apple Silicon", "KiraBridge-macOS-AppleSilicon.pkg"),
+}
 
 
 def slug(label):
@@ -115,8 +118,8 @@ def preference(name):
 
 
 def version_of(tag):
-    if intel := INTEL_TAG.fullmatch(tag):
-        return intel[1]
+    if mac := MAC_TAG.fullmatch(tag):
+        return mac[1]
     return re.sub(r"^(?:[a-z]+-)?v?", "", tag, flags=re.IGNORECASE) or tag
 
 
@@ -187,21 +190,22 @@ def newest_lane(releases, wanted, required=None):
     return None
 
 
-def intel_pair(release):
-    """Only the exact DMG and its own completed checksum from the same Intel release."""
-    if not INTEL_TAG.fullmatch(release["tag_name"]):
+def mac_package(release):
+    """Only the exact PKG and checksum for the architecture named by this release."""
+    if not (match := MAC_TAG.fullmatch(release["tag_name"])):
         return None
+    label, package = MAC_PACKAGES[match[2]]
     pair = {}
     for asset in release.get("assets", []):
         name = asset.get("name")
-        if name not in (INTEL_DMG, INTEL_DMG + ".sha256"):
+        if name not in (package, package + ".sha256"):
             continue
         size = asset.get("size")
         if name in pair or asset.get("state") != "uploaded" or type(size) is not int or size <= 0:
             return None
         pair[name] = asset
     if len(pair) == 2:
-        return pair[INTEL_DMG], pair[INTEL_DMG + ".sha256"]
+        return label, pair[package], pair[package + ".sha256"]
     return None
 
 
@@ -211,10 +215,18 @@ def choose(releases, *, repo=""):
     if repo.lower() == "landjunge/kirabridge":
         for release in published(releases):
             if lane(release["tag_name"]) == "desktop":
-                for label, item in pick_from(release, require_size=True).items():
+                # Preserve historical v* DMGs. Only architecture-tagged releases supply PKGs.
+                legacy = [
+                    asset
+                    for asset in release.get("assets", [])
+                    if not asset.get("name", "").lower().endswith(".pkg")
+                ]
+                for label, item in pick_from(
+                    {**release, "assets": legacy}, require_size=True
+                ).items():
                     chosen.setdefault(label, item)
-            elif pair := intel_pair(release):
-                chosen.setdefault("macOS Intel", (release["tag_name"], pair[0]))
+            elif pair := mac_package(release):
+                chosen.setdefault(pair[0], (release["tag_name"], pair[1]))
     else:
         desktop = newest_lane(releases, "desktop")
         if desktop:
@@ -274,7 +286,7 @@ def include_current_release(repo, releases, source_version):
     """The direct tag endpoint can see a publication before the bulk index."""
     if repo.lower() != "landjunge/kirabridge" or not source_version:
         return releases
-    for tag in (f"v{source_version}", f"macos-{source_version}-intel"):
+    for tag in (f"v{source_version}", *(f"macos-{source_version}-{a}" for a in MAC_PACKAGES)):
         try:
             current = api(f"/repos/{repo}/releases/tags/{quote(tag, safe='')}")
         except urllib.error.HTTPError as error:
@@ -306,26 +318,32 @@ def verify(repo, private, chosen, releases=()):
     """Return a list of problems; empty means every link may be published."""
     problems = []
     checks = dict(chosen)
-    if repo.lower() == "landjunge/kirabridge" and "macOS Intel" in chosen:
-        tag, dmg = chosen["macOS Intel"]
-        if INTEL_TAG.fullmatch(tag):
+    if repo.lower() == "landjunge/kirabridge":
+        for label, (tag, pkg) in chosen.items():
+            if not MAC_TAG.fullmatch(tag):
+                continue
             release = next((r for r in published(releases) if r["tag_name"] == tag), None)
-            pair = intel_pair(release) if release else None
-            if not pair or pair[0] != dmg:
-                return ["macOS Intel: missing or changed installer and checksum pair"]
-            checks["macOS Intel checksum"] = (tag, pair[1])
+            pair = mac_package(release) if release else None
+            if not pair or pair[:2] != (label, pkg):
+                return [f"{label}: missing or changed installer and checksum pair"]
+            checks[f"{label} checksum"] = (tag, pair[2])
     for label, (tag, asset) in checks.items():
+        mac = repo.lower() == "landjunge/kirabridge" and MAC_TAG.fullmatch(tag)
+        if mac and asset.get("browser_download_url") != (
+            f"https://github.com/landjunge/KiraBridge/releases/download/{tag}/{asset['name']}"
+        ):
+            problems.append(f"{label}: unexpected release download URL")
+            continue
         current = api(f"/repos/{repo}/releases/assets/{asset['id']}")
         if current.get("state") != "uploaded" or not current.get("size"):
             problems.append(f"{label}: asset {asset['name']} is not a complete upload")
             continue
         if current.get("browser_download_url") != asset["browser_download_url"] or (
-            INTEL_TAG.fullmatch(tag)
-            and any(current.get(key) != asset.get(key) for key in ("name", "size", "digest"))
+            mac and any(current.get(key) != asset.get(key) for key in ("name", "size", "digest"))
         ):
             problems.append(f"{label}: asset {asset['name']} changed while checking")
             continue
-        if not private and not public_download_ok(asset["browser_download_url"]):
+        if (mac or not private) and not public_download_ok(asset["browser_download_url"]):
             problems.append(f"{label}: {asset['browser_download_url']} does not answer")
     return problems
 
@@ -366,9 +384,18 @@ def render(repo, chosen):
             continue
         tag, asset = chosen[label]
         version = version_of(tag)
+        title = f"{asset['name']} herunterladen / download"
+        suffix = Path(asset["name"]).suffix.lower()
+        if (
+            repo.lower() == "landjunge/kirabridge"
+            and label.startswith("macOS ")
+            and suffix in {".pkg", ".dmg"}
+        ):
+            version += " · " + suffix[1:].upper()
+            title = f"{label} {version} — {title}"
         buttons[path] = button_svg(label, version, color)
         url = escape(asset["browser_download_url"], quote=True)
-        title = escape(f"{asset['name']} herunterladen / download", quote=True)
+        title = escape(title, quote=True)
         alt = escape(f"Download {label} {version}", quote=True)
         links.append(
             f'<a href="{url}" title="{title}"><img src="{path.as_posix()}" '
@@ -566,18 +593,19 @@ def self_test():
         failed.append("split Windows link or version label does not reflect the installed asset")
     kb = "landjunge/KiraBridge"
     tag = "macos-0.8.0rc111-intel"
-    dmg, checksum, archive, windows = [
+    base = f"https://github.com/{kb}/releases/download"
+    pkg, checksum, archive, windows = [
         {
             "id": index,
             "name": name,
             "size": size,
             "state": "uploaded",
-            "browser_download_url": f"https://example.test/{tag}/{name}",
+            "browser_download_url": f"{base}/{tag}/{name}",
         }
         for index, (name, size) in enumerate(
             (
-                (INTEL_DMG, 3_661_533),
-                (INTEL_DMG + ".sha256", 93),
+                ("KiraBridge-macOS-Intel.pkg", 27_661_533),
+                ("KiraBridge-macOS-Intel.pkg.sha256", 93),
                 ("KiraBridge-macos.tar.gz", 26_980_459),
                 ("KiraBridge-Windows.zip", 10),
             ),
@@ -589,39 +617,86 @@ def self_test():
         "prerelease": True,
         "draft": False,
         "published_at": "2026-12-30",
-        "assets": [archive, dmg, checksum, windows],
+        "assets": [archive, pkg, checksum, windows],
     }
-    expected = {**paired, "macOS Intel": (tag, dmg)}
+    expected = {**paired, "macOS Intel": (tag, pkg)}
     if choose([*split, intel], repo=kb) != expected:
         failed.append("Intel-only release failed to upgrade just the Mac button")
-    if choose([intel, *split], repo="landjunge/ThreadDesk") != choose(split):
+    arm_tag = "macos-0.8.0rc111-arm64"
+    arm_pkg, arm_sum = [
+        {
+            **asset,
+            "id": asset["id"] + 4,
+            "name": asset["name"].replace("Intel", "AppleSilicon"),
+            "browser_download_url": asset["browser_download_url"]
+            .replace(tag, arm_tag)
+            .replace("Intel", "AppleSilicon"),
+        }
+        for asset in (pkg, checksum)
+    ]
+    arm = {**intel, "tag_name": arm_tag, "assets": [arm_pkg, arm_sum]}
+    both = {**expected, "macOS Apple Silicon": (arm_tag, arm_pkg)}
+    if choose([*split, intel, arm], repo=kb) != both:
+        failed.append("published Mac installers did not stay on their own architecture")
+    if choose([{**arm, "assets": [arm_pkg, checksum]}, *split], repo=kb) != paired:
+        failed.append("Intel checksum enabled an Apple Silicon package")
+    if choose([intel, arm, *split], repo="landjunge/ThreadDesk") != choose(split):
         failed.append("KiraBridge-only release affected another product")
-    _, intel_block = render(kb, expected)
+    mac_buttons, mac_block = render(kb, both)
+    for label, asset in (("macOS Intel", pkg), ("macOS Apple Silicon", arm_pkg)):
+        text = f"{label} 0.8.0rc111 · PKG"
+        svg = mac_buttons[BUTTON_DIR / f"download-{slug(label)}.svg"]
+        if (
+            f'alt="Download {text}"' not in mac_block
+            or f'title="{text} — ' not in mac_block
+            or asset["browser_download_url"] not in mac_block
+            or f"<title>Download {text}</title>" not in svg
+            or ">0.8.0rc111 · PKG</text>" not in svg
+        ):
+            failed.append(f"{label} package link or version label is incorrect")
+    dmg = {
+        **pkg,
+        "name": "KiraBridge-macOS-Intel.dmg",
+        "browser_download_url": "https://example.test/v0.8.0rc84/KiraBridge-macOS-Intel.dmg",
+    }
+    dmg_sum = {
+        **checksum,
+        "name": dmg["name"] + ".sha256",
+        "browser_download_url": dmg["browser_download_url"] + ".sha256",
+    }
+    historical = {**split[0], "assets": [archive, pkg, dmg]}
+    legacy = choose([historical], repo=kb)
+    if legacy["macOS Intel"] != ("v0.8.0rc84", dmg):
+        failed.append("historical desktop DMG no longer wins over an archive")
+    old_buttons, old_block = render(kb, legacy)
     if (
-        version_of(tag) != "0.8.0rc111"
-        or 'alt="Download macOS Intel 0.8.0rc111"' not in intel_block
+        'alt="Download macOS Intel 0.8.0rc84 · DMG"' not in old_block
+        or 'title="macOS Intel 0.8.0rc84 · DMG — ' not in old_block
+        or ">0.8.0rc84 · DMG</text>" not in old_buttons[BUTTON_DIR / "download-macos-intel.svg"]
     ):
-        failed.append("Intel release label repeated the architecture")
+        failed.append("historical DMG format missing from button")
     for update in (
         {"draft": True},
         {"published_at": None},
         {"tag_name": "macos-preview-intel"},
         {"tag_name": "macos-0.8.0rc111-arm64"},
         {"assets": [archive]},
-        {"assets": [dmg]},
-        {"assets": [dmg, {**checksum, "name": "SHA256SUMS"}]},
-        {"assets": [dmg, {**checksum, "state": "starter"}]},
-        {"assets": [{**dmg, "size": 0}, checksum]},
-        {"assets": [dmg, {**checksum, "size": 0}]},
-        {"assets": [{**dmg, "name": "KiraBridge-macOS-AppleSilicon.dmg"}, checksum]},
-        {"assets": [dmg, checksum, checksum]},
+        {"assets": [dmg, dmg_sum]},
+        {"assets": [pkg]},
+        {"assets": [pkg, dmg_sum]},
+        {"assets": [pkg, {**checksum, "name": "SHA256SUMS"}]},
+        {"assets": [pkg, {**checksum, "state": "starter"}]},
+        {"assets": [{**pkg, "size": 0}, checksum]},
+        {"assets": [pkg, {**checksum, "size": 0}]},
+        {"assets": [{**pkg, "name": "KiraBridge-macOS-AppleSilicon.pkg"}, checksum]},
+        {"assets": [pkg, checksum, checksum]},
     ):
         if choose([{**intel, **update}, *split], repo=kb) != paired:
             failed.append(f"ineligible Intel release replaced a working download: {update}")
     later = {**intel, "tag_name": "macos-0.8.1-intel", "published_at": "2027-01-03"}
     if choose([intel, later], repo=kb)["macOS Intel"][0] != later["tag_name"]:
         failed.append("a newer published Intel version did not win")
-    current_api = globals()["api"]
+    current_api, current_public = globals()["api"], globals()["public_download_ok"]
     try:
         indexed = split[1:]
         globals()["api"] = lambda path: split[0] if path.endswith("/tags/v0.8.0rc84") else {}
@@ -638,18 +713,30 @@ def self_test():
         globals()["api"] = missing_tag
         if include_current_release("landjunge/KiraBridge", indexed, "0.8.0rc85") != indexed:
             failed.append("an unpublished source version replaced the release index")
-        globals()["api"] = lambda path: intel if path.endswith("/" + tag) else missing_tag(path)
-        if choose(include_current_release(kb, split, "0.8.0rc111"), repo=kb) != expected:
-            failed.append("published direct Intel tag did not supplement the release index")
-        intel_only = {"macOS Intel": (tag, dmg)}
-        globals()["api"] = lambda path: dmg if path.endswith("/1") else checksum
-        if verify(kb, True, intel_only, [intel]):
-            failed.append("completed Intel pair failed verification")
-        globals()["api"] = lambda path: dmg if path.endswith("/1") else {**checksum, "size": 0}
-        if not verify(kb, True, intel_only, [intel]):
+        tags = {tag: intel, arm_tag: arm}
+        globals()["api"] = lambda path: tags.get(path.rsplit("/", 1)[-1]) or missing_tag(path)
+        if choose(include_current_release(kb, split, "0.8.0rc111"), repo=kb) != both:
+            failed.append("published direct Mac tags did not supplement the release index")
+        mac_only = choose([intel, arm], repo=kb)
+        uploads = {str(a["id"]): a for a in (pkg, checksum, arm_pkg, arm_sum)}
+        globals()["api"] = lambda path: uploads[path.rsplit("/", 1)[-1]]
+        checked = set()
+        globals()["public_download_ok"] = lambda url: not checked.add(url)
+        if verify(kb, True, mac_only, [intel, arm]) or checked != {
+            a["browser_download_url"] for a in uploads.values()
+        }:
+            failed.append("Mac packages and checksums need anonymous download verification")
+        for asset in uploads.values():
+            globals()["public_download_ok"] = lambda url, a=asset: url != a["browser_download_url"]
+            if not verify(kb, False, mac_only, [intel, arm]):
+                failed.append(f"missing public file did not stop publication: {asset['name']}")
+        globals()["public_download_ok"] = lambda url: True
+        uploads["2"] = {**checksum, "size": 0}
+        if not verify(kb, True, mac_only, [intel, arm]):
             failed.append("changed Intel checksum did not stop publication")
     finally:
         globals()["api"] = current_api
+        globals()["public_download_ok"] = current_public
     if version_of("linux-v0.8.0rc41") != "0.8.0rc41":
         failed.append(f"version_of linux tag: {version_of('linux-v0.8.0rc41')}")
     appimage = [

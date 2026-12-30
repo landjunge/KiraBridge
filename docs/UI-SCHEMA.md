@@ -4,9 +4,9 @@ This document records the current source contract for the macOS app and the stan
 
 ## Layout and ownership
 
-The Intel RC111 disk image presents one double-click target, **KiraBridge
-installieren.app**. The native installer checks its embedded runtime before
-opening the visible Terminal transaction for KiraBridge and its local service.
+Intel RC111 opens in the native macOS package installer. The package
+starts the visible Terminal transaction as the console user and waits for the
+embedded installer to verify and install KiraBridge and its local service.
 The installed app lives in `/Applications`. The console reports conflicting
 same-version user and bundled cards without changing either source.
 

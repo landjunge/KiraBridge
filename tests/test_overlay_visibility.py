@@ -43,7 +43,7 @@ async def page():
             pytest.skip("Chromium for Playwright is missing")
         browser = await pw.chromium.launch(headless=True)
         try:
-            yield await browser.new_page(viewport={"width": 1200, "height": 700})
+            yield await browser.new_page(viewport={"width": 1200, "height": 700}, offline=True)
         finally:
             await browser.close()
 
@@ -84,6 +84,84 @@ async def test_horizontal_rail_clips_five_buttons_inside_viewport(page):
     )
     assert (await read(page))["K44106"]["bedienbar"]
     assert await page.evaluate("() => __kiraBridge.target('K44106').frei")
+
+
+@pytest.mark.parametrize(
+    ("position", "containing_block"),
+    [("fixed", "transform:translateZ(0)"), ("absolute", "position:relative")],
+)
+async def test_positioned_control_clips_only_from_its_containing_block(
+    page, position, containing_block
+):
+    await install(
+        page,
+        f"""
+        <style>
+        body {{margin:0}}
+        #outer {{overflow:hidden; width:600px; height:600px}}
+        #clip {{overflow:hidden; width:100px; height:100px}}
+        button {{position:{position}; left:300px; top:300px; width:80px; height:32px}}
+        </style>
+        <div id="outer"><div id="clip"><button>Test</button></div></div>
+        """,
+    )
+
+    async def check(visible, partial=False):
+        state = await page.evaluate("""() => {
+            const button = document.querySelector('button')
+            const r = button.getBoundingClientRect()
+            const hit = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2)
+            const [item] = __kiraBridge.look().elemente
+            const t = __kiraBridge.target(item.kennung)
+            return {native: hit === button, item, free: t.frei,
+                point: t.frei && document.elementFromPoint(t.x, t.y) === button,
+                mask: __kiraBridge.surface()[0].frei,
+                drawn: __kiraBridge.drawn().some(d => d.code === item.kennung)}
+        }""")
+        assert state["native"] == (visible and not partial)
+        assert state["item"]["im_bild"] == state["item"]["bedienbar"] == visible
+        assert state["drawn"] == state["point"] == state["free"] == visible
+        assert state["mask"] == (visible and not partial)
+        if not visible:
+            assert state["item"]["grund"] == "abgeschnitten"
+
+    # Neither static wrapper clips a control positioned against the viewport.
+    await check(True)
+    if position == "fixed":
+        await page.evaluate("clip.style.position = 'relative'")
+        await check(True)
+    # The same control can acquire a different containing block during layout.
+    await page.evaluate("css => clip.style.cssText = css", containing_block)
+    await check(False)
+    await page.evaluate("document.querySelector('button').style.cssText = 'left:85px;top:10px'")
+    await check(True, partial=True)
+    await page.evaluate(
+        """css => {
+        document.querySelector('button').style.cssText = ''
+        clip.style.cssText = ''
+        outer.style.cssText = css
+    }""",
+        containing_block,
+    )
+    await check(True)
+    await page.evaluate("outer.style.width = '200px'")
+    await check(False)
+
+
+async def test_fixed_wrapper_still_inherits_guards_above_its_containing_block(page):
+    await install(
+        page,
+        """
+        <div id="clip" style="overflow:hidden;width:20px;height:20px">
+          <div style="position:fixed;left:300px;top:300px"><button>Test</button></div>
+        </div>
+        """,
+    )
+    assert (await read(page))["K44091"]["bedienbar"]
+    await page.evaluate("clip.setAttribute('aria-disabled', 'true')")
+    assert (await read(page, "K44091"))["K44091"]["grund"] == "deaktiviert"
+    await page.evaluate("clip.style.opacity = '0'")
+    assert (await read(page, "K44091"))["K44091"]["grund"] == "transparent"
 
 
 async def test_nested_clips_shadow_controls_labels_and_obstructions(page):

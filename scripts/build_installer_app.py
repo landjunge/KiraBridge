@@ -181,7 +181,7 @@ def release_files(archive: Path, commit: str, version: str, architecture: str):
     return files, modes
 
 
-def build(destination: Path, archive: Path, private_cpu=None):
+def build(destination: Path, archive: Path):
     if destination.is_symlink() or destination.exists():
         raise RuntimeError("Use a new installer app destination; existing artifacts are preserved")
     if sys.platform != "darwin" or platform.machine() not in {"x86_64", "arm64"}:
@@ -195,24 +195,8 @@ def build(destination: Path, archive: Path, private_cpu=None):
     if not re.fullmatch(r"[a-f0-9]{40}", commit):
         raise RuntimeError("Invalid exact source commit")
     packager = commit
-    cpu = private_cpu or platform.machine()
-    if private_cpu:
-        commit = "0e2046e00f874ce5306db0dc7babbecf3dc5521c"
-        approved = {
-            "x86_64": "9df96aa70f8cf1a1e3836c6c405a083642986df62a06b460c36ef2afbc5d4daf",
-            "arm64": "563b8df76cf184cd96c63c79b1b190983f0e5a0014eaf5ef5f11cd98ed539a1b",
-        }
-        if hashlib.sha256(archive.read_bytes()).hexdigest() != approved[cpu]:
-            raise RuntimeError("Unexpected private input archive")
+    cpu = platform.machine()
     files, modes = release_files(archive, commit, version, cpu)
-    if private_cpu:
-        # Keep the verified app, service and library bytes. Only installer code changes.
-        release = json.loads(files["release.json"])
-        release["installer_source_commit"] = packager
-        for key in ("installer/install.py", "installer/desktop.py"):
-            files[key] = (ROOT / key).read_bytes()
-            release["files"][key] = hashlib.sha256(files[key]).hexdigest()
-        files["release.json"] = (json.dumps(release, indent=2) + "\n").encode()
     resources = destination / "Contents/Resources"
     runtime = resources / "Runtime"
     runtime.mkdir(parents=True)
@@ -333,8 +317,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="New .app destination")
     parser.add_argument("--archive", type=Path, required=True, help="Exact KiraBridge-macos.tar.gz")
-    parser.add_argument("--private-cpu", choices=("arm64", "x86_64"))
     args = parser.parse_args()
-    print(
-        json.dumps(build(args.out.absolute(), args.archive.absolute(), args.private_cpu), indent=2)
-    )
+    print(json.dumps(build(args.out.absolute(), args.archive.absolute()), indent=2))

@@ -1,0 +1,9 @@
+KiraBridge für @LABEL@-Macs
+
+Dieses Paket installiert KiraBridge.app in /Applications und richtet den lokalen Hintergrunddienst für den aktiven Benutzer ein. Die eigenständige KirOS-App bleibt erhalten.
+
+Voraussetzungen sind ein @LABEL@-Mac mit macOS 15 oder 26, Python 3.11, uv 0.11.6 im Terminal und Schreibrechte in /Applications. Python-Abhängigkeiten können Internetzugang benötigen.
+
+macOS fragt nach der Berechtigung, die geprüften Installationsdateien unter /Library/Application Support/KiraBridge Installer abzulegen. Anschließend öffnet sich ein eigenes Terminalfenster für den Benutzerschritt. Lass es bis zum Abschluss im Vordergrund. Bei einem Abbruch zuerst die Meldung im Terminal prüfen. Das Paket ist nicht von Apple notarisiert.
+
+This package installs KiraBridge.app and its per-user background service for the active Mac user. The separate KirOS app is preserved. Keep the installation Terminal window in front until it finishes. Requires @LABEL@ macOS 15 or 26, Python 3.11, uv 0.11.6, write access to /Applications and internet access for locked dependencies. The package is not notarized.

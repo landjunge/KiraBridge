@@ -46,7 +46,7 @@ _Weitere Aufnahmen der aktuellen Oberfläche folgen._
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-**Intel-Mac** · Das DMG von RC111 enthält die Installation von KiraBridge und dem lokalen Dienst mit App Atlas. Prüfe Version und Prüfsumme im [veröffentlichten Release](https://github.com/landjunge/KiraBridge/releases). Die Schaltflächen zeigen die jeweils verfügbaren Pakete. [Anleitung](docs/INSTALL-DE.md)
+**macOS** · Wähle die Schaltfläche für den Prozessor deines Macs und prüfe vor dem Öffnen die zugehörige SHA-256-Prüfsumme im [GitHub-Release](https://github.com/landjunge/KiraBridge/releases). [Anleitung](docs/INSTALL-DE.md)
 
 <!-- family-discovery-v1 -->
 ## Die KiraBridge Family
@@ -112,21 +112,21 @@ Berechtigte Teammitglieder können mit `team_kiros_sessions` die KirOS-Sitzungen
 <details>
 <summary>Hinweise zu Download und Installation</summary>
 
-Das Intel-Paket mit Karten-Navi enthält 163 öffentliche macOS-Karten mit Suchindex und die zugehörigen Adapter. Persönliche Karten und Belege bleiben getrennt. Die lokale Anwendbarkeit hängt von Programmversion, Rechten und Gerätestatus ab.
+Der Quellstand für das Karten-Navi bindet 163 öffentliche macOS-Karten mit Suchindex und die zugehörigen Adapter ein. Persönliche Karten und Belege bleiben getrennt. Die lokale Anwendbarkeit hängt von Programmversion, Rechten und Gerätestatus ab.
 
 
-Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Erfolgreiche macOS-Builds auf `main` speichern ihre Pakete vorübergehend als Artefakte in GitHub Actions. Die veröffentlichte Windows-x64-Vorabversion ist ein eigenständiges ZIP. Folge zur Einrichtung der verlinkten Windows-Anleitung. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-build-main.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
+Die Schaltflächen verlinken veröffentlichte Installationspakete aus der neuesten geeigneten Desktop-Veröffentlichung und dem separaten Debian-Server-Zweig. Intel-Pakete entstehen auf einem Intel-Mac. Freigegebene Apple-Silicon-Pakete entstehen in GitHub Actions. Die veröffentlichte Windows-x64-Vorabversion ist ein eigenständiges ZIP. Folge zur Einrichtung der verlinkten Windows-Anleitung. [macOS-Builds auf main](https://github.com/landjunge/KiraBridge/actions/workflows/macos-arm-pkg.yml) · [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
 
 
 
-<sub>macOS-DMGs: nicht von Apple notarisiert. Beim ersten Start kann eine Freigabe unter Systemeinstellungen → Datenschutz & Sicherheit nötig sein. Das bisherige macOS-Archiv ist keine DMG.</sub>
+<sub>Die macOS-Pakete sind nicht von Apple notarisiert. Prüfe Quelle und Prüfsumme. Gatekeeper kann den Start blockieren.</sub>
 
 <p align="center"><strong>Du sprichst mit deiner KI. KiraBridge verbindet Sprache mit der Steuerung deines Computers.</strong></p>
 
 
 ### Welchen Download brauche ich?
 
-- **Intel-Mac ab RC111** · Öffne das geprüfte DMG und doppelklicke auf **KiraBridge installieren**. Das sichtbare Terminal richtet die App in `/Applications` und den lokalen Dienst ein. Python 3.11 und uv 0.11.6 sind erforderlich. Keine Apple-Notarisierung.
+- **macOS-PKG** · Wähle ein als PKG gekennzeichnetes Paket für Intel oder Apple Silicon und öffne es per Doppelklick. Das sichtbare Terminal richtet die App in `/Applications` und den lokalen Dienst ein. Python 3.11 und uv 0.11.6 sind erforderlich.
 - **Archiv und ältere Versionen** · Das ältere DMG von RC84 enthält nur die Desktop-App. Die [macOS-Anleitung](docs/INSTALL-DE.md) beschreibt auch die Installation aus `KiraBridge-macos.tar.gz`.
 - **Windows x64:** Entpacke das Windows-ZIP und öffne per Doppelklick `Einrichtung-starten.cmd`. [Windows-Einrichtung](docs/WINDOWS-SETUP.md)
 - **Debian Server x64:** Nutze den separaten Server-Download und folge der [Debian-Server-Anleitung](docs/INSTALL-LINUX-SERVER.de.md).

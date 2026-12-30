@@ -760,6 +760,18 @@ if __name__ == "__main__":
         help="TollGate Git checkout containing the TOLLGATE commit (only Git objects are read)",
     )
     args = parser.parse_args()
+    if sys.platform == "darwin" and args.target == "host":
+        cpu = platform.machine()
+        if macos_cpu() != cpu:
+            parser.error("Use a native build host for this release")
+        if cpu == "x86_64":
+            translated = subprocess.check_output(
+                ["/usr/sbin/sysctl", "-in", "hw.optional.arm64"], text=True
+            ).strip()
+            if translated == "1" or os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
+                parser.error("Intel packages are built locally on Intel hardware")
+        elif os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ARCH") != "ARM64":
+            parser.error("Apple Silicon packages require a native GitHub Actions runner")
     linked_tauri = (args.tauri_linked_executable, args.tauri_linked_sha256)
     if any(value is not None for value in linked_tauri) and any(
         value is None for value in linked_tauri

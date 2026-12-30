@@ -103,6 +103,11 @@
     const s = getComputedStyle(p), box = {opacity: Number(s.opacity), disabled:
       p.matches('[inert],[aria-disabled="true" i]'), hidden: s.display === 'none' ||
       s.contentVisibility === 'hidden' || p.matches('[hidden],[aria-hidden="true" i]')}
+    // Positioned boxes escape overflow between themselves and their containing block.
+    // Let the layout engine resolve transforms and containment, including fixed wrappers.
+    if (s.display !== 'contents' && (s.position === 'absolute' || s.position === 'fixed')) {
+      box.container = p.offsetParent || document.documentElement
+    }
     if (s.display !== 'contents' && s.display !== 'inline' &&
         (s.overflowX !== 'visible' || s.overflowY !== 'visible')) {
       const r = p.getBoundingClientRect()
@@ -134,13 +139,16 @@
     if (!e.isConnected || !press.isConnected || s.visibility !== 'visible' ||
         raw.width < 2 || raw.height < 2) return no('ausgeblendet')
     let {left, top, right, bottom} = raw
-    let opacity = 1
+    let opacity = 1, container = null
     for (let p = press; p; p = parentOf(p)) {
       const a = bounds(p, cache)
       if (a.disabled) t.gesperrt = true
       if (a.hidden) return no('ausgeblendet')
       opacity *= a.opacity
       if (opacity <= 0.01) return no('transparent')
+      // Skip only overflow geometry. Hidden, disabled and opacity still apply on every ancestor.
+      if (container && p !== container) continue
+      container = a.container
       if (p === press || p === document.documentElement) continue
       if (a.left !== undefined) { left = Math.max(left, a.left); right = Math.min(right, a.right) }
       if (a.top !== undefined) { top = Math.max(top, a.top); bottom = Math.min(bottom, a.bottom) }
