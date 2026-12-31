@@ -309,7 +309,7 @@ def prepare(args: AppCardRunInput, scope: PathScope, *, batch: bool = False) -> 
             return {**plan, "reader": module, "scope": scope}
         if route["adapter"] in runtime.SCRIPTED:
             return {**plan, "script": module, "app_name": runtime.SCRIPTED[route["adapter"]][1]}
-        if route["adapter"] == "macos.logic.live":
+        if route["adapter"] in runtime.LOGIC_OPEN:
             # The one operation that takes a file path stays inside the caller's roots.
             if route["operation"] == "open_project":
                 check_logic_project(plan["values"]["path"], scope)
@@ -627,15 +627,20 @@ def run_logic_live(plan: dict) -> dict:
     """One operation on the open Logic project. A write is made once, never retried."""
     live = plan["live"]
     try:
-        reply = logic_session.run(live, plan["route"], plan["values"])
+        # The session wrapper knows the live operations only; key commands check themselves.
+        if plan["route"]["adapter"] == "macos.logic.live":
+            reply = logic_session.run(live, plan["route"], plan["values"])
+        else:
+            reply = live.run(plan["route"], plan["values"])
     except live.Uncertain:
         raise UncertainExecution("appcard_outcome_unknown", "Check Logic; do not repeat") from None
     except (live.Blocked, KeyError) as exc:
         return {"success": False, "error": str(exc).split(":")[0], "outcome": "rejected"}
     if not reply["accepted"]:
         error = str(reply.get("error")).split(":")[0]
-        # A value that was not reached has changed something: report where it stands.
-        if error == "value_not_reached":
+        # A value that was not reached has changed something: report where it stands. So may
+        # a key that was sent without a visible change. Never call either one rejected.
+        if error in ("value_not_reached", "sent_not_confirmed"):
             value = reply.get("value")
             return {"success": False, "error": error, "outcome": "failed", "value": value}
         return {"success": False, "error": error, "outcome": "rejected"}
@@ -648,7 +653,7 @@ def run_adapter(plan: dict) -> dict:
         return run_logic(plan)
     if plan["route"].get("adapter") in runtime.SCRIPTED:
         return run_scripted(plan)
-    if plan["route"].get("adapter") == "macos.logic.live":
+    if plan["route"].get("adapter") in runtime.LOGIC_OPEN:
         return run_logic_live(plan)
     photokit = plan["photokit"]
     try:
