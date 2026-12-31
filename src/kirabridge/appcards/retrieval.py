@@ -12,7 +12,7 @@ _GROUPS = (
     "name dateiname filename",
     "unread ungelesen ungelesene ungelesenen",
     "mail mails messages emails nachrichten",
-    "anhangen anhaengen anfuegen append ergaenzen erweitern",
+    "anhangen anhaengen anfuegen append ergaenzen ergaenze ergaenz erweitern erweitere",
     "absatz text paragraph zeile passage",
     "bpm tempo geschwindigkeit",
     "offen offene geoeffnete geoeffneten offenen open opened",
@@ -45,7 +45,7 @@ _GROUPS = (
     "anlegen erstellen erstelle erzeugen create make new neu hinzufuegen add",
     "rename umbenennen umbenenne",
     "verschieben verschiebe move verlegen",
-    "duplizieren kopieren kopiere duplicate copy",
+    "duplizieren dupliziere duplizier kopieren kopiere duplicate copy",
     "bearbeiten edit aendern aendere setzen set change aktualisieren",
     "suchen suche durchsuchen search finde finden find suchbegriff stichwort",
     "verzeichnis ordner folder directory ordnern folders",
@@ -84,7 +84,7 @@ _GROUPS = (
     "termin besprechung meeting veranstaltung event termine appointment",
     "erneuern ersetzen ersetze austauschen replace overwrite ueberschreiben",
     "standort location ort veranstaltungsort treffpunkt",
-    "aenderungen ungespeichert geaendert unsaved modified changes edits",
+    "aenderungen ungespeichert ungesichert geaendert unsaved modified changes edits",
     "space platz speicherplatz size groesse datenmenge",
     "spieldauer laufzeit duration dauer laenge",
     "ganztags ganztaegig allday",
@@ -113,10 +113,10 @@ _GROUPS = (
     "abmessungen dimensionen dimensions aufloesung resolution",
     "hoehe height hoch",
     "breite width breit",
-    "hochladen import importieren einlesen",
+    "hochladen import importieren importiere einlesen",
     "spalten columns",
     "kommentar comments comment",
-    "anhang attachment attachments anhaenge",
+    "anhang attachment attachments anhaenge beilagen beilage enclosure enclosures",
     "umbenennen rename benennen",
     "geschlossen schliessen schliess close",
     "aktualisieren update veraendern change modify aendern",
@@ -239,7 +239,16 @@ def semantic(action):
     if op == "album_create":
         labels += ["album", "fotoalbum"]
     if op == "album_assets":
-        labels += ["albuminhalt", "album", "bilder", "photos", "contents", "list"]
+        labels += [
+            "albumfotos",
+            "albumbilder",
+            "albuminhalt",
+            "album",
+            "bilder",
+            "photos",
+            "contents",
+            "list",
+        ]
     if op == "sample_rate":
         labels += ["samplerate", "abtastrate", "hz", "khz"]
     if op == "select":
@@ -271,7 +280,19 @@ def semantic(action):
     if op == "set" and prop in ("start date", "end date"):
         labels += ["verschieben", "verlegen", "reschedule"]
     if op == "get" and prop == "physical size":
-        labels += ["belegt", "speicherplatz", "disk"]
+        labels += ["belegt", "speicherplatz", "disk", "allocated", "platzbedarf"]
+    if op == "get" and prop == "size":
+        labels += ["logical", "length", "logische", "laenge"]
+    if op == "get" and prop in {"URL", "url"}:
+        labels += ["adresse", "seitenadresse", "seite", "page", "url"]
+    if op == "get" and prop == "source":
+        labels += ["html", "quelltext", "seitenquelltext", "source", "page", "seite"]
+    if op == "import":
+        labels += ["scan", "scans", "importiere", "import"]
+    if op == "attachments":
+        labels += ["beilagen", "enclosures", "list"]
+    if op == "tracks":
+        labels += ["tracks", "spuren", "spurliste"]
     if op == "get" and prop == "modification date":
         labels += ["zuletzt", "geaendert"]
     if op == "get" and prop == "creation date":
@@ -287,7 +308,9 @@ def semantic(action):
     if op == "attachments":
         labels += ["anhang", "anhaenge", "attachments", "notiz"]
     if op == "append":
-        labels += ["end", "ende", "add", "absatz", "paragraph"]
+        labels += ["end", "ende", "add", "absatz", "paragraph", "ergaenze", "erweitere"]
+    if op == "tabs":
+        labels += ["geoeffnet", "offen", "opened"]
     if op == "get" and prop == "due date":
         labels += ["faellig"]
     if op in ("list", "folders", "list_folder", "tabs", "tracks", "track_list"):
@@ -320,7 +343,7 @@ _PHRASES = [
         ("square root|quadrat wurzel", "quadratwurzel"),
         ("gegen (?:den )?uhrzeigersinn|anti clockwise|counter clockwise", "counterclockwise"),
         ("wie spaet|um wie viel uhr|what time", "wann"),
-        ("findet statt|stattfinden|takes place|take place", "ort"),
+        ("findet statt|stattfinden|takes place|taking place|take place", "ort"),
         ("backwards|left to right|von links nach rechts", "horizontal"),
         ("datei name|file name", "filename"),
         ("on my mac|auf meinem mac|on this computer|auf diesem rechner", ""),
@@ -401,6 +424,10 @@ def contextual(terms, chosen, query, postings):
                 "contains",
             }:
                 add.extend(["folder", "list"])
+        if bag & {"adresse", "url", "seitenadresse"} and bag & {"seite", "webseite", "page"}:
+            omit |= {"lautet", "genaue", "angezeigt", "wird", "current", "currently", "displayed"}
+        if bag & {"ergaenze", "ergaenz", "erweitere"} and bag & {"notiz", "absatz", "zeile"}:
+            omit.add("um")
         if "writable" in bag:
             omit.add("have")
         if bag & _ALIASES["attachment"]:
@@ -524,6 +551,9 @@ def question(text, platform=None):
     normalized = " ".join(raw)
     for pattern, word in _PHRASES:
         normalized = pattern.sub(word, normalized)
+    # Disk usage alone may refer to a volume. Require file context for this alias.
+    if "plattenbelegung" in bag and bag & {"datei", "file"}:
+        normalized = re.sub(r"\bplattenbelegung\b", "speicherplatz", normalized)
     tokens = search.query_words(normalized)
     for verbs, sep, word in (
         ({"mach", "mache", "machen"}, "auf", "oeffnen"),
@@ -594,7 +624,17 @@ _WRITE_CUES = (
     | _ALIASES["close"]
     | _ALIASES["crop"]
     | _ALIASES["activate"]
-    | {"write", "schreibe", "mark", "revert", "export", "import"}
+    | {
+        "write",
+        "schreibe",
+        "mark",
+        "revert",
+        "export",
+        "import",
+        "ergaenze",
+        "ergaenz",
+        "erweitere",
+    }
 )
 _WRITE_CUES -= {
     "geschlossen",
@@ -683,7 +723,8 @@ def evidence(terms, scores, candidates, rows):
     strong = {"operation", "title", "thing", "intents", "capability", "id", "contract"}
     known = [(term, table) for term, table in zip(terms, scores, strict=True) if table]
     matches = {}
-    for i in candidates:
+    covered = set().union(*(table.keys() for _, table in known))
+    for i in candidates & covered:
         action = rows[i][1]["action"]
         effect = action.get("effect", "read")
         if effect == "destructive":
@@ -729,6 +770,7 @@ class Index:
         self.operations = defaultdict(set)
         self.ids = defaultdict(set)
         self.titles = defaultdict(set)
+        self.title_phrases = []
         self.apps = []
         self.by_card = defaultdict(list)
         self.by_surface = defaultdict(set)
@@ -758,6 +800,9 @@ class Index:
                 self.by_effect[action.get("effect", "read")].add(i)
                 for key in (action["id"], cid + "/" + action["id"]):
                     self.ids[search.fold(key)].add(i)
+                self.title_phrases.append(
+                    frozenset(phrase(t) for t in doc.get("title", {}).values())
+                )
                 for title in doc.get("title", {}).values():
                     self.titles[search.fold(cid), search.fold(title.strip())].add(i)
                 for field, bag in doc["words"].items():
@@ -782,6 +827,10 @@ class Index:
                         search.tokens(" ".join([mask["state"], *mask.get("anchors", [])])),
                     )
         self.count = len(self.rows)
+        self.rarity = {
+            word: 1 + math.log1p(self.count / len(hits)) * 0.15
+            for word, hits in self.postings.items()
+        }
 
     def add(self, i, field, weight, terms):
         for token in terms:
@@ -935,7 +984,9 @@ class Index:
             and set(search.tokens(query)) & {"gespeicherte", "gespeicherten", "stored", "saved"}
         ):
             chosen = {k for k in chosen if k.endswith(".project")}
-        scope = {i for k in chosen for i in self.by_card[k]} if chosen else None
+        scope = None
+        if chosen:
+            scope = set().union(*(self.by_card.get(k, ()) for k in chosen))
         # Narrow before postings and fallback scoring. An empty filter must not
         # turn into an unrestricted search, even on a large device catalogue.
         eligible = scope
@@ -955,17 +1006,20 @@ class Index:
         lookup_phrase = phrase(query)
         for term in terms:
             hits = {}
+            # Once an exact intersection is required, remaining postings can
+            # only remove candidates. Partial ranking still needs every score.
+            domain = eligible if allow_partial or candidates is None else candidates
             alternatives = _ALIASES.get(term, set()) | search.expansions(term) | {term}
             for word in alternatives:
                 bucket = self.postings.get(word)
                 if not bucket:
                     continue
-                rarity = 1 + math.log1p(self.count / len(bucket)) * 0.15
+                rarity = self.rarity[word]
                 factor = rarity * (1 if word == term else 0.68)
                 matches = (
                     bucket.items()
-                    if eligible is None
-                    else ((i, bucket[i]) for i in bucket.keys() & eligible)
+                    if domain is None
+                    else ((i, bucket[i]) for i in bucket.keys() & domain)
                 )
                 for i, (weight, field) in matches:
                     value = weight * factor
@@ -1065,14 +1119,26 @@ class Index:
                     total += 12
                 if route.get("adapter") in runtime.SCRIPTED:
                     total += 8
-                if op == "get" and route.get("property") in sought:
+                if op == "get" and str(route.get("property", "")).lower() in sought:
                     # A specific property outweighs a generic adapter that returns it
                     # among several other fields.
                     total += 3
                 if sought & _CHANGE and op == "rename" and not sought & {"titel", "name", "title"}:
                     total -= 10
-                if any(phrase(t) == lookup_phrase for t in doc["title"].values()):
+                if op == "get" and route.get("class") == "document" and not sought & _MUTATE:
+                    prop = str(route.get("property", "")).lower()
+                    if (prop == "url" and sought & _ALIASES["url"]) or (
+                        prop == "source"
+                        and sought & {"html", "source", "quelltext", "seitenquelltext"}
+                    ):
+                        total += 15
+                if lookup_phrase in self.title_phrases[i]:
                     total += 30
+            # For conversational discovery, prefer a route with matching tested
+            # metadata to otherwise indistinguishable, undocumented candidates.
+            if terms or inferred:
+                if doc.get("entry") and item.get("receipts"):
+                    total += 4
             out.append((round(total, 3), i, why))
         out.sort(
             key=lambda hit: (

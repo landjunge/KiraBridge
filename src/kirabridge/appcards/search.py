@@ -60,9 +60,13 @@ def _nouns(table: dict) -> frozenset:
     return frozenset(fold(german) for german, _ in table.values() if " " not in german)
 
 
+_THINGS = _nouns(words.THINGS)
+_PROPERTIES = _nouns(words.PROPERTIES)
+
+
 def query_words(text: str) -> list[str]:
     """Search words: without fillers, "Dateigröße" as "datei" and "groesse"."""
-    things, properties = _nouns(words.THINGS), _nouns(words.PROPERTIES)
+    things, properties = _THINGS, _PROPERTIES
     raw = tokens(text)
     found = [t for t in raw if t not in words.FILLERS] or raw
     if "wie" in raw and "gross" in found:
@@ -185,7 +189,21 @@ def _companion(path, stamp, digest=None):
 
 
 def _wheel_companions(public, revision=None):
-    """Use only the wheel's own index, never a path supplied by an index entry."""
+    """Bind each generation to its own index, including mixed wheel/Atlas catalogs."""
+    groups = {}
+    result = {}
+    for cid, pair in public.items():
+        entry = pair[0]
+        if entry.packed:
+            result[entry.digest] = (pair[1], entry.packed[1])
+            continue
+        groups.setdefault(pair[0].path.parent, {})[cid] = pair
+    for group in groups.values():
+        result.update(_generation_companions(group, revision))
+    return result
+
+
+def _generation_companions(public, revision):
     if not public:
         return {}
     directory = next(iter(public.values()))[0].path.parent / "search"
@@ -226,7 +244,7 @@ def _wheel_companions(public, revision=None):
             data = _companion(path, stamp, digest)
             if data.get("format") != FORMAT or data.get("card") != {
                 "id": cid,
-                "platform": "macos",
+                "platform": entry.platform,
                 "version": entry.version,
                 "package_sha256": entry.digest,
             }:
@@ -415,18 +433,19 @@ def _active(folder, revision):
             yield directory, latest, stamp
 
 
-def _wheel(platform, problems, revision=None):
+def _wheel(platform, problems, revision=None, *, root, candidate=None):
     if revision and platform == "macos":
         revision.observe(library._BUNDLED.parent, os.lstat)
         revision.observe(library._BUNDLED, os.lstat)
-        if revision.observe(library._BUNDLED / "SHA256SUMS", os.lstat) is None:
-            return {}
     result = {}
-    entries = library.bundled(platform, problems)
+    entries = library.published(root, platform, problems, revision, candidate)
     if revision and problems:
         # library.bundled reports manifest I/O errors through the same list.
         revision.complete = False
     for cid, entry in entries.items():
+        if entry.packed:
+            result[cid] = (entry, (entry.path.parent.name, entry.digest))
+            continue
         if revision:
             revision.observe(entry.path, os.lstat)
         try:
@@ -504,7 +523,7 @@ def index(root, *, warm=False) -> Catalog:
         raise schema.CardError("Card catalog changed during lookup. Read the cards again.")
 
 
-def _build(root, platform, revision, old, warm):
+def _build(root, platform, revision, old, warm, candidate=None):
     sources = revision.observe(root / "sources.json")
     revision.observe(root / "evolution.json", os.lstat)
     try:
@@ -521,13 +540,14 @@ def _build(root, platform, revision, old, warm):
         with _lock:
             sync(root, revision, configured=configured)
     extra = companions(root, revision, configured=configured)
-    public = _wheel(platform, [], revision)
+    public = _wheel(platform, [], revision, root=root, candidate=candidate)
     exported = _wheel_companions(public, revision)
     version = advice.stamp(root)
     packages = {}
     for cid, path, stamp, bundled in _selected(root / platform, revision, public):
         try:
-            item = _package(path, stamp)
+            entry = public[cid][0] if bundled else None
+            item = entry.packed[0] if entry and entry.packed else _package(path, stamp)
             card = item["card"]
             if card["platform"] != platform or card["id"] != cid:
                 continue
@@ -845,9 +865,10 @@ def find(
     catalog_only=False,
     surface=None,
     compact=False,
+    _snapshot=None,
 ) -> dict:
     """Discovery only. Dispatch by intent deliberately uses the narrower exact_find contract."""
-    cards = index(root)
+    cards = index(root) if _snapshot is None else _snapshot
     catalog = cards if isinstance(cards, Catalog) else Catalog(cards)
     lookup = catalog.lookup
     lang = "en" if language == "en" else "de"
@@ -921,6 +942,82 @@ def find(
         "ambiguous": len(hits) > 1 and hits[0][0] == hits[1][0],
         "results": results,
         "next_offset": offset + limit if offset + limit < len(hits) else None,
+    }
+
+
+def workflow(root, query, *, language, limit, offset):
+    """Offer ordered discovery candidates only. Never turn prose into executable steps."""
+    from . import retrieval, task_language
+
+    parts = task_language.clauses(query)
+    if len(parts) < 2:
+        return None
+    # Conditions, alternatives and quoted payloads are not instructions to split.
+    if (
+        set(tokens(query)) & (retrieval._NEGATED | {"if", "unless", "wenn", "falls", "oder", "or"})
+        or "'" in query
+        or any(mark in query for mark in '"„“”«»‚‘’')
+    ):
+        return {"workflow": [], "requires_clarification": True, "executed": False}
+    snapshot = index(root)
+    app = None
+    subject = None
+    sequence = []
+    for number, part in enumerate(parts, 1):
+        if not tokens(part):
+            return {"workflow": [], "requires_clarification": True, "executed": False}
+        _, explicit = snapshot.lookup.scoped(query_words(part), None)
+        exact = "/" in part and fold(part.strip()) in snapshot.lookup.ids
+        inherited = app if not explicit and not exact else None
+        # Carry only a noun into discovery, never a path, target or grant.
+        words_in_step = set(tokens(part))
+        nouns = words_in_step & {"file", "datei", "folder", "ordner"}
+        if (
+            inherited
+            and not nouns
+            and subject
+            and words_in_step
+            & {"it", "its", "sie", "ihn", "ihre", "ihren", "seine", "seinen", "dessen", "deren"}
+        ):
+            part = f"{part} {subject}"
+        answer = find(
+            root,
+            part,
+            app=inherited,
+            language=language,
+            limit=limit,
+            offset=offset,
+            catalog_only=True,
+            compact=True,
+            _snapshot=snapshot,
+        )
+        hits = answer["results"]
+        app = None
+        if not inherited or nouns:
+            subject = next(iter(nouns)) if len(nouns) == 1 else None
+        if (
+            hits
+            and not answer.get("ambiguous")
+            and not answer.get("partial_match")
+            and answer.get("next_offset") is None
+            and not offset
+            and len({snapshot.by_id[h["card_id"]]["card"]["app"]["id"] for h in hits}) == 1
+        ):
+            app = snapshot.by_id[hits[0]["card_id"]]["card"]["app"]["id"]
+        sequence.append({"step": number, "inherited_app": inherited, **answer})
+    return {
+        "workflow": sequence,
+        "requires_clarification": any(
+            not row["results"]
+            or row.get("ambiguous")
+            or row.get("partial_match")
+            or row.get("next_offset") is not None
+            or row["inherited_app"]
+            or row["offset"]
+            or row["total"] != 1
+            for row in sequence
+        ),
+        "executed": False,
     }
 
 
@@ -1027,12 +1124,16 @@ def feedback_document(root, card_id: str, action_id: str):
         sync(root)
         folder = root / platform / schema.ident(card_id, "id")
         local = max(folder.glob("*.kbcard"), key=library._order, default=None)
-        entry = library.bundled(platform).get(card_id)
+        entry = library.published(root, platform).get(card_id)
         public = {}
         if entry:
             try:
-                stamp = library.regular_stamp(entry.path)
-                item = entry.check(_package(entry.path, stamp))
+                if entry.packed:
+                    stamp = (entry.path.parent.name, entry.digest)
+                    item = entry.read()
+                else:
+                    stamp = library.regular_stamp(entry.path)
+                    item = entry.check(_package(entry.path, stamp))
                 public[card_id] = (entry, stamp)
             except (OSError, ValueError):
                 if not local:
@@ -1118,7 +1219,7 @@ def state(root) -> dict:
     with _lock:
         platform = runtime.host_platform()
         problems = sync(root) + library.bundle_conflicts(root, platform)
-        _wheel(platform, problems)
+        _wheel(platform, problems, root=root)
     return {
         "problems": list(dict.fromkeys(problems))[:20],
         "adapters": runtime.adapter_fingerprint() is not None,

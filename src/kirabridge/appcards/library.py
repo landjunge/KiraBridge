@@ -5,6 +5,7 @@ New versions are taken over from <data>/appcards/incoming and from configured so
 Only direct import exists, so no stored package is trusted: trust needs a signed catalog.
 """
 
+import copy
 import hashlib
 import json
 import os
@@ -29,18 +30,22 @@ class Bundled(NamedTuple):
     path: Path
     version: int
     digest: str
+    platform: str = "macos"
+    packed: tuple | None = None
 
     def check(self, item):
         card = item["card"]
         if (
             self.digest != item["sha256"]
-            or card["platform"] != "macos"
+            or card["platform"] != self.platform
             or self.path.name != f"{card['id']}-{card['version']}.kbcard"
         ):
             raise schema.CardError("bundled package does not match manifest")
         return item
 
     def read(self):
+        if self.packed:
+            return copy.deepcopy(self.packed[0])
         regular_stamp(self.path)
         return self.check(package.read(self.path))
 
@@ -54,19 +59,23 @@ def regular_stamp(path):
 
 
 @lru_cache(maxsize=4)
-def _manifest(path, stamp):
+def _manifest(path, stamp, platform="macos"):
     if stamp[-1] > package.MAX_TOTAL:
         raise schema.CardError("bundled manifest too large")
+    return parse_manifest(path.parent, path.read_text(encoding="utf-8").splitlines(), platform)
+
+
+def parse_manifest(directory, lines, platform):
     result = {}
     seen = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in lines:
         digest, _, name = line.partition("  ")
         match = re.fullmatch(r"(.+)-([1-9][0-9]*)\.kbcard", name)
         if not match or not re.fullmatch("[a-f0-9]{64}", digest) or name in seen:
             raise schema.CardError("invalid bundled SHA256SUMS entry")
         seen.add(name)
         cid = schema.ident(match[1], "bundled card id")
-        entry = Bundled(path.parent / name, int(match[2]), digest)
+        entry = Bundled(directory / name, int(match[2]), digest, platform)
         if cid not in result or entry.version > result[cid].version:
             result[cid] = entry
     return result
@@ -86,6 +95,59 @@ def bundled(platform, problems=None):
         if problems is not None:
             problems.append(f"bundled macOS cards: {exc}")
         return {}
+
+
+def github_root(root, platform):
+    return root / ".atlas" / platform
+
+
+def imported(root, platform, revision=None):
+    base = github_root(root, platform)
+    pointer = base / "current"
+    if revision:
+        revision.observe(pointer, os.lstat)
+    try:
+        stamp = regular_stamp(pointer)
+    except FileNotFoundError:
+        return {}
+    from .github import generation
+
+    if stamp[-1] != 105 or base.is_symlink() or base.parent.is_symlink():
+        raise schema.CardError("invalid Atlas pointer")
+    token = pointer.read_text(encoding="ascii")
+    if not re.fullmatch("[a-f0-9]{40}-[a-f0-9]{64}", token):
+        raise schema.CardError("invalid Atlas revision")
+    path = base / token
+    if revision:
+        revision.observe(path, os.lstat)
+    return generation(path, regular_stamp(path), platform)[0]
+
+
+def published(root, platform, problems=None, revision=None, candidate=None):
+    if (
+        revision
+        and platform == "macos"
+        and revision.observe(_BUNDLED / "SHA256SUMS", os.lstat) is None
+    ):
+        entries = {}
+    else:
+        entries = dict(bundled(platform, problems))
+    try:
+        atlas = imported(root, platform, revision) if candidate is None else candidate
+        for cid, entry in atlas.items():
+            wheel = entries.get(cid)
+            if wheel and entry.version < wheel.version:
+                continue
+            if wheel and entry.version == wheel.version and entry.digest != wheel.digest:
+                if not _covers(entry.read(), wheel.read()):
+                    continue
+            entries[cid] = entry
+    except (OSError, ValueError) as exc:
+        if revision:
+            revision.complete = False
+        if problems is not None:
+            problems.append(f"Atlas: {exc}")
+    return entries
 
 
 def _order(path: Path) -> int:
@@ -117,7 +179,7 @@ def _covers(new: dict, old: dict) -> bool:
 def bundle_conflicts(root, platform):
     """Report version collisions in the console, without replacing either package."""
     problems = []
-    for cid, entry in bundled(platform, problems).items():
+    for cid, entry in published(root, platform, problems).items():
         target = root / platform / cid / f"{entry.version}.kbcard"
         if not target.is_file():
             continue
@@ -249,6 +311,8 @@ def _card(folder, platform, public, *, reader=package.read):
     local = max(folder.glob("*.kbcard"), key=_order, default=None)
     if public and (local is None or public.version > _order(local)):
         try:
+            if public.packed:
+                return public.read()
             regular_stamp(public.path)
             return public.check(reader(public.path))
         except (OSError, ValueError):
@@ -266,7 +330,9 @@ def card(root: Path, platform: str, card_id: str) -> dict | None:
     """The newest version. The local package wins a tie, including all its evidence."""
     try:
         folder = root / platform / schema.ident(card_id, "id")
-        return _card(folder, platform, bundled(platform).get(card_id), reader=package.read_active)
+        return _card(
+            folder, platform, published(root, platform).get(card_id), reader=package.read_active
+        )
     except (OSError, ValueError):
         return None
 
@@ -274,7 +340,7 @@ def card(root: Path, platform: str, card_id: str) -> dict | None:
 def cards(root: Path, platform: str):
     """Newest version per card; a damaged entry is reported, never silently skipped."""
     base = root / platform
-    public = bundled(platform)
+    public = published(root, platform)
     names = {path.name for path in base.iterdir()} if base.is_dir() else set()
     for name in sorted(names | public.keys()):
         try:

@@ -69,6 +69,9 @@ def lookup(bridge, actor, query, card_id, action_id, language, limit, offset):
     try:
         if not card_id:
             authorize("appcard.find")
+            sequence = search.workflow(root, query, language=language, limit=limit, offset=offset)
+            if sequence is not None:
+                return sequence
             answer = search.find(
                 root,
                 query,

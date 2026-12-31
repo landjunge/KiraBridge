@@ -31,6 +31,11 @@ from kirabridge.browser import finding
         ("eBay suche TEST Fahrrad gebraucht bis 150 EUR", "ebay.suchen"),
         ("eBay Titelentwurf für TEST Herrenrad vorbereiten", "ebay.text"),
         ("eBay Testauktion mit fiktivem Gegenspieler üben", "ebay.uebung"),
+        (
+            "Kleinanzeigen Welche Anzeigenentwürfe habe ich bei Kleinanzeigen noch liegen?",
+            "entwurf.verwalten",
+        ),
+        ("GitHub Gibt es gerade eine Betriebsstörung?", "github.stand"),
         ("Kleinanzeigen zeige meine Anfragen", "nachrichten.lesen"),
     ],
 )
@@ -262,3 +267,8 @@ def test_a_shop_name_or_topic_is_not_an_intent():
 def test_unknown_service_is_never_an_instruction_to_remove_something():
     assert not finding.find("Is the UnknownBrand cloud service down right now?")
     assert not finding.menu("Is the UnknownBrand cloud service down right now?")
+
+
+def test_outage_as_an_issue_topic_is_not_a_status_request():
+    text = "github erstelle einen bug zur betriebsstorung"
+    assert finding._intent(text, set(text.split())) is None

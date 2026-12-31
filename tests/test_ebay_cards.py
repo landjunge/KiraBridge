@@ -317,3 +317,23 @@ def test_everyday_sentences(request_, function):
 
 def test_the_answers_stay_short(desk):
     assert len(json.dumps(ask(desk, "karten", suche="eBay Gebot"), ensure_ascii=False)) < 7000
+
+
+def test_secondary_contract_is_available_on_explicit_lookup(desk, monkeypatch):
+    from kirabridge.appcards import advice
+
+    def project(*args, **kwargs):
+        return {
+            "advice": {
+                "contract": {"steps": [], "side_effects": []},
+                "review": ["check_postcondition"],
+            }
+        }
+
+    monkeypatch.setattr(advice, "project", project)
+    primary, secondary = ask(desk, "karten", suche="eBay Gebot")["funktionen"][:2]
+    assert "contract" in primary["advice"]
+    assert secondary["advice"] == {"review": ["check_postcondition"], "contract_omitted": True}
+    full = ask(desk, "karten", suche="ebay.gebote")["funktionen"]
+    assert all("contract" in item["advice"] for item in full)
+    assert secondary["funktion"] in {item["funktion"] for item in full}

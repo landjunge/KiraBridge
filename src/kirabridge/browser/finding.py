@@ -247,6 +247,10 @@ def _draft_action(text):
         r"\b(?:formular|form|ausfull\w*|fill|chat|nachricht|message|reply)\b", text
     ):
         return None
+    if re.search(r"\b(?:welche|welchen|welcher|which|what)\b", text) and re.search(
+        r"\b(?:habe|liegen|vorhanden|have|saved|available)\b", text
+    ):
+        return "entwurf.verwalten"
     if re.search(
         r"\b(?:ander\w*|aktualisier\w*|losch\w*|an(?:sehen|zeigen)|zeig\w*|lies|liste\w*|"
         r"delete|remove|update|change|edit|show|list|read|view)\b",
@@ -271,6 +275,13 @@ def _terms(request):
 
 def _intent(text, said):
     """Translate contextual paraphrases into concepts present in the cards' DE/EN vocabulary."""
+    if re.search(r"\b(?:betriebsstorung(?:en)?|dienstausfall|service outage)\b", text) and not (
+        re.search(
+            r"\b(?:issues?|bugs?|tickets?|meld\w*|report\w*|creat\w*|erstell\w*|such\w*|search\w*)\b",
+            text,
+        )
+    ):
+        return "lesen", ("storung", "outage")
     returning = (
         _RETURNS.search(text)
         or ("back" in said and said & {"send", "ship", "mail", "sending", "shipping"})

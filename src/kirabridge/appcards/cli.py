@@ -34,6 +34,29 @@ def summary(item: dict) -> dict:
 
 
 def execute(args) -> dict:
+    if args.action == "github":
+        import tarfile
+        import zlib
+
+        import httpx
+
+        from . import github
+
+        try:
+            return github.update(runtime.store(), args.commit)
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            RecursionError,
+            EOFError,
+            zlib.error,
+            tarfile.TarError,
+            httpx.HTTPError,
+        ) as exc:
+            return {"failed": [{"source": github.REPO, "error": str(exc)}]}
     if args.action == "source":
         listed = [str(p) for p in library.sources(runtime.store())]
         for name in args.packages:
