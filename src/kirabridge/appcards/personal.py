@@ -233,4 +233,8 @@ def answer(config, principal, args):
 
 
 async def run(config, principal, args):
-    return await asyncio.to_thread(answer, config, principal, args)
+    try:
+        return await asyncio.to_thread(answer, config, principal, args)
+    except BridgeError as exc:
+        # Every refusal leaves the draft as it was. Raised, it would read as an unknown outcome.
+        return {"success": False, "error": exc.code, "message": str(exc), "outcome": "rejected"}

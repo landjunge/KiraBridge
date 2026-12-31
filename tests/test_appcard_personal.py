@@ -4,12 +4,12 @@ import copy
 from unittest.mock import AsyncMock
 
 import pytest
+from conftest import request, submit
 from pydantic import ValidationError
 from test_appcard_logic import card as logic_card
 from test_appcard_run import finder_card
 
 from kirabridge.appcards import library, package, personal, runtime
-from kirabridge.bridge_core.models import BridgeError
 
 pytest.importorskip("appatlas.personal", reason="requires paired Atlas")
 CARD = logic_card()
@@ -41,9 +41,8 @@ async def test_copy_edit_note_find_and_stale_revision(bridge):
     assert noted["revision"] == 2
     hit = (await call(bridge, "find", query="Ordner prufen"))["results"][0]
     assert (hit["action"], hit["note"]) == (ACTION, "Zuerst Ordner prüfen")
-    with pytest.raises(BridgeError) as stale:
-        await call(bridge, "note", card_id=KEY, action_id=ACTION, note="alt", **state)
-    assert stale.value.code == "card_changed"
+    stale = await call(bridge, "note", card_id=KEY, action_id=ACTION, note="alt", **state)
+    assert stale["error"] == "card_changed"
     changed = copy.deepcopy(CARD)
     changed["actions"][0]["title"] = "Mein Titel"
     state = {"digest": noted["digest"], "revision": 2}
@@ -51,9 +50,8 @@ async def test_copy_edit_note_find_and_stale_revision(bridge):
     assert (await call(bridge, "get", card_id=KEY))["card"] == changed
     # The installed card is what runs, and it stays as it was.
     assert runtime.find(KEY)["card"] == CARD
-    with pytest.raises(BridgeError) as again:
-        await call(bridge, "copy", card_id=KEY)
-    assert again.value.code == "card_exists"
+    again = await call(bridge, "copy", card_id=KEY)
+    assert again["error"] == "card_exists"
 
 
 async def test_saved_cards_survive_a_restart_and_stay_with_their_owner(bridge, monkeypatch):
@@ -64,8 +62,8 @@ async def test_saved_cards_survive_a_restart_and_stay_with_their_owner(bridge, m
     noted = await call(bridge, "note", card_id=KEY, action_id=ACTION, note="ungesichert", **state)
     assert not noted["saved"]
     assert (await call(bridge, "list", "other"))["cards"] == []
-    with pytest.raises(BridgeError):
-        await call(bridge, "load", "other", card_id=KEY, snapshot=1)
+    refused = await call(bridge, "load", "other", card_id=KEY, snapshot=1)
+    assert refused["error"] == "not_found"
 
     monkeypatch.setattr(personal, "_desks", {})
     listed = await call(bridge, "list")
@@ -124,6 +122,13 @@ async def test_bad_input_is_named(bridge):
         ("create", {"card": {"id": "x"}}, "invalid_arguments"),
         ("create", {"card": finder_card()}, "invalid_arguments"),
     ):
-        with pytest.raises(BridgeError) as error:
-            await call(bridge, mode, **args)
-        assert error.value.code == code
+        assert (await call(bridge, mode, **args))["error"] == code
+
+
+async def test_a_refusal_ends_as_failed_and_not_as_unknown(bridge):
+    value = request("appcard.personal", {"mode": "get", "card_id": "nicht.da"}, task_id="refused")
+    submit(bridge, value)
+    task = bridge.store.claim("test-worker", 30)
+    bridge.tasks.owner = "test-worker"
+    await bridge.tasks._execute(task)
+    assert bridge.store.get("refused")["state"] == "failed"
