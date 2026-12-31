@@ -34,7 +34,7 @@ _Weitere Aufnahmen der aktuellen Oberfläche folgen._
 
 <!-- AUTO-DOWNLOADS:START -->
 <p align="center">
-  <a href="https://github.com/landjunge/KiraBridge/releases/download/macos-0.8.0rc114-arm64/KiraBridge-macOS-AppleSilicon.pkg" title="macOS Apple Silicon 0.8.0rc114 · PKG — KiraBridge-macOS-AppleSilicon.pkg herunterladen / download"><img src="assets/readme/download-macos-apple-silicon.svg" alt="Download macOS Apple Silicon 0.8.0rc114 · PKG" width="190" height="52"></a>
+  <a href="https://github.com/landjunge/KiraBridge/releases/download/macos-0.8.0rc115-arm64/KiraBridge-macOS-AppleSilicon.pkg" title="macOS Apple Silicon 0.8.0rc115 · PKG — KiraBridge-macOS-AppleSilicon.pkg herunterladen / download"><img src="assets/readme/download-macos-apple-silicon.svg" alt="Download macOS Apple Silicon 0.8.0rc115 · PKG" width="190" height="52"></a>
   &nbsp;
   <a href="https://github.com/landjunge/KiraBridge/releases/download/macos-0.8.0rc115-intel/KiraBridge-macOS-Intel.pkg" title="macOS Intel 0.8.0rc115 · PKG — KiraBridge-macOS-Intel.pkg herunterladen / download"><img src="assets/readme/download-macos-intel.svg" alt="Download macOS Intel 0.8.0rc115 · PKG" width="190" height="52"></a>
   &nbsp;
