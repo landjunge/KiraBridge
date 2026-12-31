@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from kirabridge import API_VERSION, LOCAL_APPROVAL_URL, __version__
 from kirabridge.agent_manager import AgentManager, codex_output_schema
-from kirabridge.appcards import experience
+from kirabridge.appcards import experience, personal
 from kirabridge.appcards import queries as appcard_queries
 from kirabridge.appcards.execute import AppCardRunInput
 from kirabridge.application_tasks import (
@@ -125,6 +125,7 @@ INPUTS = {
     "logic.control": LogicControlInput,
     "appcard.run": AppCardRunInput,
     "appcard.feedback": experience.FeedbackInput,
+    "appcard.personal": personal.PersonalInput,
     "browser.card": BrowserCardInput,
     **appcard_queries.INPUTS,
     "logic.project_generate": LogicProjectGenerateInput,
@@ -919,6 +920,9 @@ class Bridge:
         if operation == "appcard.feedback":
             await running({"evidence_type": "appcard_feedback", "mode": args.mode})
             return await asyncio.to_thread(experience.feedback, self.config, principal, args)
+        if operation == "appcard.personal":
+            await running({"evidence_type": "appcard_personal", "mode": args.mode})
+            return await personal.run(self.config, principal, args)
         if operation in {"appcard.run", "browser.card"}:
             return await experience.run(self.config, task, args, scope, running, progress)
         if operation == "logic.control":

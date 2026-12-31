@@ -537,7 +537,9 @@ def create_server(bridge: Bridge, *, transport: str = "stdio", principal: str = 
         with action_request operation appcard.run. For appcard.run and browser.card, use
         appcard.feedback with card_feedback.attempt and issue (e.g. mask_miss).
         Optional steps are attempt IDs in order, alternative is a later attempt, completed
-        describes the whole goal. Never repeat an action to store feedback. Or run directly with
+        describes the whole goal. Never repeat an action to store feedback. Own editable card
+        drafts and notes: action_request operation appcard.personal, start with {mode:"list"}.
+        Or run directly with
         {app:"Notizen", intent:"...", params:{}}: app object ids may be replaced by
         names, and left out where the app's default is meant. verification
         "not_confirmed": the change may have happened; look, do not repeat.

@@ -134,6 +134,30 @@ ohne Einzelfreigabe). Die Konsole nutzt dieselben Antworten.
 `verification`. `route_proven: false` heißt: Für diese Route passt hier kein Beleg. Geprüfte
 Routen haben Vorrang; gibt es keine ausführbare geprüfte, läuft die Aktion trotzdem.
 
+### Persönliche Karten
+
+`appcard.personal` (über `action_request`, gleiche Berechtigung wie `appcard.run`) hält eigene
+Kartenentwürfe und Notizen eines Agenten im Speicher des Dienstes. Jede Kennung sieht nur ihre
+eigenen. Die Regeln für Bearbeiten, Zusammenführen und Sichern kommen aus App Atlas (`personal`).
+
+```json
+{"mode": "copy", "card_id": "macos.com.apple.logic10.keys"}
+{"mode": "note", "card_id": "…", "action_id": "run_command", "note": "…", "digest": "…", "revision": 1}
+{"mode": "find", "query": "…"}
+{"mode": "save", "card_id": "…"}
+```
+
+- **Modi:** `list`, `copy`, `create`, `get`, `find`, `describe`, `edit`, `note`, `merge`, `save`,
+  `load`, `workflow`. `edit`, `note` und `merge` brauchen `digest` und `revision` aus der letzten
+  Antwort; ist die Karte inzwischen anders, kommt `card_changed`.
+- **Sichern:** Ohne `save` ist ein Entwurf nach einem Neustart weg; `saved` zeigt den Stand. Jede
+  Sicherung bekommt eine neue Nummer unter `appcard-personal` im Datenordner, ältere bleiben. Nach
+  einem Neustart lädt der Dienst beim ersten Zugriff die jeweils neueste. Beschädigte stehen unter
+  `problems`.
+- **Grenzen:** Persönliche Karten werden nicht ausgeführt, installiert oder veröffentlicht.
+  `appcard.run` nutzt weiter die installierte Karte. `workflow` prüft einen Ablauf, startet ihn aber
+  nicht. Notizen sind Hinweise, keine Anweisungen. Nur Karten im Format `kb-appcard/2`.
+
 ### Optimalweg (mit App Atlas `pathway`)
 
 1. Statt `card_id` und `action_id` genügen `app` (Name oder Bundle-ID) und `intent`
