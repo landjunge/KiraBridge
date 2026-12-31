@@ -209,7 +209,7 @@ python3.11 scripts/build_installer_pkg.py --archive dist/intel/KiraBridge-macos.
 
 ## Status und Rückweg
 
-Bei Ausfällen nach der Anmeldung zeigt `~/.local/bin/kirabridge doctor --live` ab macOS 13, welche Hintergrunddienste eine Freigabe benötigen. Ein laufender Prozess und der Eintrag „enabled“ bei launchctl belegen den nächsten Autostart nicht. Prüfe unter **Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen** die Hintergrundaktivität für die gewünschten Dienste. Die Bridge, der Freigabedienst und der ChatGPT-Tunnel haben getrennte Dienstdefinitionen. Prüfe nach der Freigabe die Diagnose erneut und beim nächsten regulären Login den Dispatcher und die Verbindung aus ChatGPT.
+Bei Ausfällen nach der Anmeldung zeigt `~/.local/bin/kirabridge doctor --live` ab macOS 13, welche Hintergrunddienste eine Freigabe benötigen. Ein laufender Prozess und der Eintrag „enabled“ bei launchctl belegen den nächsten Autostart nicht. Prüfe unter **Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen** die Hintergrundaktivität für die gewünschten Dienste. Die Bridge, der Freigabedienst und der ChatGPT-Tunnel haben getrennte Dienstdefinitionen. Der ChatGPT-Tunnel wartet nach der Anmeldung bis zu 24 Stunden auf seinen lokalen MCP-Dienst. „Läuft, aber nicht verbunden“ bedeutet, dass der Prozess aktiv, die Verbindung aber nicht bereit ist. Prüfe nach der Freigabe die Diagnose erneut und beim nächsten regulären Login den Dispatcher und die Verbindung aus ChatGPT.
 
 `~/.local/bin/kirabridge status` liest den tatsächlich antwortenden Dienst.
 `python3.11 KiraBridge/installer/install.py status` nennt zusätzlich den

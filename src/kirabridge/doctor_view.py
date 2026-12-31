@@ -21,6 +21,8 @@ from urllib.parse import urlparse
 
 from kirabridge import macos_login
 from kirabridge.agent_manager.cli_versions import NON_CLI_ADAPTERS
+from kirabridge.chatgpt_service import LABEL as TUNNEL_LABEL
+from kirabridge.chatgpt_service import tunnel_ready
 
 OK, WARN, FAIL, INFO = "ok", "warn", "fail", "info"
 
@@ -193,7 +195,7 @@ def login_section(login):
     return {"title": "macOS · Autostart", "items": items} if items else None
 
 
-def services_section(services):
+def services_section(services, tunnel=None):
     if not services:
         return None
     items = []
@@ -201,8 +203,18 @@ def services_section(services):
         if label not in services:
             continue
         pid, status = services[label]
-        if pid:
-            items.append(item(OK, name, f"PID {pid}"))
+        if pid and label == TUNNEL_LABEL and tunnel is False:
+            items.append(
+                item(
+                    WARN,
+                    name,
+                    f"PID {pid} · läuft, aber nicht verbunden",
+                    "In der Konsole bei „ChatGPT“ auf „Neu verbinden“ klicken",
+                )
+            )
+        elif pid:
+            connected = " · verbunden" if label == TUNNEL_LABEL and tunnel else ""
+            items.append(item(OK, name, f"PID {pid}{connected}"))
         else:
             detail = "läuft nicht" + (f" · zuletzt Exit-Code {status}" if status else "")
             items.append(item(WARN, name, detail, CONSOLE_START))
@@ -395,7 +407,7 @@ async def live_checks(config, principal, *, config_path, audit, agents, home=Non
             health, error, release=release_identity(), config_path=config_path, audit=audit
         ),
         login_section(await asyncio.to_thread(macos_login.login_status, home)),
-        services_section(services),
+        services_section(services, await asyncio.to_thread(tunnel_ready, Path(config_path))),
         threaddesk_section(
             config,
             catalog,

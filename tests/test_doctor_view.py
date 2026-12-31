@@ -112,6 +112,24 @@ def test_services_show_only_installed_ones_with_a_next_step():
     assert doctor.services_section({}) is None
 
 
+@pytest.mark.parametrize(
+    "tunnel,status,detail",
+    [
+        (True, "ok", "PID 42 · verbunden"),
+        (False, "warn", "PID 42 · läuft, aber nicht verbunden"),
+        (None, "ok", "PID 42"),
+    ],
+)
+def test_running_tunnel_is_only_ok_when_not_known_to_be_disconnected(tunnel, status, detail):
+    section = doctor.services_section(
+        {"com.kirabridge.approvals": (7, 0), "com.kirabridge.chatgpt": (42, 0)}, tunnel
+    )
+    approvals, chatgpt = section["items"]
+    assert approvals["detail"] == "PID 7"
+    assert (chatgpt["status"], chatgpt["detail"]) == (status, detail)
+    assert bool(chatgpt["hint"]) is (status == "warn")
+
+
 def threaddesk_config(tmp_path, *, enabled=True, complete=True):
     tmp_path.mkdir(parents=True, exist_ok=True)
     command = tmp_path / "python"
