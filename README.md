@@ -551,7 +551,7 @@ Simulator cards can export device states with `simctl list -j devices`. The chos
 
 Logic Pro track selection recognises muted tracks. If two tracks share a name, supply the track number as well, even if only one is muted.
 
-Source after RC114: agents can find Logic Pro commands and run them by name through the key commands currently set in Logic. Commands that delete, record or replace need a separate action. If nothing visibly changes, the result says so (`sent_not_confirmed`); check Logic before repeating. German interface, tracks area and mixer only.
+Source after RC114: agents can find Logic Pro commands and run them by name through the key commands currently set in Logic. Commands that delete, record or replace need a separate action. If nothing visibly changes, the result says so (`sent_not_confirmed`); check Logic before repeating. Logic Pro 12.2 with German interface only. Searching opens no window and a command takes about a second. Commands without a key get their own code once ([guide, German](https://github.com/landjunge/KiraBridge-App-Atlas/blob/main/docs/LOGIC-KEYS.md)).
 
 Agents can also keep their own editable card drafts and notes (`appcard.personal`), separate for each agent. Only saved drafts survive a restart, and drafts are never executed. See [app cards (German)](docs/APP-CARDS.md).
 
