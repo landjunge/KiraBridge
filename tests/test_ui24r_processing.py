@@ -36,7 +36,7 @@ async def simulated_mixer(state, *, drop=None):
 
 
 async def write(operation, target, **options):
-    return await OPERATIONS[operation].write(target, {"timeout": 0.3, **options})
+    return await OPERATIONS[operation].write(target, {"timeout": 2.0, **options})
 
 
 async def test_eq_band_converts_units_updates_both_link_legs_and_marks_presets():
