@@ -149,6 +149,13 @@ ADAPTER_OPS = {
         ),
         "clear_automation": ("destructive", ("project", "track", "name"), ()),
     },
+    # Logic's own key commands by name. App Atlas refuses commands that delete, record, replace,
+    # undo or close unless they come through the destructive operation.
+    "macos.logic.keys": {
+        "search_commands": ("read", ("text",), ()),
+        "run_command": ("write", ("project", "area", "command"), ()),
+        "run_risky_command": ("destructive", ("project", "area", "command"), ()),
+    },
 }
 # Optional fields per kind. Apple events are limited to these verbs; no script text anywhere.
 # cli "stdout": output_file parameter that receives what the tool prints.

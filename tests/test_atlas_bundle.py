@@ -17,7 +17,7 @@ def test_pinned_input_only():
     pins = json.loads((ROOT / bundle.PINS).read_bytes())
     for name in ("atlas", "adapters"):
         assert len(bytes.fromhex(pins[name])) == 20
-    assert pins["macos_packages"] == 163
+    assert pins["macos_packages"] == 164
     for bad in ("HEAD", "v123", "a" * 39, "A" * 40, "--all"):
         with pytest.raises(ValueError, match="complete source pin"):
             bundle.archive(".", bad, "src")

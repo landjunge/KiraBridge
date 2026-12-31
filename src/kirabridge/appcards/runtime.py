@@ -167,12 +167,16 @@ def scripted(name: str):
         return None
 
 
-def logic_live():
+# Adapters that drive the open Logic project: name -> App Atlas module.
+LOGIC_OPEN = {"macos.logic.live": "logic_adapter", "macos.logic.keys": "logic_keys"}
+
+
+def logic_open(name: str):
     """App Atlas' adapter for the open Logic project, or None when this Atlas has none."""
     if atlas_modules() is None:
         return None
     try:
-        return importlib.import_module(f"{ATLAS}.logic_adapter")
+        return importlib.import_module(f"{ATLAS}.{LOGIC_OPEN[name]}")
     except ImportError:
         return None
 
@@ -191,10 +195,10 @@ def adapter_runner(name: str) -> tuple[str | None, object, Path | None]:
             return "tool_runner_missing", None, None
         module = scripted(name)
         return (None, module, None) if module else ("adapter_runner_missing", None, None)
-    if name == "macos.logic.live":
+    if name in LOGIC_OPEN:
         if atlas_modules() is None:
             return "tool_runner_missing", None, None
-        live = logic_live()
+        live = logic_open(name)
         return (None, live, None) if live else ("logic_runner_missing", None, None)
     return "adapter_unknown", None, None
 
@@ -223,12 +227,13 @@ def adapter_route_fingerprints() -> dict:
                 found[name] = module.fingerprint()
             except OSError:
                 pass
-    live = logic_live()
-    if live is not None:
-        try:
-            found["macos.logic.live"] = live.fingerprint()
-        except OSError:
-            pass
+    for name in LOGIC_OPEN:
+        live = logic_open(name)
+        if live is not None:
+            try:
+                found[name] = live.fingerprint()
+            except OSError:
+                pass
     return found
 
 

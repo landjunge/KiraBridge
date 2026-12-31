@@ -570,6 +570,10 @@ Die Simulator-Karte kann mit `simctl list -j devices` den Gerätestatus exportie
 
 Die Spurauswahl in Logic Pro erkennt stummgeschaltete Spuren. Bei gleichen Namen ist zusätzlich die Spurnummer nötig, auch wenn nur eine der beiden Spuren stumm ist.
 
+Quellstand nach RC114: Agenten können Befehle in Logic Pro suchen und beim Namen ausführen, über die gerade in Logic eingestellten Kurzbefehle. Löschende, aufnehmende oder ersetzende Befehle brauchen eine eigene Aktion. Ist keine Änderung sichtbar, sagt das Ergebnis das (`sent_not_confirmed`); dann erst in Logic nachsehen, bevor du wiederholst. Nur deutsche Oberfläche, Spurenbereich und Mixer.
+
+Agenten können außerdem eigene Kartenentwürfe und Notizen führen (`appcard.personal`), getrennt je Agent. Nur gesicherte Entwürfe überstehen einen Neustart; ausgeführt werden Entwürfe nie. Mehr unter [App-Karten](docs/APP-CARDS.md).
+
 Die Live-Karte liest beim Anlegen die angezeigte Spurnummer aus. Vor dem Löschen prüft sie den eindeutigen Namen, die Nummer und die Einzelauswahl. Sie kontrolliert die Stummschaltung am Spurkopf. Bei aktivem Cycle kann der Abspielkopf unabhängig vom linken Locator zu Takt 1 zurückkehren. Bei Markeränderungen prüft die Karte den Stand vorher und nachher in derselben temporären Markerliste. Eine bereits geöffnete Markerliste bitte vorher schließen.
 
 **App Atlas aus GitHub aktualisieren.** Unter macOS und Windows prüft und aktiviert
