@@ -56,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           uv export --locked --no-dev --no-emit-project -q -o "$RUNNER_TEMP/requirements.txt"
-          uv pip install --target "$RUNNER_TEMP/previous/runtime/Lib/site-packages" \
+          uv pip install --link-mode copy --target "$RUNNER_TEMP/previous/runtime/Lib/site-packages" \
             --python-platform x86_64-pc-windows-msvc --python-version 3.14 \
             --require-hashes --only-binary :all: -r "$RUNNER_TEMP/requirements.txt"
       - name: Build from committed sources at the pinned module commits
