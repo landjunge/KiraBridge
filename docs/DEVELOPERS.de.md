@@ -34,6 +34,14 @@ Für Apple Silicon muss `KB_ARM_PACKAGE_SHA` dem geprüften vollständigen Commi
 `python3.11 scripts/fetch_release.py --sha <SHA> --wait` das PKG und prüft die
 zugehörige Prüfsumme. Ein vorhandener Download bleibt erhalten.
 
+## Windows-Paket
+
+`windows-package.yml` auf `main` starten. Der Workflow baut das Offline-ZIP für x64
+aus den eingecheckten Quellen und prüft es unter nativem Windows: installieren,
+aktualisieren, starten, zurückgehen, deinstallieren. Das Artefakt
+`KiraBridge-windows-x64-<SHA>` enthält das geprüfte ZIP und die Belege. Pull
+Requests, die das Paket ändern, durchlaufen dieselben Prüfungen.
+
 ## Entwicklereinstieg
 
 Benötigt werden Git, Python **ab 3.11** (`requires-python`) und uv; CI pinnt uv **0.11.6**.

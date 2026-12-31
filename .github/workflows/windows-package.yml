@@ -1,0 +1,138 @@
+name: Windows package
+# Builds the offline Windows x64 ZIP and runs it on native Windows: install the
+# previous public package, update to this one, start, roll back, uninstall.
+# The uploaded ZIP is the tested one. No release publishing.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/windows-package.yml
+      - scripts/accept_windows_standalone.py
+      - scripts/build_windows_standalone.py
+      - scripts/windows_standalone.py
+      - src/kirabridge/windows_package.py
+      - src/kirabridge/windows_runtime.py
+      - src/kirabridge/release-versions.json
+      - uv.lock
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-package-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+env:
+  # Also supplies the complete Windows CPython 3.14 runtime for the new package.
+  PREVIOUS_ZIP: KiraBridge-0.8.0rc83-Windows-x86_64-Standalone.zip
+  PREVIOUS_SHA256: f30c0706535ae418ed625242f129ff0fea151489be2e01689f38417e71360fea
+jobs:
+  build:
+    name: Build Windows x64 ZIP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      UV_PYTHON: '3.11'
+      PYTHONNOUSERSITE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-source
+        id: family
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        with:
+          version: '0.11.6'
+          enable-cache: false
+      - run: uv sync --locked --dev
+      - name: Fetch and verify the previous package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/previous"
+          gh release download v0.8.0rc83 -R landjunge/KiraBridge -p "$PREVIOUS_ZIP" -D "$RUNNER_TEMP"
+          echo "$PREVIOUS_SHA256  $RUNNER_TEMP/$PREVIOUS_ZIP" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/$PREVIOUS_ZIP" -d "$RUNNER_TEMP/previous"
+      - name: Bring the Windows runtime to the locked dependencies
+        run: |
+          set -euo pipefail
+          uv export --locked --no-dev --no-emit-project -q -o "$RUNNER_TEMP/requirements.txt"
+          uv pip install --target "$RUNNER_TEMP/previous/runtime/Lib/site-packages" \
+            --python-platform x86_64-pc-windows-msvc --python-version 3.14 \
+            --require-hashes --only-binary :all: -r "$RUNNER_TEMP/requirements.txt"
+      - name: Build from committed sources at the pinned module commits
+        env:
+          KIROS_PIN: ${{ steps.family.outputs.kiros }}
+          TOLLGATE_PIN: ${{ steps.family.outputs.tollgate }}
+        run: |
+          set -euo pipefail
+          fetch_pin() {
+            git init -q "$2"
+            git -C "$2" fetch --quiet --no-tags --depth=1 "https://github.com/landjunge/$1.git" "$3"
+            test "$(git -C "$2" rev-parse --verify 'FETCH_HEAD^{commit}')" = "$3"
+          }
+          fetch_pin KirOS "$RUNNER_TEMP/kiros" "$KIROS_PIN"
+          fetch_pin TollGate "$RUNNER_TEMP/tollgate" "$TOLLGATE_PIN"
+          version=$(python3 -c 'import json; print(json.load(open("src/kirabridge/release-versions.json"))["version"])')
+          name="KiraBridge-$version-Windows-x86_64-Standalone.zip"
+          mkdir -p "$RUNNER_TEMP/out"
+          uv run --no-sync python -B scripts/build_windows_standalone.py \
+            --runtime "$RUNNER_TEMP/previous/runtime" --output "$RUNNER_TEMP/out/$name" \
+            --kiros-repo "$RUNNER_TEMP/kiros" --tollgate-repo "$RUNNER_TEMP/tollgate"
+          cd "$RUNNER_TEMP/out"
+          sha256sum "$name" > "$name.sha256"
+          cat "$name.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: untested-windows-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 1
+  accept:
+    name: Install, update, start, roll back on Windows
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: untested-windows-x64-${{ github.sha }}
+          path: package
+      - name: Extract both packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd package && sha256sum --check ./*.sha256)
+          gh release download v0.8.0rc83 -R landjunge/KiraBridge -p "$PREVIOUS_ZIP" -D .
+          echo "$PREVIOUS_SHA256 *$PREVIOUS_ZIP" | sha256sum --check
+          mkdir -p /c/kb/old /c/kb/new /c/kb/root
+          unzip -q "$PREVIOUS_ZIP" -d /c/kb/old
+          unzip -q package/*.zip -d /c/kb/new
+      - name: Run the package lifecycle
+        shell: cmd
+        run: >-
+          C:\kb\new\runtime\python.exe -I -B C:\kb\new\scripts\accept_windows_standalone.py
+          --package C:\kb\old --update C:\kb\new
+          --root C:\kb\root\KiraBridge --output C:\kb\acceptance.json
+      - if: always()
+        run: |
+          mkdir -p evidence
+          cp /c/kb/acceptance*.json evidence/ || true
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: failed-windows-acceptance
+          path: evidence
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: KiraBridge-windows-x64-${{ github.sha }}
+          path: |
+            package
+            evidence
+          if-no-files-found: error
+          retention-days: 14
