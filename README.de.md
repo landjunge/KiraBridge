@@ -570,7 +570,7 @@ Die Simulator-Karte kann mit `simctl list -j devices` den Gerätestatus exportie
 
 Die Spurauswahl in Logic Pro erkennt stummgeschaltete Spuren. Bei gleichen Namen ist zusätzlich die Spurnummer nötig, auch wenn nur eine der beiden Spuren stumm ist.
 
-Quellstand nach RC114: Agenten können Befehle in Logic Pro suchen und beim Namen ausführen, über die gerade in Logic eingestellten Kurzbefehle. Löschende, aufnehmende oder ersetzende Befehle brauchen eine eigene Aktion. Ist keine Änderung sichtbar, sagt das Ergebnis das (`sent_not_confirmed`); dann erst in Logic nachsehen, bevor du wiederholst. Nur deutsche Oberfläche, Spurenbereich und Mixer. Die Suche öffnet kein Fenster, ein Befehl dauert rund eine Sekunde. Befehle ohne Taste bekommen einmalig einen eigenen Code ([Anleitung](https://github.com/landjunge/KiraBridge-App-Atlas/blob/main/docs/LOGIC-KEYS.md)).
+Quellstand nach RC114: Agenten können Befehle in Logic Pro suchen und beim Namen ausführen, über die gerade in Logic eingestellten Kurzbefehle. Löschende, aufnehmende oder ersetzende Befehle brauchen eine eigene Aktion. Ist keine Änderung sichtbar, sagt das Ergebnis das (`sent_not_confirmed`); dann erst in Logic nachsehen, bevor du wiederholst. Nur Logic Pro 12.2 mit deutscher Oberfläche. Die Suche öffnet kein Fenster, ein Befehl dauert rund eine Sekunde. Befehle ohne Taste bekommen einmalig einen eigenen Code ([Anleitung](https://github.com/landjunge/KiraBridge-App-Atlas/blob/main/docs/LOGIC-KEYS.md)).
 
 Agenten können außerdem eigene Kartenentwürfe und Notizen führen (`appcard.personal`), getrennt je Agent. Nur gesicherte Entwürfe überstehen einen Neustart; ausgeführt werden Entwürfe nie. Mehr unter [App-Karten](docs/APP-CARDS.md).
 
