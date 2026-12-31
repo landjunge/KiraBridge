@@ -109,8 +109,9 @@ jobs:
           gh release download v0.8.0rc83 -R landjunge/KiraBridge -p "$PREVIOUS_ZIP" -D .
           echo "$PREVIOUS_SHA256 *$PREVIOUS_ZIP" | sha256sum --check
           mkdir -p /c/kb/old /c/kb/new /c/kb/root
-          unzip -q "$PREVIOUS_ZIP" -d /c/kb/old
-          unzip -q package/*.zip -d /c/kb/new
+          # Windows' own bsdtar reads ZIP; Git Bash has no unzip and a GNU tar.
+          /c/Windows/System32/tar.exe -xf "$PREVIOUS_ZIP" -C 'C:\kb\old'
+          /c/Windows/System32/tar.exe -xf package/*.zip -C 'C:\kb\new'
       - name: Run the package lifecycle
         shell: cmd
         run: >-
