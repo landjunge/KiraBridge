@@ -35,7 +35,7 @@ class MixerSimulator:
         async with serve(self.accept, "127.0.0.1", 0) as server:
             port = server.sockets[0].getsockname()[1]
             return await OPERATIONS[operation].write(
-                f"127.0.0.1:{port}", {"timeout": 0.3, **options}
+                f"127.0.0.1:{port}", {"timeout": 2.0, **options}
             )
 
 

@@ -34,6 +34,13 @@ For Apple Silicon set `KB_ARM_PACKAGE_SHA` to the reviewed full commit on
 `python3.11 scripts/fetch_release.py --sha <SHA> --wait` downloads the PKG and
 verifies the matching checksum. Prior downloads are preserved.
 
+## Windows package
+
+Dispatch `windows-package.yml` on `main`. It builds the offline x64 ZIP from the
+committed sources, then installs, updates, starts, rolls back and uninstalls it on
+native Windows. The `KiraBridge-windows-x64-<SHA>` artifact holds the tested ZIP
+and its evidence. Pull requests that change the package run the same checks.
+
 ## Developer quickstart
 
 Use Git, Python **3.11 or later** (`requires-python`), and uv; CI pins uv **0.11.6**.
