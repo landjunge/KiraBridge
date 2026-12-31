@@ -18,6 +18,7 @@ import kirabridge
 from kirabridge import macos_login
 from kirabridge.agent_manager.cli_versions import cli_for_command, profiles_for_executable
 from kirabridge.bridge_core.models import BridgeError, digest
+from kirabridge.chatgpt_service import tunnel_ready
 from kirabridge.operator_actions import action_identity
 from kirabridge.permissions import (
     LEVELS,
@@ -52,6 +53,7 @@ NAMES = {
     "kiros": "KirOS",
     "console": "Steuerfenster",
 }
+TUNNEL_DISCONNECTED = ("Läuft, aber nicht verbunden", "Running, but not connected")
 INPUT_TERMINAL_STATES = {"completed", "failed", "cancelled", "unknown", "blocked", "rejected"}
 # CLI family identity is also used for ACP inventory, so it cannot authorize
 # interactive launch flags. Only these native profile kinds have that path.
@@ -967,7 +969,11 @@ class OperatorControl:
             return None
         return set(re.findall(r'"([^"]+)"\s*=>\s*(?:disabled|true)\b', output))
 
-    def doctor_services(self, snapshot, disabled, login):
+    async def _doctor_tunnel(self):
+        source = self.config()._source_path
+        return await asyncio.to_thread(tunnel_ready, Path(source)) if source else None
+
+    def doctor_services(self, snapshot, disabled, login, tunnel=None):
         config = self.config()
         observed = disabled is not None
         disabled = disabled or set()
@@ -988,6 +994,7 @@ class OperatorControl:
             )
             installed = service_plist(label).is_file()
             configured = identifier != "grok_app" or config.grok_connector.enabled
+            disconnected = identifier == "chatgpt" and row["active"] and tunnel is False
             if not configured:
                 status, message = (
                     "inactive",
@@ -997,6 +1004,8 @@ class OperatorControl:
                 status, message = "inactive", ("In macOS deaktiviert", "Disabled in macOS")
             elif login.get(label) == "requires_approval":
                 current = ("Aktiv", "Running") if row["active"] else ("Inaktiv", "Stopped")
+                if disconnected:
+                    current = TUNNEL_DISCONNECTED
                 status, message = (
                     "attention",
                     (
@@ -1004,12 +1013,23 @@ class OperatorControl:
                         f"{current[1]} · Login requires approval. {macos_login.HINT_EN} · {label}",
                     ),
                 )
+            elif disconnected:
+                status, message = "attention", TUNNEL_DISCONNECTED
             elif row["active"]:
                 status, message = "ok", ("Aktiv", "Active")
                 if identifier == "grok_app":
                     message = (
                         "Dienst aktiv. Verbindung nicht geprüft.",
                         "Service running. Connection untested.",
+                    )
+                elif identifier == "chatgpt":
+                    message = (
+                        ("Aktiv und verbunden", "Active and connected")
+                        if tunnel
+                        else (
+                            "Dienst aktiv. Verbindung nicht geprüft.",
+                            "Service running. Connection untested.",
+                        )
                     )
                 elif identifier == "bridge" and not snapshot["bridge"].get("dispatcher_active"):
                     status, message = (
@@ -1312,13 +1332,14 @@ class OperatorControl:
         if repair:
             async with self.lock:
                 repaired = await self._doctor_repair(login)
-        (snapshot, team), disabled, terminal, settings = await asyncio.gather(
+        (snapshot, team), disabled, terminal, settings, tunnel = await asyncio.gather(
             self._doctor_snapshot_and_team(),
             self._doctor_disabled_services(),
             self.doctor_terminal(),
             self._doctor_settings(),
+            self._doctor_tunnel(),
         )
-        checks, candidates = self.doctor_services(snapshot, disabled, login)
+        checks, candidates = self.doctor_services(snapshot, disabled, login, tunnel)
         checks.append(self.doctor_grok_build(snapshot))
         maintenance = self.maintenance()
         repair_available = bool(candidates) or self._doctor_can_recover(

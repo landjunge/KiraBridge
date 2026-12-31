@@ -1,6 +1,8 @@
 import json
 import os
 import plistlib
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,6 +14,7 @@ from kirabridge.chatgpt_service import (
     ensure_chatgpt_service,
     restore_chatgpt_service,
     service_definition,
+    tunnel_ready,
 )
 from kirabridge.chatgpt_setup import runtime_status, wait_for_tunnel_readiness
 from kirabridge.operator_control import OperatorControl
@@ -25,12 +28,18 @@ def service(tmp_path, monkeypatch):
     path = tmp_path / "Library/LaunchAgents" / f"{LABEL}.plist"
     path.parent.mkdir(parents=True)
     definition = service_definition(config_path, binary)
-    legacy = {k: v for k, v in definition.items() if k != "ThrottleInterval"}
+    previous = {k: v for k, v in definition.items() if k != "EnvironmentVariables"}
+    legacy = {k: v for k, v in previous.items() if k != "ThrottleInterval"}
     legacy["KeepAlive"] = {"SuccessfulExit": False}
     path.write_bytes(plistlib.dumps(legacy))
     path.chmod(0o600)
     return SimpleNamespace(
-        path=path, config=config_path, binary=binary, definition=definition, legacy=legacy
+        path=path,
+        config=config_path,
+        binary=binary,
+        definition=definition,
+        legacy=legacy,
+        previous=previous,
     )
 
 
@@ -100,18 +109,100 @@ def test_restore_refuses_intervening_customization(service):
     assert service.path.read_bytes() == before
 
 
-@pytest.mark.parametrize("observed,needs_reload", [(False, True), (True, False)])
+@pytest.mark.parametrize(
+    "observed,needs_reload", [(False, True), ("without_wait", True), (True, False)]
+)
 def test_current_disk_definition_requires_loaded_recovery_evidence(service, observed, needs_reload):
     ensure_chatgpt_service(service.config, service.binary)
     output = loaded(service)
     if observed:
         output += "properties = runatload | keepalive\nminimum runtime = 30\n"
+        if observed is True:
+            output += "environment = {\n\t\tMCP_STARTUP_WAIT_TIMEOUT => 24h\n\t}\n"
     else:
         output += "properties = runatload\nminimum runtime = 10\n"
     before = service.path.read_bytes()
     result = ensure_chatgpt_service(service.config, service.binary, loaded_output=output)
     assert not result["changed"] and result["reload_required"] is needs_reload
     assert service.path.read_bytes() == before
+
+
+def test_previous_release_definition_gains_the_startup_wait_with_backup(service):
+    service.path.write_bytes(plistlib.dumps(service.previous))
+    old = service.path.read_bytes()
+    result = ensure_chatgpt_service(service.config, service.binary, loaded_output=loaded(service))
+    definition = plistlib.loads(service.path.read_bytes())
+    assert definition["EnvironmentVariables"] == {"MCP_STARTUP_WAIT_TIMEOUT": "24h"}
+    # The installer accepts exactly this argv, and older clients reject unknown flags.
+    assert definition["ProgramArguments"] == service.previous["ProgramArguments"]
+    assert result["changed"] and result["reload_required"]
+    restore_chatgpt_service(result)
+    assert service.path.read_bytes() == old
+
+
+@pytest.fixture
+def tunnel_health(service, tmp_path):
+    state = SimpleNamespace(code=200, paths=[])
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            state.paths.append(self.path)
+            self.send_response(state.code)
+            if state.code == 302:
+                self.send_header("Location", "/elsewhere")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    state.url_file = tmp_path / "health.url"
+    state.url_file.write_text(f"http://127.0.0.1:{server.server_port}\n")
+    state.profile = service.config.parent / "tunnel/kirabridge.yaml"
+    state.profile.parent.mkdir(parents=True)
+    state.profile.write_text(json.dumps({"health": {"url_file": str(state.url_file)}}))
+    state.profile.chmod(0o600)
+
+    def stop():
+        server.shutdown()
+        server.server_close()
+
+    state.stop = stop
+    yield state
+    stop()
+
+
+@pytest.mark.parametrize("code,ready", [(200, True), (503, False), (302, False)])
+def test_tunnel_readiness_uses_the_reported_health_address(service, tunnel_health, code, ready):
+    tunnel_health.code = code
+    assert tunnel_ready(service.config) is ready
+    assert tunnel_health.paths == ["/readyz"]
+
+
+def test_tunnel_without_a_listener_is_not_connected(service, tunnel_health):
+    tunnel_health.stop()
+    assert tunnel_ready(service.config) is False
+
+
+@pytest.mark.parametrize("case", ["no_profile", "no_url_file", "no_health", "foreign", "garbage"])
+def test_unverifiable_tunnel_is_unknown_and_never_contacts_other_hosts(
+    service, tunnel_health, monkeypatch, case
+):
+    if case == "no_profile":
+        tunnel_health.profile.unlink()
+    elif case == "no_url_file":
+        tunnel_health.url_file.unlink()
+    elif case == "no_health":
+        tunnel_health.profile.write_text("{}")
+    else:
+        address = "http://health.example:80" if case == "foreign" else "http://127.0.0.1:port"
+        tunnel_health.url_file.write_text(address)
+    monkeypatch.setattr(
+        "kirabridge.chatgpt_service.urllib.request.build_opener",
+        lambda *args: pytest.fail("must not open a connection"),
+    )
+    assert tunnel_ready(service.config) is None
 
 
 def test_new_registration_requires_explicit_create_and_has_no_secret_arguments(service):

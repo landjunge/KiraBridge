@@ -310,6 +310,26 @@ async def test_doctor_does_not_start_an_ineligible_service(doctor, unavailable):
     assert status == ("inactive" if unavailable == "disabled" else "attention")
 
 
+@pytest.mark.parametrize("approval", [False, True])
+@pytest.mark.parametrize("ready", [True, False, None])
+async def test_doctor_reports_a_running_but_disconnected_tunnel(
+    doctor, monkeypatch, ready, approval
+):
+    monkeypatch.setattr(operator_control, "tunnel_ready", lambda path: ready)
+    if approval:
+        login = {SERVICE_LABELS["chatgpt"]: "requires_approval"}
+        monkeypatch.setattr(operator_control.macos_login, "login_status", lambda: login)
+    result = await doctor.control.doctor()
+    row = by_id(result)["chatgpt"]
+    assert ("Running, but not connected" in row["message_en"]) is (ready is False)
+    assert row["ok"] is (ready is not False and not approval)
+    if approval:
+        assert "Login requires approval" in row["message_en"]
+    elif ready:
+        assert row["message_en"] == "Active and connected"
+    assert doctor.starts == []
+
+
 async def test_doctor_recovers_known_journal_and_starts_only_existing_enabled_jobs(doctor):
     doctor.loaded.difference_update({"bridge", "chatgpt"})
     doctor.maintenance = {"id": "known", "state": "failed_blocked", "error": None}

@@ -7,14 +7,21 @@ import os
 import plistlib
 import re
 import stat
+import urllib.error
+import urllib.request
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from kirabridge.bridge_core.models import BridgeError
-from kirabridge.private_files import write_private
+from kirabridge.private_files import private_json, write_private
 
 LABEL = "com.kirabridge.chatgpt"
 RESTART_INTERVAL = 30
+# At login the tunnel can start before its local MCP listener exists. Without this
+# wait tunnel-client disables polling for good but keeps running, so KeepAlive never
+# recovers it. The environment form keeps argv stable for clients without the option.
+STARTUP_WAIT = {"MCP_STARTUP_WAIT_TIMEOUT": "24h"}
 
 
 def service_definition(config_path: Path, binary: str) -> dict:
@@ -30,8 +37,38 @@ def service_definition(config_path: Path, binary: str) -> dict:
         "KeepAlive": True,
         "ThrottleInterval": RESTART_INTERVAL,
         "Umask": 0o077,
+        "EnvironmentVariables": dict(STARTUP_WAIT),
         "ProgramArguments": [binary, "run", "--profile-dir", values[1], "--profile", "kirabridge"],
     }
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def tunnel_ready(config_path: Path, *, timeout: float = 2) -> bool | None:
+    """Read the tunnel's own loopback readiness; None means it cannot be checked.
+
+    A running process is no proof: tunnel-client stays alive with polling disabled.
+    """
+    try:
+        profile = private_json(config_path.parent / "tunnel/kirabridge.yaml")
+        base = Path(profile["health"]["url_file"]).read_text(encoding="utf-8").strip()
+        address = urlsplit(base)
+        if address.scheme != "http" or address.hostname != "127.0.0.1" or not address.port:
+            return None
+    except (OSError, ValueError, KeyError, TypeError, BridgeError):
+        return None
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+    try:
+        with opener.open(f"http://127.0.0.1:{address.port}/readyz", timeout=timeout) as reply:
+            return reply.status == 200
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        return False
+    except (OSError, ValueError):
+        return False
 
 
 def _read_owned(path: Path) -> bytes:
@@ -63,11 +100,14 @@ def loaded_recovery_matches(output: str) -> bool:
     """A current plist does not prove launchd reloaded a previous migration."""
     properties = re.search(r"(?m)^\s*properties = (.+)$", output)
     interval = re.search(r"(?m)^\s*minimum runtime = (\d+)\s*$", output)
+    environment = re.search(r"(?m)^\s*environment = \{\n(.*?)^\s*\}", output, re.S)
+    loaded = {line.strip() for line in environment[1].splitlines()} if environment else set()
     return bool(
         properties
         and "keepalive" in {item.strip() for item in properties[1].split("|")}
         and interval
         and int(interval[1]) == RESTART_INTERVAL
+        and all(f"{key} => {value}" in loaded for key, value in STARTUP_WAIT.items())
     )
 
 
@@ -112,9 +152,10 @@ def ensure_chatgpt_service(
             actual = plistlib.loads(old)
         except (ValueError, TypeError, plistlib.InvalidFileException) as exc:
             raise BridgeError("service_conflict", "Invalid ChatGPT service file preserved") from exc
-        legacy = {k: v for k, v in definition.items() if k != "ThrottleInterval"}
+        previous = {k: v for k, v in definition.items() if k != "EnvironmentVariables"}
+        legacy = {k: v for k, v in previous.items() if k != "ThrottleInterval"}
         legacy["KeepAlive"] = {"SuccessfulExit": False}
-        if actual not in (legacy, definition):
+        if actual not in (legacy, previous, definition):
             raise BridgeError("service_conflict", "Custom ChatGPT service definition preserved")
         if loaded_output is not None and not loaded_service_matches(loaded_output, actual):
             raise BridgeError("service_conflict", "Loaded ChatGPT job differs; preserved")
