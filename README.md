@@ -551,6 +551,8 @@ Simulator cards can export device states with `simctl list -j devices`. The chos
 
 Logic Pro track selection recognises muted tracks. If two tracks share a name, supply the track number as well, even if only one is muted.
 
+Source after RC114: agents can find Logic Pro commands and run them by name through the key commands currently set in Logic. Commands that delete, record or replace need a separate action. If nothing visibly changes, the result says so (`sent_not_confirmed`); check Logic before repeating. German interface, tracks area and mixer only.
+
 The live card reads the displayed track number when adding a track. Deletion requires a unique name, matching number and a single verified selection. Mute is checked on the track header. With Cycle active the playhead can return to bar 1 independently of the left locator. Marker edits reuse one temporary marker list for the checks before and after the edit. Close an existing marker list first.
 
 **App cards — tried privately since RC94.** Card packages from KiraBridge App Atlas can be
