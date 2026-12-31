@@ -51,6 +51,10 @@ GitHub zu. Es gibt keine zusätzliche Netzfreigabe für ChatGPT.
 4. Eine Prüfsumme ist keine Signatur oder Ausführungsfreigabe. Die vorhandenen Einzelrechte,
    Genehmigungen und die Prüfung auf passende lokale Adapter gelten weiter.
    Neue Adapter oder ein neues Kartenformat können weiterhin ein Softwareupdate erfordern.
+5. Braucht eine Karte eine Funktion, die diese KiraBridge noch nicht hat, wird nur diese
+   Karte übersprungen. `skipped` nennt Karte, Version und Grund, `kept_version` die weiter
+   genutzte Version aus dem vorigen Import. Nach einem Softwareupdate ist die neue Version
+   ohne erneuten Abruf nutzbar. Beschädigte oder unbelegte Karten brechen den Import weiter ab.
 
 Für `appcard_select` etwa „Wie groß ist die Datei im Finder, dann benenne die Datei um“
 oder „List all tabs in Safari, then create a new folder in Notes“. Das Feld `workflow`

@@ -184,6 +184,10 @@ class CardError(ValueError):
     pass
 
 
+class UnsupportedCard(CardError):
+    """The card asks for a function this KiraBridge does not have. A newer one may."""
+
+
 def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
 
@@ -209,9 +213,9 @@ def action_digest(card, action, route):
     return digest(bound)
 
 
-def need(condition, message):
+def need(condition, message, error=CardError):
     if not condition:
-        raise CardError(message)
+        raise error(message)
 
 
 def keys(obj, required, optional=(), where="card"):
@@ -252,7 +256,7 @@ def validate(card):
         card,
         ("format", "id", "version", "platform", "app", "compat", "layers", "actions", "origin"),
     )
-    need(card["format"] in (FORMAT, FORMAT_2), "unsupported format")
+    need(card["format"] in (FORMAT, FORMAT_2), "unsupported format", UnsupportedCard)
     ident(card["id"], "id")
     need(type(card["version"]) is int and card["version"] >= 1, "version: integer >= 1")
     need(card["platform"] in PLATFORMS, "platform: unsupported")
@@ -329,7 +333,11 @@ def validate_adapter_route(action, route, where):
     for field in ("adapter", "operation"):
         text(route[field], f"{where}.{field}")
     operations = ADAPTER_OPS.get(route["adapter"], {})
-    need(route["operation"] in operations, f"{where}: adapter operation is not allowed")
+    need(
+        route["operation"] in operations,
+        f"{where}: adapter operation is not allowed",
+        UnsupportedCard,
+    )
     effect, required, optional = operations[route["operation"]]
     need(action.get("effect") == effect, f"{where}: effect for {route['operation']}")
     keys(route["params"], required, optional, f"{where}.params")
@@ -382,7 +390,11 @@ def validate_action(action, layers, second=False, *, card=None):
         return
     for route in action["routes"]:
         kind = route.get("kind")
-        need(isinstance(kind, str) and kind in ROUTES, f"{where}: unknown route kind {kind!r}")
+        need(
+            isinstance(kind, str) and kind in ROUTES,
+            f"{where}: unknown route kind {kind!r}",
+            UnsupportedCard,
+        )
         keys(route, {"id", "kind"} | ROUTES[kind], OPTIONAL.get(kind, ()), f"{where}.{route['id']}")
         if kind == "adapter":
             validate_adapter_route(action, route, where)

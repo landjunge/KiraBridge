@@ -581,7 +581,8 @@ Die Live-Karte liest beim Anlegen die angezeigte Spurnummer aus. Vor dem Lösche
 kannst du den vollständigen SHA des erwarteten Atlas-Hauptstands vorgeben. Die nächste Suche
 im laufenden Dienst nutzt die geprüften Karten. Für kompatible Karten bleiben die App und
 alle Rechte unverändert. Trenne mehrere Wünsche in `appcard_select` durch „dann“ und prüfe
-die Vorschläge pro Schritt. [Anleitung und Prüfungen](docs/APP-CARDS.md).
+die Vorschläge pro Schritt. Karten, die eine neuere KiraBridge brauchen, werden übersprungen
+und gemeldet. [Anleitung und Prüfungen](docs/APP-CARDS.md).
 
 **App-Karten — ab RC94 privat erprobt.** Kartenpakete aus KiraBridge App Atlas lassen sich
 importieren, auflisten und ausführen: in der Mac-App unter **Werkzeuge → App-Karten**, in der Konsole oder als

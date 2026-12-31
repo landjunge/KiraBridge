@@ -120,7 +120,7 @@ def imported(root, platform, revision=None):
     path = base / token
     if revision:
         revision.observe(path, os.lstat)
-    return generation(path, regular_stamp(path), platform)
+    return generation(path, regular_stamp(path), platform)[0]
 
 
 def published(root, platform, problems=None, revision=None, candidate=None):

@@ -170,6 +170,92 @@ def test_failed_update_keeps_previous_generation(feed, tmp_path, problem, monkey
         assert search.index(feed.root) is old
 
 
+def test_a_card_for_a_newer_kirabridge_is_skipped_and_the_rest_arrives(feed, tmp_path, monkeypatch):
+    from test_appcards import tool_card as tool
+
+    def other(version, operation):
+        """A second card, whose adapter operation may be unknown here."""
+        subject = {**tool(), "id": "macos.neu", "version": version}
+        action = json.loads(json.dumps(subject["actions"][0]))
+        text = {"type": "text"}
+        action |= {"effect": "read", "params": {"text": text}}
+        action.pop("on_existing", None)
+        action["routes"] = [
+            {
+                "id": "a",
+                "kind": "adapter",
+                "adapter": "macos.logic.keys",
+                "operation": operation,
+                "params": {"text": "{text}"},
+            }
+        ]
+        subject["actions"] = [action]
+        receipt = {
+            "format": "kb-receipt/1",
+            "mode": "native",
+            "digest": schema.action_digest(subject, action, action["routes"][0]),
+            "host": {"build": "2", "arch": "x86_64", "locale": "de"},
+            "cases": dict.fromkeys(status.REQUIRED, "pass"),
+            "adapter": {"id": "macos.logic.keys", "sha256": "a" * 64},
+            "path": "runner-code",
+            "variants": 3,
+            "runs": 5,
+            "passed": 5,
+        }
+        return subject, [receipt]
+
+    def release(name, copied, version, operation):
+        feed.pin, feed.src = name * 40, tmp_path / name
+        publish(feed.src, copied)
+        first = json.loads((feed.src / "search/index.json").read_bytes())
+        sums = (feed.src / "SHA256SUMS").read_text()
+        with monkeypatch.context() as patch:
+            operations = schema.ADAPTER_OPS["macos.logic.keys"]
+            patch.setitem(operations, "future", operations["search_commands"])
+            subject, receipts = other(version, operation)
+            emit(feed.src, subject, receipts=receipts)
+        index = json.loads((feed.src / "search/index.json").read_bytes())
+        index["entries"] += first["entries"]
+        (feed.src / "search/index.json").write_bytes(schema.canonical(index))
+        with (feed.src / "SHA256SUMS").open("a") as manifest:
+            manifest.write(sums)
+
+    release("1", 2, 1, "search_commands")
+    result = github.update(feed.root)
+    assert result["added"] == 2 and result["skipped"] == []
+    for name, copied, version in (("2", 3, 2), ("3", 4, 3)):
+        release(name, copied, version, "future")
+        result = github.update(feed.root)
+        (skipped,) = result["skipped"]
+        assert skipped["card_id"] == "macos.neu" and skipped["version"] == version
+        assert "adapter operation is not allowed" in skipped["reason"]
+        assert skipped["kept_version"] == 1 and result["updated"] == 1
+        assert library.card(feed.root, "macos", "macos.cp")["card"]["version"] == copied
+        assert library.card(feed.root, "macos", "macos.neu")["card"]["version"] == 1
+        assert set(search.index(feed.root).by_id) == {"macos.cp", "macos.neu"}
+    # The next KiraBridge knows the operation and needs no new download.
+    operations = schema.ADAPTER_OPS["macos.logic.keys"]
+    monkeypatch.setitem(operations, "future", operations["search_commands"])
+    github.generation.cache_clear()
+    assert library.card(feed.root, "macos", "macos.neu")["card"]["version"] == 3
+
+
+def test_a_new_card_for_a_newer_kirabridge_does_not_excuse_damage(feed, monkeypatch):
+    publish(feed.src, 2)
+    card = next(feed.src.glob("*.kbcard"))
+
+    def unknown(data):
+        raise schema.UnsupportedCard("adapter operation is not allowed")
+
+    monkeypatch.setattr(package, "load", unknown)
+    with pytest.raises(schema.CardError, match="no Atlas card fits"):
+        github.update(feed.root)
+    card.write_bytes(b"bad")
+    with pytest.raises(schema.CardError, match="checksum mismatch"):
+        github.update(feed.root)
+    assert not (library.github_root(feed.root, "macos") / "current").exists()
+
+
 def test_local_tie_and_private_cards_preserved(feed):
     local = library.add(feed.root, package.build(tool_card()))
     publish(feed.src, 2)

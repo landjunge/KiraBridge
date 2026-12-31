@@ -561,6 +561,7 @@ The live card reads the displayed track number when adding a track. Deletion req
 to check and activate the published cards for this computer. Use `--commit` with the full
 Atlas main commit to require a specific revision. The running service picks up the verified
 catalog on its next lookup. No new permissions or rebuild are needed for compatible cards.
+Cards that need a newer KiraBridge are skipped and reported.
 For a sequence, separate requests with “then” in `appcard_select` and review each suggestion.
 See the [import and verification guide](docs/APP-CARDS.md) (German).
 

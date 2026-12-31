@@ -93,7 +93,11 @@ def pack(stage):
 
 @lru_cache(maxsize=3)
 def generation(path, stamp, platform):
-    """Observe one file per generation, validating the bytes again after any disk change."""
+    """Observe one file per generation, validating the bytes again after any disk change.
+
+    Returns the usable cards and the reasons for packages this KiraBridge cannot run yet.
+    Those stay in the generation: a later KiraBridge picks them up without a new download.
+    """
     require(stamp[-1] <= MAX_EXPANDED, "Atlas generation too large")
     raw = path.read_bytes()
     require(schema.digest(raw) == path.name[41:], "changed Atlas generation")
@@ -109,22 +113,35 @@ def generation(path, stamp, platform):
                 "invalid Atlas storage",
             )
             lines = archive.read("SHA256SUMS").decode("utf-8").splitlines()
-            entries = library.parse_manifest(path, lines, platform)
+            library.parse_manifest(path, lines, platform)  # refuses malformed or repeated names
+            listed = [
+                pair
+                for line in lines
+                for pair in library.parse_manifest(path, [line], platform).items()
+            ]
             index = json.loads(archive.read("search/index.json"))
             rows = {row["package"]: row for row in index["entries"]}
             names = ["SHA256SUMS", "search/index.json"]
             require(
-                entries
+                listed
                 and index["format"] == search.FORMAT
-                and len(lines) == len(entries) == len(rows) == len(index["entries"]),
+                and len(listed) == len(rows) == len(index["entries"]),
                 "incomplete Atlas manifest",
             )
-            for cid, entry in entries.items():
+            entries, skipped = {}, {}
+            for cid, entry in sorted(listed, key=lambda pair: pair[1].version):
                 filename = entry.path.name
-                item = entry.check(package.load(archive.read(filename)))
-                card = item["card"]
+                raw_card = archive.read(filename)
+                require(schema.digest(raw_card) == entry.digest, f"{cid}: checksum mismatch")
+                try:
+                    item = entry.check(package.load(raw_card))
+                except schema.UnsupportedCard as exc:
+                    item = None
+                    skipped[cid] = {"card_id": cid, "version": entry.version, "reason": str(exc)}
+                card = item and item["card"]
                 require(
-                    card["format"] == schema.FORMAT_2
+                    item is None
+                    or card["format"] == schema.FORMAT_2
                     and not status.missing_evidence(card, item["receipts"]),
                     f"{cid}: missing native evidence",
                 )
@@ -139,6 +156,8 @@ def generation(path, stamp, platform):
                     and row["search_sha256"] == schema.digest(data),
                     f"{cid}: invalid search binding",
                 )
+                if item is None:
+                    continue
                 doc = json.loads(data)
                 require(
                     doc["format"] == search.FORMAT
@@ -158,8 +177,9 @@ def generation(path, stamp, platform):
                     f"{cid}: invalid action digest",
                 )
                 entries[cid] = entry._replace(packed=(item, doc))
+                skipped.pop(cid, None)
             require(sorted(names) == sorted(archive.namelist()), "unexpected Atlas files")
-            return entries
+            return entries, list(skipped.values())
     except (
         zipfile.BadZipFile,
         RuntimeError,
@@ -169,6 +189,49 @@ def generation(path, stamp, platform):
         IndexError,
     ) as exc:
         raise schema.CardError("invalid Atlas generation") from exc
+
+
+def carry_over(stage, previous, skipped):
+    """Keep the version in use when its successor needs functions this KiraBridge lacks."""
+    kept = [previous[row["card_id"]] for row in skipped if row["card_id"] in previous]
+    if not kept:
+        return False
+    manifest = stage / "SHA256SUMS"
+    index_path = stage / "search" / "index.json"
+    lines = manifest.read_text(encoding="utf-8").splitlines()
+    index = json.loads(index_path.read_bytes())
+    for entry in kept:
+        name, side = entry.path.name, entry.path.with_suffix(".json").name
+        if (stage / name).exists():
+            continue
+        # entry.path is <generation file>/<package name>; the generation was just validated.
+        with zipfile.ZipFile(entry.path.parent) as archive:
+            data, companion = archive.read(name), archive.read("search/" + side)
+        require(schema.digest(data) == entry.digest, "changed Atlas generation")
+        write_private(stage / name, data)
+        write_private(stage / "search" / side, companion)
+        lines.append(f"{entry.digest}  {name}")
+        index["entries"].append(
+            {
+                "package": name,
+                "package_sha256": entry.digest,
+                "search": side,
+                "search_sha256": schema.digest(companion),
+            }
+        )
+    manifest.unlink()
+    index_path.unlink()
+    write_private(manifest, "\n".join(lines) + "\n")
+    write_private(index_path, schema.canonical(index))
+    return True
+
+
+def prepare(tmp, stage, pin, platform):
+    raw = pack(stage)
+    token = pin + "-" + schema.digest(raw)
+    path = Path(tmp) / token
+    write_private(path, raw)
+    return raw, token, path, *generation(path, library.regular_stamp(path), platform)
 
 
 def compare(root, platform, items):
@@ -237,12 +300,19 @@ def update(root: Path, expected=None):
             stage = Path(tmp) / "candidate"
             stage.mkdir(mode=0o700)
             extract(raw, pin, platform, stage)
-            raw_pack = pack(stage)
-            token = pin + "-" + schema.digest(raw_pack)
+            names = [p.name.rpartition("-")[0] for p in stage.glob("*.kbcard")]
+            require(len(names) == len(set(names)), "Atlas lists a card more than once")
+            raw_pack, token, prepared, candidate, skipped = prepare(tmp, stage, pin, platform)
+            if carry_over(stage, library.imported(root, platform), skipped):
+                raw_pack, token, prepared, candidate, skipped = prepare(tmp, stage, pin, platform)
+            skipped = [
+                row | {"kept_version": candidate[row["card_id"]].version}
+                if row["card_id"] in candidate
+                else row
+                for row in skipped
+            ]
+            require(candidate, "no Atlas card fits this KiraBridge")
             dest = base / token
-            prepared = Path(tmp) / token
-            write_private(prepared, raw_pack)
-            candidate = generation(prepared, library.regular_stamp(prepared), platform)
             items = {cid: entry.packed[0] for cid, entry in candidate.items()}
             counts, expected_active = compare(root, platform, items)
             # Exercise the actual selector and RAM postings before publishing any change.
@@ -275,5 +345,6 @@ def update(root: Path, expected=None):
             "platform": platform,
             "verified": len(items),
             "indexed": len(catalog.by_id),
+            "skipped": skipped,
             **counts,
         }
