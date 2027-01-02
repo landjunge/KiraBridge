@@ -63,6 +63,8 @@ ChatGPT can call individual functions directly through KiraBridge. App cards des
 
 [App Atlas](https://github.com/landjunge/KiraBridge-App-Atlas#readme) is our development and testing tool for cards for desktop applications and websites. The website catalogue includes marketplaces such as Kleinanzeigen, eBay, Quoka and Reverb; social media and communication services such as YouTube, Instagram, Telegram and Discord; as well as creative and development services such as Suno, Google Flow, OpenRouter and GitHub. Supported workflows may include finding offers, preparing listings and other site-specific actions at your request. Coverage and test status differ by website; the cards respect the available interfaces and platform rules.
 
+See the [intermediate live MCP card benchmark](https://github.com/landjunge/KiraBridge-App-Atlas/blob/main/docs/benchmark-kira-mcp-2027-01-02/README.md) for measured RC118 calls, their timing and the limits of the evidence. It is not a public-release or all-cards acceptance result.
+
 The six Family tools remain usable independently. Their closer cooperation is being developed and tested on desktop and server: [4AllPass](https://github.com/landjunge/4AllPass) manages protected access, [TollGate](https://github.com/landjunge/TollGate) manages model costs and budgets, and [Agent Authority](https://github.com/landjunge/AgentAuthority) makes agent activity and evidence reviewable. The complete Family workflow is not yet a production-ready public release.
 
 The [development version of card search](docs/ATLAS-SEARCH-WINDOWS.md) distinguishes local drafts from published listings. If a change remains unconfirmed, the card points to the check needed before proceeding.
